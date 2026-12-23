@@ -729,6 +729,50 @@ func plainPauth(w uint32) uint32 {
 	return 0
 }
 
+// plainNewer is the plain form of a FEAT_PAuth_LR or FEAT_CPA instruction used in the
+// arm64e_x1 generation (iPhone Duo / iPhone 18 Pro), or 0 where w is none or has none.
+// Adapted from everettjf/carryseed (tools/fwprep/cache.go, GPL-3.0-or-later).
+func plainNewer(w uint32) uint32 {
+	switch {
+	case w == 0xDAC1A3FE, w == 0xDAC1A7FE, w == 0xDAC183FE, w == 0xDAC187FE, // PAC{NB}I{A,B}SPPC
+		w == 0xDAC18BFE, w == 0xDAC18FFE, w == 0xDAC1BBFE, w == 0xDAC1BFFE, // {PAC,AUT}I{A,B}171615
+		w&0xFFFFFC1F == 0xDAC1901E, w&0xFFFFFC1F == 0xDAC1941E, // AUTI{A,B}SPPCR Xn
+		w&0xFFC0001F == 0xF380001F: // AUTI{A,B}SPPC label
+		return insnNop
+	case w&0xFFC0001F == 0x5500001F, // RETA{A,B}SPPC label
+		w&0xFFFFFBE0 == 0xD65F0BE0 && w&0x1F != 0x1F: // RETA{A,B}SPPCR Xm
+		return insnRet
+	case w&0xBFE0E000 == 0x9A002000: // ADDPT, SUBPT Xd|SP, Xn|SP, Xm, LSL #imm3
+		sub, rm, imm, regs := w&0x40000000, w&(0x1F<<16), (w>>10)&7, w&0x3FF
+		if regs&0x1F != 0x1F && regs>>5 != 0x1F {
+			return 0x8B000000 | sub | rm | imm<<10 | regs // ADD, SUB (shifted register)
+		}
+		if imm <= 4 {
+			return 0x8B206000 | sub | rm | imm<<10 | regs // (extended register, UXTX: takes SP)
+		}
+	case w&0xFFE00000 == 0x9B600000: // MADDPT, MSUBPT
+		return w &^ 0x00600000 // MADD, MSUB
+	}
+	return 0
+}
+
+const arm64eCache = "dyld_shared_cache_arm64e"
+
+// cacheMain returns the main shared cache file in dir, supporting both arm64e and arm64e_x1.
+func cacheMain(dir string) (string, error) {
+	for _, name := range []string{arm64eCache, arm64eCache + "_x1"} {
+		path := filepath.Join(dir, name)
+		if info, err := os.Stat(path); err == nil {
+			if info.Mode().IsRegular() {
+				return path, nil
+			}
+		} else if !os.IsNotExist(err) {
+			return "", err
+		}
+	}
+	return "", fmt.Errorf("no arm64e or arm64e_x1 shared cache in %s", dir)
+}
+
 // Images whose code checks itself: corecrypto's FIPS self-test at start-up hashes its own
 // __TEXT and fails on any change to it (launchd then stops the boot).
 var codeKeep = map[string]bool{"/usr/lib/system/libcorecrypto.dylib": true}
@@ -823,6 +867,9 @@ func rewriteImage(b []byte, m mapping, h uint64, o Options, tsd *[]uint64) int {
 				if p == 0 && o.SoftPacga {
 					p = softPacga(w)
 				}
+				if p == 0 {
+					p = plainNewer(w)
+				}
 				if p != 0 {
 					le.PutUint32(b[off:], p)
 					n++
@@ -916,7 +963,11 @@ func selectCodePatches(dir string) {
 	replaced.Lock()
 	replaced.uuid, replaced.words = "", map[uint64]uint32{}
 	replaced.Unlock()
-	f, err := os.Open(filepath.Join(dir, "dyld_shared_cache_arm64e"))
+	mainPath, err := cacheMain(dir)
+	if err != nil {
+		return
+	}
+	f, err := os.Open(mainPath)
 	if err != nil {
 		return
 	}
@@ -1278,6 +1329,26 @@ func hostHWCap(bit uint64) bool {
 	return true
 }
 
+const (
+	atHWCap2   = 26
+	hwcap2CSSC = 1 << 34 // Linux arm64 asm/hwcap.h
+)
+
+// hostAuxFlag reports whether the auxiliary vector entry tag has bit set;
+// true where /proc/self/auxv cannot be read or tag is absent.
+func hostAuxFlag(tag, bit uint64) bool {
+	aux, err := os.ReadFile("/proc/self/auxv")
+	if err != nil {
+		return true
+	}
+	for i := 0; i+16 <= len(aux); i += 16 {
+		if le.Uint64(aux[i:]) == tag {
+			return le.Uint64(aux[i+8:])&bit != 0
+		}
+	}
+	return false
+}
+
 // An install can leave these out before unpacking. The standalone cache command
 // also accepts a directory that already contains them.
 func discardCacheFile(name string) bool {
@@ -1341,6 +1412,9 @@ func prepareCache(dir string, o Options, progress func(done, total int)) error {
 	wg.Wait()
 	if failure != nil {
 		return failure
+	}
+	if err := islandCSSC(dir, hostAuxFlag(atHWCap2, hwcap2CSSC)); err != nil {
+		return err
 	}
 	return saveRestoreFiles(dir)
 }
@@ -1847,7 +1921,7 @@ func refreshMacCachePatches(root string) error {
 // system has them (APFS: only the blocks the preparation changes take space), for
 // prepareCache to prepare: the main file and its subcaches, not the symbols, the atlas or
 // what other tools leave beside them (ipsw's .a2s).
-var cacheFileName = regexp.MustCompile(`^dyld_shared_cache_arm64e(\.[0-9]+(\.dyld[a-z]+)?)?$`)
+var cacheFileName = regexp.MustCompile(`^dyld_shared_cache_arm64e(_x1)?(\.[0-9]+(\.dyld[a-z]+)?)?$`)
 
 func cloneCache(src, dir string) error {
 	all, err := filepath.Glob(filepath.Join(src, "dyld_shared_cache_arm64e*"))

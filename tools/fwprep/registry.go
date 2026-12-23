@@ -431,13 +431,24 @@ func buildRegistry(dt *dtNode, camera bool) *regNode {
 	return buildRegistryWithIdentity(dt, camera, nil)
 }
 
+// iPhone Duo (iPhone19,4, V68AP): T8160 chip (33120) and board 14, whose DeviceTree leaves
+// chip-id and board-id as plain zeroes rather than placeholder entries.
+var duoFills = map[string][]byte{
+	"chip-id":  u32(33120),
+	"board-id": u32(14),
+}
+
 func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *regNode {
 	id := &ids{0x100000100}
 	deviceFills, deviceAdded = nil, phoneAdded
 	m, _ := dt.prop("model")
 	watch := strings.HasPrefix(cstr(m), "Watch")
+	duo := cstr(m) == duoDevice
 	if watch {
 		deviceFills, deviceAdded = watchFills, watchAdded
+	}
+	if duo {
+		deviceFills = duoFills
 	}
 	if strings.HasPrefix(cstr(m), "iPad") {
 		deviceFills, deviceAdded = padFills, doubleScaleAdded()
@@ -544,19 +555,28 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	// with firmware and calibration that are not here; a touch screen that reports
 	// finished digitizer events is what the host's touches amount to. Buttons: the side
 	// and volume buttons, keys of the consumer page.
+	var touch *regNode
 	if tv {
 		// A permanent keyboard for the remote's arrows, Return and Escape.
 		// Built-In keeps ikernel from treating it as a hotplug slot.
 		services = append(services, hidService(id, "keyboard", "Keyboard", 0x01, 0x06,
 			vDict{{"Built-In", vBool(true)}, {"Transport", vStr("USB")}}))
 	} else {
-		services = append(services, hidService(id, "touchscreen", "Touchscreen", 0x0D, 0x04, vDict{{"DisplayIntegrated", vBool(true)}}))
+		touch = hidService(id, "touchscreen", "Touchscreen", 0x0D, 0x04, vDict{{"DisplayIntegrated", vBool(true)}})
+		services = append(services, touch)
+		if duo {
+			services = append(services, hidService(id, "touchscreen2", "Touchscreen", 0x0D, 0x04, vDict{
+				{"DisplayIntegrated", vBool(true)}, {"displayUUID", vStr(displayUUID(dt, 1))}}))
+		}
 	}
 	services = append(services, hidService(id, "buttons", "Buttons", 0x0C, 0x01, nil))
 	// The motion sensors: the phone's (a watch's are not fed by anything yet).
 	if !watch && !tv && !homeView {
 		services = append(services, stylusService(id))
 		services = append(services, motionServices(id)...)
+		if duo {
+			services = append(services, hingeServices(id)...)
+		}
 		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id), lightService(id))
 	}
 
@@ -626,7 +646,20 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			armIO.children = append(armIO.children, disp0)
 		}
 	}
+	// An iPhone Duo's second panel (dispsec), identified by primary=1 and its own IOMFBUUID.
+	if sec := find(tree, "dispsec"); sec != nil && duo {
+		sec.children = append(sec.children, &regNode{name: "dispsec", class: "IOMobileFramebufferShim",
+			chain: append([]string{"IOMobileFramebufferShim", "IOMobileFramebuffer"}, base...), planes: 1, id: id.take(),
+			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
+				{"IOUserClientClass", vStr("IOMobileFramebufferUserClient")}, {"IOMFBDisplayExternal", vBool(false)},
+				{"IOMFBNumLayers", framebufferLayers()},
+				{"primary", vU32(1)}, {"IOMFBUUID", vStr(displayUUID(dt, 1))}}})
+	}
 	if disp0 != nil {
+		// V68AP has separate sensors for disp0 and dispsec. Bind the main touchscreen to disp0.
+		if touch != nil && find(tree, "multi-touch2") != nil {
+			bindMainTouch(touch, disp0, find(tree, "multi-touch"), find(tree, "als"))
+		}
 		fb := &regNode{name: "disp0", class: "IOMobileFramebufferShim",
 			chain: append([]string{"IOMobileFramebufferShim", "IOMobileFramebuffer"}, base...), planes: 1, id: id.take(),
 			props: vDict{{"IOClass", vStr("IOMobileFramebufferShim")}, {"IOProviderClass", vStr("AppleARMIODevice")},
@@ -855,6 +888,59 @@ func stylusService(id *ids) *regNode {
 			vDict{{"DeviceUsagePage", vNum(0x0D)}, {"DeviceUsage", vNum(0x02)}},
 		}},
 	})
+}
+
+// displayUUID is the identity of built-in display i past the main one (its framebuffer's
+// IOMFBUUID): the device tree's displayN framebuffer-identifier, or a deterministic fallback.
+// Adapted from everettjf/carryseed (tools/fwprep/registry.go, GPL-3.0-or-later).
+func displayUUID(dt *dtNode, i int) string {
+	if n := dtNamed(dt, fmt.Sprintf("display%d", i)); n != nil {
+		if v, ok := n.prop("framebuffer-identifier"); ok && cstr(v) != "" {
+			return cstr(v)
+		}
+	}
+	return fmt.Sprintf("69447269-6F69-4400-8000-%012X", i)
+}
+
+func dtNamed(n *dtNode, name string) *dtNode {
+	if v, ok := n.prop("name"); ok && cstr(v) == name {
+		return n
+	}
+	for _, c := range n.children {
+		if r := dtNamed(c, name); r != nil {
+			return r
+		}
+	}
+	return nil
+}
+
+func bindMainTouch(touch, display, sensor, als *regNode) {
+	if sensor == nil {
+		return
+	}
+	data := func(n *regNode, key string) vData {
+		v, _ := n.props.get(key)
+		b, _ := v.(vData)
+		return b
+	}
+	link := data(sensor, "service-display")
+	if len(link) != 4 || le.Uint32(link) == 0 || !bytes.Equal(link, data(display, "AAPL,phandle")) {
+		return
+	}
+	touch.props.set("displayUUID", vStr("<main>"))
+	if als != nil {
+		if loc := data(als, "digitizer-location-id"); len(loc) == 4 {
+			touch.props.set("LocationID", vNum(le.Uint32(loc)))
+		}
+	}
+}
+
+// An iPhone Duo's hinge angle (sensor page 0xE4) and device state (motion page 0x1D) services.
+func hingeServices(id *ids) []*regNode {
+	return []*regNode{
+		hidService(id, "angle", "Angle", 0x20, 0xE4, vDict{
+			{"IOCFPlugInTypes", vDict{{"0B842ADD-C395-4352-95F6-6585EB515623", vStr("IOHIDFamily.kext/PlugIns/IOHIDLib.plugin")}}}}),
+		hidService(id, "devicestate", "Device State", 0xFF0C, 0x1D, nil)}
 }
 
 func motionServices(id *ids) []*regNode {

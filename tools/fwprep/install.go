@@ -48,6 +48,8 @@ type firmwareSet struct {
 	cryptexSize     uint64
 	appCryptexImage string // "" when the firmware has none (Safari's App cryptex)
 	appCryptexSize  uint64
+	exclaveImage    string // Ap,ExclaveOS in the IPSW BuildManifest, when present
+	exclaveSize     uint64
 	deviceTree      string
 	deviceTreeSize  uint64
 	ota             string // the update, where there is no IPSW: the rest but the tree's name is "" and 0
@@ -56,20 +58,23 @@ type firmwareSet struct {
 
 const (
 	phoneDevice = "iPhone14,7"
+	duoDevice   = "iPhone19,4"
 	macDevice   = "MacBookAir10,1"
 	tvDevice    = "AppleTV14,1"
 )
 
 // The firmwares install knows, by device. Device.java lists the same IPSW members.
 var firmwares = map[string]firmwareSet{
-	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, appCryptexImage, appCryptexSize, deviceTree, deviceTreeSize, "", 0},
-	"Watch7,1":  {5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "", 0, "DeviceTree.n207sap.im4p", 39613, "", 0},
+	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, appCryptexImage, appCryptexSize, "", 0, deviceTree, deviceTreeSize, "", 0},
+	// iPhone Duo (V68AP): iOS 27.2.1 (24B91034), arm64e_x1 generation with ExclaveOS.
+	duoDevice: {13445557143, "141-28898-100.dmg.aea", 9529458688, "141-28400-104.dmg.aea", 2415919104, "141-28395-112.dmg", 16777216, "141-27521-110.dmg.aea", 553648128, "DeviceTree.v68ap.im4p", 74522, "", 0},
+	"Watch7,1": {5578255034, "141-08453-168.dmg.aea", 5033164800, "", 0, "", 0, "", 0, "DeviceTree.n207sap.im4p", 39613, "", 0},
 	// MacBook Air (M1): macOS 27.2.1 (26B131).
-	macDevice: {25595954706, "141-12228-174.dmg.aea", 11274289152, "141-12293-176.dmg.aea", 2415919104, "141-12233-179.dmg", 54525952, "DeviceTree.j313ap.im4p", 43208, "", 0},
+	macDevice: {25595954706, "141-12228-174.dmg.aea", 11274289152, "141-12293-176.dmg.aea", 2415919104, "141-12233-179.dmg", 54525952, "", 0, "DeviceTree.j313ap.im4p", 43208, "", 0},
 	// iPad mini (6th generation), Wi-Fi: iPadOS 27.2.1 (24B156), laid out as the phone's.
-	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, appCryptexImage, appCryptexSize, "DeviceTree.j310ap.im4p", 40079, "", 0},
+	"iPad14,1": {11076975641, "141-10472-224.dmg.aea", 8053063680, "141-09336-234.dmg.aea", 2415919104, appCryptexImage, appCryptexSize, "", 0, "DeviceTree.j310ap.im4p", 40079, "", 0},
 	// HomeView: 27.3 (24V669), laid out as the watch's.
-	"HomeAccessory17,1": {8534079936, "141-74088-081.dmg.aea", 7449083904, "", 0, "", 0, "DeviceTree.j490ap.im4p", 48817, "", 0},
+	"HomeAccessory17,1": {8534079936, "141-74088-081.dmg.aea", 7449083904, "", 0, "", 0, "", 0, "DeviceTree.j490ap.im4p", 48817, "", 0},
 	// Apple TV 4K (3rd generation): tvOS 27.3 (24K312).
 	tvDevice: {
 		deviceTree: "DeviceTree.j255ap.im4p",
@@ -87,6 +92,9 @@ func (f firmwareSet) members() []ipswMember {
 	}
 	if f.cryptexImage != "" {
 		m = append(m, ipswMember{f.cryptexImage, f.cryptexSize, true})
+	}
+	if f.exclaveImage != "" {
+		m = append(m, ipswMember{f.exclaveImage, f.exclaveSize, true})
 	}
 	return append(m, ipswMember{f.systemImage, f.systemSize, true})
 }
@@ -331,6 +339,13 @@ func install(args []string) error {
 		}
 	}
 
+	if fw.exclaveImage != "" {
+		step("exclave")
+		if err := installExclave(*root, fw.exclaveImage, open); err != nil {
+			return fmt.Errorf("ExclaveOS cryptex: %w", err)
+		}
+	}
+
 	step("cache")
 	if err := patchCache(cacheDir); err != nil {
 		return fmt.Errorf("shared cache: %w", err)
@@ -362,7 +377,7 @@ func install(args []string) error {
 		}
 	}
 	if !*keep && !*local {
-		for _, name := range []string{fw.systemImage, fw.cryptexImage, fw.appCryptexImage, fw.ota} {
+		for _, name := range []string{fw.systemImage, fw.cryptexImage, fw.appCryptexImage, fw.exclaveImage, fw.ota} {
 			if name == "" {
 				continue
 			}
@@ -372,6 +387,44 @@ func install(args []string) error {
 	}
 	step("done")
 	return nil
+}
+
+// SILManager builds its indicator manifest from the ExclaveOS cryptex. Publish
+// the volume only after extraction finishes so an interrupted upgrade can retry.
+func installExclave(root, name string, open func(string) (*image, error)) error {
+	return stageCryptex(root, "ExclaveOS", "System/ExclaveKit", func(stage string) error {
+		im, err := open(name)
+		if err != nil {
+			return err
+		}
+		defer im.Close()
+		return extract(im, "", stage, extractOptions{}, progressBytes)
+	})
+}
+
+func stageCryptex(root, name, has string, unpack func(string) error) error {
+	dest := filepath.Join(root, "private/preboot/Cryptexes", name)
+	if info, err := os.Stat(filepath.Join(dest, has)); err == nil && info.IsDir() {
+		return nil
+	}
+	parent := filepath.Dir(dest)
+	if err := os.MkdirAll(parent, 0o755); err != nil {
+		return err
+	}
+	stage := dest + ".staging"
+	_ = os.RemoveAll(stage)
+	if err := os.MkdirAll(stage, 0o755); err != nil {
+		return err
+	}
+	if err := unpack(stage); err != nil {
+		_ = os.RemoveAll(stage)
+		return err
+	}
+	if err := os.RemoveAll(dest); err != nil {
+		_ = os.RemoveAll(stage)
+		return err
+	}
+	return os.Rename(stage, dest)
 }
 
 func progressBytes(files, bytes int64) { fmt.Printf("progress %d %d\n", bytes, files) }
