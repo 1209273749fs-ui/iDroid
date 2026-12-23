@@ -936,12 +936,22 @@ var macCodePatches = []codePatch{
 	{addr: macNativeGlyphAddr, sum: "e10ae31aa3d6786c60df39869a99d9d07b89b7a79a6041fd6940598a83edd1a0", words: []uint32{0x5280001A}},
 }
 
+// iPhone Duo (iPhone19,4, V68AP) 24B91034 arm64e_x1.
+// WidgetRenderer lets widgets cover 3x UIScreen.mainScreen (the cover display), leaving
+// widgets blank past that after folding/unfolding; bump to 9x for both displays together.
+const duoCacheUUID = "fc6d6d5139133c879f9daff2afe3e936"
+
+var duoCodePatches = []codePatch{
+	{addr: 0x204098AD8, expect: []uint32{0x52800060}, words: []uint32{0x52800120}},
+}
+
 // The patches of the caches that have their own, by the UUID in the main file's header;
 // every other cache gets codePatches, which fail on a cache they were not made for.
 var patchesByCache = map[string][]codePatch{
 	// Apple TV and HomeView use the GPU. Only generic cache preparation applies.
 	"547d8c2fd4093c43925b559e06c4c148": nil, // HomeAccessory17,1 24V669
 	"ea61f97a47773ae1b13f1679d66c1aba": nil, // AppleTV14,1 24K312
+	duoCacheUUID:                       duoCodePatches,
 	"5d2c3c24243038ad87c8de1e45cab89c": watchCodePatches,
 	"c208f2eb29b03d9eba5645fd90e37b16": macCodePatches,
 }
