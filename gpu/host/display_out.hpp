@@ -165,12 +165,10 @@ class DisplayOut {
   const GetId get_id_ = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
 
   AImageReader* make_reader(ANativeWindow** window) {
-    // On ARM Mali with PanVK over mali_kbase, COMPOSER_OVERLAY selects vendor AFBC/tiled
-    // layouts that SurfaceFlinger shows black; linear uncompressed buffers stay zero-copy.
-    const uint64_t usage = panvk_
-        ? (AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-           AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN)
-        : (AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY);
+    // Avoid COMPOSER_OVERLAY so Mali/XRING SurfaceFlinger does not show AFBC/tiled buffers black.
+    (void)panvk_;
+    const uint64_t usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+                           AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
     AImageReader* reader = nullptr;
     media_status_t result = AImageReader_newWithUsage(static_cast<int32_t>(width_), static_cast<int32_t>(height_),
                                                       AIMAGE_FORMAT_RGBA_8888, usage, kImages, &reader);
@@ -384,6 +382,8 @@ class DisplayOut {
     if (!sent_.count(id)) {
       AHardwareBuffer_Desc d = {};
       AHardwareBuffer_describe(buffer, &d);
+      say_("the display: buffer %llux%u stride=%u fmt=%u", static_cast<unsigned long long>(d.width),
+           d.height, d.stride, d.format);
       DisplayPacket p = {kDisplayBuffer, static_cast<uint32_t>(id), static_cast<uint32_t>(id >> 32), d.width,
                          d.height};
       ok = send(link_, &p, sizeof p, MSG_NOSIGNAL) == static_cast<ssize_t>(sizeof p) &&
@@ -391,6 +391,30 @@ class DisplayOut {
       if (ok) sent_.insert(id);
     }
     const uint32_t seq = ++seq_;
+    if (seq == 1 || seq == 5 || seq == 20 || seq == 50) {
+      AHardwareBuffer_Desc d = {};
+      AHardwareBuffer_describe(buffer, &d);
+      void* vaddr = nullptr;
+      const int lock_fence = fence >= 0 ? dup(fence) : -1;
+      if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, lock_fence, nullptr, &vaddr) == 0 && vaddr) {
+        const auto* px = static_cast<const uint32_t*>(vaddr);
+        int nz = 0;
+        uint32_t sample = 0;
+        for (int gy = 1; gy <= 4; ++gy) {
+          const uint32_t y = d.height * gy / 5;
+          for (int gx = 1; gx <= 4; ++gx) {
+            const uint32_t x = d.width * gx / 5;
+            const uint32_t c = px[static_cast<size_t>(y) * d.stride + x];
+            if (c) { ++nz; if (!sample) sample = c; }
+          }
+        }
+        AHardwareBuffer_unlock(buffer, nullptr);
+        say_("the display: frame %u sample (%ux%u): %d/16 nonzero, first=%#010x", seq, d.width, d.height, nz, sample);
+      } else {
+        if (lock_fence >= 0) close(lock_fence);
+        say_("the display: frame %u lock failed", seq);
+      }
+    }
     // An app that says when a frame is on the glass is asked of every swap's frame, so that the
     // swaps are told of in their frames' order (swap_images.hpp, FrameSwaps); the time it gives
     // is the swap's only where the image is its present's for certain.
