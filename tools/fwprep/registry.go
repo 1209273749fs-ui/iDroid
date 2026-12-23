@@ -1153,6 +1153,9 @@ const macRegistryVersion = "mac-12\n"
 // And of an iPad's tree.
 const padRegistryVersion = "pad-12\n"
 
+// And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
+const duoRegistryVersion = "duo-1\n"
+
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
 	if m, _ := dt.prop("model"); strings.HasPrefix(cstr(m), "Watch") {
@@ -1161,6 +1164,8 @@ func stampFor(dt *dtNode) string {
 		return macRegistryVersion
 	} else if strings.HasPrefix(cstr(m), "iPad") {
 		return padRegistryVersion
+	} else if cstr(m) == duoDevice {
+		return duoRegistryVersion
 	} else if cstr(m) == "HomeAccessory17,1" {
 		return "homeview-3\n"
 	} else if cstr(m) == "AppleTV14,1" {
