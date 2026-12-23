@@ -230,6 +230,7 @@ func TestMigrateLegacyBatteryRegistry(t *testing.T) {
 			motion: []string{"accel", "gyro", "compass", "devicemotion", "orientation"}},
 		{name: "version 6 without a retained tree", stamp: "6\n", hasBattery: true,
 			motion: []string{"accel", "gyro", "compass", "devicemotion", "orientation"}},
+		{name: "version 19 without stylus pressure limit", stamp: "19\n", hasBattery: true},
 		{name: "version 7 without gamepad keys", stamp: "7\n", hasBattery: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -250,6 +251,12 @@ func TestMigrateLegacyBatteryRegistry(t *testing.T) {
 			for _, service := range platform.children {
 				if service.name == "mouse" || (service.name == "gamepad" && tc.stamp != "7\n") {
 					continue
+				}
+				if service.name == "stylus" {
+					if tc.stamp != "19\n" {
+						continue
+					}
+					service.props = slices.DeleteFunc(service.props, func(e kv) bool { return e.k == "AccurateMaxDigitizerPressureValue" })
 				}
 				if service.name == "gamepad" {
 					service.props.set("Keyboard", vDict{})
@@ -310,6 +317,12 @@ func TestMigrateLegacyBatteryRegistry(t *testing.T) {
 				class, _ := node.get("class")
 				name, _ := node.get("name")
 				motion[name]++
+				if name == vStr("stylus") {
+					props, _ := node.get("props")
+					if max, _ := props.(vDict).get("AccurateMaxDigitizerPressureValue"); max != vNum(500) {
+						t.Errorf("stylus maximum pressure = %v, want 500", max)
+					}
+				}
 				if name == vStr("gamepad") {
 					props, _ := node.get("props")
 					keys, _ := props.(vDict).get("Keyboard")
@@ -341,7 +354,7 @@ func TestMigrateLegacyBatteryRegistry(t *testing.T) {
 			if found != 1 {
 				t.Fatalf("found %d battery services", found)
 			}
-			for _, name := range []string{"accel", "gyro", "compass", "devicemotion", "compassmotion", "compassmotionaccessory", "orientation", "mouse", "gamepad", "keyboard", "als"} {
+			for _, name := range []string{"accel", "gyro", "compass", "devicemotion", "compassmotion", "compassmotionaccessory", "orientation", "stylus", "mouse", "gamepad", "keyboard", "als"} {
 				if motion[vStr(name)] != 1 {
 					t.Fatalf("found %d %s services", motion[vStr(name)], name)
 				}
@@ -1353,13 +1366,13 @@ func TestRefreshRegistryClearsMobileGestaltCache(t *testing.T) {
 	groupRel := filepath.Join("private", "var", "containers", "Shared", "SystemGroup",
 		"systemgroup.com.apple.mobilegestaltcache", "Library", "Caches", "com.apple.MobileGestalt.plist")
 
-	// Rebuild from retained DeviceTree for phone (17 -> 18) and iPad (pad-8 -> pad-9).
+	// Rebuild from retained DeviceTree for phone (19 -> 20) and iPad (pad-10 -> pad-11).
 	for _, tc := range []struct {
 		name, oldStamp, wantStamp string
 		tree                      []byte
 	}{
-		{"phone", "17\n", registryVersion, tinyTree()},
-		{"ipad", "pad-8\n", padRegistryVersion, padTree()},
+		{"phone", "19\n", registryVersion, tinyTree()},
+		{"ipad", "pad-10\n", padRegistryVersion, padTree()},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			root := t.TempDir()
