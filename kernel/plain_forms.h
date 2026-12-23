@@ -10,8 +10,32 @@
 namespace idroid::plain_forms {
 
 struct Lacks {
-  bool address_pac, rcpc, cntpct;
+  bool address_pac, rcpc, cntpct, pauth_lr = false, cpa = false;
 };
+
+// FEAT_PAuth_LR signs a return address with the address of the instruction that signs it as well.
+// With the address keys off that is nothing more than what the Armv8.3 forms do: a PAC or an AUT
+// leaves its register alone and a RETA is a RET. Returns: 0 none, 1 NOP, 2 RET to X30.
+inline int pauth_lr_kind(uint32_t w) {
+  if (w == 0xdac1a3feu || w == 0xdac1a7feu || w == 0xdac183feu || w == 0xdac187feu) return 1;  // PAC{NB}I{A,B}SPPC
+  if (w == 0xdac18bfeu || w == 0xdac18ffeu || w == 0xdac1bbfeu || w == 0xdac1bffeu) return 1;  // {PAC,AUT}I{A,B}171615
+  if ((w & 0xfffffc1fu) == 0xdac1901eu || (w & 0xfffffc1fu) == 0xdac1941eu) return 1;          // AUTI{A,B}SPPCR Xn
+  if ((w & 0xffc0001fu) == 0xf380001fu) return 1;                                              // AUTI{A,B}SPPC label
+  if ((w & 0xffc0001fu) == 0x5500001fu) return 2;                                              // RETA{A,B}SPPC label
+  if ((w & 0xfffffbe0u) == 0xd65f0be0u && (w & 31) != 31) return 2;                            // RETA{A,B}SPPCR Xm
+  return 0;
+}
+
+// FEAT_CPA pointer arithmetic becomes plain arithmetic where its checks are off.
+inline uint32_t cpa_plain(uint32_t w) {
+  if ((w & 0xbfe0e000u) == 0x9a002000u) {  // ADDPT, SUBPT Xd|SP, Xn|SP, Xm, LSL #imm3
+    const uint32_t sub = w & 0x40000000u, rm = w & (31u << 16), imm = (w >> 10) & 7, regs = w & 0x3ffu;
+    if ((regs & 31) != 31 && (regs >> 5) != 31) return 0x8b000000u | sub | rm | imm << 10 | regs;
+    return imm <= 4 ? 0x8b206000u | sub | rm | imm << 10 | regs : 0;
+  }
+  if ((w & 0xffe00000u) == 0x9b600000u) return w & ~0x00600000u;  // MADDPT, MSUBPT
+  return 0;
+}
 
 // The plain form of w, which does what ikernel does for it in software where the address keys are
 // off (isa_compat.cpp), or 0 where it has none or is no such instruction: as plainPauth, plainLdapr
@@ -38,6 +62,10 @@ inline uint32_t plain_form(uint32_t w, Lacks lacks) {
   }
   if (lacks.rcpc && (w & 0x3ffffc00u) == 0x38bfc000u) return 0x08dffc00u | (w & 0xc00003ffu);  // LDAPR: LDAR
   if (lacks.cntpct && (w & 0xffffffe0u) == 0xd53be020u) return 0xd53be040u | (w & 31u);         // CNTPCT_EL0: CNTVCT_EL0
+  if (lacks.pauth_lr)
+    if (const int kind = pauth_lr_kind(w)) return kind == 1 ? 0xd503201fu : 0xd65f03c0u;
+  if (lacks.cpa)
+    if (const uint32_t p = cpa_plain(w)) return p;
   return 0;
 }
 
@@ -45,7 +73,9 @@ inline uint32_t plain_form(uint32_t w, Lacks lacks) {
 inline bool is_plain(uint32_t w) {
   return w == 0xd65f03c0u || w == 0xd503201fu || (w & 0xffdffc1fu) == 0xd61f0000u ||
          (w & 0xffc00000u) == 0xf9400000u || (w & 0xffe00000u) == 0xf8400000u ||
-         (w & 0x3ffffc00u) == 0x08dffc00u || (w & 0xffffffe0u) == 0xd53be040u;
+         (w & 0x3ffffc00u) == 0x08dffc00u || (w & 0xffffffe0u) == 0xd53be040u ||
+         (w & 0xbfe00000u) == 0x8b000000u || (w & 0xbfe0e000u) == 0x8b206000u ||
+         (w & 0xffe00000u) == 0x9b000000u;
 }
 
 // Protected by the caller's lock. Keep only complete instruction words.

@@ -14,6 +14,7 @@
 #include <cfenv>
 #include <cmath>
 #include <cerrno>
+#include <csignal>
 #include <cstdint>
 #include <cstring>
 #include <new>
@@ -29,7 +30,7 @@
 namespace idroid::isa_compat {
 namespace {
 
-bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_rcpc2, g_sha3, g_sha512, g_dit, g_sb, g_frintts;
+bool g_jscvt, g_address_pac, g_generic_pac, g_rcpc, g_rcpc2, g_sha3, g_sha512, g_dit, g_sb, g_frintts, g_pauth_lr, g_cpa;
 std::atomic<bool> g_cntpct{false};
 bool g_pacga_stubs = true;
 bool g_soft_pacga = false;
@@ -152,14 +153,14 @@ plain_forms::CodeRanges g_ranges;
 Lock g_ranges_lock;
 
 plain_forms::Lacks lacks() {
-  return {g_address_pac, g_rcpc, g_cntpct.load(std::memory_order_relaxed)};
+  return {g_address_pac, g_rcpc, g_cntpct.load(std::memory_order_relaxed), g_pauth_lr, g_cpa};
 }
 
 // The trap at pc: true when its page has been rewritten and the instruction is to run again.
 bool rewrite_page(uint64_t pc) {
   static uint32_t words[vm::kPage / 4];  // (under the lock)
   const auto l = lacks();
-  if (!l.address_pac && !l.rcpc && !l.cntpct) return false;
+  if (!l.address_pac && !l.rcpc && !l.cntpct && !l.pauth_lr && !l.cpa) return false;
   Hold hold(g_ranges_lock);
   if (!g_ranges.contains(pc)) return false;
   const uint64_t page = vm::round_down(pc), page_end = page + vm::kPage;
@@ -393,6 +394,68 @@ void set_pacga_stubs(bool on) { g_pacga_stubs = on; }
 void set_soft_pacga(bool on) { g_soft_pacga = on; }
 bool pacga_stubs() { return (g_generic_pac || g_soft_pacga) && g_pacga_stubs; }
 
+// FEAT_PAuth_LR and FEAT_CPA: iPhone Duo (arm64e_x1) is built with both, and XRING O3 lacks both.
+// The shared cache has plain forms already (tools/fwprep/cache.go: plainNewer); standalone Mach-Os
+// get their pages rewritten at first trap, and corecrypto/untracked code emulates one at a time.
+bool pauth_lr(mcontext_t& m, uint32_t insn) {
+  const int kind = plain_forms::pauth_lr_kind(insn);
+  if (kind == 2) {
+    const uint64_t target = m.regs[30];
+    if ((target & 3) || !vm::range_in_guest(target, 4)) return false;
+    m.pc = target;
+    return true;
+  }
+  if (kind == 1) m.pc += 4;
+  return kind != 0;
+}
+
+bool cpa(mcontext_t& m, uint32_t insn) {
+  const unsigned rd = insn & 31, rn = (insn >> 5) & 31, rm = (insn >> 16) & 31;
+  const uint64_t xm = rm == 31 ? 0 : m.regs[rm];
+  if ((insn & 0xbfe0e000u) == 0x9a002000u) {  // ADDPT, SUBPT Xd|SP, Xn|SP, Xm, LSL #imm3
+    const uint64_t xn = rn == 31 ? m.sp : m.regs[rn], offset = xm << ((insn >> 10) & 7);
+    const uint64_t value = insn & 0x40000000u ? xn - offset : xn + offset;
+    if (rd == 31) m.sp = value;
+    else m.regs[rd] = value;
+  } else if ((insn & 0xffe00000u) == 0x9b600000u) {  // MADDPT, MSUBPT Xd, Xn, Xm, Xa
+    const unsigned ra = (insn >> 10) & 31;
+    const uint64_t xa = ra == 31 ? 0 : m.regs[ra], product = (rn == 31 ? 0 : m.regs[rn]) * xm;
+    if (rd != 31) m.regs[rd] = insn & 0x8000u ? xa - product : xa + product;
+  } else {
+    return false;
+  }
+  m.pc += 4;
+  return true;
+}
+
+volatile sig_atomic_t g_probe_trapped;
+
+void probe_trap(int, siginfo_t*, void* context) {
+  g_probe_trapped = 1;
+  static_cast<ucontext_t*>(context)->uc_mcontext.pc += 4;
+}
+
+bool traps(uint32_t which) {
+  g_probe_trapped = 0;
+  if (which == 0) {  // PACIBSPPC
+    asm volatile("mov x9, x30\n.inst 0xdac1a7fe\nmov x30, x9" : : : "x9");
+  } else {  // ADDPT X9, X9, X9
+    asm volatile(".inst 0x9a092129" : : : "x9");
+  }
+  return g_probe_trapped;
+}
+
+void probe() {
+  struct sigaction pa{}, old{};
+  pa.sa_sigaction = probe_trap;
+  pa.sa_flags = SA_SIGINFO | SA_NODEFER;
+  sigemptyset(&pa.sa_mask);
+  if (sigaction(SIGILL, &pa, &old) != 0) return;
+  g_pauth_lr = traps(0);
+  g_cpa = traps(1);
+  sigaction(SIGILL, &old, nullptr);
+}
+
 void init() {
   const unsigned long hwcap = getauxval(AT_HWCAP);
   g_jscvt = !(hwcap & HWCAP_JSCVT);
@@ -408,11 +471,12 @@ void init() {
   // (also where the processor has PACGA: the shared cache may ask for it all the same, see emulate())
   if (getrandom(g_generic_key.data(), sizeof g_generic_key, 0) != sizeof g_generic_key)
     fatal("cannot initialize software PACGA key");
-  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_rcpc2 || g_sha3 || g_sha512 || g_dit || g_sb || g_frintts)
-    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s%s%s%s%s%s", g_jscvt ? " JSCVT" : "",
+  probe();
+  if (g_jscvt || g_address_pac || g_generic_pac || g_rcpc || g_rcpc2 || g_sha3 || g_sha512 || g_dit || g_sb || g_frintts || g_pauth_lr || g_cpa)
+    ILOG(kLoad, "software ARM64 instructions:%s%s%s%s%s%s%s%s%s%s%s%s", g_jscvt ? " JSCVT" : "",
          g_address_pac ? " address PAuth" : "", g_generic_pac ? " PACGA" : "",
          g_rcpc ? " RCpc" : "", g_rcpc2 ? " RCpc2" : "", g_sha3 ? " SHA3" : "", g_sha512 ? " SHA512" : "", g_dit ? " DIT" : "", g_sb ? " SB" : "",
-         g_frintts ? " FRINTTS" : "");
+         g_frintts ? " FRINTTS" : "", g_pauth_lr ? " PAuth_LR" : "", g_cpa ? " CPA" : "");
 }
 
 // The host lets a guest read these counters only where its kernel enables them at EL0 (CNTKCTL_EL1),
@@ -500,7 +564,7 @@ bool emulate(ucontext_t* uc) {
   }
   if (g_frintts && (insn & 0xffbe7c00u) == 0x1e284000u)  // FRINT{32,64}{Z,X} Sd/Dd
     return frintts(m, insn);
-  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512) return false;
+  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa) return false;
   if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
@@ -521,6 +585,8 @@ bool emulate(ucontext_t* uc) {
   if (g_rcpc2 && (insn & 0x3f200c00u) == 0x19000000u)
     return rcpc2(m, insn);
   if (g_address_pac && address_pac(m, insn)) return true;
+  if (g_pauth_lr && pauth_lr(m, insn)) return true;
+  if (g_cpa && cpa(m, insn)) return true;
   return rewritten_meanwhile(m.pc);
 }
 
