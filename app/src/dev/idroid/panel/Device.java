@@ -165,12 +165,17 @@ enum Device {
         return n;
     }
 
+    /** Whether the device is an iPhone (iPhone 14 or foldable iPhone Duo). */
+    boolean phone() {
+        return this == PHONE || this == DUO;
+    }
+
     /**
      * Whether the device's system is iOS, a phone's or an iPad's: with SpringBoard, the apps
      * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
      */
     boolean ios() {
-        return this == PHONE || this == DUO || this == PAD;
+        return phone() || this == PAD;
     }
 
     /** Whether the device runs tvOS, as an Apple TV and a HomeView do. */
