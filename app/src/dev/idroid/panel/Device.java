@@ -31,6 +31,24 @@ enum Device {
             new long[] {51588L, 8965061L, 2415919104L, 8388608000L},
             new long[] {14_487_942_246L, 6_388_701_698L, 10_000_000L, 10_000_000L, 300_000_000L},
             50_000_000_000L, 1170f / 2532f, 1170),
+    /**
+     * iPhone Duo (V68AP), foldable: iOS 27.2.1 (24B91034), arm64e_x1 generation with ExclaveOS.
+     * Matches Xiaomi 18 Fold outer (1168x1712) and inner (2364x1672) aspect ratios within <1%.
+     */
+    DUO("iPhone19,4", "iPhone Duo", "iPhone", "iOS", "27.2.1", "24B91034", "duo",
+            "https://updates.cdn-apple.com/2026FallFCS/a553d457-a2b6-4b9d-86f9-2f9d67631fd6/"
+                    + "iPhone19,4_27.2.1_24B91034_Restore.ipsw",
+            13445557143L,
+            new String[] {
+                    "Firmware/all_flash/DeviceTree.v68ap.im4p",
+                    "141-28395-112.dmg",
+                    "141-28400-104.dmg.aea",
+                    "141-27521-110.dmg.aea",
+                    "141-28898-100.dmg.aea"
+            },
+            new long[] {74466L, 8957299L, 2415919104L, 553648128L, 9529458688L},
+            new long[] {16_000_000_000L, 6_950_000_000L, 10_000_000L, 10_000_000L, 300_000_000L},
+            55_000_000_000L, 1398f / 2034f, 1398),
     /** Apple Watch Series 9, 41 mm. Its firmware has no OS cryptex: the shared cache is on the System volume. */
     WATCH("Watch7,1", "Apple Watch Series 9", "Apple Watch", "watchOS", "27.2", "24S118", "watch",
             "https://updates.cdn-apple.com/2026FallFCS/fullrestores/142-48899/8300757E-0764-4393-ACB8-F3B486BF7D19/"
@@ -152,7 +170,7 @@ enum Device {
      * of the App Store's kind, and room for iDroid's own daemons, which are built for it.
      */
     boolean ios() {
-        return this == PHONE || this == PAD;
+        return this == PHONE || this == DUO || this == PAD;
     }
 
     /** Whether the device runs tvOS, as an Apple TV and a HomeView do. */
@@ -195,7 +213,7 @@ enum Device {
      * from the nearest to it to the furthest.
      */
     static Device[] listed() {
-        return new Device[] {PHONE, PAD, MAC, WATCH, TV, HOMEVIEW};
+        return new Device[] {PHONE, DUO, PAD, MAC, WATCH, TV, HOMEVIEW};
     }
 
     /** Whether this device's firmware is installed (Kernel.hasFirmware, for any device; makes no directory). */

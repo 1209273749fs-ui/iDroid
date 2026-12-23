@@ -36,7 +36,7 @@ import android.view.WindowManager;
 final class MotionSensors implements SensorEventListener {
     static final int ACCELEROMETER = 1, GYRO = 2, MAGNETOMETER = 3, DEVICE_MOTION = 4,
             ORIENTATION = PanelOutbox.ORIENTATION, AMBIENT_LIGHT = PanelOutbox.AMBIENT_LIGHT,
-            COMPASS_MOTION = PanelOutbox.COMPASS_MOTION;
+            COMPASS_MOTION = PanelOutbox.COMPASS_MOTION, HINGE = PanelOutbox.HINGE;
     // 200 Hz: faster needs HIGH_SAMPLING_RATE_SENSORS (Android 12), and iOS asks 100 at most.
     private static final int FASTEST_US = 5000;
     // Debounce slower non-zero ReportInterval step-downs so brief locationd subscriber bounces
@@ -49,9 +49,10 @@ final class MotionSensors implements SensorEventListener {
     private final DisplayManager displayManager;
     private final PanelLink link;
     private final Sensor[] sensors = new Sensor[4];
+    private final Sensor hingeSensor;
     private final MotionAxes.RateGate[] gates = new MotionAxes.RateGate[4];
     private final AmbientLight light;
-    private final int[] micros = new int[8];  // what iOS last asked for each; 0: off
+    private final int[] micros = new int[9];  // what iOS last asked for each; 0: off
     private int appliedCompassUs;
     private final HandlerThread thread = new HandlerThread("motion-sensors");
     private final Handler handler;
@@ -70,6 +71,8 @@ final class MotionSensors implements SensorEventListener {
         sensors[ACCELEROMETER] = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
         sensors[GYRO] = first(Sensor.TYPE_GYROSCOPE_UNCALIBRATED, Sensor.TYPE_GYROSCOPE);
         sensors[MAGNETOMETER] = first(Sensor.TYPE_MAGNETIC_FIELD_UNCALIBRATED, Sensor.TYPE_MAGNETIC_FIELD);
+        hingeSensor = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                ? manager.getDefaultSensor(Sensor.TYPE_HINGE_ANGLE) : null;
         rotation = manager.getDefaultSensor(Sensor.TYPE_GAME_ROTATION_VECTOR);
         compassRotation = first(Sensor.TYPE_ROTATION_VECTOR, Sensor.TYPE_GEOMAGNETIC_ROTATION_VECTOR);
         compassCalMag = manager.getDefaultSensor(Sensor.TYPE_MAGNETIC_FIELD);
@@ -120,6 +123,13 @@ final class MotionSensors implements SensorEventListener {
         }
         if (sensor < 1 || sensor >= micros.length || micros[sensor] == us) return;
         if (us != 0) cachedPortraitRotation = readPortraitSensorRotation();
+        if (sensor == HINGE) {
+            if (hingeSensor == null) return;
+            if (micros[sensor] != 0) manager.unregisterListener(hingeListener, hingeSensor);
+            micros[sensor] = us;
+            if (us != 0) manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
+            return;
+        }
         if (sensor == DEVICE_MOTION) {
             if (rotation == null) return;
             if (motion != null) {
@@ -220,6 +230,7 @@ final class MotionSensors implements SensorEventListener {
         java.util.Arrays.fill(gates, null);
         manager.unregisterListener(compass);
         manager.unregisterListener(orientation);
+        manager.unregisterListener(hingeListener);
         light.off();
         appliedCompassUs = 0;
         resetCompassState();
@@ -633,6 +644,19 @@ final class MotionSensors implements SensorEventListener {
             } else {
                 link.sensor(0, ORIENTATION, cur, 0, 1);
             }
+        }
+
+        @Override
+        public void onAccuracyChanged(Sensor sensor, int accuracy) {
+        }
+    };
+
+    private final SensorEventListener hingeListener = new SensorEventListener() {
+        @Override
+        public void onSensorChanged(SensorEvent e) {
+            if (micros[HINGE] == 0) return;
+            long nanos = e.timestamp - (SystemClock.elapsedRealtimeNanos() - System.nanoTime());
+            link.sensor(nanos, HINGE, e.values[0], 0f, 0f);
         }
 
         @Override
