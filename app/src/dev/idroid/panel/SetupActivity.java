@@ -406,14 +406,14 @@ public final class SetupActivity extends Activity {
     /** Whether memory is at what the guide recommends: 8 GB (6 GB is supported on the iPhone). */
     private boolean memoryOk() {
         int sold = soldMemory();
-        return sold >= 8 || (sold == 6 && Device.current(this) == Device.PHONE);
+        return sold >= 8 || (sold == 6 && Device.current(this).phone());
     }
 
     /** The device step's memory line. */
     private String memoryText() {
         int sold = soldMemory();
         String size = sold + " GB";
-        boolean phone = Device.current(this) == Device.PHONE;
+        boolean phone = Device.current(this).phone();
         if (sold >= 8) return size;
         if (phone && sold == 6) return getString(R.string.device_memory_supported, size);
         return getString(phone && sold == 4 ? R.string.device_memory_experimental : R.string.device_memory_low, size);
