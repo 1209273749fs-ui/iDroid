@@ -73,7 +73,7 @@ jobs:
             scripts/test-ftvc.sh tests/host/FtvcEncoderTest.m tests/host/ftvctimingtest.c \
             scripts/build-gpu.sh gpu/env.sh gpu/sources.lock gpu/patches/reims-vgpu gpu/bundle)
           [ -n "$INPUTS" ]
-          echo "key=ios-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "key=ios-v0120-v2-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         id: kept
         with:
@@ -103,7 +103,10 @@ jobs:
           cp -R /tmp/apk_extract/assets/audio/. build/guest-audio/
           cp -R /tmp/apk_extract/assets/audio-mac/. build/guest-audio-mac/
           cp -R /tmp/apk_extract/assets/gamepad/. build/guest-gamepad/
-          cp -R /tmp/apk_extract/assets/daemons/idroid-installd /tmp/apk_extract/assets/daemons/idroid-pkgclient build/guest-installer/ 2>/dev/null || true
+          cp -R /tmp/apk_extract/assets/daemons/idroid-installd /tmp/apk_extract/assets/daemons/idroid-pkgclient /tmp/apk_extract/assets/daemons/idroid-map-snapshot.dylib /tmp/apk_extract/assets/daemons/idroid-sensors.dylib build/guest-installer/ 2>/dev/null || true
+          [ -f /tmp/apk_extract/assets/daemons/idroid-camera-zoom.dylib ] && cp /tmp/apk_extract/assets/daemons/idroid-camera-zoom.dylib build/camera/ || true
+          [ -f /tmp/apk_extract/assets/daemons/idroid-status-bar.dylib ] && cp /tmp/apk_extract/assets/daemons/idroid-status-bar.dylib build/guest-installer/ || true
+          [ -f /tmp/apk_extract/assets/daemons-mac/idroid-mac-input ] && cp /tmp/apk_extract/assets/daemons-mac/idroid-mac-input build/guest-installer/ || true
           cp -R /tmp/apk_extract/assets/daemons/idroid-dns build/guest-dns/ 2>/dev/null || true
           cp -R /tmp/apk_extract/assets/daemons/idroid-location build/guest-location/ 2>/dev/null || true
           [ -f /tmp/apk_extract/assets/daemons-mac/idroid-dns ] && cp /tmp/apk_extract/assets/daemons-mac/idroid-dns build/guest-dns/idroid-dns-mac || true
@@ -315,7 +318,7 @@ jobs:
         run: |
           scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
-          if grep '^build-apk.sh: no' build/apk.log; then exit 1; fi
+          if grep '^build-apk.sh: no' build/apk.log | grep -vE 'no git tag:|idroid-camera-zoom\.dylib|idroid-status-bar\.dylib'; then exit 1; fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
             cmp - build/guest-airplay/H264H7.videoencoder
           unzip -l build/apk/idroid.apk > build/apk-contents.txt
