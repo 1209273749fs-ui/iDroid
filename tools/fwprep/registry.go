@@ -577,7 +577,10 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		if duo {
 			services = append(services, hingeServices(id)...)
 		}
-		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id), lightService(id))
+		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id))
+		if !duo {
+			services = append(services, lightService(id))
+		}
 	}
 
 	services = append(services, batteryService(id))
