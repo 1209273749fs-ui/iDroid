@@ -566,9 +566,30 @@ func makeDisk(root, ikernel string) error {
 	}
 	if string(magic) != "NXSB" {
 		os.Remove(image)
-		return fmt.Errorf("newfs_apfs did not format disk0s1 (%v): %s", err, lastLines(out, 10))
+		return fmt.Errorf("newfs_apfs did not format disk0s1 (%v): %s", err, compactCrash(out))
 	}
 	return nil
+}
+
+func compactCrash(out []byte) string {
+	var parts []string
+	for _, raw := range bytes.Split(bytes.TrimSpace(out), []byte("\n")) {
+		s := strings.TrimSpace(string(raw))
+		if strings.Contains(s, "software ARM64 instructions:") ||
+			strings.Contains(s, "signal ") ||
+			strings.HasPrefix(s, "insn ") ||
+			strings.Contains(s, "fatal") ||
+			strings.Contains(s, "abort") {
+			parts = append(parts, s)
+		}
+	}
+	if len(parts) == 0 {
+		return strings.ReplaceAll(lastLines(out, 4), "\n", " | ")
+	}
+	if len(parts) > 4 {
+		parts = parts[len(parts)-4:]
+	}
+	return strings.Join(parts, " | ")
 }
 
 // disableDaemons turns off daemons backed by hardware drivers or sockets that do not exist
