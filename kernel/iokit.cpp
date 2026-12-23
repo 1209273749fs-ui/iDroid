@@ -6655,6 +6655,21 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             }
           }
           if (active_mask & kCursorLayer) update_cursor_layer(inband, ids[2], delta);
+          static std::atomic<int> swap_logs{0};
+          if (swap_logs.fetch_add(1, std::memory_order_relaxed) < 8) {
+            uint32_t w = 0, h = 0, fmt = 0;
+            if (swap.surface) {
+              iosurface::Props sp;
+              void* sbase = nullptr;
+              if (iosurface::hold(swap.surface, &sp, &sbase)) {
+                w = sp.width; h = sp.height; fmt = sp.pixel_format;
+                iosurface::unhold(swap.surface);
+              }
+            }
+            logf("iokit: SwapEnd display=%d sz=%zu delta=%zu id=%u surf=%u (%ux%u fmt=%#x) layers=%zu waits=%zu sigs=%zu",
+                 display, inband.size(), delta, swap.id, swap.surface, w, h, fmt,
+                 swap.layers.size(), swap.waits.size(), swap.signals.size());
+          }
           if (!mac || swap.surface || Composer::composes(swap) || !swap.waits.empty() || !swap.signals.empty()) {
             swap_end(std::move(swap));
           }
