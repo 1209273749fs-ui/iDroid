@@ -3268,6 +3268,9 @@ constexpr uint32_t kUsagePageAppleVendor = 0xFF00, kUsagePageAppleVendorMotion =
 constexpr uint32_t kUsageAccel = 0x03, kUsageGyro = 0x09, kUsageCompass = 0x0A;
 constexpr uint32_t kUsageCompassMotion = 0x04, kUsageDeviceMotion = 0x05,
                    kUsageCompassMotionAccessory = 0x08, kUsageDeviceOrientation = 0x8A;
+// An iPhone Duo's hinge (ported from everettjf/carryseed and tiann/iDroid#2456):
+// sensor page 0xE4 (hinge angle) and motion page 0x1D (device state / pose).
+constexpr uint32_t kUsageHingeAngle = 0xE4, kUsageDeviceState = 0x1D;
 // The AOP's ambient light sensor (tools/fwprep/registry.go lightService), on the vendor page.
 constexpr uint32_t kUsageAmbientLight = 0x04;
 // The ring/silent switch: a key of the telephony page (Ringer) on a telephony device, down
@@ -4154,6 +4157,143 @@ void compass_motion_from_host(int node_04, int node_08, const float* m, uint32_t
   enqueue_for(node_08, kUsageCompassMotionAccessory);
 }
 
+// Dual-display state for iPhone Duo (disp0 = outer panel 0, dispsec = inner panel 1).
+// Adapted from everettjf/carryseed (kernel/iokit.cpp, GPL-3.0-or-later).
+inline constexpr int kDisplays = 2;
+struct Displays {
+  std::atomic<bool> on[kDisplays];
+  std::atomic<int> shown;   // display index currently shown by the panel link
+  std::atomic<int> hinged;  // 0 = outer (shut), 1 = inner (flat), -1 = half-open (follow power)
+};
+Displays* g_displays;
+
+struct HidHingeAngleEventData {  // kIOHIDEventTypeHingeAngle, 48 bytes
+  uint32_t size, type, options;
+  uint8_t depth, reserved[3];
+  double angle, mechanical_angle, velocity;  // degrees, degrees/s
+  uint8_t state, unused[7];
+};
+static_assert(sizeof(HidHingeAngleEventData) == 48);
+
+struct LatestHinge {
+  shm::Lock lock;
+  bool have;
+  struct {
+    HidEventHeader h;
+    HidHingeAngleEventData e;
+    HidEventHeader child_h;
+    uint32_t size, type, options;
+    uint8_t depth, reserved[3];
+    uint16_t usage_page, usage;
+    uint32_t version, length;
+    uint8_t unknown[16];
+    float progress;
+    uint8_t flags;
+  } __attribute__((packed)) q;
+};
+LatestHinge* g_latest_hinge;
+
+struct DeviceStateEvent {
+  HidEventHeader h;
+  uint32_t size, type, options;
+  uint8_t depth, reserved[3];
+  uint16_t usage_page, usage;
+  uint32_t version, length;
+  uint8_t report[8];
+} __attribute__((packed));
+
+struct LatestDeviceState {
+  shm::Lock lock;
+  bool have;
+  DeviceStateEvent q;
+};
+LatestDeviceState* g_latest_state;
+
+uint8_t g_state_hinge = 0, g_state_orientation = 1;
+
+static HidService* hid_service_or_node(uint32_t page, uint32_t usage) {
+  if (HidService* d = hid_service_for(page, usage)) return d;
+  const int node = hid_node_of(page, usage);
+  return node >= 0 ? hid_service(node) : nullptr;
+}
+
+static void send_device_state(uint64_t time_ns) {
+  HidService* d = hid_service_or_node(kUsagePageAppleVendorMotion, kUsageDeviceState);
+  if (!d) return;
+  DeviceStateEvent q{};
+  q.h.timestamp = mach_time_of(d->input_time, time_ns);
+  q.h.sender = g_nodes[d->node].id;
+  q.h.event_count = 1;
+  q.size = sizeof q - sizeof q.h;
+  q.type = 1;  // kIOHIDEventTypeVendorDefined
+  q.usage_page = kUsagePageAppleVendorMotion;
+  q.usage = kUsageDeviceState;
+  q.length = sizeof q.report;
+  const uint8_t o = g_state_orientation;
+  const uint8_t report[8] = {2, o, o, o, g_state_hinge, 0, 1, 0};
+  memcpy(q.report, report, sizeof report);
+  if (g_latest_state) {
+    shm::Hold hold(g_latest_state->lock);
+    g_latest_state->q = q;
+    g_latest_state->have = true;
+  }
+  hid_enqueue(*d, &q, sizeof q);
+}
+
+static void device_state_from_hinge(double degrees, uint64_t time_ns) {
+  // Shut below 30 deg, half-open 30..149 deg, flat from 150 deg on.
+  g_state_hinge = degrees >= 150 ? 3 : degrees >= 30 ? 2 : 1;
+  if (g_displays) {
+    g_displays->hinged.store(g_state_hinge == 2 ? -1 : g_state_hinge == 1 ? 0 : 1,
+                             std::memory_order_release);
+  }
+  send_device_state(time_ns);
+}
+
+static void hinge_from_host(HidService& d, double degrees, uint64_t time_ns) {
+  static double last_degrees = 0.0;
+  static uint64_t last_ns = 0;
+  decltype(LatestHinge::q) q{};
+  q.h.timestamp = mach_time_of(d.input_time, time_ns);
+  q.h.sender = g_nodes[d.node].id;
+  q.h.event_count = 2;
+  q.e.size = sizeof q.e;
+  q.e.type = 44;  // kIOHIDEventTypeHingeAngle
+  q.e.options = 2u << 24;
+  q.e.angle = q.e.mechanical_angle = degrees;
+  q.e.state = 1;
+  q.child_h = q.h;
+  q.child_h.event_count = 1;
+  q.size = sizeof q - offsetof(decltype(q), size);
+  q.type = 1;  // kIOHIDEventTypeVendorDefined
+  q.depth = 1;
+  q.usage_page = kUsagePageAppleVendorMotion;
+  q.usage = 0x80;
+  q.length = sizeof q.unknown + sizeof q.progress + sizeof q.flags;
+  q.progress = static_cast<float>(std::clamp(degrees / 180.0, 0.0, 1.0));
+  if (last_ns && time_ns > last_ns) q.e.velocity = (degrees - last_degrees) * 1e9 / (time_ns - last_ns);
+  last_degrees = degrees;
+  last_ns = time_ns;
+  if (g_latest_hinge) {
+    shm::Hold hold(g_latest_hinge->lock);
+    g_latest_hinge->q = q;
+    g_latest_hinge->have = true;
+  }
+  hid_enqueue(d, &q, sizeof q);
+  device_state_from_hinge(degrees, time_ns);
+}
+
+static void hinge_default() {
+  if (!g_latest_hinge) return;
+  {
+    shm::Hold hold(g_latest_hinge->lock);
+    if (g_latest_hinge->have) return;
+  }
+  if (HidService* d = hid_service_or_node(kUsagePageSensor, kUsageHingeAngle)) {
+    hinge_from_host(*d, 0.0, now_ns());
+  }
+}
+
 // The host's sensors: their services' usages and the events they report.
 struct MotionSensor {
   hostlink::Sensor sensor;
@@ -4167,7 +4307,8 @@ constexpr MotionSensor kMotionSensors[] = {
     {hostlink::kOrientation, kUsagePageSensor, kUsageDeviceOrientation, 10},
     {hostlink::kAmbientLight, kUsagePageAppleVendor, kUsageAmbientLight, 12},
     {hostlink::kCompassMotion, kUsagePageAppleVendorMotion, kUsageCompassMotion, 1},
-    {hostlink::kCompassMotion, kUsagePageAppleVendorMotion, kUsageCompassMotionAccessory, 1}};
+    {hostlink::kCompassMotion, kUsagePageAppleVendorMotion, kUsageCompassMotionAccessory, 1},
+    {hostlink::kHinge, kUsagePageSensor, kUsageHingeAngle, 44}};
 
 const MotionSensor* motion_sensor_of(uint32_t page, uint32_t usage) {
   for (const auto& m : kMotionSensors)
@@ -4964,6 +5105,11 @@ void input_from_host(const hostlink::Input& in) {
           if (HidService* d = hid_service_for(m.page, m.usage))
             orientation_from_host(*d, orient, in.time_ns);
         }
+        return;
+      }
+      if (m.sensor == hostlink::kHinge) {
+        if (HidService* d = hid_service_or_node(m.page, m.usage))
+          hinge_from_host(*d, in.x, in.time_ns);
         return;
       }
       HidService* d = hid_service_for(m.page, m.usage);
@@ -5909,7 +6055,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       g_conns.at(opened)->package_fd = package_fd;
       if (conforms(g_nodes[node], "IOHIDEventService") && type == kHidFastPathClientType) {
         const MotionSensor* m = motion_sensor_of(node);
-        if (!m || (m->sensor != hostlink::kDeviceMotion && m->sensor != hostlink::kCompassMotion)) {
+        if (!m || (m->sensor != hostlink::kDeviceMotion && m->sensor != hostlink::kCompassMotion &&
+                   m->sensor != hostlink::kHinge)) {
           out.ret = kIOReturnUnsupported;
           return true;
         }
@@ -6184,7 +6331,22 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         // 0 opens, 1 closes, 2 copies the latest event into the mapping (u32 size, the
         // event), none when the host's motion sensor is not reporting within its active window.
         if (selector > 2) { out.ret = kIOReturnUnsupported; return true; }
-        if (selector == 2 && cn.fast_path) {
+        if (const MotionSensor* fm = motion_sensor_of(cn.node);
+            selector == 2 && cn.fast_path && fm && fm->sensor == hostlink::kHinge) {
+          hinge_default();
+          if (g_latest_hinge) {
+            shm::Hold hold(g_latest_hinge->lock);
+            if (g_latest_hinge->have) {
+              memcpy(cn.fast_path + 1, &g_latest_hinge->q, sizeof g_latest_hinge->q);
+              __atomic_store_n(cn.fast_path, static_cast<uint32_t>(sizeof g_latest_hinge->q),
+                               __ATOMIC_RELEASE);
+            } else {
+              __atomic_store_n(cn.fast_path, 0u, __ATOMIC_RELEASE);
+            }
+          } else {
+            __atomic_store_n(cn.fast_path, 0u, __ATOMIC_RELEASE);
+          }
+        } else if (selector == 2 && cn.fast_path) {
           const MotionSensor* m = motion_sensor_of(cn.node);
           uint64_t max_age_ns = 250000000ull;
           uint32_t rate_us = 0;
@@ -6308,7 +6470,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         }
       } else if (cls == "IOMobileFramebufferShim") {
         // The panel geometry (CLI --panel override or identity::get()). Everything else answers
-        // success with zeros.
+        // success with zeros. On iPhone Duo, disp0 is display 0 (outer) and dispsec is 1 (inner).
+        const int display = (g_nodes[cn.node].name == "dispsec") ? 1 : 0;
         if (selector == 8 && scalar_out >= 2) {  // GetDisplaySize
           oscal[0] = kPanelWidth;
           oscal[1] = kPanelHeight;
@@ -6321,11 +6484,20 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           memcpy(obytes.data(), area_in, 8);
         } else if (selector == 12 && !scalars.empty()) {  // RequestPowerChange(on)
           const bool on = scalars[0] != 0;
-          g_panel_on->store(on, std::memory_order_release);
-          hostlink::power(on);
-          if (!on) {
-            swaps_blank();
-            if (identity::mac()) hostlink::cursor_pos(0, 0, 0, 0, kPanelWidth, kPanelHeight, false);
+          if (g_displays) {
+            g_displays->on[display].store(on, std::memory_order_release);
+            const bool any_on = g_displays->on[0].load(std::memory_order_acquire) ||
+                                g_displays->on[1].load(std::memory_order_acquire);
+            g_panel_on->store(any_on, std::memory_order_release);
+          } else {
+            g_panel_on->store(on, std::memory_order_release);
+          }
+          if (display == 0) {
+            hostlink::power(on);
+            if (!on) {
+              swaps_blank();
+              if (identity::mac()) hostlink::cursor_pos(0, 0, 0, 0, kPanelWidth, kPanelHeight, false);
+            }
           }
         } else if (selector == 55 && scalars.size() == 1 && scalars[0] == 9 && inband.size() == 72) {
           // IOMobileFramebufferSetMatrix(9, m): the matrix CoreBrightness ramps for Night Shift
@@ -6338,10 +6510,11 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           }
           hostlink::color_matrix(m);
         } else if (selector == 18 && scalar_out >= 1) {  // IsMainDisplay
-          // The virtual framebuffer drives the sole built-in panel.
-          oscal[0] = 1;
+          // disp0 is the main display; dispsec (iPhone Duo inner panel) is secondary.
+          oscal[0] = display == 0;
         } else if (selector == 25 && scalar_out >= 1) {  // GetPowerState
-          oscal[0] = g_panel_on->load(std::memory_order_acquire);
+          oscal[0] = g_displays ? g_displays->on[display].load(std::memory_order_acquire)
+                                : g_panel_on->load(std::memory_order_acquire);
         } else if (selector == 74 && !scalars.empty() && scalar_out >= 2) {  // frame info: a name
           // None where nothing tells when a swap was on the glass: the compositor's timer
           // then runs free, as it does on a display that reports no timing.
@@ -6622,6 +6795,33 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           const auto& n = g_nodes[cn.node].props;
           const Value* page = n.get("PrimaryUsagePage");
           const Value* usage = n.get("PrimaryUsage");
+          const bool hinge_angle = page && page->num == kUsagePageSensor && usage && usage->num == kUsageHingeAngle;
+          const bool dev_state = page && page->num == kUsagePageAppleVendorMotion && usage && usage->num == kUsageDeviceState;
+          if (hinge_angle || dev_state) {
+            hinge_default();
+            uint8_t q[std::max(sizeof(LatestHinge::q), sizeof(DeviceStateEvent))];
+            size_t qsize = 0;
+            if (hinge_angle && g_latest_hinge) {
+              shm::Hold hold(g_latest_hinge->lock);
+              if (g_latest_hinge->have) memcpy(q, &g_latest_hinge->q, qsize = sizeof g_latest_hinge->q);
+            } else if (dev_state && g_latest_state) {
+              shm::Hold hold(g_latest_state->lock);
+              if (g_latest_state->have) memcpy(q, &g_latest_state->q, qsize = sizeof g_latest_state->q);
+            }
+            if (!qsize) { out.ret = kIOReturnNotFound; return true; }
+            if (ool_addr && ool_out) {
+              if (ool_out < qsize || !trap::copy_out(ool_addr, q, qsize)) {
+                out.ret = kIOReturnBadArgument;
+                return true;
+              }
+              out.ool_out_size = static_cast<uint32_t>(qsize);
+              return true;
+            }
+            if (inband_out < qsize) { out.ret = kIOReturnBadArgument; return true; }
+            obytes.assign(q, q + qsize);
+            inband_out = static_cast<uint32_t>(qsize);
+            return true;
+          }
           if (page && page->num == kUsagePageSensor && usage && usage->num == kUsageDeviceOrientation &&
               !scalars.empty() && scalars[0] == 10) {
             struct {
@@ -6846,6 +7046,13 @@ void set_serial(const char* serial) {
 void init() {
   g_latest_motion = shm::make<LatestMotion>();
   g_latest_compass_motion = shm::make<LatestCompassMotion>();
+  g_displays = shm::make<Displays>();
+  g_displays->on[0].store(true, std::memory_order_relaxed);
+  g_displays->on[1].store(false, std::memory_order_relaxed);
+  g_displays->shown.store(0, std::memory_order_relaxed);
+  g_displays->hinged.store(0, std::memory_order_relaxed);
+  g_latest_hinge = shm::make<LatestHinge>();
+  g_latest_state = shm::make<LatestDeviceState>();
 }
 
 }  // namespace idroid::iokit

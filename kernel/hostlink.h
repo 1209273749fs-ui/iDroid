@@ -154,8 +154,9 @@ enum Sensor : int {
   kOrientation = 5,
   kAmbientLight = 6,
   kCompassMotion = 7,
+  kHinge = 8,  // an iPhone Duo's hinge: x its angle in degrees (0 shut, 180 flat)
 };
-inline constexpr int kSensors = 7;
+inline constexpr int kSensors = 8;
 
 inline constexpr unsigned kKeyboards = 8;
 inline constexpr unsigned kMice = 8;
