@@ -674,7 +674,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		clampBacklightEDRHeadroom(&node.props)
 		// On the OLED phone the same interface is a virtual control, not a claim
 		// about the physical panel. Without it CoreBrightness ignores slider changes.
-		if lcd(dt) || strings.HasPrefix(cstr(m), "iPhone") {
+		if lcd(dt) || (strings.HasPrefix(cstr(m), "iPhone") && !duo) {
 			node.children = append(node.children, backlightService(node, id))
 		}
 	}
