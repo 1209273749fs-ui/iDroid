@@ -847,7 +847,8 @@ public final class SettingsActivity extends Activity {
     /** Localized row summaries are searchable even when their translations add no English keywords. */
     private int searchSummaryRes(int titleRes) {
         int summaryRes = 0;
-        if (titleRes == R.string.phone_pixel_perfect) summaryRes = R.string.phone_pixel_perfect_detail;
+        if (titleRes == R.string.phone_immersive) summaryRes = R.string.phone_immersive_detail;
+        else if (titleRes == R.string.phone_pixel_perfect) summaryRes = R.string.phone_pixel_perfect_detail;
         else if (titleRes == R.string.settings_dynamic_island) summaryRes = R.string.settings_dynamic_island_detail;
         else if (titleRes == R.string.safe_start) summaryRes = R.string.safe_detail;
         else if (titleRes == R.string.settings_delete_system) summaryRes = R.string.settings_delete_system_detail;
@@ -1054,6 +1055,10 @@ public final class SettingsActivity extends Activity {
             indexSetting(R.string.phone_quality,
                     "quality render scale resolution 画质 渲染 分辨率", Page.DISPLAY,
                     R.drawable.ic_ui_home_display, indigo);
+            indexSetting(R.string.phone_immersive,
+                    "tall screen immersive tall screen aspect black bars vertical room "
+                            + searchTranslations(R.string.phone_immersive_detail),
+                    Page.DISPLAY, R.drawable.ic_ui_home_display, indigo);
             indexSetting(R.string.phone_pixel_perfect,
                     "pixel perfect alignment 像素 精确 对齐", Page.DISPLAY,
                     R.drawable.ic_ui_home_display, indigo);
@@ -1559,6 +1564,14 @@ public final class SettingsActivity extends Activity {
                     v -> chooseDisplay(prefs, display, true));
             row(screen, getString(R.string.phone_quality), qualityLabel(display),
                     v -> chooseDisplay(prefs, display, false));
+            ui.switchRow(screen, getString(R.string.phone_immersive),
+                    getString(R.string.phone_immersive_detail),
+                    prefs.getBoolean(PhoneDisplay.IMMERSIVE, false),
+                    (button, checked) -> {
+                        prefs.edit().putBoolean(PhoneDisplay.IMMERSIVE, checked).apply();
+                        hint = getString(R.string.phone_next_boot);
+                        render();
+                    });
             // The default is worth knowing only while these still are; a choice just made says what it takes.
             ui.footer(screen, hint != null ? hint : getString(R.string.display_next_boot));
             ui.switchRow(group(null), getString(R.string.phone_pixel_perfect),
