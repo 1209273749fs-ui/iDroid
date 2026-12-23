@@ -2706,7 +2706,9 @@ bool prepare_picture(uint32_t swap_id, uint32_t surface_id, hostlink::Picture* p
   }
   if (is_b3a8_two_plane(lay)) {
     const auto& p0 = lay.planes[0];
-    *picture = {static_cast<const uint8_t*>(base) + p0.offset, p0.width, p0.height, p0.bytes_per_row, false};
+    *picture = {static_cast<const uint8_t*>(base) + p0.offset,
+                static_cast<uint32_t>(p0.width), static_cast<uint32_t>(p0.height),
+                p0.bytes_per_row, false};
     return true;
   }
   *picture = {static_cast<const uint8_t*>(base), w, h, lay.bytes_per_row, rgba16f};
