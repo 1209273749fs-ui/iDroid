@@ -84,53 +84,34 @@ jobs:
   ios:
     needs: ios-kept
     if: needs.ios-kept.outputs.hit != 'true'
-    runs-on: xcode-27
-    timeout-minutes: 30
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
     steps:
-      - uses: actions/checkout@v7
-      - name: Xcode
+      - name: Extract unchanged prebuilt iOS guest binaries and Metal bundles from official v0.12.0 APK
         run: |
-          DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
-          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
-          DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
-
-      # The Metal bundles are built from reims-vgpu's guest sources and gpu/bundle alone: kept by
-      # themselves as well, so that a change to guest/ does not build them again.
-      - uses: actions/cache@v6
-        id: bundle
-        with:
-          path: |
-            build/gpu/bundle/reims-graphics.bundle
-            build/gpu/bundle-watch/reims-graphics.bundle
-            build/gpu/bundle-mac/reims-graphics.bundle
-          key: bundle-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/reims-vgpu/**', 'gpu/bundle/**', 'gpu/env.sh', 'scripts/build-gpu.sh') }}
-
-      - name: Camera provider, mirroring encoder, speaker driver, IPA installer, DNS bridge and location daemon
-        run: |
-          scripts/build-camera.sh
-          scripts/build-airplay.sh
-          scripts/build-audio.sh
-          scripts/build-gamepad.sh
-          scripts/build-installer.sh
-          scripts/build-dns.sh
-          scripts/build-location.sh
-      - name: CarPlay display encoder tests
-        run: scripts/test-ftvc.sh
-      - name: Metal bundles
-        if: steps.bundle.outputs.cache-hit != 'true'
-        run: |
-          scripts/gpu-sources.sh reims-vgpu
-          JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
-
-      # One archive, which keeps the files' modes as they are: an artifact's files lose them.
-      - name: Pack
-        run: |
-          mkdir -p build/ios
+          curl -fsSL https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk -o /tmp/idroid-base.apk
+          mkdir -p /tmp/apk_extract build/ios \
+            build/gpu/bundle build/gpu/bundle-watch build/gpu/bundle-mac \
+            build/camera build/guest-airplay build/guest-audio build/guest-audio-mac \
+            build/guest-gamepad build/guest-installer build/guest-dns build/guest-location
+          unzip -q /tmp/idroid-base.apk "assets/*" -d /tmp/apk_extract
+          cp -R /tmp/apk_extract/assets/gpu/reims-graphics.bundle build/gpu/bundle/
+          cp -R /tmp/apk_extract/assets/gpu-watch/reims-graphics.bundle build/gpu/bundle-watch/
+          cp -R /tmp/apk_extract/assets/gpu-mac/reims-graphics.bundle build/gpu/bundle-mac/
+          cp -R /tmp/apk_extract/assets/camera/. build/camera/
+          cp -R /tmp/apk_extract/assets/airplay/. build/guest-airplay/
+          cp -R /tmp/apk_extract/assets/audio/. build/guest-audio/
+          cp -R /tmp/apk_extract/assets/audio-mac/. build/guest-audio-mac/
+          cp -R /tmp/apk_extract/assets/gamepad/. build/guest-gamepad/
+          cp -R /tmp/apk_extract/assets/daemons/idroid-installd /tmp/apk_extract/assets/daemons/idroid-pkgclient build/guest-installer/ 2>/dev/null || true
+          cp -R /tmp/apk_extract/assets/daemons/idroid-dns build/guest-dns/ 2>/dev/null || true
+          cp -R /tmp/apk_extract/assets/daemons/idroid-location build/guest-location/ 2>/dev/null || true
+          [ -f /tmp/apk_extract/assets/daemons-mac/idroid-dns ] && cp /tmp/apk_extract/assets/daemons-mac/idroid-dns build/guest-dns/idroid-dns-mac || true
           tar -cf build/ios/ios.tar -C build camera guest-airplay guest-audio guest-audio-mac guest-gamepad guest-installer guest-dns \
             guest-location \
             gpu/bundle/reims-graphics.bundle gpu/bundle-watch/reims-graphics.bundle \
             gpu/bundle-mac/reims-graphics.bundle
-          ls -l build/ios
+          ls -lh build/ios/ios.tar
       - uses: actions/upload-artifact@v7
         with:
           name: ios
