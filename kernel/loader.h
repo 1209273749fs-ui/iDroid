@@ -19,6 +19,8 @@ struct SharedCache {
 extern SharedCache g_cache;
 extern uint32_t g_platform;  // LC_BUILD_VERSION platform: 1 macOS, 2 iOS
 inline bool is_macos() { return g_platform == 1; }
+// CPU_SUBTYPE_ARM64E (2), or 12 when the shared cache is arm64e_x1 (iPhone Duo).
+int32_t cpu_subtype();
 
 // (device, inode) -> guest path for the files the kernel opened itself (fsgetpath).
 void register_file(uint64_t dev, uint64_t ino, const char* guest_path);

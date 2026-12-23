@@ -82,10 +82,14 @@ vm::Range g_corecrypto;  // code that checks its own bytes: never rewritten
 uint64_t g_pacga_sites;
 std::atomic_flag g_pacga_lock = ATOMIC_FLAG_INIT;
 
+constexpr char kArm64e[] = "dyld_shared_cache_arm64e";
+constexpr char kArm64eX1[] = "dyld_shared_cache_arm64e_x1";
+const char* g_cache_name = kArm64e;
+
 // The cache's main file as the guest names it: in g_cache_dir, wherever that is.
 const char* cache_guest_path() {
   static char p[320];
-  snprintf(p, sizeof p, "%s/dyld_shared_cache_arm64e", g_cache_dir);
+  snprintf(p, sizeof p, "%s/%s", g_cache_dir, g_cache_name);
   return p;
 }
 char g_wr_files[kMaxWrFiles][path::kMax];
@@ -125,8 +129,9 @@ uint32_t be32(const uint8_t* p) { return (uint32_t(p[0]) << 24) | (uint32_t(p[1]
 uint64_t be64(const uint8_t* p) { return (uint64_t(be32(p)) << 32) | be32(p + 4); }
 
 bool is_cache_file(const char* name) {
-  static const char kPrefix[] = "dyld_shared_cache_arm64e";
-  if (strncmp(name, kPrefix, sizeof kPrefix - 1) != 0) return false;
+  if (g_cache_name == kArm64eX1 && strcmp(name, "dyld_shared_cache_arm64e_x1.idroid-islands") == 0) return true;
+  size_t n = strlen(g_cache_name);
+  if (strncmp(name, g_cache_name, n) != 0 || (name[n] != '\0' && name[n] != '.')) return false;
   const char* dot = strrchr(name, '.');
   if (!dot) return true;
   return strcmp(dot, ".atlas") != 0 && strcmp(dot, ".symbols") != 0 &&
@@ -975,6 +980,8 @@ const char* cache_region_path(const char* name, uint64_t lo, uint64_t hi, uint64
   return name;
 }
 
+int32_t cpu_subtype() { return g_cache_name == kArm64eX1 ? 12 : 2; }
+
 const char* shared_cache_dir() {
   // iOS keeps the cache in the OS cryptex; watchOS keeps it on System; macOS uses System/Library/dyld.
   static const char* const kDirs[] = {
@@ -987,9 +994,14 @@ const char* shared_cache_dir() {
   if (found) return found;
   for (const char* d : kDirs) {
     char guest[path::kMax], host[path::kMax];
-    int glen = snprintf(guest, sizeof guest, "%s/dyld_shared_cache_arm64e", d);
-    if (glen < 0 || static_cast<size_t>(glen) >= sizeof guest) continue;
-    if (path::resolve(guest, true, host) == 0 && access(host, R_OK) == 0) return found = d;
+    for (const char* name : {kArm64e, kArm64eX1}) {
+      int glen = snprintf(guest, sizeof guest, "%s/%s", d, name);
+      if (glen < 0 || static_cast<size_t>(glen) >= sizeof guest) continue;
+      if (path::resolve(guest, true, host) == 0 && access(host, R_OK) == 0) {
+        g_cache_name = name;
+        return found = d;
+      }
+    }
   }
   return found = kDirs[0];
 }
@@ -1009,12 +1021,12 @@ void map_shared_cache(const char* guest_dir) {
   DIR* d = opendir(host);
   if (!d) fatal("cache dir %s: %s", host, strerror(errno));
   char main_path[path::kMax];
-  int mlen = snprintf(main_path, sizeof main_path, "%s/dyld_shared_cache_arm64e", host);
+  int mlen = snprintf(main_path, sizeof main_path, "%s/%s", host, g_cache_name);
   if (mlen < 0 || static_cast<size_t>(mlen) >= sizeof main_path) fatal("cache dir %s too long", host);
   map_cache_file(main_path, true);
   if (!g_cache.base) fatal("no shared cache at %s", main_path);
   while (dirent* e = readdir(d)) {
-    if (!is_cache_file(e->d_name) || strcmp(e->d_name, "dyld_shared_cache_arm64e") == 0) continue;
+    if (!is_cache_file(e->d_name) || strcmp(e->d_name, g_cache_name) == 0) continue;
     char p[path::kMax];
     int plen = snprintf(p, sizeof p, "%s/%s", host, e->d_name);
     if (plen < 0 || static_cast<size_t>(plen) >= sizeof p) fatal("cache path %s/%s too long", host, e->d_name);
@@ -1023,19 +1035,19 @@ void map_shared_cache(const char* guest_dir) {
   g_cache_metal = needs_metal();
   if (g_cache_metal) {
     // An iPad's QuartzCore is the phone's, at the phone's addresses (restore_metal_compositor
-    // looks before it writes). macOS has no CPU-only QuartzCore patches to undo.
-    if (identity::ios()) restore_metal_compositor();
-    else if (!identity::mac())
+    // looks before it writes). macOS and arm64e_x1 have no CPU-only QuartzCore patches to undo.
+    if (g_cache_name == kArm64e && identity::ios()) restore_metal_compositor();
+    else if (g_cache_name == kArm64e && !identity::mac())
       apply_cache_words(host, gpu::kept_from("backboardd") ? "idroid-restore-apps" : "idroid-restore");
   }
   // Even GPU-backed extensions send their snapshots to the CPU window server.
-  if (identity::ios() && (!gpu::present() || gpu::kept_from("backboardd"))) {
+  if (g_cache_name == kArm64e && identity::ios() && (!gpu::present() || gpu::kept_from("backboardd"))) {
     apply_cache_words(host, "idroid-cpu");
   }
-  if (identity::ios()) apply_cache_words(host, "idroid-always");
+  if (g_cache_name == kArm64e && identity::ios()) apply_cache_words(host, "idroid-always");
   g_cache_cpu_apps = needs_cpu_apps();
-  if (g_cache_cpu_apps) apply_cache_words(host, "idroid-cpu-apps");
-  if (identity::phone()) set_counter_rate();
+  if (g_cache_name == kArm64e && g_cache_cpu_apps) apply_cache_words(host, "idroid-cpu-apps");
+  if (g_cache_name == kArm64e && identity::phone()) set_counter_rate();
   std::vector<vm::Range> tsd_text;
   patch_shared_cache_fast_svc(tsd_text);
   make_dynamic_region(guest_dir);
@@ -1243,7 +1255,8 @@ static bool read_macho_header(int fd, const char* guest_path, uint64_t& base, ui
       if (be32(arch.data()) != 0x0100000C) continue;
       uint64_t off = wide ? be64(arch.data() + 8) : be32(arch.data() + 8);
       uint64_t size = wide ? be64(arch.data() + 16) : be32(arch.data() + 12);
-      bool arm64e = (be32(arch.data() + 4) & 0x00ffffff) == 2;
+      uint32_t sub = be32(arch.data() + 4) & 0x00ffffff;
+      bool arm64e = sub == 2 || sub == 12;
       if ((!found || arm64e) && off <= file_size && size <= file_size - off) {
         base = off;
         limit = size;
