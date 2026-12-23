@@ -6814,15 +6814,14 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                 out.ret = kIOReturnBadArgument;
                 return true;
               }
-              out.ool_out_size = static_cast<uint32_t>(qsize);
-              return true;
+              ool_written = qsize;
+              inband_out = 0;
+            } else {
+              if (inband_out < qsize) { out.ret = kIOReturnBadArgument; return true; }
+              inband_out = static_cast<uint32_t>(qsize);
+              memcpy(obytes.data(), q, qsize);
             }
-            if (inband_out < qsize) { out.ret = kIOReturnBadArgument; return true; }
-            obytes.assign(q, q + qsize);
-            inband_out = static_cast<uint32_t>(qsize);
-            return true;
-          }
-          if (page && page->num == kUsagePageSensor && usage && usage->num == kUsageDeviceOrientation &&
+          } else if (page && page->num == kUsagePageSensor && usage && usage->num == kUsageDeviceOrientation &&
               !scalars.empty() && scalars[0] == 10) {
             struct {
               HidEventHeader h;
