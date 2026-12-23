@@ -26,8 +26,15 @@ var panels = map[string][3]int{
 	"Watch7,2": {396, 484, 326}, "Watch7,4": {396, 484, 326}, // Series 9, 45 mm
 	"Watch7,5":       {410, 502, 338},   // Ultra 2
 	"MacBookAir10,1": {2560, 1600, 227}, // MacBook Air 13" M1
+	// iPhone Duo (V68AP) outer panel
+	"iPhone19,4": {1398, 2034, 460},
 	// iPad mini (6th generation)
 	"iPad14,1": {1488, 2266, 326}, "iPad14,2": {1488, 2266, 326},
+}
+
+// Second built-in panel (inner folding display), by model.
+var panels2 = map[string][2]int{
+	duoDevice: {2007, 2853},
 }
 
 // writeIdentity writes or removes the identity beside the registry in dir, which is
@@ -70,6 +77,9 @@ func writeIdentity(dir string, dt *dtNode) error {
 	if p, ok := panels[model]; ok {
 		lines = append(lines, fmt.Sprintf("panel_width=%d", p[0]), fmt.Sprintf("panel_height=%d", p[1]),
 			fmt.Sprintf("panel_ppi=%d", p[2]))
+	}
+	if p2, ok := panels2[model]; ok {
+		lines = append(lines, fmt.Sprintf("panel2_width=%d", p2[0]), fmt.Sprintf("panel2_height=%d", p2[1]))
 	}
 	return writeFileAtomic(path, []byte(strings.Join(lines, "\n")+"\n"))
 }

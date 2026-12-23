@@ -398,18 +398,20 @@ class DisplayOut {
       const int lock_fence = fence >= 0 ? dup(fence) : -1;
       if (AHardwareBuffer_lock(buffer, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, lock_fence, nullptr, &vaddr) == 0 && vaddr) {
         const auto* px = static_cast<const uint32_t*>(vaddr);
-        int nz = 0;
-        uint32_t sample = 0;
+        int nz = 0, rgb_nz = 0;
+        uint32_t sample = 0, rgb_sample = 0;
         for (int gy = 1; gy <= 4; ++gy) {
           const uint32_t y = d.height * gy / 5;
           for (int gx = 1; gx <= 4; ++gx) {
             const uint32_t x = d.width * gx / 5;
             const uint32_t c = px[static_cast<size_t>(y) * d.stride + x];
             if (c) { ++nz; if (!sample) sample = c; }
+            if (c & 0x00ffffffu) { ++rgb_nz; if (!rgb_sample) rgb_sample = c; }
           }
         }
         AHardwareBuffer_unlock(buffer, nullptr);
-        say_("the display: frame %u sample (%ux%u): %d/16 nonzero, first=%#010x", seq, d.width, d.height, nz, sample);
+        say_("the display: frame %u sample (%ux%u): %d/16 nonzero (%#010x), %d/16 nonblack (%#010x)",
+             seq, d.width, d.height, nz, sample, rgb_nz, rgb_sample);
       } else {
         if (lock_fence >= 0) close(lock_fence);
         say_("the display: frame %u lock failed", seq);

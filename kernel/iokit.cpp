@@ -120,6 +120,40 @@ constexpr int32_t kIOReturnNoSpace = static_cast<int32_t>(0xe00002db);
 #define kPanelHeight (g_panel_height ? g_panel_height : identity::get().panel_height)
 #define kPanelPpi (g_panel_ppi ? g_panel_ppi : identity::get().panel_ppi)
 
+inline uint32_t panel_width(int display) {
+  return display == 1 && identity::get().panel2_width ? identity::get().panel2_width : kPanelWidth;
+}
+inline uint32_t panel_height(int display) {
+  return display == 1 && identity::get().panel2_height ? identity::get().panel2_height : kPanelHeight;
+}
+
+// Dual-display state for iPhone Duo (disp0 = outer panel 0, dispsec = inner panel 1).
+// Adapted from everettjf/carryseed (kernel/iokit.cpp, GPL-3.0-or-later).
+inline constexpr int kDisplays = 2;
+struct Displays {
+  std::atomic<bool> on[kDisplays];
+  std::atomic<int> shown;   // display index currently shown by the panel link
+  std::atomic<int> hinged;  // 0 = outer (shut), 1 = inner (flat), -1 = half-open (follow power)
+};
+Displays* g_displays;
+
+inline bool shows(int display) {
+  if (!g_displays || display < 0 || display >= kDisplays) return true;
+  const int cur = g_displays->shown.load(std::memory_order_acquire);
+  const int hinged = g_displays->hinged.load(std::memory_order_acquire);
+  if (display == cur) return true;
+  if (!g_displays->on[display].load(std::memory_order_acquire)) return false;
+  if (hinged >= 0 && g_displays->on[hinged].load(std::memory_order_acquire)) {
+    if (display != hinged) return false;
+  } else if (hinged < 0 && g_displays->on[cur].load(std::memory_order_acquire)) {
+    return false;
+  }
+  g_displays->shown.store(display, std::memory_order_release);
+  logf("framebuffer: active display switched to %d (%ux%u, hinged=%d)",
+       display, panel_width(display), panel_height(display), hinged);
+  return true;
+}
+
 // ---- values (OSObject trees) ---------------------------------------------------------------
 
 struct DictEntry;
@@ -2645,6 +2679,7 @@ struct SwapLayer {
 struct Swap {
   uint32_t id = 0;
   uint32_t surface = 0;
+  int display = 0;
   std::vector<SwapLayer> layers;  // bottom first
   std::vector<SwapEvent> waits, signals;
   uint64_t queued_ns = 0;  // when SwapEnd gave it, CLOCK_MONOTONIC: the host times the frame from it
@@ -2954,7 +2989,7 @@ void* show_swaps(void*) {
   // can run on a guest worker that will later take unrelated work.
   pthread_setname_np(pthread_self(), "display-swap");
   setpriority(PRIO_PROCESS, 0, -8);
-  std::vector<SwapEvent> shown;  // the signals of the swap on the glass
+  std::vector<SwapEvent> on_glass[kDisplays];  // the signals of the swap on each display's glass
   bool settle = false;
   for (;;) {
     Swap swap;
@@ -2976,12 +3011,25 @@ void* show_swaps(void*) {
       swap = std::move(g_swaps.front());
       g_swaps.pop_front();
     }
+    const int disp = (swap.display >= 0 && swap.display < kDisplays) ? swap.display : 0;
+    std::vector<SwapEvent>& shown = on_glass[disp];
     if (swap.blank) {
       // The GPU's host shows the surface no longer, so the compositor may let go of it
       // and any pending release signals from the previous swap can fire immediately.
-      if (g_front_on_host.exchange(false)) gpu::present_surface(0);
+      if ((!g_displays || disp == g_displays->shown.load(std::memory_order_acquire)) &&
+          g_front_on_host.exchange(false))
+        gpu::present_surface(0);
       for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
       shown.clear();
+      continue;
+    }
+    if (!shows(disp)) {
+      for (const SwapEvent& e : swap.waits)
+        if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap.id, e);
+      if (swap.held) iosurface::unhold(swap.surface);
+      for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
+      shown.clear();
+      for (const SwapEvent& e : swap.signals) gpu::event_signal(e.name, e.value);
       continue;
     }
     const bool trace_frames = log_on(Log::kFrames);
@@ -4179,16 +4227,6 @@ void compass_motion_from_host(int node_04, int node_08, const float* m, uint32_t
   enqueue_for(node_04, kUsageCompassMotion);
   enqueue_for(node_08, kUsageCompassMotionAccessory);
 }
-
-// Dual-display state for iPhone Duo (disp0 = outer panel 0, dispsec = inner panel 1).
-// Adapted from everettjf/carryseed (kernel/iokit.cpp, GPL-3.0-or-later).
-inline constexpr int kDisplays = 2;
-struct Displays {
-  std::atomic<bool> on[kDisplays];
-  std::atomic<int> shown;   // display index currently shown by the panel link
-  std::atomic<int> hinged;  // 0 = outer (shut), 1 = inner (flat), -1 = half-open (follow power)
-};
-Displays* g_displays;
 
 struct HidHingeAngleEventData {  // kIOHIDEventTypeHingeAngle, 48 bytes
   uint32_t size, type, options;
@@ -6495,15 +6533,16 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         // The panel geometry (CLI --panel override or identity::get()). Everything else answers
         // success with zeros. On iPhone Duo, disp0 is display 0 (outer) and dispsec is 1 (inner).
         const int display = (g_nodes[cn.node].name == "dispsec") ? 1 : 0;
+        const uint32_t pw = panel_width(display), ph = panel_height(display);
         if (selector == 8 && scalar_out >= 2) {  // GetDisplaySize
-          oscal[0] = kPanelWidth;
-          oscal[1] = kPanelHeight;
+          oscal[0] = pw;
+          oscal[1] = ph;
         } else if (selector == 28 && scalar_out >= 1) {  // GetDotPitch
           oscal[0] = kPanelPpi;
         } else if (selector == 29 && inband_out >= 8) {  // GetDisplayArea: inches, {height, width}
           const uint32_t ppi = kPanelPpi ? kPanelPpi : 227;
-          float area_in[2] = {static_cast<float>(kPanelHeight) / ppi,
-                              static_cast<float>(kPanelWidth) / ppi};
+          float area_in[2] = {static_cast<float>(ph) / ppi,
+                              static_cast<float>(pw) / ppi};
           memcpy(obytes.data(), area_in, 8);
         } else if (selector == 12 && !scalars.empty()) {  // RequestPowerChange(on)
           const bool on = scalars[0] != 0;
@@ -7085,9 +7124,9 @@ void init() {
   g_latest_compass_motion = shm::make<LatestCompassMotion>();
   g_displays = shm::make<Displays>();
   g_displays->on[0].store(true, std::memory_order_relaxed);
-  g_displays->on[1].store(false, std::memory_order_relaxed);
+  g_displays->on[1].store(true, std::memory_order_relaxed);
   g_displays->shown.store(0, std::memory_order_relaxed);
-  g_displays->hinged.store(0, std::memory_order_relaxed);
+  g_displays->hinged.store(-1, std::memory_order_relaxed);
   g_latest_hinge = shm::make<LatestHinge>();
   g_latest_state = shm::make<LatestDeviceState>();
 }

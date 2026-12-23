@@ -255,6 +255,8 @@ final class Gpu {
                     int[] panel = panel(home);
                     if (panel != null)
                         Collections.addAll(cmd, "--mode", panel[0] + "x" + panel[1]);
+                    else if (device == Device.DUO)
+                        Collections.addAll(cmd, "--mode", "1398x2034");
                 }
                 if (a.probe != Probe.SERVICES) Collections.addAll(cmd, "--display", libs + "/libidroidrelay.so");
                 String socket = newSocket(false);
