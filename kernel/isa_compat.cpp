@@ -19,6 +19,7 @@
 #include <cstring>
 #include <new>
 
+#include "cssc.h"
 #include "loader.h"
 #include "lock.h"
 #include "log.h"
@@ -564,6 +565,7 @@ bool emulate(ucontext_t* uc) {
   }
   if (g_frintts && (insn & 0xffbe7c00u) == 0x1e284000u)  // FRINT{32,64}{Z,X} Sd/Dd
     return frintts(m, insn);
+  if (emulate_cssc(insn, m)) return true;
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa) return false;
   if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
