@@ -264,6 +264,9 @@ final class Kernel {
             cmd.add(macPanelSpec);
             cmd.add("--touch-rotate");
             cmd.add("0");
+        } else if (device == Device.DUO && !extra.contains("--panel")) {
+            cmd.add("--panel");
+            cmd.add("1398x2034");
         }
         boolean cpuDisplay = gpu.isEmpty() || gpu.contains("--gpu-only");
         if (cpuDisplay && !safe && program.isEmpty() && !Gpu.cpuAllowed(c, home)

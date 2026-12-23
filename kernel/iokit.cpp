@@ -2655,7 +2655,23 @@ struct Swap {
 // How long a swap waits for its picture before it is shown as it is.
 constexpr uint32_t kSwapWaitMs = 1000;
 
+bool is_b3a8_two_plane(const iosurface::Props& lay) {
+  return lay.pixel_format == 0x62336138 && lay.plane_count >= 1 && lay.plane_count <= 2 &&
+         lay.planes[0].bytes_per_element == 4 && lay.planes[0].element_width == 1 &&
+         lay.planes[0].element_height == 1;
+}
+
 bool valid_picture_layout(const iosurface::Props& lay) {
+  if (is_b3a8_two_plane(lay)) {
+    const auto& p0 = lay.planes[0];
+    const uint32_t w = p0.width, h = p0.height;
+    const uint64_t row_bytes = uint64_t{w} * 4;
+    uint64_t tail_rows = 0;
+    return w && h && w <= 8192 && h <= 8192 && p0.bytes_per_row >= row_bytes &&
+           !__builtin_mul_overflow(uint64_t{h - 1}, p0.bytes_per_row, &tail_rows) &&
+           p0.offset <= lay.alloc_size && tail_rows <= lay.alloc_size - p0.offset &&
+           row_bytes <= lay.alloc_size - p0.offset - tail_rows;
+  }
   const uint32_t w = static_cast<uint32_t>(lay.width), h = static_cast<uint32_t>(lay.height);
   const bool rgba16f = lay.pixel_format == 0x52476841 && lay.bytes_per_element == 8;  // RGhA
   const uint64_t bpp = rgba16f ? 8 : 4;
@@ -2687,6 +2703,11 @@ bool prepare_picture(uint32_t swap_id, uint32_t surface_id, hostlink::Picture* p
          lay.element_width, lay.element_height, static_cast<unsigned long long>(lay.alloc_size));
     iosurface::unhold(surface_id);
     return false;
+  }
+  if (is_b3a8_two_plane(lay)) {
+    const auto& p0 = lay.planes[0];
+    *picture = {static_cast<const uint8_t*>(base) + p0.offset, p0.width, p0.height, p0.bytes_per_row, false};
+    return true;
   }
   *picture = {static_cast<const uint8_t*>(base), w, h, lay.bytes_per_row, rgba16f};
   return true;
