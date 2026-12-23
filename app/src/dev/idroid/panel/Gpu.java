@@ -814,6 +814,9 @@ final class Gpu {
                 "--system-env", "CA_DISABLE_BACKDROP_COMPUTE=1",
                 "--system-env", "CA_DISABLE_COMPUTE_COPY_BASE_MIP=1",
                 "--system-env", "CA_DISABLE_COMPUTE_DOWNSAMPLE_BLUR=1");
+        if (device == Device.DUO) {
+            Collections.addAll(o, "--system-env", "CA_DISABLE_DETACHED=1");
+        }
     }
 
     private static List<String> options(Context c, File home, String socket, Device device, Attempt a, boolean enableCamera) {

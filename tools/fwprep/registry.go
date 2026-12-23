@@ -1154,7 +1154,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-2\n"
+const duoRegistryVersion = "duo-3\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
@@ -1392,6 +1392,17 @@ func writeFileAtomicWithXattrs(path string, data []byte, mode os.FileMode, xattr
 	return os.Rename(tmp.Name(), path)
 }
 
+// What MobileGestalt keeps of its answers on the Data volume. Dropping it when the
+// registry is rebuilt forces iOS to re-evaluate the updated display/sensor registry.
+const gestaltCacheRel = "private/var/containers/Shared/SystemGroup/systemgroup.com.apple.mobilegestaltcache/Library/Caches/com.apple.MobileGestalt.plist"
+
+func dropGestaltCache(root string) error {
+	if err := os.Remove(filepath.Join(root, gestaltCacheRel)); err != nil && !os.IsNotExist(err) {
+		return err
+	}
+	return nil
+}
+
 func registryCmd(args []string) error {
 	fl := flag.NewFlagSet("registry", flag.ExitOnError)
 	root := fl.String("root", "", "the root whose registry to make again if an older fwprep made it")
@@ -1404,6 +1415,9 @@ func registryCmd(args []string) error {
 		made, err := refreshRegistry(*root, fl.Arg(0))
 		if made {
 			fmt.Println("registry: made again")
+			if err == nil {
+				err = dropGestaltCache(*root)
+			}
 		}
 		return err
 	}

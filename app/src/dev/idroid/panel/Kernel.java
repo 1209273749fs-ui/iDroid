@@ -621,15 +621,16 @@ final class Kernel {
 
     /** Finish a requested restart even if its activity goes away while the guest stops. */
     static synchronized void restartPhone(Context c) {
-        if (Device.current(c) != Device.PHONE || !hasFirmware(c)) return;
-        switchTo(c, Device.PHONE);
+        Device current = Device.current(c);
+        if (!current.phone() || !hasFirmware(c)) return;
+        switchTo(c, current);
         boot(c);
     }
 
     /** Accept a delayed package reboot only while its original guest boot still owns it. */
     static synchronized boolean restartPhoneIfCurrent(Context c, int expectedGeneration) {
         synchronized (bootLock) {
-            if (generation != expectedGeneration || Device.current(c) != Device.PHONE
+            if (generation != expectedGeneration || !Device.current(c).phone()
                     || !hasFirmware(c)) return false;
             ++generation;  // claim the request before an end watcher can advance this boot
         }
@@ -640,7 +641,7 @@ final class Kernel {
     /** Recheck the confirmed boot under the switch lock. The Home signal can beat its observer. */
     static synchronized boolean restartWaitingPhone(Context c, BootStats expected) {
         if (expected == null || expected != stats || process == null || process != expected.child
-                || Device.current(c) != Device.PHONE || !hasFirmware(c)) return false;
+                || !Device.current(c).phone() || !hasFirmware(c)) return false;
         String report = BootDiagnostics.summary(c, expected);
         if (expected.waiting(android.os.SystemClock.elapsedRealtime()) == null || HomeReady.isSince(c, 0))
             return false;

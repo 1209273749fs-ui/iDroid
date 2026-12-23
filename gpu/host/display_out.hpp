@@ -391,7 +391,7 @@ class DisplayOut {
       if (ok) sent_.insert(id);
     }
     const uint32_t seq = ++seq_;
-    if (seq == 1 || seq == 5 || seq == 20 || seq == 50) {
+    if (seq == 1 || seq == 20 || seq == 200 || seq == 1000) {
       AHardwareBuffer_Desc d = {};
       AHardwareBuffer_describe(buffer, &d);
       void* vaddr = nullptr;
@@ -400,17 +400,17 @@ class DisplayOut {
         const auto* px = static_cast<const uint32_t*>(vaddr);
         int nz = 0, rgb_nz = 0;
         uint32_t sample = 0, rgb_sample = 0;
-        for (int gy = 1; gy <= 4; ++gy) {
-          const uint32_t y = d.height * gy / 5;
-          for (int gx = 1; gx <= 4; ++gx) {
-            const uint32_t x = d.width * gx / 5;
+        for (int gy = 1; gy <= 5; ++gy) {
+          const uint32_t y = d.height * gy / 6;
+          for (int gx = 1; gx <= 5; ++gx) {
+            const uint32_t x = d.width * gx / 6;
             const uint32_t c = px[static_cast<size_t>(y) * d.stride + x];
             if (c) { ++nz; if (!sample) sample = c; }
             if (c & 0x00ffffffu) { ++rgb_nz; if (!rgb_sample) rgb_sample = c; }
           }
         }
         AHardwareBuffer_unlock(buffer, nullptr);
-        say_("the display: frame %u sample (%ux%u): %d/16 nonzero (%#010x), %d/16 nonblack (%#010x)",
+        say_("the display: frame %u sample (%ux%u): %d/25 nonzero (%#010x), %d/25 nonblack (%#010x)",
              seq, d.width, d.height, nz, sample, rgb_nz, rgb_sample);
       } else {
         if (lock_fence >= 0) close(lock_fence);

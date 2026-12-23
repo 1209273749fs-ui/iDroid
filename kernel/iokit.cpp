@@ -137,6 +137,8 @@ struct Displays {
 };
 Displays* g_displays;
 
+std::atomic<uint32_t> g_display_surface[kDisplays]{};
+
 inline bool shows(int display) {
   if (!g_displays || display < 0 || display >= kDisplays) return true;
   const int cur = g_displays->shown.load(std::memory_order_acquire);
@@ -151,6 +153,7 @@ inline bool shows(int display) {
   g_displays->shown.store(display, std::memory_order_release);
   logf("framebuffer: active display switched to %d (%ux%u, hinged=%d)",
        display, panel_width(display), panel_height(display), hinged);
+  hostlink::power(true);
   return true;
 }
 
@@ -3023,6 +3026,7 @@ void* show_swaps(void*) {
       shown.clear();
       continue;
     }
+    if (swap.surface) g_display_surface[disp].store(swap.surface, std::memory_order_relaxed);
     if (!shows(disp)) {
       for (const SwapEvent& e : swap.waits)
         if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap.id, e);
@@ -3112,27 +3116,62 @@ void release_swaps(std::vector<Swap>& swaps) {
   swaps.clear();
 }
 
-// The panel is turned off: queued eventless swaps are dropped (nothing would see them),
-// evented ones still run, then it shows no surface.
-void swaps_blank() {
+// Display `display` is turned off: queued eventless swaps for that display are dropped
+// (nothing would see them), evented ones still run, then it shows no surface.
+void swaps_blank(int display = 0) {
   std::vector<Swap> dropped;
   bool pushed = false;
   {
     std::lock_guard<std::mutex> hold(g_swaps_lock);
     if (g_swaps_pid != getpid()) return;  // no swap of this process went to the GPU's host
-    while (!g_swaps.empty() && is_eventless_swap(g_swaps.back())) {
+    while (!g_swaps.empty() && g_swaps.back().display == display && is_eventless_swap(g_swaps.back())) {
       dropped.push_back(std::move(g_swaps.back()));
       g_swaps.pop_back();
     }
-    if (g_swaps.empty() || !g_swaps.back().blank) {
+    if (g_swaps.empty() || !g_swaps.back().blank || g_swaps.back().display != display) {
       Swap blank;
       blank.blank = true;
+      blank.display = display;
       g_swaps.push_back(std::move(blank));
       pushed = true;
     }
   }
   if (pushed) g_swaps_changed.notify_one();
   release_swaps(dropped);
+}
+
+// Display `d` is switched on or off. On dual-display iPhone Duo, turning off the outer
+// display while the inner display is on switches the shown display rather than telling
+// Android's PanelView to hide the display layer.
+void display_power(int d, bool on) {
+  if (d < 0 || d >= kDisplays) d = 0;
+  if (g_displays) {
+    g_displays->on[d].store(on, std::memory_order_release);
+    const bool any_on = g_displays->on[0].load(std::memory_order_acquire) ||
+                        g_displays->on[1].load(std::memory_order_acquire);
+    g_panel_on->store(any_on, std::memory_order_release);
+    const int shown = g_displays->shown.load(std::memory_order_acquire);
+    const int hinged = g_displays->hinged.load(std::memory_order_acquire);
+    int want = shown;
+    if (!on && d == shown && d != hinged && g_displays->on[1 - d].load(std::memory_order_acquire)) {
+      want = 1 - d;
+    }
+    if (want != shown) {
+      g_displays->shown.store(want, std::memory_order_release);
+      logf("framebuffer: active display switched to %d (%ux%u, power)",
+           want, panel_width(want), panel_height(want));
+      hostlink::power(g_displays->on[want].load(std::memory_order_acquire));
+    } else if (d == shown) {
+      hostlink::power(on);
+    }
+  } else {
+    g_panel_on->store(on, std::memory_order_release);
+    hostlink::power(on);
+  }
+  if (!on) {
+    swaps_blank(d);
+    if (d == 0 && identity::mac()) hostlink::cursor_pos(0, 0, 0, 0, kPanelWidth, kPanelHeight, false);
+  }
 }
 
 // The event a port of the caller's names in a swap's state: 0 where it is none of the GPU's.
@@ -3521,7 +3560,9 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   // A contact that begins at the rim of the sensor is a finger coming in over the edge
   // of the glass; the sensor says so, and edge swipes (Home, Control Center, back) are
   // only recognized for touches that began that way. 2 mm of the panel count as the rim.
-  const float kRimX = 2.0f / 25.4f * kPanelPpi / kPanelWidth, kRimY = 2.0f / 25.4f * kPanelPpi / kPanelHeight;
+  const int display = g_nodes[d.node].name == "touchscreen2" ? 1 : 0;
+  const float kRimX = 2.0f / 25.4f * kPanelPpi / panel_width(display),
+              kRimY = 2.0f / 25.4f * kPanelPpi / panel_height(display);
   // The sensor keeps saying so for every report of that contact, to its lift: UIKit's edge pan
   // recognizers read the flag from each sample, and one that needs some travel before it
   // begins (the Home gesture from the bottom edge) fails on moves without it.
@@ -4968,8 +5009,15 @@ void input_from_host(const hostlink::Input& in) {
     return;
   }
   if (in.kind == hostlink::Input::kTouch || in.kind == hostlink::Input::kTrackpad) {
-    HidService* d = in.kind == hostlink::Input::kTouch
-                        ? hid_service_for(kUsagePageDigitizer, kUsageTouchScreen) : nullptr;
+    auto panel_touchscreen = []() -> HidService* {
+      const bool second = g_displays && g_displays->shown.load(std::memory_order_acquire) == 1;
+      for (auto& h : g_hid)
+        if (h.usage_page == kUsagePageDigitizer && h.usage == kUsageTouchScreen &&
+            !g_nodes[h.node].car_touch && (g_nodes[h.node].name == "touchscreen2") == second)
+          return &h;
+      return hid_service_for(kUsagePageDigitizer, kUsageTouchScreen);
+    };
+    HidService* d = in.kind == hostlink::Input::kTouch ? panel_touchscreen() : nullptr;
     if (d) {
       if (!d->queue || !d->notify_port || in.a >= 5) return;
       auto& f = g_fingers[in.a];
@@ -6546,21 +6594,14 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           memcpy(obytes.data(), area_in, 8);
         } else if (selector == 12 && !scalars.empty()) {  // RequestPowerChange(on)
           const bool on = scalars[0] != 0;
-          if (g_displays) {
-            g_displays->on[display].store(on, std::memory_order_release);
-            const bool any_on = g_displays->on[0].load(std::memory_order_acquire) ||
-                                g_displays->on[1].load(std::memory_order_acquire);
-            g_panel_on->store(any_on, std::memory_order_release);
-          } else {
-            g_panel_on->store(on, std::memory_order_release);
+          static std::atomic<int> pwr_logs{0};
+          if (pwr_logs.fetch_add(1, std::memory_order_relaxed) < 20) {
+            logf("iokit: RequestPowerChange display=%d on=%d shown=%d hinged=%d",
+                 display, on ? 1 : 0,
+                 g_displays ? g_displays->shown.load(std::memory_order_acquire) : 0,
+                 g_displays ? g_displays->hinged.load(std::memory_order_acquire) : -1);
           }
-          if (display == 0) {
-            hostlink::power(on);
-            if (!on) {
-              swaps_blank();
-              if (identity::mac()) hostlink::cursor_pos(0, 0, 0, 0, kPanelWidth, kPanelHeight, false);
-            }
-          }
+          display_power(display, on);
         } else if (selector == 55 && scalars.size() == 1 && scalars[0] == 9 && inband.size() == 72) {
           // IOMobileFramebufferSetMatrix(9, m): the matrix CoreBrightness ramps for Night Shift
           // and True Tone, nine S31.32 values, row-major, on linear RGB. The host applies it.
@@ -6665,6 +6706,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           const bool cursor_only = active_mask == kCursorLayer;
           Swap swap;
           swap.id = ids[0];
+          swap.display = display;
           swap.requested = delta ? 0 : stamps[0];
           for (int l = 1; !cursor_only && l <= 4 && !swap.surface; ++l) {
             if (!ids[l]) continue;
@@ -6674,7 +6716,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
               iosurface::Props lay;
               void* base = nullptr;
               if (!iosurface::hold(ids[l], &lay, &base)) continue;
-              const bool full = lay.width >= kPanelWidth / 2 && lay.height >= kPanelHeight / 2;
+              const bool full = lay.width >= pw / 2 && lay.height >= ph / 2;
               if (!full && !said_before(0xC0500000ull | (static_cast<uint64_t>(l) << 16) | lay.width)) {
                 logf("iokit: SwapEnd skipped overlay layer %d surf=%u (%lux%lu bpr=%lu)",
                      l, ids[l], (unsigned long)lay.width, (unsigned long)lay.height,
