@@ -25,6 +25,9 @@ const cameraProfile = "System/Library/PrivateFrameworks/CMCapture.framework/D27/
 // The iPad's (iPad14,1, board J310), which CMCapture itself reads there.
 const padCameraProfile = "System/Library/PrivateFrameworks/CMCapture.framework/J310/AVCaptureSession.plist"
 
+// iPhone Duo's (iPhone19,4, board V68), which CMCapture itself reads there.
+const duoCameraProfile = "System/Library/PrivateFrameworks/CMCapture.framework/V68/AVCaptureSession.plist"
+
 // The lens names the app's inventory uses, and what the guest provider makes of each: the stream
 // byte its open of the kernel's device sends the app (iDroidStream) and the Fig port type its
 // stream answers (iDroidPortType). "Back Ultra Wide Camera" is the back camera at its widest zoom
@@ -58,6 +61,20 @@ func profileLensName(unique string) string {
 	return ""
 }
 
+func findCameraProfile(root string) string {
+	for _, rel := range []string{padCameraProfile, duoCameraProfile, cameraProfile} {
+		p := filepath.Join(root, rel)
+		if _, err := os.Stat(p); err == nil {
+			return p
+		}
+	}
+	matches, _ := filepath.Glob(filepath.Join(root, "System/Library/PrivateFrameworks/CMCapture.framework/*/AVCaptureSession.plist"))
+	if len(matches) > 0 {
+		return matches[0]
+	}
+	return filepath.Join(root, cameraProfile)
+}
+
 func cameraCmd(args []string) error {
 	withMic := len(args) == 4 && args[3] == "-microphone"
 	if len(args) != 3 && !withMic {
@@ -78,11 +95,8 @@ func cameraCmd(args []string) error {
 		}
 	}
 	root := args[0]
-	// An iPad root has its own board's profile (and, after this, our D27 copy of it).
-	path := filepath.Join(root, padCameraProfile)
-	if _, err := os.Stat(path); os.IsNotExist(err) {
-		path = filepath.Join(root, cameraProfile)
-	}
+	// iPad (J310) and iPhone Duo (V68) have their own board's profile (and, after this, our D27 copy of it).
+	path := findCameraProfile(root)
 	original := path + ".idroid-original"
 	source, err := os.ReadFile(original)
 	if os.IsNotExist(err) {
@@ -126,10 +140,10 @@ func cameraCmd(args []string) error {
 	if err = defaultCameraEncoding(root); err != nil {
 		return err
 	}
-	// The D27 guest selects robust panorama without a working robust processor.
+	// The D27/V68 guest selects robust panorama without a working robust processor.
 	// Its high-resolution result then lacks CropRect and Camera crashes on stop.
 	// Use the standard assembler for the bridged stream.
-	if path == filepath.Join(root, cameraProfile) && lenses["Back Camera"].Width > 0 {
+	if (path == filepath.Join(root, cameraProfile) || path == filepath.Join(root, duoCameraProfile)) && lenses["Back Camera"].Width > 0 {
 		if err = seedCameraPreference(root, "com.apple.act.plist", "robustPano.enable", false); err != nil {
 			return err
 		}
@@ -149,12 +163,14 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic
 	// The back camera's preset names, which the ultra wide device takes where it has none.
 	backPresets := map[string]any{}
 	hasFront := false
+	hasBack := false
 	for _, entry := range devices {
 		device, _ := entry.(map[string]any)
 		switch unique, _ := device["uniqueName"].(string); unique {
 		case "Microphone":
 			microphone = device
 		case "Back Camera":
+			hasBack = true
 			multi, _ := device["MultiStream"].(map[string]any)
 			backPresets, _ = multi["AVCaptureSessionPresets"].(map[string]any)
 		case "Front Camera":
@@ -165,9 +181,22 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic
 		device, _ := entry.(map[string]any)
 		unique, _ := device["uniqueName"].(string)
 		name := profileLensName(unique)
-		if unique == padFrontCamera && !hasFront {
+		folded := strings.ToLower(strings.ReplaceAll(unique, " ", ""))
+		if !hasBack && !seen["Back Camera"] && name == "" &&
+			strings.HasPrefix(folded, "back") && !strings.Contains(folded, "dual") &&
+			!strings.Contains(folded, "triple") && !strings.Contains(folded, "telephoto") &&
+			!strings.Contains(folded, "ultrawide") && !strings.Contains(folded, "superwide") {
+			name = "Back Camera"
+			device["uniqueName"] = name
+			if len(backPresets) == 0 {
+				multi, _ := device["MultiStream"].(map[string]any)
+				backPresets, _ = multi["AVCaptureSessionPresets"].(map[string]any)
+			}
+		}
+		if (unique == padFrontCamera || (!hasFront && !seen["Front Camera"] && name == "" &&
+			strings.HasPrefix(folded, "front") && !strings.Contains(folded, "dual") && !strings.Contains(folded, "triple"))) && !hasFront {
 			// Presented as the phone's front camera: under its own name, with the phone's port
-			// type, iPadOS never opened it. Its distortion correction is the Apple ISP's.
+			// type, iPadOS/Duo never opened it. Its distortion correction is the Apple ISP's.
 			name = "Front Camera"
 			device["uniqueName"] = name
 			delete(device, "geometricDistortionCorrection")

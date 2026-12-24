@@ -355,12 +355,13 @@ final class GuestFiles {
                     root, new File(staging, "ISP.mediacapture"), new File(c.getFilesDir(), "camera-capabilities.json"),
                     lenses, MicLink.available(c));
             if (camera == null) return;
+            File logFile = new File(root.getParentFile(), "fwprep-camera.log");
             Process p = camera.redirectErrorStream(true)
-                    .redirectOutput(new File(c.getFilesDir(), "fwprep-camera.log")).start();
+                    .redirectOutput(logFile).start();
             if (!BootWait.exited(p, 30)) {
                 p.destroyForcibly();
                 Log.w(TAG, "Camera preparation timed out");
-            } else if (p.exitValue() != 0) Log.w(TAG, "Camera preparation failed (files/fwprep-camera.log)");
+            } else if (p.exitValue() != 0) Log.w(TAG, "Camera preparation failed (" + logFile.getName() + ")");
         } catch (IOException | SecurityException e) {
             Log.w(TAG, "Cannot prepare camera", e);
         } catch (InterruptedException e) {

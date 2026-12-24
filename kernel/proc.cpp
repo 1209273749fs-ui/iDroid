@@ -2038,10 +2038,11 @@ void shed_under_pressure() {
   // jetsam for them, so they go only with WebKit's helpers, at the severe level.
   if (identity::mac()) levels.interactive_pct = levels.severe_pct;
   // iPhone Duo runs two displays' worth of widgets and posters simultaneously (25+ extensions
-  // at boot). On a 16 GB host, pct < 35 triggers even with 2-5 GB truly free, causing a
-  // kill-respawn storm with heavy CPU/thermal burn when opening multiple apps. Skip early-appex
-  // shedding on Duo while at least 1.5 GB of MemAvailable remains.
-  const bool duo_headroom = identity::get().panel2_width != 0 && avail_kb >= 1500L * 1024;
+  // at boot). On a 16 GB host, 12% MemAvailable is ~1.9 GB, so Android's normal 1.4-1.85 GB
+  // headroom triggers repeated jetsam kills of Wallpaper PosterBoard providers and widgets
+  // (blank/spinning wallpapers and kill-respawn CPU burn). Hold jetsam on Duo while at least
+  // 900 MB of MemAvailable remains; normal jetsam engages immediately below 900 MB.
+  const bool duo_headroom = identity::get().panel2_width != 0 && avail_kb >= 900L * 1024;
   int early_appex = 0;
   if (!duo_headroom && pct >= levels.ondemand_pct && pct < 35) {
     shm::Hold h(g->lock);
@@ -2050,8 +2051,11 @@ void shed_under_pressure() {
       if (is_early_shed_appex(p.path)) ++early_appex;
     }
   }
-  const int budget = shed_budget(total_kb, avail_kb, swap_total_kb, swap_free_kb, early_appex);
-  g->pressure.store({static_cast<int16_t>(budget && pct >= 20 ? 20 : pct), false});
+  const int budget =
+      duo_headroom ? 0 : shed_budget(total_kb, avail_kb, swap_total_kb, swap_free_kb, early_appex);
+  g->pressure.store({static_cast<int16_t>(duo_headroom ? std::max<long>(pct, 25)
+                                                       : (budget && pct >= 20 ? 20 : pct)),
+                     false});
   if (!budget) return;
 
   struct Victim {
