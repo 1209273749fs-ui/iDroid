@@ -1,22 +1,21 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
-# - Runs with ~0% CPU overhead via cgroup top-app polling (2s interval).
-# - When dev.idroid.panel enters foreground:
-#     1. Safely reclaims idle cached Android RAM (targeting 8+ GB MemAvailable)
-#        without killing foreground services, VPNs, IMEs, WeChat, or system daemons.
-#     2. Lowers vm.swappiness (60->10) & vm.page-cluster (0) to eliminate ZRAM thrash/heat.
-#     3. Confines Android background cpusets to XRING O3 E-cores (0-3) so P/Prime cores
-#        (4-9) stay dedicated to iOS SpringBoard & Mali-G2 gpu-host threads.
-#     4. Protects ikernel & gpu-host child processes from Android LMK (oom_score_adj=-100).
-# - Automatically restores every kernel parameter when leaving iDroid or on exit.
+# iDroid XRING O3 Boost Daemon v1.1 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.1 changes:
+# - Fixes Control Center / notification stutter: NEVER runs drop_caches while iDroid is
+#   running (which evicted iOS's 2 GB dyld_shared_cache), runs am kill-all only ONCE per
+#   new iDroid launch, and adds a 6s debounce on leaving foreground.
+# - Removes top-app uclamp.min=15 to avoid forcing unnecessary voltage/heat.
+# - Adds lightweight in-foreground thermal + battery Watt + top-CPU process profiler
+#   (/data/local/tmp/idroid-thermal.log) sampled every 15s while iDroid is on screen.
 
 PKG="dev.idroid.panel"
 PIDFILE="/data/local/tmp/idroid-boostd.pid"
 LOGFILE="/data/local/tmp/idroid-boost.log"
+THERMALLOG="/data/local/tmp/idroid-thermal.log"
 STATEFILE="/data/local/tmp/idroid-boost.state"
 WHITELIST="/data/adb/idroid-boost-whitelist.txt"
 TARGET_AVAIL_KB=8388608   # 8.0 GiB target MemAvailable
-RECLAIM_COOLDOWN=60       # seconds between RAM reclaims
+LEAVE_DEBOUNCE=3          # 3 ticks * 2s = 6s grace period for Control Center / notifications
 
 # Single-instance guard
 trap '' HUP
@@ -31,11 +30,10 @@ echo "$$" > "$PIDFILE"
 log() {
   ts=$(date '+%H:%M:%S' 2>/dev/null || echo "00:00:00")
   echo "[$ts] $1" >> "$LOGFILE"
-  # Keep log file compact (~200 lines max)
   if [ -f "$LOGFILE" ]; then
     lines=$(wc -l < "$LOGFILE" 2>/dev/null)
-    if [ "${lines:-0}" -gt 240 ]; then
-      tail -n 160 "$LOGFILE" > "${LOGFILE}.tmp" && mv -f "${LOGFILE}.tmp" "$LOGFILE"
+    if [ "${lines:-0}" -gt 200 ]; then
+      tail -n 140 "$LOGFILE" > "${LOGFILE}.tmp" && mv -f "${LOGFILE}.tmp" "$LOGFILE"
     fi
   fi
 }
@@ -56,18 +54,12 @@ kb_to_gb() {
   awk -v k="${1:-0}" 'BEGIN {printf "%.2f", k/1048576}'
 }
 
-now_sec() {
-  date '+%s' 2>/dev/null || echo 0
-}
-
-# Saved original kernel tunables
 SAVED=0
 ORIG_SWAPPINESS=""
 ORIG_PAGE_CLUSTER=""
 ORIG_VFS_PRESSURE=""
 ORIG_BG_CPUS=""
 ORIG_SYSBG_CPUS=""
-ORIG_UCLAMP_MIN=""
 
 save_originals() {
   [ "$SAVED" -eq 1 ] && return
@@ -76,7 +68,6 @@ save_originals() {
   ORIG_VFS_PRESSURE=$(read_val /proc/sys/vm/vfs_cache_pressure)
   ORIG_BG_CPUS=$(read_val /dev/cpuset/background/cpus)
   ORIG_SYSBG_CPUS=$(read_val /dev/cpuset/system-background/cpus)
-  ORIG_UCLAMP_MIN=$(read_val /dev/cpuctl/top-app/cpu.uclamp.min)
   SAVED=1
 }
 
@@ -87,12 +78,10 @@ restore_originals() {
   [ -n "$ORIG_VFS_PRESSURE" ] && write_val "$ORIG_VFS_PRESSURE" /proc/sys/vm/vfs_cache_pressure
   [ -n "$ORIG_BG_CPUS" ] && write_val "$ORIG_BG_CPUS" /dev/cpuset/background/cpus
   [ -n "$ORIG_SYSBG_CPUS" ] && write_val "$ORIG_SYSBG_CPUS" /dev/cpuset/system-background/cpus
-  [ -n "$ORIG_UCLAMP_MIN" ] && write_val "$ORIG_UCLAMP_MIN" /dev/cpuctl/top-app/cpu.uclamp.min
 }
 
 is_whitelisted() {
   p="$1"
-  # Never touch core Android / Xiaomi / VPN / proxy / keyboard packages
   case "$p" in
     "$PKG"|android|com.android.*|com.miui.*|com.xiaomi.*|com.qualcomm.*|com.google.android.gms*|\
     *vpn*|*clash*|*v2ray*|*nekobox*|*singbox*|*sing_box*|*mihomo*|*surfboard*|*wireguard*|*tailscale*|\
@@ -114,7 +103,6 @@ is_whitelisted() {
 }
 
 find_idroid_pid() {
-  # Check cached PID first (fast path)
   if [ -n "$IDROID_PID" ] && [ -r "/proc/$IDROID_PID/cmdline" ]; then
     cmd=$(tr '\0' ' ' < "/proc/$IDROID_PID/cmdline" 2>/dev/null)
     case "$cmd" in
@@ -155,7 +143,6 @@ protect_idroid_children() {
   [ -z "$IDROID_PID" ] && return
   uid=$(awk '/^Uid:/ {print $2; exit}' "/proc/$IDROID_PID/status" 2>/dev/null)
   [ -z "$uid" ] && return
-  # Protect iDroid's ikernel & gpu-host child processes from Android LMK without altering main app adj
   for d in /proc/[0-9]*; do
     pid=${d#/proc/}
     [ "$pid" = "$IDROID_PID" ] && continue
@@ -173,38 +160,29 @@ apply_xring_tuning() {
   write_val "10" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
   write_val "60" /proc/sys/vm/vfs_cache_pressure
-  # XRING O3: 0-3 = 4x E-cores (3.15GHz), 4-7 = 4x P-cores (3.69GHz), 8-9 = 2x Prime (4.36GHz)
-  # Confine background Android tasks to E-cores so 6 P/Prime cores stay dedicated to iDroid
+  # Confine background Android tasks to XRING O3 E-cores (0-3)
   write_val "0-3" /dev/cpuset/background/cpus
   write_val "0-3" /dev/cpuset/system-background/cpus
   write_val "0-9" /dev/cpuset/top-app/cpus
-  if [ -w /dev/cpuctl/top-app/cpu.uclamp.min ]; then
-    write_val "15" /dev/cpuctl/top-app/cpu.uclamp.min
-  fi
 }
 
-reclaim_ram_safely() {
-  now=$(now_sec)
-  before=$(mem_avail_kb)
-  if [ "$((now - LAST_RECLAIM))" -lt "$RECLAIM_COOLDOWN" ] && [ "${before:-0}" -ge "$TARGET_AVAIL_KB" ]; then
-    return
-  fi
-  LAST_RECLAIM="$now"
+reclaim_ram_once_for_pid() {
+  # Only reclaim once per new iDroid process launch (NEVER on Control Center / notification resume,
+  # and NEVER drop_caches which would evict iOS's hot dyld_shared_cache!).
+  [ "$RECLAIMED_PID" = "$IDROID_PID" ] && return
+  RECLAIMED_PID="$IDROID_PID"
 
-  # 1. Android's official safe cached-background trimmer (never kills foreground services)
+  before=$(mem_avail_kb)
   am kill-all >/dev/null 2>&1
 
-  # 2. If still below 8 GiB MemAvailable, gently trim idle cached third-party processes
-  #    with oom_score_adj >= 500 (guaranteed idle: VPN/music/IME/services are <= 300).
   mid=$(mem_avail_kb)
+  killed=0
   if [ "${mid:-0}" -lt "$TARGET_AVAIL_KB" ]; then
-    killed=0
     for d in /proc/[0-9]*; do
       [ -r "$d/oom_score_adj" ] && [ -r "$d/cmdline" ] || continue
       adj=$(cat "$d/oom_score_adj" 2>/dev/null)
       [ -n "$adj" ] && [ "$adj" -ge 500 ] 2>/dev/null || continue
       pkg=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -n 1)
-      # Only real Android app package names (contain a dot, no leading slash, no colon suffix)
       case "$pkg" in
         *.* )
           pkg=${pkg%%:*}
@@ -220,29 +198,105 @@ reclaim_ram_safely() {
     done
   fi
 
-  # 3. Drop clean page cache & compact ZRAM (100% lossless in Linux)
-  sync
-  write_val "3" /proc/sys/vm/drop_caches
-  if [ -w /sys/block/zram0/compact ]; then
-    write_val "1" /sys/block/zram0/compact
-  fi
-
   after=$(mem_avail_kb)
-  log "内存腾空完成: $(kb_to_gb "$before") GB -> $(kb_to_gb "$after") GB (目标 >= 8.0 GB, 清理空闲包 ${killed:-0} 个)"
+  log "首次启动清理完成 (PID $IDROID_PID): $(kb_to_gb "$before") GB -> $(kb_to_gb "$after") GB (清理空闲包 ${killed} 个)"
+}
+
+# Lightweight in-foreground thermal + power + top-CPU profiler (~2s delta over /proc/*/stat)
+sample_thermal_profile() {
+  ts=$(date '+%H:%M:%S' 2>/dev/null || echo "00:00:00")
+  # Battery power & chassis/battery temp
+  cur=$(read_val /sys/class/power_supply/battery/current_now)
+  vol=$(read_val /sys/class/power_supply/battery/voltage_now)
+  btemp=$(read_val /sys/class/power_supply/battery/temp)
+  pwr=$(awk -v c="${cur:-0}" -v v="${vol:-0}" 'BEGIN {
+    if (c < 0) c = -c;
+    # current_now may be uA (>10000) or mA; voltage_now is uV (>1000000) or mV
+    ma = (c > 20000) ? c / 1000.0 : c;
+    vv = (v > 100000) ? v / 1000000.0 : v / 1000.0;
+    printf "%.1fW(%.0fmA)", ma * vv / 1000.0, ma;
+  }')
+  bt=$(awk -v t="${btemp:-0}" 'BEGIN {printf "%.1fC", t/10.0}')
+
+  c8t=""
+  g1t=""
+  for z in /sys/class/thermal/thermal_zone*; do
+    t=$(cat "$z/type" 2>/dev/null)
+    case "$t" in
+      cpu-8-1) c8t=$(cat "$z/temp" 2>/dev/null) ;;
+      gpu-ss-1) g1t=$(cat "$z/temp" 2>/dev/null) ;;
+    esac
+  done
+  f0=$(read_val /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq)
+  f4=$(read_val /sys/devices/system/cpu/cpufreq/policy4/scaling_cur_freq)
+  f8=$(read_val /sys/devices/system/cpu/cpufreq/policy8/scaling_cur_freq)
+
+  # Capture 2-second CPU ticks delta across all processes
+  s1="/data/local/tmp/.idroid-stat1"
+  s2="/data/local/tmp/.idroid-stat2"
+  awk '{
+    # field 1 is pid, after ") " field 12=utime, 13=stime (14,15 overall)
+    p = index($0, ") ");
+    if (p > 0) {
+      pid = substr($0, 1, index($0, " ") - 1);
+      rest = substr($0, p + 2);
+      n = split(rest, a, " ");
+      if (n >= 13) print pid, a[12] + a[13];
+    }
+  }' /proc/[0-9]*/stat > "$s1" 2>/dev/null
+  sleep 2
+  awk '{
+    p = index($0, ") ");
+    if (p > 0) {
+      pid = substr($0, 1, index($0, " ") - 1);
+      rest = substr($0, p + 2);
+      n = split(rest, a, " ");
+      if (n >= 13) print pid, a[12] + a[13];
+    }
+  }' /proc/[0-9]*/stat > "$s2" 2>/dev/null
+
+  # HZ=100 on Android arm64, 2 seconds => delta/2 = %CPU of one core
+  top_pids=$(awk 'NR==FNR {t1[$1]=$2; next} ($1 in t1) {d=$2-t1[$1]; if (d>=4) printf "%d %s\n", d/2, $1}' "$s1" "$s2" 2>/dev/null | sort -rn | head -n 8)
+  rm -f "$s1" "$s2"
+
+  summary=""
+  echo "$top_pids" | while IFS=' ' read -r pct pid; do
+    [ -z "$pid" ] && continue
+    comm=$(cat "/proc/$pid/comm" 2>/dev/null)
+    cmd=$(tr '\0' ' ' < "/proc/$pid/cmdline" 2>/dev/null | awk '{print $1, $2}')
+    # Shorten long paths to basename for readability
+    short=$(echo "$cmd" | awk '{
+      a=$1; sub(".*/", "", a);
+      if ($2 != "" && $2 !~ /^-/) { b=$2; sub(".*/", "", b); printf "%s(%s)", a, b; }
+      else printf "%s", a;
+    }')
+    [ -z "$short" ] && short="$comm"
+    printf '%s%%:%s ' "$pct" "$short"
+  done > /data/local/tmp/.idroid-top
+  summary=$(cat /data/local/tmp/.idroid-top 2>/dev/null)
+  rm -f /data/local/tmp/.idroid-top
+
+  echo "[$ts] pwr=$pwr bat=$bt cpu8=$((${c8t:-0}/1000))C gpu=$((${g1t:-0}/1000))C freq=$((${f0:-0}/1000))/$((${f4:-0}/1000))/$((${f8:-0}/1000))MHz avail=$(kb_to_gb "$(mem_avail_kb)")GB | TOP: $summary" >> "$THERMALLOG"
+  lines=$(wc -l < "$THERMALLOG" 2>/dev/null)
+  if [ "${lines:-0}" -gt 120 ]; then
+    tail -n 80 "$THERMALLOG" > "${THERMALLOG}.tmp" && mv -f "${THERMALLOG}.tmp" "$THERMALLOG"
+  fi
 }
 
 BOOSTED=0
 IDROID_PID=""
-LAST_RECLAIM=0
+RECLAIMED_PID=""
 TICKS=0
+AWAY_TICKS=0
 
 enter_boost() {
   save_originals
   apply_xring_tuning
-  reclaim_ram_safely
+  reclaim_ram_once_for_pid
   protect_idroid_children
   BOOSTED=1
   TICKS=0
+  AWAY_TICKS=0
   avail=$(kb_to_gb "$(mem_avail_kb)")
   echo "已激活 (可用内存 ${avail} GB, swappiness=10, 后台锁小核 0-3)" > "$STATEFILE"
   log "进入 iDroid 独享模式 (PID $IDROID_PID, 可用内存 ${avail} GB)"
@@ -252,6 +306,7 @@ leave_boost() {
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
     BOOSTED=0
+    AWAY_TICKS=0
     echo "待机中 (已还原系统默认参数)" > "$STATEFILE"
     log "退出 iDroid 独享模式，已还原 swappiness=${ORIG_SWAPPINESS} 与 cpuset"
   fi
@@ -264,21 +319,22 @@ cleanup() {
 }
 trap cleanup TERM INT EXIT
 
-# Lift Android phantom process killer once at startup (safe & idempotent)
 settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1
 device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
-log "idroid-boostd 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.1 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
+    AWAY_TICKS=0
     if [ "$BOOSTED" -eq 0 ]; then
       enter_boost
     else
       TICKS=$((TICKS + 1))
-      # Every ~30s while in iDroid, refresh child OOM protection & cpuset isolation
-      if [ "$((TICKS % 15))" -eq 0 ]; then
+      # Every ~16s while iDroid is on screen, record live Watts + temps + top-8 CPU% processes
+      if [ "$((TICKS % 8))" -eq 0 ]; then
+        sample_thermal_profile
         apply_xring_tuning
         protect_idroid_children
         avail=$(kb_to_gb "$(mem_avail_kb)")
@@ -287,7 +343,10 @@ while true; do
     fi
   else
     if [ "$BOOSTED" -eq 1 ]; then
-      leave_boost
+      AWAY_TICKS=$((AWAY_TICKS + 1))
+      if [ "$AWAY_TICKS" -ge "$LEAVE_DEBOUNCE" ]; then
+        leave_boost
+      fi
     fi
   fi
   sleep 2

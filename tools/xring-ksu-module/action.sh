@@ -1,12 +1,13 @@
 #!/system/bin/sh
-# KernelSU Manager Action button: inspect live XRING O3 status and ensure daemon is running
+# KernelSU Manager Action button: inspect live XRING O3 status, thermal profile & ensure daemon is running
 MODDIR=${0%/*}
 LIVE_DIR="/data/adb/idroid-xring-boost"
 PIDFILE="/data/local/tmp/idroid-boostd.pid"
 LOGFILE="/data/local/tmp/idroid-boost.log"
+THERMALLOG="/data/local/tmp/idroid-thermal.log"
 STATEFILE="/data/local/tmp/idroid-boost.state"
 
-echo "=== iDroid 玄戒 O3 独享模式 状态面板 ==="
+echo "=== iDroid 玄戒 O3 独享模式 v1.1 状态面板 ==="
 
 RUNNING=0
 if [ -f "$PIDFILE" ]; then
@@ -47,8 +48,6 @@ echo "--- 内存与 ZRAM ---"
 awk '/^MemTotal:|^MemAvailable:|^Cached:/ {printf "%-14s %6.2f GB\n", $1, $2/1048576}' /proc/meminfo 2>/dev/null
 awk 'NR>1 {printf "ZRAM 已用:     %6.2f GB / %.2f GB\n", $4/1048576, $3/1048576}' /proc/swaps 2>/dev/null
 echo "swappiness:    $(cat /proc/sys/vm/swappiness 2>/dev/null)"
-echo "后台 cpuset:   $(cat /dev/cpuset/background/cpus 2>/dev/null)"
-echo "前台 cpuset:   $(cat /dev/cpuset/top-app/cpus 2>/dev/null)"
 
 echo ""
 echo "--- 玄戒 O3 频率与温度 ---"
@@ -67,9 +66,17 @@ for z in /sys/class/thermal/thermal_zone*; do
 done
 
 echo ""
+echo "--- 前台功耗与发热元凶采样 (最近 10 条) ---"
+if [ -f "$THERMALLOG" ]; then
+  tail -n 10 "$THERMALLOG"
+else
+  echo "(暂无前台采样，打开 iDroid 停留 20 秒以上即可自动记录)"
+fi
+
+echo ""
 echo "--- 最近日志 ---"
 if [ -f "$LOGFILE" ]; then
-  tail -n 12 "$LOGFILE"
+  tail -n 8 "$LOGFILE"
 else
   echo "(暂无日志)"
 fi
