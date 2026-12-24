@@ -3495,9 +3495,9 @@ void touches_note(uint64_t arrived, uint64_t stamped) {
 // The service's queue (data_queue_put). Lock held. Nothing before the client has given its
 // port: the reader is only told when the queue goes from empty to not, so an event queued
 // before then would leave every later one unread.
-void hid_enqueue(HidService& d, const void* data, uint32_t size) {
-  if (!d.queue || !d.notify_port) return;
-  data_queue_put(d.queue, kHidQueueSize, d.notify_port, data, size);  // full: the event is lost
+bool hid_enqueue(HidService& d, const void* data, uint32_t size) {
+  if (!d.queue || !d.notify_port) return false;
+  return data_queue_put(d.queue, kHidQueueSize, d.notify_port, data, size);  // full: the event is lost
 }
 
 struct HidEventHeader {
@@ -3637,7 +3637,18 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   q[0].h = head;
   q[0].e = hand;
   for (uint32_t k = 0; k < n; ++k) q[k].h.event_count = n;
-  hid_enqueue(d, q, n * static_cast<uint32_t>(sizeof(Element)));
+  const uint32_t head_before = d.queue ? __atomic_load_n(&d.queue[1], __ATOMIC_ACQUIRE) : 0;
+  const uint32_t tail_before = d.queue ? __atomic_load_n(&d.queue[2], __ATOMIC_ACQUIRE) : 0;
+  const bool queued = hid_enqueue(d, q, n * static_cast<uint32_t>(sizeof(Element)));
+  static int touch_q_logged = 0;
+  if (!car && (phase == 0 || phase == 2) && touch_q_logged < 8) {
+    ++touch_q_logged;
+    const uint32_t head_after = d.queue ? __atomic_load_n(&d.queue[1], __ATOMIC_ACQUIRE) : 0;
+    const uint32_t tail_after = d.queue ? __atomic_load_n(&d.queue[2], __ATOMIC_ACQUIRE) : 0;
+    logf("hid: touch_put #%d %s phase=%u sender=%#llx queued=%d head=%u->%u tail=%u->%u xy=(%.3f,%.3f)",
+         touch_q_logged, g_nodes[d.node].name.c_str(), phase, static_cast<unsigned long long>(head.sender),
+         queued ? 1 : 0, head_before, head_after, tail_before, tail_after, f.x, f.y);
+  }
 }
 
 // Apple Pencil stylus digitizer event (transducer_type = 0, orientation_type = 1 Polar).
@@ -3873,7 +3884,7 @@ void enqueue_gamepad(HidService& d, const GamepadSlot& pad, uint32_t buttons, co
   const auto& info = g_inputs->gamepads[g_nodes[d.node].gamepad];
   bool surface = info.flags & kPadSurface;
   bool paddles = info.flags & kPadPaddles;
-  if (!surface && !paddles) return hid_enqueue(d, &q, offsetof(PadReport, child));
+  if (!surface && !paddles) { hid_enqueue(d, &q, offsetof(PadReport, child)); return; }
   q.h.event_count = 2;
   q.child.h = q.h;
   q.child.h.event_count = 1;
@@ -4389,6 +4400,12 @@ static void hinge_from_host(HidService& d, double degrees, uint64_t time_ns) {
   }
   hid_enqueue(d, &q, sizeof q);
   device_state_from_hinge(degrees, time_ns);
+  static int hinge_logged = 0;
+  if (hinge_logged < 5) {
+    ++hinge_logged;
+    logf("hid: hinge #%d deg=%.1f state=%u hinged=%d", hinge_logged, degrees, g_state_hinge,
+         g_displays ? g_displays->hinged.load(std::memory_order_acquire) : -1);
+  }
 }
 
 static void hinge_default() {
@@ -6108,9 +6125,32 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         }
         bool opening = !d.notify_port;
         d.notify_port = rq.nports ? rq.ports[0] : 0;
-        if (g_nodes[index].name == "touchscreen" || g_nodes[index].name == "touchscreen2")
-          logf("hid: %s notify_port=%u queue=%p", g_nodes[index].name.c_str(), d.notify_port,
-               static_cast<void*>(d.queue));
+        const std::string& nm = g_nodes[index].name;
+        if (nm == "touchscreen" || nm == "touchscreen2") {
+          const Value* uuid = g_nodes[index].props.get("displayUUID");
+          logf("hid: %s id=%#llx uuid=%s notify_port=%u queue=%p", nm.c_str(),
+               static_cast<unsigned long long>(g_nodes[index].id),
+               (uuid && uuid->t == Value::kString) ? uuid->s.c_str() : "(none)",
+               d.notify_port, static_cast<void*>(d.queue));
+        } else if (d.queue && d.notify_port &&
+                   d.usage_page == kUsagePageSensor && d.usage == kUsageHingeAngle && g_latest_hinge) {
+          decltype(LatestHinge::q) hq{};
+          bool have = false;
+          {
+            shm::Hold hguard(g_latest_hinge->lock);
+            if (g_latest_hinge->have) { hq = g_latest_hinge->q; have = true; }
+          }
+          if (have) hid_enqueue(d, &hq, sizeof hq);
+        } else if (d.queue && d.notify_port &&
+                   d.usage_page == kUsagePageAppleVendorMotion && d.usage == kUsageDeviceState && g_latest_state) {
+          DeviceStateEvent sq{};
+          bool have = false;
+          {
+            shm::Hold sguard(g_latest_state->lock);
+            if (g_latest_state->have) { sq = g_latest_state->q; have = true; }
+          }
+          if (have) hid_enqueue(d, &sq, sizeof sq);
+        }
         if (opening) open_input(d);
       } else if (conn && g_nodes[conn->node].cls == "IOMobileFramebufferShim" && rd.u32() == kFrameInfoType) {
         std::lock_guard<std::mutex> hold(g_frame_info.lock);
@@ -6635,10 +6675,12 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           const bool on = scalars[0] != 0;
           static std::atomic<int> pwr_logs{0};
           if (pwr_logs.fetch_add(1, std::memory_order_relaxed) < 20) {
-            logf("iokit: RequestPowerChange display=%d on=%d shown=%d hinged=%d",
+            const Value* uuid = g_nodes[cn.node].props.get("IOMFBUUID");
+            logf("iokit: RequestPowerChange display=%d on=%d shown=%d hinged=%d uuid=%s",
                  display, on ? 1 : 0,
                  g_displays ? g_displays->shown.load(std::memory_order_acquire) : 0,
-                 g_displays ? g_displays->hinged.load(std::memory_order_acquire) : -1);
+                 g_displays ? g_displays->hinged.load(std::memory_order_acquire) : -1,
+                 (uuid && uuid->t == Value::kString) ? uuid->s.c_str() : "(none)");
           }
           display_power(display, on);
         } else if (selector == 55 && scalars.size() == 1 && scalars[0] == 9 && inband.size() == 72) {

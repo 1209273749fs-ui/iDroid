@@ -837,7 +837,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         // wide layout rotated 90 deg CCW inside the portrait buffer while MotionSensors stays at
         // Portrait (0). Rotate the layer 90 deg CW (q = 3) in landscape so it fills the unfolded
         // screen upright, without reporting landscape to iOS.
-        boolean duoInner = duo && panelWidth > 1600;
+        boolean duoInner = duo && (panelWidth > 1600 || (panelWidth == 0 && width >= height));
         int q, iosQ;
         if (duoInner) {
             q = width >= height ? 3 : 0;

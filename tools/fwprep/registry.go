@@ -572,7 +572,9 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	services = append(services, hidService(id, "buttons", "Buttons", 0x0C, 0x01, nil))
 	// The motion sensors: the phone's (a watch's are not fed by anything yet).
 	if !watch && !tv && !homeView {
-		services = append(services, stylusService(id))
+		if !duo {
+			services = append(services, stylusService(id))
+		}
 		services = append(services, motionServices(id)...)
 		if duo {
 			services = append(services, hingeServices(id)...)
@@ -624,11 +626,12 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	// job and the telephony stack answers as on a Wi-Fi-only device, instead of waiting
 	// for a baseband that never boots.
 	drop(tree, "baseband")
-	// Display: the framebuffer service sits on the DeviceTree's display pipe (disp0), where
-	// IOMobileFramebuffer.framework looks for device_type and the panel properties.
-	if tv {
-		drop(tree, "dispext0")
-	}
+	// No DisplayPort pipes (dispext0/dispext1): nothing is plugged in, and no framebuffer is
+	// published for them. IOMobileFramebuffer.framework counts arm-io's display pipes and waits
+	// up to 30 seconds in backboardd, SpringBoard, and every widget/app when an external pipe
+	// lacks a framebuffer (ported from carryseed e180bfa).
+	drop(tree, "dispext0")
+	drop(tree, "dispext1")
 	disp0 := find(tree, "disp0")
 	if disp0 == nil && tv {
 		if armIO := find(tree, "arm-io"); armIO != nil {
@@ -1154,7 +1157,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-3\n"
+const duoRegistryVersion = "duo-4\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

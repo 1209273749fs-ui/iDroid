@@ -62,6 +62,8 @@ final class MotionSensors implements SensorEventListener {
     private final Runnable applyCompassRate = () -> applyCompassMotionRate(micros[COMPASS_MOTION]);
     // Read and written on `handler` only.
     private int cachedPortraitRotation = Surface.ROTATION_0;
+    private float lastHingeDegrees = Float.NaN;
+    private boolean hingeRegistered;
 
     MotionSensors(Context context, PanelLink link) {
         this.context = context;
@@ -89,7 +91,12 @@ final class MotionSensors implements SensorEventListener {
             @Override public void onDisplayChanged(int id) { cachedPortraitRotation = readPortraitSensorRotation(); }
         };
         if (displayManager != null) displayManager.registerDisplayListener(displayListener, handler);
-        post(() -> cachedPortraitRotation = readPortraitSensorRotation());
+        post(() -> {
+            cachedPortraitRotation = readPortraitSensorRotation();
+            if (hingeSensor != null && !hingeRegistered) {
+                hingeRegistered = manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
+            }
+        });
     }
 
     private Sensor first(int type, int otherwise) {
@@ -121,13 +128,19 @@ final class MotionSensors implements SensorEventListener {
             light.rate(us);
             return;
         }
-        if (sensor < 1 || sensor >= micros.length || micros[sensor] == us) return;
+        if (sensor < 1 || sensor >= micros.length) return;
+        if (us != 0 && hingeSensor != null) {
+            if (!hingeRegistered) {
+                hingeRegistered = manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
+            }
+            if (!Float.isNaN(lastHingeDegrees)) {
+                link.sensor(System.nanoTime(), HINGE, lastHingeDegrees, 0f, 0f);
+            }
+        }
+        if (micros[sensor] == us) return;
         if (us != 0) cachedPortraitRotation = readPortraitSensorRotation();
         if (sensor == HINGE) {
-            if (hingeSensor == null) return;
-            if (micros[sensor] != 0) manager.unregisterListener(hingeListener, hingeSensor);
             micros[sensor] = us;
-            if (us != 0) manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
             return;
         }
         if (sensor == DEVICE_MOTION) {
@@ -231,6 +244,7 @@ final class MotionSensors implements SensorEventListener {
         manager.unregisterListener(compass);
         manager.unregisterListener(orientation);
         manager.unregisterListener(hingeListener);
+        hingeRegistered = false;
         light.off();
         appliedCompassUs = 0;
         resetCompassState();
@@ -654,9 +668,9 @@ final class MotionSensors implements SensorEventListener {
     private final SensorEventListener hingeListener = new SensorEventListener() {
         @Override
         public void onSensorChanged(SensorEvent e) {
-            if (micros[HINGE] == 0) return;
+            lastHingeDegrees = e.values[0];
             long nanos = e.timestamp - (SystemClock.elapsedRealtimeNanos() - System.nanoTime());
-            link.sensor(nanos, HINGE, e.values[0], 0f, 0f);
+            link.sensor(nanos, HINGE, lastHingeDegrees, 0f, 0f);
         }
 
         @Override
