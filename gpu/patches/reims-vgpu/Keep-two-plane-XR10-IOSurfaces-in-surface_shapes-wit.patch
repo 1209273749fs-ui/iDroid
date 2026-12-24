@@ -1,4 +1,4 @@
-From 278a4e6b9fab96ca6d06c0afa1ffd193bbfe1720 Mon Sep 17 00:00:00 2001
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 08:57:41 +0000
 Subject: [PATCH] Keep two-plane XR10 IOSurfaces in surface_shapes with
@@ -14,7 +14,7 @@ Subject: [PATCH] Keep two-plane XR10 IOSurfaces in surface_shapes with
  6 files changed, 562 insertions(+), 103 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
-index 14fa73d77..16463bc9e 100644
+index 14fa73d77bccbba15968d7d73bf55dd7746d2e71..16463bc9e45b3c65569496e7b3201c722ab22090 100644
 --- a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
 +++ b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
 @@ -43,6 +43,11 @@ impl<P: Platform> Clone for ResourceRef<'_, P> {
@@ -30,7 +30,7 @@ index 14fa73d77..16463bc9e 100644
  ///
  /// One variant per selector, whose fields are the selector's arguments in order;
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
-index 115e61ebe..a644aa042 100644
+index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc6128fafb 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
 @@ -52,7 +52,7 @@ use metal2vulkan_runtime as rt;
@@ -168,7 +168,7 @@ index 115e61ebe..a644aa042 100644
          BlitCmd::CopyTextureRegion {
              source_texture,
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-index 2f9f08c74..540395a95 100644
+index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d606f5aa2 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 @@ -1333,6 +1333,9 @@ impl<P: Platform> SurfaceCache<P> {
@@ -290,7 +290,7 @@ index 2f9f08c74..540395a95 100644
      }
  
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
-index d16034000..1e5264efd 100644
+index d16034000f7bb23ab6d2658b10a301670903b854..1e5264efd27c59797a8dafa4977f888066ac8f83 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
 @@ -577,6 +577,7 @@ fn plane_keys(layout: &[PagesPlane; 2], luma_texel: u64) -> Option<[ShapeKey; 2]
@@ -318,7 +318,7 @@ index d16034000..1e5264efd 100644
          let keys = [key(0, 0, 64, 48, 1), key(1, 64 * 48, 32, 24, 2)];
          let mut state = r.dec.surface_caches.lock();
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
-index ea8a9fcb0..4da5d93d1 100644
+index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2bacdc15459 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
 @@ -415,7 +415,9 @@ use std::collections::VecDeque;
@@ -952,7 +952,7 @@ index ea8a9fcb0..4da5d93d1 100644
              let image = platform
                  .own_texture(
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
-index a3094577a..ded4830d6 100644
+index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e42acb082 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
 @@ -315,24 +315,21 @@ impl<P: Platform> GraphicsDecoder<P> {
@@ -1079,6 +1079,3 @@ index a3094577a..ded4830d6 100644
                  };
                  let image = shape_image_desc(80, &key);
                  let ask = InPlaceAsk {
--- 
-2.56.1
-
