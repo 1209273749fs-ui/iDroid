@@ -1902,7 +1902,9 @@ bool is_early_shed_appex(const char* path) {
   if (gp.starts_with("/System/Library/ExtensionKit/Extensions/Wallpaper.appex/") ||
       gp.starts_with("/System/Library/ExtensionKit/Extensions/WallpaperImageExtension.appex/") ||
       gp.starts_with("/System/Library/ExtensionKit/Extensions/WallpaperAerialsExtension.appex/") ||
-      gp.starts_with("/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/"))
+      gp.starts_with("/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/") ||
+      gp.starts_with("/System/Library/ExtensionKit/Extensions/DynamicBackgroundPosterExtension.appex/") ||
+      gp.starts_with("/System/Library/ExtensionKit/Extensions/GradientBackgroundPosterExtension.appex/"))
     return false;
   const size_t slash = gp.rfind('/', appex);
   const std::string_view bundle =
@@ -2035,8 +2037,13 @@ void shed_under_pressure() {
   // loss reads "Extension process exited") and the desktop's wallpaper providers. macOS has no
   // jetsam for them, so they go only with WebKit's helpers, at the severe level.
   if (identity::mac()) levels.interactive_pct = levels.severe_pct;
+  // iPhone Duo runs two displays' worth of widgets and posters simultaneously (25+ extensions
+  // at boot). On a 16 GB host, pct < 35 triggers even with 3.5-5 GB truly free, causing a
+  // 60-second kill-respawn storm with heavy CPU/thermal burn. Skip early-appex shedding on Duo
+  // while at least 2.5 GB of MemAvailable remains.
+  const bool duo_headroom = identity::get().panel2_width != 0 && avail_kb >= 2500L * 1024;
   int early_appex = 0;
-  if (pct >= levels.ondemand_pct && pct < 35) {
+  if (!duo_headroom && pct >= levels.ondemand_pct && pct < 35) {
     shm::Hold h(g->lock);
     for (const auto& p : g->procs) {
       if (!p.used || p.exited || p.host_pid <= 0 || p.pid == 1) continue;

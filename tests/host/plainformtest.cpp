@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <vector>
 
+#include "../../kernel/cssc.h"
 #include "../../kernel/plain_forms.h"
 
 using namespace idroid::plain_forms;
@@ -183,6 +184,65 @@ void test_ranges() {
         "forgetting a partial instruction splits its range at word boundaries");
 }
 
+void test_cssc_islands() {
+  using namespace idroid::isa_compat;
+  const uint64_t pc = 0x100004000ull;
+  const uint64_t at = 0x100040000ull;
+  uint32_t out[kMaxCsscIslandWords];
+  bool nop = false;
+
+  // Non-CSSC instruction rejected.
+  check(cssc_island_code(0xd503201fu, pc, at, out, &nop) == 0 && !nop, "NOP is not a CSSC instruction");
+
+  // Destination ZR -> NOP, no island needed.
+  check(cssc_island_code(0xdac0181fu, pc, at, out, &nop) == 0 && nop, "CTZ XZR, X0 becomes NOP");
+
+  // CTZ X3, X5 -> RBIT X3, X5; CLZ X3, X3; B pc+4 (3 words, no NZCV save).
+  const size_t n_ctz = cssc_island_code(0xdac018a3u, pc, at, out, &nop);
+  check(n_ctz == 3 && !nop && out[0] == 0xdac000a3u && out[1] == 0xdac01063u,
+        "CTZ X3, X5 emits RBIT+CLZ+B");
+  uint32_t want_back = 0;
+  check(cssc_encode_b(at + 8, pc + 4, &want_back) && out[2] == want_back, "CTZ island branches back to pc+4");
+
+  // CNT X4, X7 -> 8-word NEON popcount + B pc+4 (9 words).
+  const size_t n_cnt = cssc_island_code(0xdac01ce4u, pc, at, out, &nop);
+  check(n_cnt == 9 && !nop && out[0] == 0xd10243ffu && out[2] == (0x9e67001fu | (7u << 5)) &&
+            out[5] == (0x1e2603e0u | 4u) && out[7] == 0x910243ffu,
+        "CNT X4, X7 emits stack-safe NEON popcount");
+
+  // ABS X9, X10 -> saves NZCV in X11 (avoiding rd=9, rn=10) + CMP+CSNEG + restore + B (9 words).
+  const size_t n_abs = cssc_island_code(0xdac02149u, pc, at, out, &nop);
+  check(n_abs == 9 && !nop && out[1] == (0xf90003e0u | 11u) && out[2] == (0xd53b4200u | 11u) &&
+            out[5] == (0xd51b4200u | 11u) && out[6] == (0xf94003e0u | 11u),
+        "ABS X9, X10 avoids X9/X10 for NZCV scratch");
+
+  // UMAX X0, X1, X2 (sf=1, rm=2, opc=1 -> HI, rn=1, rd=0): 9 words with NZCV save in X9.
+  const uint32_t umax_reg = 0x9ac26420u;
+  const size_t n_mm = cssc_island_code(umax_reg, pc, at, out, &nop);
+  check(n_mm == 9 && !nop && out[1] == (0xf90003e0u | 9u) && out[3] == 0xeb02003fu &&
+            out[4] == 0x9a828020u,
+        "UMAX X0, X1, X2 emits CMP+CSEL HI with NZCV save");
+
+  // SMAX W1, W1, #-5 (sf=0, opc=0, imm8=0xfb, rn=1, rd=1): rd==rn 32-bit needs 5-word body -> 12 words total.
+  const uint32_t smax_imm_w = 0x11c00000u | (0xfbu << 10) | (1u << 5) | 1u;
+  const size_t n_mmi_w = cssc_island_code(smax_imm_w, pc, at, out, &nop);
+  check(n_mmi_w == 12 && !nop && out[3] == (0x3100001fu | (5u << 10) | (1u << 5)) &&
+            out[5] == (0x12800000u | (4u << 5) | 1u),
+        "SMAX W1, W1, #-5 emits CMN #5 + B.GE + MOVN #4 + MOV W1, W1");
+
+  // UMIN X2, X3, #42 (sf=1, opc=3, imm8=42, rn=3, rd=2): rd!=rn -> 10 words total.
+  const uint32_t umin_imm_x = 0x91cc0000u | (42u << 10) | (3u << 5) | 2u;
+  const size_t n_mmi_x = cssc_island_code(umin_imm_x, pc, at, out, &nop);
+  check(n_mmi_x == 10 && !nop && out[3] == (0xd2800000u | (42u << 5) | 2u),
+        "UMIN X2, X3, #42 emits MOVZ+CMP+CSEL LO");
+
+  // Out-of-reach branch rejected cleanly.
+  uint32_t b = 0;
+  check(!cssc_encode_b(0x100000000ull, 0x108000000ull, &b), "B +128 MiB out of reach rejected");
+  check(cssc_encode_b(0x100000000ull, 0x107fffffcull, &b), "B +(128 MiB - 4) accepted");
+  check(cssc_encode_b(0x108000000ull, 0x100000000ull, &b), "B -128 MiB accepted");
+}
+
 }  // namespace
 
 int main() {
@@ -192,6 +252,7 @@ int main() {
   test_sections();
   test_corecrypto_kept();
   test_ranges();
+  test_cssc_islands();
   printf("plainformtest: %s\n", g_fails ? "FAILED" : "all ok");
   return g_fails ? 1 : 0;
 }

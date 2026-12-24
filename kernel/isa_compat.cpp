@@ -4,6 +4,7 @@
 
 #include <asm/sigcontext.h>
 #include <sys/auxv.h>
+#include <sys/mman.h>
 #include <sys/random.h>
 #include <sys/uio.h>
 #include <unistd.h>
@@ -184,12 +185,122 @@ bool rewrite_page(uint64_t pc) {
   return done;
 }
 
-// The trap at pc was taken before another thread rewrote its page: the word is plain by now.
+// Runtime CSSC island pools for standalone Mach-O executables and dynamically loaded bundles
+// (g_ranges, which already excludes libcorecrypto). The shared cache has its islands prebuilt
+// offline by tools/fwprep/islands.go; standalone code traps once per CSSC site, emits a plain
+// ARM64 island in a nearby 64 KiB RX pool, and patches the site to branch to it.
+struct CsscPool {
+  uint64_t base;
+  std::atomic<uint64_t> used;
+};
+constexpr int kMaxCsscPools = 32;
+constexpr uint64_t kCsscPoolSize = 4 * vm::kPage;  // 64 KiB (~1,365 islands per pool)
+constexpr uint64_t kCsscReach = 120ull << 20;      // safely within A64 B ±128 MiB reach
+CsscPool g_cssc_pools[kMaxCsscPools];
+std::atomic<int> g_ncssc_pools{0};
+std::atomic_flag g_cssc_lock = ATOMIC_FLAG_INIT;
+
+bool is_cssc_island_branch(uint64_t pc, uint32_t w) {
+  if ((w & 0xfc000000u) != 0x14000000u) return false;
+  const int64_t disp = static_cast<int64_t>(static_cast<int32_t>(w << 6) >> 4);
+  const uint64_t target = static_cast<uint64_t>(static_cast<int64_t>(pc) + disp);
+  const int npools = g_ncssc_pools.load(std::memory_order_acquire);
+  for (int i = 0; i < npools; ++i) {
+    const uint64_t lo = g_cssc_pools[i].base;
+    const uint64_t used = g_cssc_pools[i].used.load(std::memory_order_acquire);
+    if (target >= lo && target < lo + used) return true;
+  }
+  return false;
+}
+
+CsscPool* alloc_cssc_pool(uint64_t near_pc) {
+  const int idx = g_ncssc_pools.load(std::memory_order_relaxed);
+  if (idx >= kMaxCsscPools) return nullptr;
+  const uint64_t anchor = vm::round_down(near_pc) & ~(kCsscPoolSize - 1);
+  auto try_at = [&](uint64_t cand) -> CsscPool* {
+    if (!vm::range_in_guest(cand, kCsscPoolSize)) return nullptr;
+    if (cand < vm::kNestingEnd && cand + kCsscPoolSize > vm::kNestingStart) return nullptr;
+    if (!vm::claim_if_free(cand, kCsscPoolSize)) return nullptr;
+    void* mem = mmap(reinterpret_cast<void*>(cand), kCsscPoolSize, PROT_READ | PROT_WRITE,
+                     MAP_PRIVATE | MAP_ANONYMOUS | MAP_FIXED, -1, 0);
+    if (mem == MAP_FAILED) {
+      vm::mark(cand, kCsscPoolSize, false);
+      return nullptr;
+    }
+    if (mprotect(mem, kCsscPoolSize, PROT_READ | PROT_EXEC) != 0) {
+      mmap(mem, kCsscPoolSize, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_FIXED, -1, 0);
+      vm::mark(cand, kCsscPoolSize, false);
+      return nullptr;
+    }
+    g_cssc_pools[idx].base = cand;
+    g_cssc_pools[idx].used.store(0, std::memory_order_relaxed);
+    g_ncssc_pools.store(idx + 1, std::memory_order_release);
+    return &g_cssc_pools[idx];
+  };
+  for (uint64_t delta = kCsscPoolSize; delta <= kCsscReach; delta += kCsscPoolSize) {
+    if (CsscPool* p = try_at(anchor + delta)) return p;
+    if (anchor >= vm::kGuestLo + delta) {
+      if (CsscPool* p = try_at(anchor - delta)) return p;
+    }
+  }
+  return nullptr;
+}
+
+void patch_cssc_site(uint64_t site, uint32_t insn) {
+  if (g_cssc_lock.test_and_set(std::memory_order_acquire)) return;
+  struct Unlock {
+    ~Unlock() { g_cssc_lock.clear(std::memory_order_release); }
+  } unlock;
+  {
+    Hold hold(g_ranges_lock);
+    if (!g_ranges.contains(site)) return;
+  }
+  if (*reinterpret_cast<const uint32_t*>(site) != insn) return;
+  uint32_t code[kMaxCsscIslandWords];
+  bool nop = false;
+  if ((insn & 31u) == 31u) {
+    cssc_island_code(insn, site, site, code, &nop);
+    if (nop) {
+      const uint32_t nop_word = 0xd503201fu;
+      vm::write_code(site, &nop_word, 4);
+    }
+    return;
+  }
+  CsscPool* pool = nullptr;
+  const int npools = g_ncssc_pools.load(std::memory_order_relaxed);
+  for (int i = 0; i < npools; ++i) {
+    const uint64_t used = g_cssc_pools[i].used.load(std::memory_order_relaxed);
+    if (used + kMaxCsscIslandWords * 4 > kCsscPoolSize) continue;
+    const uint64_t at = g_cssc_pools[i].base + used;
+    const uint64_t dist = at >= site ? at - site : site - at;
+    if (dist <= kCsscReach) {
+      pool = &g_cssc_pools[i];
+      break;
+    }
+  }
+  if (!pool) pool = alloc_cssc_pool(site);
+  if (!pool) return;
+  const uint64_t used = pool->used.load(std::memory_order_relaxed);
+  const uint64_t at = pool->base + used;
+  const size_t n = cssc_island_code(insn, site, at, code, &nop);
+  if (!n) return;
+  uint32_t branch = 0;
+  if (!cssc_encode_b(site, at, &branch)) return;
+  if (!vm::write_code(at, code, n * 4)) return;
+  pool->used.store(used + n * 4, std::memory_order_release);
+  vm::write_code(site, &branch, 4);
+}
+
+// The trap at pc was taken before another thread rewrote its page or patched a CSSC island.
 bool rewritten_meanwhile(uint64_t pc) {
+  Hold hold(g_ranges_lock);
+  if (!g_ranges.contains(pc)) return false;
+  const uint32_t w = *reinterpret_cast<const uint32_t*>(pc);
+  if ((w & 0xfc000000u) == 0x14000000u) return is_cssc_island_branch(pc, w);
+  if (w == 0xd503201fu) return true;
   const auto l = lacks();
   if (!l.address_pac && !l.rcpc && !l.cntpct && !l.pauth_lr && !l.cpa) return false;
-  Hold hold(g_ranges_lock);
-  return g_ranges.contains(pc) && plain_forms::is_plain(*reinterpret_cast<const uint32_t*>(pc));
+  return plain_forms::is_plain(w);
 }
 
 // The cache already contains unsigned addresses and ikernel disables guest
@@ -512,11 +623,15 @@ void forget(uint64_t addr, uint64_t len) {
   g_ranges.forget(addr, addr + len);
 }
 
-void reset_after_fork() { new (&g_ranges_lock) Lock(); }  // (the lock may be another thread's, not here)
+void reset_after_fork() {
+  new (&g_ranges_lock) Lock();  // (the lock may be another thread's, not here)
+  g_cssc_lock.clear();
+}
 
 void forget_all() {
   reset_after_fork();
   g_ranges.count = 0;
+  g_ncssc_pools.store(0, std::memory_order_relaxed);
 }
 
 bool emulate(ucontext_t* uc) {
@@ -565,13 +680,26 @@ bool emulate(ucontext_t* uc) {
   }
   if (g_frintts && (insn & 0xffbe7c00u) == 0x1e284000u)  // FRINT{32,64}{Z,X} Sd/Dd
     return frintts(m, insn);
-  if (emulate_cssc(insn, m)) {
-    static std::atomic<uint64_t> cssc_traps{0};
-    const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
-    if (n == 10000) logf("isa_compat: pid %d hit %llu CSSC SIGILL traps (pc=%#llx)", getpid(), (unsigned long long)n, (unsigned long long)m.pc);
-    return true;
+  {
+    const uint64_t site = m.pc;
+    if (emulate_cssc(insn, m)) {
+      patch_cssc_site(site, insn);
+      static std::atomic<uint64_t> cssc_traps{0};
+      const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
+      if (n == 10000) {
+        bool tracked = false;
+        {
+          Hold hold(g_ranges_lock);
+          tracked = g_ranges.contains(site);
+        }
+        logf("isa_compat: pid %d hit %llu CSSC SIGILL traps (pc=%#llx tracked=%d)", getpid(),
+             (unsigned long long)n, (unsigned long long)site, tracked ? 1 : 0);
+      }
+      return true;
+    }
   }
-  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa) return false;
+  if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa)
+    return rewritten_meanwhile(m.pc);
   if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);

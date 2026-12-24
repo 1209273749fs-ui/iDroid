@@ -113,6 +113,14 @@ int main() {
   put32(enc + 12, 0);
   expect(crypt(1) == 0, true, "cryptid 1 over no bytes runs");
 
+  // kern.grade_cputype scoring: arm64e.x1 (subtype 12) grades 14 only on arm64e_x1 roots.
+  expect(macho::cpu_grade(macho::kCpuTypeArm64, 0, 2) == 9, true, "grade arm64");
+  expect(macho::cpu_grade(macho::kCpuTypeArm64, 1, 2) == 10, true, "grade arm64v8");
+  expect(macho::cpu_grade(macho::kCpuTypeArm64, 0x80000002u, 2) == 12, true, "grade arm64e with ptrauth bits");
+  expect(macho::cpu_grade(macho::kCpuTypeArm64, 12, 2) == 0, true, "grade arm64e.x1 rejected on arm64e root");
+  expect(macho::cpu_grade(macho::kCpuTypeArm64, 0x8000000cu, 12) == 14, true, "grade arm64e.x1 accepted on Duo root");
+  expect(macho::cpu_grade(0x01000007u, 3, 12) == 0, true, "grade non-arm64 rejected");
+
   if (failures) {
     fprintf(stderr, "machotest: %d failed\n", failures);
     return 1;
