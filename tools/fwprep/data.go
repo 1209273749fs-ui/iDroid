@@ -357,10 +357,31 @@ func clearLaunchServicesCaches(root string) error {
 	}
 	defer guest.Close()
 	tree := guest.FS()
+	clearDir := func(cache string) error {
+		files, err := fs.ReadDir(tree, cache)
+		if err != nil && !os.IsNotExist(err) {
+			return err
+		}
+		for _, file := range files {
+			name := strings.TrimPrefix(file.Name(), "SystemDataOnly-")
+			if !file.Type().IsRegular() || !strings.HasPrefix(name, "com.apple.LaunchServices-") ||
+				!strings.HasSuffix(name, ".csstore") {
+				continue
+			}
+			if err := guest.Remove(cache + "/" + file.Name()); err != nil && !os.IsNotExist(err) {
+				return err
+			}
+		}
+		return nil
+	}
+	if err := clearDir("private/var/mobile/Library/Caches"); err != nil {
+		return err
+	}
 	for _, parent := range []string{
 		"private/var/mobile/Containers/Data/InternalDaemon",
 		"private/var/containers/Data/InternalDaemon",
 		"private/var/containers/Data/System",
+		"private/var/containers/Shared/SystemGroup",
 	} {
 		dirs, err := fs.ReadDir(tree, parent)
 		if err != nil && !os.IsNotExist(err) {
@@ -370,20 +391,8 @@ func clearLaunchServicesCaches(root string) error {
 			if !dir.IsDir() {
 				continue
 			}
-			cache := parent + "/" + dir.Name() + "/Library/Caches"
-			files, err := fs.ReadDir(tree, cache)
-			if err != nil && !os.IsNotExist(err) {
+			if err := clearDir(parent + "/" + dir.Name() + "/Library/Caches"); err != nil {
 				return err
-			}
-			for _, file := range files {
-				name := strings.TrimPrefix(file.Name(), "SystemDataOnly-")
-				if !file.Type().IsRegular() || !strings.HasPrefix(name, "com.apple.LaunchServices-") ||
-					!strings.HasSuffix(name, ".csstore") {
-					continue
-				}
-				if err := guest.Remove(cache + "/" + file.Name()); err != nil && !os.IsNotExist(err) {
-					return err
-				}
 			}
 		}
 	}

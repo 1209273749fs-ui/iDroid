@@ -11,6 +11,7 @@
 #include <unistd.h>
 
 #include <pthread.h>
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 #include <ctime>
@@ -533,6 +534,11 @@ Sys grade_cputype(const uint64_t* a) {
     if (!copy_in(cpu, a[4], sizeof cpu)) return Sys::fail(d::EFAULT_);
   }
   int32_t grade = macho::cpu_grade(cpu[0], cpu[1], loader::cpu_subtype());
+  static std::atomic<int> grade_logged{0};
+  if (grade_logged.fetch_add(1, std::memory_order_relaxed) < 5) {
+    logf("sysctl: kern.grade_cputype type=%#x subtype=%#x native=%d -> grade=%d",
+         cpu[0], cpu[1], loader::cpu_subtype(), grade);
+  }
   ILOG(kTrap, "  kern.grade_cputype type=%#x subtype=%#x grade=%d", cpu[0], cpu[1], grade);
   if (!a[3]) return a[2] ? Sys::fail(d::EFAULT_) : Sys::ok();
   uint64_t cap = 0, len = sizeof grade;

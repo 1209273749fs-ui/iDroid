@@ -48,6 +48,9 @@ void patch_pacga(uint64_t site, uint32_t insn);
 // True when `insn` at `site` in the shared cache's code is a `B` into a published PACGA
 // stub (another thread rewrote the PACGA after this thread trapped on it).
 bool is_pacga_branch(uint64_t site, uint32_t insn);
+// True when `addr` lies in libcorecrypto's self-checked __TEXT or any executable shared-cache mapping.
+bool in_corecrypto(uint64_t addr);
+bool in_shared_cache_code(uint64_t addr);
 
 struct Image {
   uint64_t mh = 0;  // address of the image's mach_header_64

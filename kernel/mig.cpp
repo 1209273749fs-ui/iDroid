@@ -641,7 +641,7 @@ uint32_t host_info(int32_t flavor, int32_t* out, uint32_t cap) {
     case 12: {  // HOST_PREFERRED_USER_ARCH
       if (cap < 2) return 0;
       out[0] = 0x0100000C;
-      out[1] = 2;
+      out[1] = loader::cpu_subtype();
       return 2;
     }
     default: {
@@ -989,8 +989,9 @@ uint64_t serve(trap::Ctx& c, Kobj kind, const Request& rq, uint8_t* out, uint32_
       static thread_local std::vector<uint32_t> words;
       if (flavor == 1) {  // PROCESSOR_BASIC_INFO
         words.clear();
+        const uint32_t sub = static_cast<uint32_t>(loader::cpu_subtype());
         for (int i = 0; i < count; ++i)
-          words.insert(words.end(), {0x0100000c, 2, 1, uint32_t(i), uint32_t(i == 0)});
+          words.insert(words.end(), {0x0100000c, sub, 1, uint32_t(i), uint32_t(i == 0)});
       } else {  // PROCESSOR_CPU_LOAD_INFO
         words.assign(count * 4, 0);
         processor_load(words.data(), count);

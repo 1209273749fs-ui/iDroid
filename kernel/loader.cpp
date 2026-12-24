@@ -1152,6 +1152,16 @@ bool is_pacga_branch(uint64_t site, uint32_t insn) {
   return code && pacga::is_stub_branch(site, insn, g_pacga_regions, g_npacga_regions);
 }
 
+bool in_corecrypto(uint64_t addr) {
+  return addr >= g_corecrypto.lo && addr < g_corecrypto.hi;
+}
+
+bool in_shared_cache_code(uint64_t addr) {
+  for (int i = 0; i < g_nexec_maps; ++i)
+    if (addr >= g_exec_maps[i].lo && addr + 4 <= g_exec_maps[i].hi) return true;
+  return false;
+}
+
 void reset_and_map_shared_cache(const char* guest_dir) {
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();

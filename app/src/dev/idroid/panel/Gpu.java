@@ -817,9 +817,6 @@ final class Gpu {
                 "--system-env", "CA_DISABLE_BACKDROP_COMPUTE=1",
                 "--system-env", "CA_DISABLE_COMPUTE_COPY_BASE_MIP=1",
                 "--system-env", "CA_DISABLE_COMPUTE_DOWNSAMPLE_BLUR=1");
-        if (device == Device.DUO) {
-            Collections.addAll(o, "--system-env", "CA_DISABLE_DETACHED=1");
-        }
     }
 
     private static List<String> options(Context c, File home, String socket, Device device, Attempt a, boolean enableCamera) {
@@ -840,9 +837,10 @@ final class Gpu {
         // saver is on the guest may pace above the 60 Hz panel until saver turns off.
         // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
         // paces its frames at the limit and PanelView asks the panel for its reported rate.
-        // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57); Duo's Home Screen draws on
-        // alternate beats during drags, so let flagship GPUs follow the user's refresh mode.
-        float allowed = allowedRate(c, device, a.small);
+        // Keep 60 Hz on small-floor GPUs and on Duo's 2007x2853 two-plane b3a8 framebuffer:
+        // 120 Hz sets a 6.25 ms ADPF target that pegs all CPU cores to max turbo while copying
+        // ~1.6 GB/s of private b3a8 textures on Mali GPUs without VK_EXT_external_memory_host.
+        float allowed = allowedRate(c, device, a.small || device == Device.DUO);
         int limit = RefreshMode.current(c).hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));

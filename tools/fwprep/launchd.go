@@ -586,7 +586,7 @@ func launchdPruneStamp(root string) string {
 		base += "-noapp"
 	}
 	if isDuo(root) {
-		base += "-duo1"
+		base += "-duo2"
 	}
 	return base + "\n"
 }
@@ -702,10 +702,15 @@ func pruneLaunchdCache(root string) error {
 		return err
 	}
 	if duo {
-		// Clear icons cached under the previous RB_DISABLE_GPU=0 boot so iconservicesagent
-		// rebuilds clean icons on CPU instead of displaying cached blank grids.
+		// Clear icons cached under previous GPU modes and stale LaunchServices .csstore databases
+		// created before kern.grade_cputype existed (which otherwise keep "Needs to Be Updated").
 		_ = os.RemoveAll(filepath.Join(root,
 			"private/var/containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"))
+		if err := clearLaunchServicesCaches(root); err != nil {
+			fmt.Fprintf(os.Stderr, "fwprep: clear LaunchServices caches: %v\n", err)
+		} else {
+			fmt.Fprintln(os.Stderr, "fwprep: cleared stale LaunchServices caches for Duo")
+		}
 	}
 	if !watch && !tv {
 		if st, err := os.Stat(cachePath); err == nil {

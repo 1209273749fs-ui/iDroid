@@ -247,14 +247,17 @@ CsscPool* alloc_cssc_pool(uint64_t near_pc) {
 }
 
 void patch_cssc_site(uint64_t site, uint32_t insn) {
+  if (loader::in_corecrypto(site)) return;
   if (g_cssc_lock.test_and_set(std::memory_order_acquire)) return;
   struct Unlock {
     ~Unlock() { g_cssc_lock.clear(std::memory_order_release); }
   } unlock;
+  bool tracked = false;
   {
     Hold hold(g_ranges_lock);
-    if (!g_ranges.contains(site)) return;
+    tracked = g_ranges.contains(site);
   }
+  if (!tracked && !loader::in_shared_cache_code(site)) return;
   if (*reinterpret_cast<const uint32_t*>(site) != insn) return;
   uint32_t code[kMaxCsscIslandWords];
   bool nop = false;
@@ -293,11 +296,17 @@ void patch_cssc_site(uint64_t site, uint32_t insn) {
 
 // The trap at pc was taken before another thread rewrote its page or patched a CSSC island.
 bool rewritten_meanwhile(uint64_t pc) {
-  Hold hold(g_ranges_lock);
-  if (!g_ranges.contains(pc)) return false;
+  bool tracked = false;
+  {
+    Hold hold(g_ranges_lock);
+    tracked = g_ranges.contains(pc);
+  }
+  const bool in_cache = !tracked && !loader::in_corecrypto(pc) && loader::in_shared_cache_code(pc);
+  if (!tracked && !in_cache) return false;
   const uint32_t w = *reinterpret_cast<const uint32_t*>(pc);
   if ((w & 0xfc000000u) == 0x14000000u) return is_cssc_island_branch(pc, w);
   if (w == 0xd503201fu) return true;
+  if (!tracked) return false;
   const auto l = lacks();
   if (!l.address_pac && !l.rcpc && !l.cntpct && !l.pauth_lr && !l.cpa) return false;
   return plain_forms::is_plain(w);
@@ -686,14 +695,15 @@ bool emulate(ucontext_t* uc) {
       patch_cssc_site(site, insn);
       static std::atomic<uint64_t> cssc_traps{0};
       const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
-      if (n == 10000) {
+      if (n == 10000 || n == 100000) {
         bool tracked = false;
         {
           Hold hold(g_ranges_lock);
           tracked = g_ranges.contains(site);
         }
-        logf("isa_compat: pid %d hit %llu CSSC SIGILL traps (pc=%#llx tracked=%d)", getpid(),
-             (unsigned long long)n, (unsigned long long)site, tracked ? 1 : 0);
+        logf("isa_compat: pid %d hit %llu CSSC SIGILL traps (pc=%#llx tracked=%d corecrypto=%d cache=%d)",
+             getpid(), (unsigned long long)n, (unsigned long long)site, tracked ? 1 : 0,
+             loader::in_corecrypto(site) ? 1 : 0, loader::in_shared_cache_code(site) ? 1 : 0);
       }
       return true;
     }
