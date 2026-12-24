@@ -1,0 +1,1029 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 08:57:41 +0000
+Subject: [PATCH] Keep two-plane XR10 IOSurfaces in surface_shapes with
+ second-plane blits
+
+---
+ .../src/core/platform/blit.rs                 |   5 +
+ .../reims-vgpu-vulkan/src/rt_platform/blit.rs |  96 +++-
+ .../src/graphics/decode/surface_cache.rs      |  45 +-
+ .../graphics/decode/surface_cache/exported.rs |   3 +
+ .../graphics/decode/surface_cache/shapes.rs   | 426 ++++++++++++++++--
+ .../src/graphics/decode/surface_shapes.rs     |  70 +--
+ 6 files changed, 543 insertions(+), 102 deletions(-)
+
+diff --git a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
+index 14fa73d77bccbba15968d7d73bf55dd7746d2e71..16463bc9e45b3c65569496e7b3201c722ab22090 100644
+--- a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
++++ b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
+@@ -43,6 +43,11 @@ impl<P: Platform> Clone for ResourceRef<'_, P> {
+ }
+ impl<P: Platform> Copy for ResourceRef<'_, P> {}
+ 
++/// Internal host-only blit option bit for copying the second plane (alpha plane, `R8_UNORM`,
++/// 1 byte/texel) of a two-plane texture (`MTLPixelFormatRGB10A8_2P_XR10`) in `CopyBufferToTextureOptions`
++/// and `CopyTextureToBufferOptions`. Disjoint from all `MTLBlitOption` bits.
++pub const BLIT_OPTION_SECOND_PLANE: u64 = 1 << 31;
++
+ /// One `MTLBlitCommandEncoder` command.
+ ///
+ /// One variant per selector, whose fields are the selector's arguments in order;
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
+index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc6128fafb 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
+@@ -52,7 +52,7 @@ use metal2vulkan_runtime as rt;
+ 
+ use crate::core::platform::Encoded;
+ use crate::core::platform::Platform;
+-use crate::core::platform::blit::{BlitCmd, BlitEncoder, ResourceRef};
++use crate::core::platform::blit::{BLIT_OPTION_SECOND_PLANE, BlitCmd, BlitEncoder, ResourceRef};
+ use crate::core::platform::types::{MtlOrigin, MtlSize, NsRange};
+ use crate::core::raise::{OnFault, RaiseResult};
+ use crate::core::sync::Mutex;
+@@ -462,6 +462,52 @@ fn copy_bytes(
+     Ok(())
+ }
+ 
++/// Copies `size` texels between `buffer` and `texture`'s second plane (`R8_UNORM`, 1 byte/texel,
++/// used by `surface_cache::shapes` for `RGB10A8_2P_XR10`).
++fn copy_second_plane_bytes(
++    e: &mut rt::BlitCommandEncoder,
++    (sel, used): (&'static str, &Used),
++    (buffer, lies): (&RtBuffer, rt::BufferLayout),
++    size: [u32; 3],
++    (texture, place): (&RtTexture, rt::TexturePlace),
++    into: bool,
++) -> Result<(), Stop> {
++    let copied = if into {
++        e.copy_from_buffer_second_plane(buffer.rt(), lies, size, texture.rt(), place)
++    } else {
++        e.copy_from_texture_second_plane_to_buffer(texture.rt(), place, size, buffer.rt(), lies)
++    };
++    copied.map_err(|error| {
++        let (texture, buffer) = (Copied::of(texture, place), Copied::Buffer(lies));
++        let (source, destination) = if into {
++            (buffer, texture)
++        } else {
++            (texture, buffer)
++        };
++        let what = CopyDetail {
++            source,
++            size,
++            destination,
++            shared: None,
++        };
++        super::unbuilt::refusal_detail(sel, &error, Some(&what));
++        Stop::Rt(error)
++    })?;
++    if buffer.copied().is_some() {
++        match buffer_image_ranges(
++            texture.rt().descriptor(),
++            size,
++            lies,
++            rt::BlitOption::StencilFromDepthStencil,
++        ) {
++            Some(ranges) => used.buffer_ranges(buffer, !into, ranges),
++            None if into => used.buffer_read(buffer),
++            None => used.buffer(buffer),
++        }
++    }
++    Ok(())
++}
++
+ /// The code of a blit's copy into a buffer from a level past the first of a tiled texture
+ /// (`super::buffer`'s docs, "Tiled textures"), through a view of it too, the level counted as
+ /// the texture's, counted per copy carried out. The guest's driver answers `getBytes:` of such a
+@@ -740,19 +786,23 @@ fn encode(
+             let (Some(source), Some(destination)) = (source_buffer, destination_texture) else {
+                 return Err(NIL);
+             };
+-            let option = blit_option(options)?;
+             let to = place(destination_slice, destination_level, destination_origin)?;
+             let lies = layout(source_offset, source_bytes_per_row, source_bytes_per_image);
+             let size = size(source_size)?;
+-            copy_bytes(
+-                e,
+-                (sel, used),
+-                (source, lies),
+-                size,
+-                (destination, to),
+-                true,
+-                option,
+-            )?;
++            if options == BLIT_OPTION_SECOND_PLANE {
++                copy_second_plane_bytes(e, (sel, used), (source, lies), size, (destination, to), true)?;
++            } else {
++                let option = blit_option(options)?;
++                copy_bytes(
++                    e,
++                    (sel, used),
++                    (source, lies),
++                    size,
++                    (destination, to),
++                    true,
++                    option,
++                )?;
++            }
+         }
+         BlitCmd::CopyBufferToBuffer {
+             source_buffer,
+@@ -826,7 +876,6 @@ fn encode(
+             let (Some(source), Some(destination)) = (source_texture, destination_buffer) else {
+                 return Err(NIL);
+             };
+-            let option = blit_option(options)?;
+             let from = place(source_slice, source_level, source_origin)?;
+             let lies = layout(
+                 destination_offset,
+@@ -834,15 +883,20 @@ fn encode(
+                 destination_bytes_per_image,
+             );
+             let size = size(source_size)?;
+-            copy_bytes(
+-                e,
+-                (sel, used),
+-                (destination, lies),
+-                size,
+-                (source, from),
+-                false,
+-                option,
+-            )?;
++            if options == BLIT_OPTION_SECOND_PLANE {
++                copy_second_plane_bytes(e, (sel, used), (destination, lies), size, (source, from), false)?;
++            } else {
++                let option = blit_option(options)?;
++                copy_bytes(
++                    e,
++                    (sel, used),
++                    (destination, lies),
++                    size,
++                    (source, from),
++                    false,
++                    option,
++                )?;
++            }
+         }
+         BlitCmd::CopyTextureRegion {
+             source_texture,
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d606f5aa2 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+@@ -1333,6 +1333,9 @@ impl<P: Platform> SurfaceCache<P> {
+     fn wrote_shapes(&mut self, ids: &[u64]) {
+         for shape in self.shapes.iter().filter(|s| ids.contains(&s.id())) {
+             self.changed.add(shape.key.span());
++            if let Some(second) = shape.key.second_span() {
++                self.changed.add(second);
++            }
+         }
+     }
+ 
+@@ -1383,6 +1386,9 @@ impl<P: Platform> SurfaceCache<P> {
+         generation: Option<u64>,
+         dirty_since: bool,
+     ) -> Option<&'static str> {
++        if key.second_plane.is_some() {
++            return Some("two-plane");
++        }
+         if self.raw || self.life.is_some() {
+             return Some("video");
+         }
+@@ -1556,6 +1562,24 @@ impl<P: Platform> SurfaceCache<P> {
+                 Some(e) => e.start.min(span.start)..e.end.max(span.end),
+                 None => span,
+             });
++            if let Some((p1_off, p1_bpr)) = key.second_plane {
++                for y in 0..key.height {
++                    let start = p1_off.saturating_add(y.saturating_mul(p1_bpr));
++                    let span = start..start.saturating_add(key.width);
++                    let at = texels.partition_point(|t| t.end <= span.start);
++                    if !(texels.get(at)).is_some_and(|t| t.start <= span.start && span.end <= t.end)
++                    {
++                        return None;
++                    }
++                    rows.push(span);
++                }
++                if let Some(span) = key.second_span() {
++                    extent = Some(match extent {
++                        Some(e) => e.start.min(span.start)..e.end.max(span.end),
++                        None => span,
++                    });
++                }
++            }
+         }
+         let extent = extent?;
+         rows.sort_by_key(|r| r.start);
+@@ -6040,7 +6064,7 @@ impl<P: Platform> SurfaceCaches<P> {
+             };
+             (cache.shapes.iter()).any(|s| {
+                 s.id() != id
+-                    && s.key.same_plane(&key)
++                    && s.key.shares_bytes(&key)
+                     && (s.plane || s.referenced() || s.dirty || since.contains(&s.id()))
+             })
+         })
+@@ -6066,7 +6090,7 @@ impl<P: Platform> SurfaceCaches<P> {
+             let since = self.dirty_since(*block);
+             (cache.shapes.iter()).any(|s| {
+                 s.id() != id
+-                    && s.key.same_plane(&key)
++                    && s.key.shares_bytes(&key)
+                     && (s.referenced() || s.dirty || since.contains(&s.id()))
+             })
+         })
+@@ -6110,11 +6134,11 @@ impl<P: Platform> SurfaceCaches<P> {
+         let mut done: Vec<ShapeKey> = Vec::new();
+         // Each plane once, from its shape noted last.
+         for (at, &(source, key)) in keys.iter().enumerate().rev() {
+-            if done.iter().any(|k| k.same_plane(&key)) {
++            if done.iter().any(|k| k.shares_bytes(&key)) {
+                 continue;
+             }
+             done.push(key);
+-            if keys[..at].iter().any(|(_, k)| k.same_plane(&key)) {
++            if keys[..at].iter().any(|(_, k)| k.shares_bytes(&key)) {
+                 self.counts.shapes.unordered += 1;
+                 reims_vgpu_vulkan::answer::count_kind(shapes::UNORDERED_WRITES);
+                 if !UNORDERED_LOGGED.swap(true, Ordering::Relaxed) {
+@@ -6130,7 +6154,7 @@ impl<P: Platform> SurfaceCaches<P> {
+                 }
+             }
+             let others: Vec<(u64, bool)> = (cache.shapes.iter())
+-                .filter(|s| s.id() != source && s.key.same_plane(&key))
++                .filter(|s| s.id() != source && s.key.shares_bytes(&key))
+                 .map(|s| {
+                     let id = s.id();
+                     (
+@@ -6151,6 +6175,9 @@ impl<P: Platform> SurfaceCaches<P> {
+             } else {
+                 if through {
+                     cache.changed.add(key.span());
++                    if let Some(second) = key.second_span() {
++                        cache.changed.add(second);
++                    }
+                 }
+                 let copied = shapes::copy_overlaps::<P>(
+                     cb,
+@@ -6214,8 +6241,11 @@ impl<P: Platform> SurfaceCaches<P> {
+         };
+         let overlaps = |key: &ShapeKey| {
+             let span = key.span();
+-            over.iter()
+-                .any(|o| o.start < span.end && span.start < o.end)
++            let second = key.second_span();
++            over.iter().any(|o| {
++                (o.start < span.end && span.start < o.end)
++                    || second.as_ref().is_some_and(|s| o.start < s.end && s.start < o.end)
++            })
+         };
+         let keep = |s: &shapes::Shape<P::Texture>| {
+             s.plane || s.referenced() || s.dirty || since.contains(&s.id())
+@@ -24585,6 +24615,7 @@ pub(super) mod tests {
+             height: 2 * r.page / 128,
+             texel_bytes: 4,
+             storage: false,
++            second_plane: None,
+         }
+     }
+ 
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
+index d16034000f7bb23ab6d2658b10a301670903b854..1e5264efd27c59797a8dafa4977f888066ac8f83 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache/exported.rs
+@@ -577,6 +577,7 @@ fn plane_keys(layout: &[PagesPlane; 2], luma_texel: u64) -> Option<[ShapeKey; 2]
+             height: laid.rows,
+             texel_bytes: texel,
+             storage: false,
++            second_plane: None,
+         })
+     };
+     let keys = [key(0)?, key(1)?];
+@@ -1674,6 +1675,7 @@ mod tests {
+             height: 48,
+             texel_bytes: 1,
+             storage: false,
++            second_plane: None,
+         };
+         // Refused exported surface path (must not re-lock `self.state` while held).
+         r.p.world().give_exported_surfaces(false);
+@@ -1830,6 +1832,7 @@ mod drawn_tests {
+             height,
+             texel_bytes,
+             storage: false,
++            second_plane: None,
+         };
+         let keys = [key(0, 0, 64, 48, 1), key(1, 64 * 48, 32, 24, 2)];
+         let mut state = r.dec.surface_caches.lock();
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
+index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..890d53d710d0c5e11cf6f8f6c6cf1feab455143d 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
+@@ -415,7 +415,9 @@ use std::collections::VecDeque;
+ use std::sync::Arc;
+ use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
+ 
+-use reims_vgpu_vulkan::core::platform::blit::{BlitCmd, BlitEncoder as _};
++use reims_vgpu_vulkan::core::platform::blit::{
++    BLIT_OPTION_SECOND_PLANE, BlitCmd, BlitEncoder as _,
++};
+ use reims_vgpu_vulkan::core::platform::command::CommandBuffer as _;
+ use reims_vgpu_vulkan::core::platform::descriptor::RenderPassDescriptor as _;
+ use reims_vgpu_vulkan::core::platform::render::{RenderCmd, RenderEncoder as _};
+@@ -688,6 +690,9 @@ pub(crate) struct ShapeKey {
+     /// Its image takes storage: the Unknown usage, for a texture that declares it, `ShaderWrite`
+     /// or `ShaderAtomic`; else `ShaderRead | RenderTarget` (the module doc, "The shape").
+     pub(crate) storage: bool,
++    /// For two-plane `RGB10A8_2P_XR10` (`550`), the second (alpha, 1 byte/texel) plane's
++    /// `(offset, bytes_per_row)` in the cache's buffer; `None` for single-plane shapes.
++    pub(crate) second_plane: Option<(u64, u64)>,
+ }
+ 
+ impl ShapeKey {
+@@ -717,6 +722,15 @@ impl ShapeKey {
+             && self.bytes_per_row == other.bytes_per_row
+     }
+ 
++    /// Whether `self` and `other` share any plane's bytes (including a two-plane shape's second
++    /// plane overlapping another two-plane shape's second plane or a single-plane shape over it).
++    pub(crate) fn shares_bytes(&self, other: &ShapeKey) -> bool {
++        self.same_plane(other)
++            || self.second_plane == Some((other.offset, other.bytes_per_row))
++            || other.second_plane == Some((self.offset, self.bytes_per_row))
++            || (self.second_plane.is_some() && self.second_plane == other.second_plane)
++    }
++
+     /// The bytes of each row, and the rows, of the buffer that the shape and `other`, of the same
+     /// plane ([`Self::same_plane`]), both cover: the rectangle from the plane's first texel as
+     /// wide as the narrower one's rows and as high as the lower one.
+@@ -725,11 +739,18 @@ impl ShapeKey {
+         (row(self).min(row(other)), self.height.min(other.height))
+     }
+ 
+-    /// The bytes an image of the shape holds: its texels.
++    /// The bytes an image of the shape holds: its texels (plus its second plane's 1-byte texels
++    /// where `second_plane` is set).
+     pub(crate) fn bytes(&self) -> u64 {
+-        (self.width.max(1))
++        let p0 = (self.width.max(1))
+             .saturating_mul(self.height.max(1))
+-            .saturating_mul(self.texel_bytes)
++            .saturating_mul(self.texel_bytes);
++        let p1 = if self.second_plane.is_some() {
++            self.width.max(1).saturating_mul(self.height.max(1))
++        } else {
++            0
++        };
++        p0.saturating_add(p1)
+     }
+ 
+     /// The bytes of the buffer the shape covers: from its plane's byte, `height` rows of
+@@ -743,6 +764,16 @@ impl ShapeKey {
+             .saturating_add(row);
+         self.offset..end
+     }
++
++    /// The bytes of the buffer the shape's second plane covers, where `second_plane` is set.
++    pub(crate) fn second_span(&self) -> Option<std::ops::Range<u64>> {
++        let (offset, bytes_per_row) = self.second_plane?;
++        let rows = self.height.max(1);
++        let end = offset
++            .saturating_add((rows - 1).saturating_mul(bytes_per_row))
++            .saturating_add(self.width);
++        Some(offset..end)
++    }
+ }
+ 
+ /// What a shape's table calls as one of its shapes comes to wait for the age rule (the module
+@@ -1316,6 +1347,9 @@ impl<T> ShapeTable<T> {
+     /// storage shape, each by its identity, where the table holds both (the module doc,
+     /// "Promotion"): a plain shape of its extent that is no plane shape.
+     pub(crate) fn promotable(&self, key: &ShapeKey) -> Option<(u64, u64)> {
++        if key.second_plane.is_some() {
++            return None;
++        }
+         let storage = self.shapes.iter().find(|s| s.key == *key && key.storage)?;
+         let plain = (self.shapes.iter())
+             .find(|s| !s.key.storage && !s.plane && s.key.as_storage() == *key)?;
+@@ -1699,7 +1733,7 @@ impl<T> ShapeTable<T> {
+         for shape in &mut self.shapes {
+             if shape.id() == id {
+                 shape.dirty = true;
+-            } else if shape.key.same_plane(&key) {
++            } else if shape.key.shares_bytes(&key) {
+                 shape.owed = true;
+                 shape.clean();
+             }
+@@ -1916,7 +1950,7 @@ pub(crate) fn fill_after<P: Platform>(
+     let mut copied = Vec::new();
+     for shape in table.iter().filter(|s| pick(s)) {
+         let key = shape.key;
+-        let encoded = blit.encode(
++        let mut encoded = blit.encode(
+             ON,
+             BlitCmd::CopyBufferToTexture {
+                 source_buffer: buffer,
+@@ -1930,6 +1964,26 @@ pub(crate) fn fill_after<P: Platform>(
+                 destination_origin: MtlOrigin::default(),
+             },
+         )?;
++        if encoded.recorded()
++            && let Some((p1_offset, p1_bpr)) = key.second_plane
++        {
++            let p1 = blit.encode(
++                ON,
++                BlitCmd::CopyBufferToTextureOptions {
++                    source_buffer: Some(buffer),
++                    source_offset: p1_offset,
++                    source_bytes_per_row: p1_bpr,
++                    source_bytes_per_image: p1_bpr.saturating_mul(key.height),
++                    source_size: MtlSize::new(key.width, key.height, 1),
++                    destination_texture: Some(&shape.image),
++                    destination_slice: 0,
++                    destination_level: 0,
++                    destination_origin: MtlOrigin::default(),
++                    options: BLIT_OPTION_SECOND_PLANE,
++                },
++            )?;
++            fold(&mut encoded, p1);
++        }
+         fold(&mut whole, encoded);
+         if encoded.recorded() {
+             copied.push(shape.id());
+@@ -2139,6 +2193,74 @@ pub(crate) fn fill_from<P: Platform>(
+             }
+             y += 1;
+         }
++        if took.recorded()
++            && let Some((p1_offset, p1_bpr)) = key.second_plane
++        {
++            let p1_row = key.width;
++            let mut y = 0;
++            'p1_rows: while y < key.height {
++                let start = p1_offset.saturating_add(y.saturating_mul(p1_bpr));
++                let end = start.saturating_add(p1_row);
++                let Some(&(buffer, ref held, at)) = source_of(start) else {
++                    break;
++                };
++                if end <= held.end {
++                    let rows = ((held.end - end).checked_div(p1_bpr))
++                        .map_or(1, |more| more.saturating_add(1))
++                        .min(key.height - y);
++                    let encoded = blit.encode(
++                        ON,
++                        BlitCmd::CopyBufferToTextureOptions {
++                            source_buffer: Some(buffer),
++                            source_offset: at + (start - held.start),
++                            source_bytes_per_row: p1_bpr,
++                            source_bytes_per_image: p1_bpr.saturating_mul(rows),
++                            source_size: MtlSize::new(key.width, rows, 1),
++                            destination_texture: Some(&shape.image),
++                            destination_slice: 0,
++                            destination_level: 0,
++                            destination_origin: MtlOrigin { x: 0, y, z: 0 },
++                            options: BLIT_OPTION_SECOND_PLANE,
++                        },
++                    )?;
++                    fold(&mut took, encoded);
++                    counts.straight_copies += 1;
++                    y += rows;
++                    continue;
++                }
++                let mut from = start;
++                while from < end {
++                    let Some(&(buffer, ref held, at)) = source_of(from) else {
++                        break 'p1_rows;
++                    };
++                    let part = held.end.min(end) - from;
++                    let encoded = blit.encode(
++                        ON,
++                        BlitCmd::CopyBufferToTextureOptions {
++                            source_buffer: Some(buffer),
++                            source_offset: at + (from - held.start),
++                            source_bytes_per_row: part,
++                            source_bytes_per_image: part,
++                            source_size: MtlSize::new(part, 1, 1),
++                            destination_texture: Some(&shape.image),
++                            destination_slice: 0,
++                            destination_level: 0,
++                            destination_origin: MtlOrigin {
++                                x: from - start,
++                                y,
++                                z: 0,
++                            },
++                            options: BLIT_OPTION_SECOND_PLANE,
++                        },
++                    )?;
++                    fold(&mut took, encoded);
++                    counts.straight_copies += 1;
++                    counts.straight_split_rows += u64::from(from == start);
++                    from += part;
++                }
++                y += 1;
++            }
++        }
+         fold(&mut whole, took);
+         if !took.recorded() {
+             continue;
+@@ -2193,7 +2315,7 @@ pub(crate) fn write_back_on<P: Platform>(
+     let mut whole = Encoded::RECORDED;
+     for shape in table.iter().filter(|s| pick(s)) {
+         let key = shape.key;
+-        let encoded = blit.encode(
++        let mut encoded = blit.encode(
+             ON,
+             BlitCmd::CopyTextureToBuffer {
+                 source_texture: &shape.image,
+@@ -2207,6 +2329,26 @@ pub(crate) fn write_back_on<P: Platform>(
+                 destination_bytes_per_image: key.bytes_per_row.saturating_mul(key.height),
+             },
+         )?;
++        if encoded.recorded()
++            && let Some((p1_offset, p1_bpr)) = key.second_plane
++        {
++            let p1 = blit.encode(
++                ON,
++                BlitCmd::CopyTextureToBufferOptions {
++                    source_texture: Some(&shape.image),
++                    source_slice: 0,
++                    source_level: 0,
++                    source_origin: MtlOrigin::default(),
++                    source_size: MtlSize::new(key.width, key.height, 1),
++                    destination_buffer: Some(buffer),
++                    destination_offset: p1_offset,
++                    destination_bytes_per_row: p1_bpr,
++                    destination_bytes_per_image: p1_bpr.saturating_mul(key.height),
++                    options: BLIT_OPTION_SECOND_PLANE,
++                },
++            )?;
++            fold(&mut encoded, p1);
++        }
+         fold(&mut whole, encoded);
+         if encoded.recorded() {
+             ids.push(shape.id());
+@@ -2268,6 +2410,42 @@ pub(crate) fn download_into<P: Platform>(
+             fold(&mut took, encoded);
+             y += rows;
+         }
++        if took.recorded()
++            && let Some((p1_offset, p1_bpr)) = key.second_plane
++        {
++            let p1_row = key.width;
++            let mut y = 0;
++            while y < key.height {
++                let start = p1_offset.saturating_add(y.saturating_mul(p1_bpr));
++                let end = start.saturating_add(p1_row);
++                let target =
++                    (targets.iter()).find(|(_, held, _)| held.start <= start && end <= held.end);
++                let Some(&(buffer, ref held, at)) = target else {
++                    took = Encoded::REFUSED;
++                    break;
++                };
++                let rows = ((held.end - end).checked_div(p1_bpr))
++                    .map_or(1, |more| more.saturating_add(1))
++                    .min(key.height - y);
++                let encoded = blit.encode(
++                    ON,
++                    BlitCmd::CopyTextureToBufferOptions {
++                        source_texture: Some(&shape.image),
++                        source_slice: 0,
++                        source_level: 0,
++                        source_origin: MtlOrigin { x: 0, y, z: 0 },
++                        source_size: MtlSize::new(key.width, rows, 1),
++                        destination_buffer: Some(buffer),
++                        destination_offset: at + (start - held.start),
++                        destination_bytes_per_row: p1_bpr,
++                        destination_bytes_per_image: p1_bpr.saturating_mul(rows),
++                        options: BLIT_OPTION_SECOND_PLANE,
++                    },
++                )?;
++                fold(&mut took, encoded);
++                y += rows;
++            }
++        }
+         fold(&mut whole, took);
+         if took.recorded() {
+             ids.push(shape.id());
+@@ -2306,13 +2484,46 @@ pub(crate) fn copy_overlaps<P: Platform>(
+     let targets: Vec<&Shape<P::Texture>> = (table.iter())
+         .filter(|s| s.id() != source && into.contains(&s.id()))
+         .collect();
+-    let all = whole_source.then(|| (key.width.saturating_mul(key.texel_bytes), key.height));
+-    let Some((bytes, rows)) = (targets.iter().map(|t| from.key.overlap(&t.key)))
+-        .chain(all)
+-        .reduce(|(b, r), (bytes, rows)| (b.max(bytes), r.max(rows)))
+-    else {
++    let all_p0 = whole_source.then(|| (key.width.saturating_mul(key.texel_bytes), key.height));
++    let p0_out = targets
++        .iter()
++        .filter_map(|t| {
++            if key.same_plane(&t.key) {
++                Some(key.overlap(&t.key))
++            } else if t.key.second_plane == Some((key.offset, key.bytes_per_row)) {
++                Some((
++                    key.width.saturating_mul(key.texel_bytes).min(t.key.width),
++                    key.height.min(t.key.height),
++                ))
++            } else {
++                None
++            }
++        })
++        .chain(all_p0)
++        .reduce(|(b, r), (bytes, rows)| (b.max(bytes), r.max(rows)));
++    let p1_out = key.second_plane.and_then(|(p1_off, p1_bpr)| {
++        let all_p1 = whole_source.then(|| (key.width, key.height));
++        targets
++            .iter()
++            .filter_map(|t| {
++                if t.key.second_plane == Some((p1_off, p1_bpr)) {
++                    Some((key.width.min(t.key.width), key.height.min(t.key.height)))
++                } else if (t.key.offset, t.key.bytes_per_row) == (p1_off, p1_bpr) {
++                    Some((
++                        key.width.min(t.key.width.saturating_mul(t.key.texel_bytes)),
++                        key.height.min(t.key.height),
++                    ))
++                } else {
++                    None
++                }
++            })
++            .chain(all_p1)
++            .reduce(|(b, r), (bytes, rows)| (b.max(bytes), r.max(rows)))
++            .map(|(b, r)| (p1_off, p1_bpr, b, r))
++    });
++    if p0_out.is_none() && p1_out.is_none() {
+         return Ok(Encoded::RECORDED);
+-    };
++    }
+     let Some(blit) = cb.blit_encoder(ON)? else {
+         return Ok(Encoded::REFUSED);
+     };
+@@ -2323,7 +2534,9 @@ pub(crate) fn copy_overlaps<P: Platform>(
+             blit.encode(ON, BlitCmd::WaitForFence { fence })?,
+         );
+     }
+-    if whole.recorded() {
++    if whole.recorded()
++        && let Some((bytes, rows)) = p0_out
++    {
+         let encoded = blit.encode(
+             ON,
+             BlitCmd::CopyTextureToBuffer {
+@@ -2350,6 +2563,38 @@ pub(crate) fn copy_overlaps<P: Platform>(
+             reims_vgpu_vulkan::answer::count_kind_by(moved_code, moved);
+         }
+     }
++    if whole.recorded()
++        && let Some((p1_off, p1_bpr, p1_bytes, p1_rows)) = p1_out
++        && p1_bytes > 0
++        && p1_rows > 0
++    {
++        let encoded = blit.encode(
++            ON,
++            BlitCmd::CopyTextureToBufferOptions {
++                source_texture: Some(&from.image),
++                source_slice: 0,
++                source_level: 0,
++                source_origin: MtlOrigin::default(),
++                source_size: MtlSize::new(p1_bytes, p1_rows, 1),
++                destination_buffer: Some(buffer),
++                destination_offset: p1_off,
++                destination_bytes_per_row: p1_bpr,
++                destination_bytes_per_image: p1_bpr.saturating_mul(p1_rows),
++                options: BLIT_OPTION_SECOND_PLANE,
++            },
++        )?;
++        fold(&mut whole, encoded);
++        if encoded.recorded() {
++            let moved = p1_bytes * p1_rows;
++            let (copies, moved_code) = if whole_source {
++                (WHOLE_OUTS, WHOLE_OUT_BYTES)
++            } else {
++                (OVERLAP_SOURCES, OVERLAP_SOURCE_BYTES)
++            };
++            reims_vgpu_vulkan::answer::count_kind(copies);
++            reims_vgpu_vulkan::answer::count_kind_by(moved_code, moved);
++        }
++    }
+     fold(&mut whole, blit.encode(ON, BlitCmd::EndEncoding)?);
+     // The others take nothing of a buffer the source's overlap did not reach.
+     if !whole.recorded() || targets.is_empty() {
+@@ -2359,39 +2604,126 @@ pub(crate) fn copy_overlaps<P: Platform>(
+         return Ok(Encoded::REFUSED);
+     };
+     for target in targets {
+-        let (bytes, rows) = key.overlap(&target.key);
+-        let texel = target.key.texel_bytes;
+-        let width = bytes / texel;
+-        if width * texel < bytes {
+-            counts.straddled += 1;
++        if key.same_plane(&target.key) {
++            let (bytes, rows) = key.overlap(&target.key);
++            let texel = target.key.texel_bytes;
++            let width = bytes / texel;
++            if width * texel < bytes {
++                counts.straddled += 1;
++            }
++            if width > 0 && rows > 0 {
++                let encoded = blit.encode(
++                    ON,
++                    BlitCmd::CopyBufferToTexture {
++                        source_buffer: buffer,
++                        source_offset: key.offset,
++                        source_bytes_per_row: key.bytes_per_row,
++                        source_bytes_per_image: key.bytes_per_row.saturating_mul(rows),
++                        source_size: MtlSize::new(width, rows, 1),
++                        destination_texture: &target.image,
++                        destination_slice: 0,
++                        destination_level: 0,
++                        destination_origin: MtlOrigin::default(),
++                    },
++                )?;
++                fold(&mut whole, encoded);
++                counts.overlap_copies += 1;
++                counts.overlap_bytes += width * rows * texel;
++                reims_vgpu_vulkan::answer::count_kind(OVERLAP_COPIES);
++                reims_vgpu_vulkan::answer::count_kind_by(OVERLAP_COPY_BYTES, width * rows * texel);
++                if target.key.storage != key.storage {
++                    counts.order_copies += 1;
++                    counts.order_bytes += width * rows * texel;
++                    reims_vgpu_vulkan::answer::count_kind(ORDER_COPIES);
++                    reims_vgpu_vulkan::answer::count_kind_by(
++                        ORDER_COPY_BYTES,
++                        width * rows * texel,
++                    );
++                }
++            }
+         }
+-        if width == 0 || rows == 0 {
+-            continue;
++        if target.key.second_plane == Some((key.offset, key.bytes_per_row)) {
++            let width = key.width.saturating_mul(key.texel_bytes).min(target.key.width);
++            let rows = key.height.min(target.key.height);
++            if width > 0 && rows > 0 {
++                let encoded = blit.encode(
++                    ON,
++                    BlitCmd::CopyBufferToTextureOptions {
++                        source_buffer: Some(buffer),
++                        source_offset: key.offset,
++                        source_bytes_per_row: key.bytes_per_row,
++                        source_bytes_per_image: key.bytes_per_row.saturating_mul(rows),
++                        source_size: MtlSize::new(width, rows, 1),
++                        destination_texture: Some(&target.image),
++                        destination_slice: 0,
++                        destination_level: 0,
++                        destination_origin: MtlOrigin::default(),
++                        options: BLIT_OPTION_SECOND_PLANE,
++                    },
++                )?;
++                fold(&mut whole, encoded);
++                counts.overlap_copies += 1;
++                counts.overlap_bytes += width * rows;
++                reims_vgpu_vulkan::answer::count_kind(OVERLAP_COPIES);
++                reims_vgpu_vulkan::answer::count_kind_by(OVERLAP_COPY_BYTES, width * rows);
++            }
+         }
+-        let encoded = blit.encode(
+-            ON,
+-            BlitCmd::CopyBufferToTexture {
+-                source_buffer: buffer,
+-                source_offset: key.offset,
+-                source_bytes_per_row: key.bytes_per_row,
+-                source_bytes_per_image: key.bytes_per_row.saturating_mul(rows),
+-                source_size: MtlSize::new(width, rows, 1),
+-                destination_texture: &target.image,
+-                destination_slice: 0,
+-                destination_level: 0,
+-                destination_origin: MtlOrigin::default(),
+-            },
+-        )?;
+-        fold(&mut whole, encoded);
+-        counts.overlap_copies += 1;
+-        counts.overlap_bytes += width * rows * texel;
+-        reims_vgpu_vulkan::answer::count_kind(OVERLAP_COPIES);
+-        reims_vgpu_vulkan::answer::count_kind_by(OVERLAP_COPY_BYTES, width * rows * texel);
+-        if target.key.storage != key.storage {
+-            counts.order_copies += 1;
+-            counts.order_bytes += width * rows * texel;
+-            reims_vgpu_vulkan::answer::count_kind(ORDER_COPIES);
+-            reims_vgpu_vulkan::answer::count_kind_by(ORDER_COPY_BYTES, width * rows * texel);
++        if let Some((p1_off, p1_bpr)) = key.second_plane {
++            if target.key.second_plane == Some((p1_off, p1_bpr)) {
++                let width = key.width.min(target.key.width);
++                let rows = key.height.min(target.key.height);
++                if width > 0 && rows > 0 {
++                    let encoded = blit.encode(
++                        ON,
++                        BlitCmd::CopyBufferToTextureOptions {
++                            source_buffer: Some(buffer),
++                            source_offset: p1_off,
++                            source_bytes_per_row: p1_bpr,
++                            source_bytes_per_image: p1_bpr.saturating_mul(rows),
++                            source_size: MtlSize::new(width, rows, 1),
++                            destination_texture: Some(&target.image),
++                            destination_slice: 0,
++                            destination_level: 0,
++                            destination_origin: MtlOrigin::default(),
++                            options: BLIT_OPTION_SECOND_PLANE,
++                        },
++                    )?;
++                    fold(&mut whole, encoded);
++                    counts.overlap_copies += 1;
++                    counts.overlap_bytes += width * rows;
++                    reims_vgpu_vulkan::answer::count_kind(OVERLAP_COPIES);
++                    reims_vgpu_vulkan::answer::count_kind_by(OVERLAP_COPY_BYTES, width * rows);
++                }
++            } else if (target.key.offset, target.key.bytes_per_row) == (p1_off, p1_bpr) {
++                let bytes = key.width.min(target.key.width.saturating_mul(target.key.texel_bytes));
++                let texel = target.key.texel_bytes;
++                let width = bytes / texel;
++                let rows = key.height.min(target.key.height);
++                if width > 0 && rows > 0 {
++                    let encoded = blit.encode(
++                        ON,
++                        BlitCmd::CopyBufferToTexture {
++                            source_buffer: buffer,
++                            source_offset: p1_off,
++                            source_bytes_per_row: p1_bpr,
++                            source_bytes_per_image: p1_bpr.saturating_mul(rows),
++                            source_size: MtlSize::new(width, rows, 1),
++                            destination_texture: &target.image,
++                            destination_slice: 0,
++                            destination_level: 0,
++                            destination_origin: MtlOrigin::default(),
++                        },
++                    )?;
++                    fold(&mut whole, encoded);
++                    counts.overlap_copies += 1;
++                    counts.overlap_bytes += width * rows * texel;
++                    reims_vgpu_vulkan::answer::count_kind(OVERLAP_COPIES);
++                    reims_vgpu_vulkan::answer::count_kind_by(
++                        OVERLAP_COPY_BYTES,
++                        width * rows * texel,
++                    );
++                }
++            }
+         }
+     }
+     fold(&mut whole, blit.encode(ON, BlitCmd::EndEncoding)?);
+@@ -2422,6 +2754,7 @@ mod tests {
+             height: 64,
+             texel_bytes: texel,
+             storage: true,
++            second_plane: None,
+         }
+     }
+ 
+@@ -3129,6 +3462,7 @@ mod tests {
+                 height: HEIGHT,
+                 texel_bytes,
+                 storage: false,
++                second_plane: None,
+             };
+             let desc = TextureDesc {
+                 texture_type: 2,
+@@ -3277,6 +3611,7 @@ mod tests {
+                 height,
+                 texel_bytes,
+                 storage: true,
++                second_plane: None,
+             };
+             let image = platform
+                 .own_texture(
+@@ -3465,6 +3800,7 @@ mod tests {
+                 height,
+                 texel_bytes,
+                 storage: true,
++                second_plane: None,
+             };
+             let image = platform
+                 .own_texture(
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
+index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e42acb082 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
+@@ -315,24 +315,21 @@ impl<P: Platform> GraphicsDecoder<P> {
+             true => caches.writable_plane(&self.platform, device, block, &key, usage),
+             false => None,
+         };
+-        // The shape blit carries only the colour words. Keep all views that
+-        // read or render the second plane on the same two-plane buffer path,
+-        // including Unknown. rt_texture_descriptor maps 0x8 alone to ShaderRead.
++        // Two-plane XR10 (`RGB10A8_2P_XR10`) carries colour words on plane 0 and 8-bit alpha on
++        // plane 1. Keep it in the per-shape cache with its second plane recorded so shape fills,
++        // write-backs and overlap copies blit both planes without falling back to per-CB copies.
++        let mut key = key;
+         if pixel_format == XR10_TWO_PLANE
+-            && (matches!(usage, 0 | 0x8) || usage & PLAIN_USAGE != 0)
+             && surface.plane == 0
+-            && surface.facts.is_some_and(|f| {
+-                let Some(ObjHandle::Buffer(buffer)) = self.named(m.buffer_obj_id) else {
+-                    return false;
+-                };
+-                f.plane_count >= 2
+-                    && f.chroma_bytes_per_row >= key.width
+-                    && f.chroma_offset
+-                        .saturating_add(f.chroma_bytes_per_row.saturating_mul(key.height))
+-                        <= buffer.length()
+-            })
++            && let Some(f) = surface.facts
++            && let Some(ObjHandle::Buffer(buffer)) = self.named(m.buffer_obj_id)
++            && f.plane_count >= 2
++            && f.chroma_bytes_per_row >= key.width
++            && f.chroma_offset
++                .saturating_add(f.chroma_bytes_per_row.saturating_mul(key.height))
++                <= buffer.length()
+         {
+-            return unshaped(|_| {});
++            key.second_plane = Some((f.chroma_offset, f.chroma_bytes_per_row));
+         }
+         let ask = InPlaceAsk {
+             usage,
+@@ -492,6 +489,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             height: u64::from(d.height),
+             texel_bytes,
+             storage: takes_storage(m),
++            second_plane: None,
+         };
+         let length = match self.named(m.buffer_obj_id) {
+             Some(ObjHandle::Buffer(buffer)) => buffer.length(),
+@@ -760,18 +758,18 @@ mod tests {
+     fn xr10_uses_both_planes_for_read_or_render_on_plane_zero() {
+         use super::super::surface_cache::tests::with_facts;
+         use zerocopy::{FromBytes as _, IntoBytes as _};
+-        for (usage, plane, offset, shaped) in [
+-            (0, 0, Some(1024), false),
+-            (1, 0, Some(1024), false),
++        for (usage, plane, offset, has_second) in [
++            (0, 0, Some(1024), true),
++            (1, 0, Some(1024), true),
+             (2, 0, Some(1024), true),
+-            (4, 0, Some(1024), false),
+-            (5, 0, Some(1024), false),
+-            (7, 0, Some(1024), false),
+-            (8, 0, Some(1024), false),
+-            (0x10005, 0, Some(1024), false),
+-            (1, 1, Some(1024), true),
+-            (5, 0, None, true),
+-            (5, 0, Some(u64::MAX - 1), true),
++            (4, 0, Some(1024), true),
++            (5, 0, Some(1024), true),
++            (7, 0, Some(1024), true),
++            (8, 0, Some(1024), true),
++            (0x10005, 0, Some(1024), true),
++            (1, 1, Some(1024), false),
++            (5, 0, None, false),
++            (5, 0, Some(u64::MAX - 1), false),
+         ] {
+             let (mut r, made) = shaped_made();
+             let bytes = surface_texture_as(21, 10, 550, (32, 8), (usage, 0));
+@@ -783,10 +781,21 @@ mod tests {
+                 message = with_facts(message, (32, 8), (at, 128));
+             }
+             assert_eq!(r.dec.decode(&r.device, &message).unwrap(), Ok(()));
+-            assert_eq!(
++            assert!(
+                 !made.lock().is_empty(),
+-                shaped,
+-                "usage {usage} plane {plane}"
++                "usage {usage} plane {plane} should be shaped"
++            );
++            let mut made_bytes = 0;
++            r.dec.surface_caches.count_shapes(|c| made_bytes = c.made_bytes);
++            let expected_bytes = if has_second {
++                32 * 8 * 4 + 32 * 8
++            } else {
++                32 * 8 * 4
++            };
++            assert_eq!(
++                made_bytes,
++                expected_bytes,
++                "usage {usage} plane {plane} made_bytes={made_bytes}"
+             );
+         }
+     }
+@@ -1284,6 +1293,7 @@ mod tests {
+             height: 8,
+             texel_bytes: 1,
+             storage: false,
++            second_plane: None,
+         };
+         r.dec.surface_caches.add_drawn_plane(BLOCK, key, plane);
+         let code = format!("{DRAWN_FORMAT_STORAGE}-10-as-13");
+@@ -7862,6 +7872,7 @@ mod tests {
+                             height: 8,
+                             texel_bytes: 4,
+                             storage: true,
++                            second_plane: None,
+                         };
+                         let image = shape_image_desc(80, &key);
+                         let ask = InPlaceAsk {
+@@ -8011,6 +8022,7 @@ mod tests {
+                     height: 8,
+                     texel_bytes: 4,
+                     storage: true,
++                    second_plane: None,
+                 };
+                 let image = shape_image_desc(80, &key);
+                 let ask = InPlaceAsk {

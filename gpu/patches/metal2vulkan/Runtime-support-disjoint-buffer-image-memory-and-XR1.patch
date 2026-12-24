@@ -1,0 +1,362 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Thu, 24 Dec 2026 08:38:59 +0000
+Subject: [PATCH] Runtime: support disjoint buffer/image memory and XR10
+ second-plane blits
+
+---
+ crates/metal2vulkan-runtime/src/blit.rs    | 223 +++++++++++++++++++++
+ crates/metal2vulkan-runtime/src/device.rs  |  35 ++++
+ crates/metal2vulkan-runtime/src/texture.rs |  24 ++-
+ 3 files changed, 280 insertions(+), 2 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/blit.rs b/crates/metal2vulkan-runtime/src/blit.rs
+index 8266a0f7d539ae337b05fefb73a85968306e4a94..7710eedb615be8b2a699c7b24e2d50e18a43b3f2 100644
+--- a/crates/metal2vulkan-runtime/src/blit.rs
++++ b/crates/metal2vulkan-runtime/src/blit.rs
+@@ -630,6 +630,229 @@ impl BlitCommandEncoder {
+         self.buffer_copy(source, from, size, destination, layout, way)
+     }
+ 
++    /// Copies bytes from `source` into the second plane (alpha plane of `RGB10A8_2P_XR10`, 1 byte
++    /// per texel) of `destination`.
++    pub fn copy_from_buffer_second_plane(
++        &mut self,
++        source: &Buffer,
++        layout: BufferLayout,
++        size: [u32; 3],
++        destination: &Texture,
++        to: TexturePlace,
++    ) -> Result<(), Error> {
++        self.second_plane_copy(destination, to, size, source, layout, true)
++    }
++
++    /// Copies bytes out of the second plane (alpha plane of `RGB10A8_2P_XR10`, 1 byte per texel)
++    /// of `source` into `destination`.
++    pub fn copy_from_texture_second_plane_to_buffer(
++        &mut self,
++        source: &Texture,
++        from: TexturePlace,
++        size: [u32; 3],
++        destination: &Buffer,
++        layout: BufferLayout,
++    ) -> Result<(), Error> {
++        self.second_plane_copy(source, from, size, destination, layout, false)
++    }
++
++    /// Records a copy between `buffer` and `texture`'s second plane (`R8_UNORM`, 1 byte/texel).
++    fn second_plane_copy(
++        &mut self,
++        texture: &Texture,
++        at: TexturePlace,
++        size: [u32; 3],
++        buffer: &Buffer,
++        layout: BufferLayout,
++        into_image: bool,
++    ) -> Result<(), Error> {
++        if !texture.is_of(&self.core) || !buffer.is_of(&self.core) {
++            return Err(Error::Refused(Refusal::OtherDevice));
++        }
++        if size[0] == 0 || size[1] == 0 || size[2] == 0 {
++            return Ok(());
++        }
++        let d = texture.descriptor();
++        let Some((plane_image, plane_home, can_discard)) = texture.second_plane_copy_target()
++        else {
++            return Err(Error::Unsupported(Gap::TextureBytes {
++                pixel_format: d.pixel_format,
++                cause: TextureBytesCause::NoSuchAspect,
++            }));
++        };
++        if at.level >= d.mipmap_level_count
++            || at.slice >= d.array_length
++            || size[2] != 1
++            || at.origin[2] != 0
++            || at.origin[0].saturating_add(size[0]) > d.width
++            || at.origin[1].saturating_add(size[1]) > d.height
++        {
++            return Err(Error::Unsupported(Gap::TextureBytes {
++                pixel_format: d.pixel_format,
++                cause: TextureBytesCause::NoSuchAspect,
++            }));
++        }
++        let rows = u64::from(size[1]);
++        let row = u64::from(size[0]);
++        let pitch = if rows > 1 { layout.bytes_per_row } else { row };
++        if pitch < row || pitch > u64::from(u32::MAX) {
++            return Err(Error::Unsupported(Gap::TextureBytes {
++                pixel_format: d.pixel_format,
++                cause: TextureBytesCause::NoSuchAspect,
++            }));
++        }
++        let span = (rows - 1)
++            .checked_mul(pitch)
++            .and_then(|n| n.checked_add(row))
++            .and_then(|n| layout.offset.checked_add(n));
++        if span.is_none_or(|end| end > buffer.length()) {
++            return Err(Error::Unsupported(Gap::TextureBytes {
++                pixel_format: d.pixel_format,
++                cause: TextureBytesCause::NoSuchAspect,
++            }));
++        }
++        let (vk_buffer, base) = buffer.device_range();
++        let (core, building) = self.parts();
++        building.open_segment()?;
++        building.keep_texture(texture);
++        building.keep(buffer);
++        let mut backs = Vec::new();
++        building.managed_reach(buffer, &mut backs);
++        building.managed_backs(backs)?;
++        if !into_image {
++            building.wrote_managed(buffer);
++        }
++        let overs = match into_image {
++            true => [
++                (Reached::Texture(texture.object()), Access::ReadWrite),
++                (Reached::Buffer(buffer.span()), Access::Read),
++            ],
++            false => [
++                (Reached::Texture(texture.object()), Access::Read),
++                (Reached::Buffer(buffer.span()), Access::ReadWrite),
++            ],
++        };
++        building.overs_before(overs, false)?;
++        let command = building.ordered_command()?;
++        building.overs_after(overs, false);
++        if !into_image {
++            if buffer.is_shared() {
++                building.wrote_host();
++            }
++            building.wrote_shared_buffer(buffer);
++        }
++        let (transfer_layout, dst_access) = match into_image {
++            true => (
++                vk::ImageLayout::TRANSFER_DST_OPTIMAL,
++                vk::AccessFlags2::TRANSFER_WRITE,
++            ),
++            false => (
++                vk::ImageLayout::TRANSFER_SRC_OPTIMAL,
++                vk::AccessFlags2::TRANSFER_READ,
++            ),
++        };
++        let whole = into_image
++            && can_discard
++            && at.origin == [0, 0, 0]
++            && size[0] == d.width
++            && size[1] == d.height;
++        let range = vk::ImageSubresourceRange {
++            aspect_mask: vk::ImageAspectFlags::COLOR,
++            base_mip_level: at.level,
++            level_count: 1,
++            base_array_layer: at.slice,
++            layer_count: 1,
++        };
++        let away = vk::ImageMemoryBarrier2::default()
++            .src_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
++            .src_access_mask(vk::AccessFlags2::MEMORY_WRITE)
++            .dst_stage_mask(vk::PipelineStageFlags2::COPY)
++            .dst_access_mask(dst_access)
++            .old_layout(if whole {
++                vk::ImageLayout::UNDEFINED
++            } else {
++                plane_home
++            })
++            .new_layout(transfer_layout)
++            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
++            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
++            .image(plane_image)
++            .subresource_range(range);
++        let back = vk::ImageMemoryBarrier2::default()
++            .src_stage_mask(vk::PipelineStageFlags2::COPY)
++            .src_access_mask(if into_image {
++                vk::AccessFlags2::TRANSFER_WRITE
++            } else {
++                vk::AccessFlags2::NONE
++            })
++            .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
++            .dst_access_mask(
++                vk::AccessFlags2::MEMORY_READ | vk::AccessFlags2::MEMORY_WRITE,
++            )
++            .old_layout(transfer_layout)
++            .new_layout(plane_home)
++            .src_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
++            .dst_queue_family_index(vk::QUEUE_FAMILY_IGNORED)
++            .image(plane_image)
++            .subresource_range(range);
++        let region = vk::BufferImageCopy {
++            buffer_offset: base + layout.offset,
++            buffer_row_length: if rows > 1 { pitch as u32 } else { 0 },
++            buffer_image_height: 0,
++            image_subresource: vk::ImageSubresourceLayers {
++                aspect_mask: vk::ImageAspectFlags::COLOR,
++                mip_level: at.level,
++                base_array_layer: at.slice,
++                layer_count: 1,
++            },
++            image_offset: vk::Offset3D {
++                x: at.origin[0] as i32,
++                y: at.origin[1] as i32,
++                z: 0,
++            },
++            image_extent: vk::Extent3D {
++                width: size[0],
++                height: size[1],
++                depth: 1,
++            },
++        };
++        let earlier = [memory_barrier(Reach::Commands)];
++        let device = &core.device;
++        // SAFETY: `command` records outside any render pass and keeps `texture` (and its
++        // `plane_image`) and `buffer` alive until retirement; `plane_image` is transitioned
++        // from its home layout (or UNDEFINED when overwritten whole) to `transfer_layout` and
++        // back, and `region` was bounds-checked against both `buffer` and `texture`.
++        unsafe {
++            device.cmd_pipeline_barrier2(
++                command,
++                &vk::DependencyInfo::default()
++                    .memory_barriers(&earlier)
++                    .image_memory_barriers(&[away]),
++            );
++            match into_image {
++                true => device.cmd_copy_buffer_to_image(
++                    command,
++                    vk_buffer,
++                    plane_image,
++                    transfer_layout,
++                    &[region],
++                ),
++                false => device.cmd_copy_image_to_buffer(
++                    command,
++                    plane_image,
++                    transfer_layout,
++                    vk_buffer,
++                    &[region],
++                ),
++            }
++            close(core, command, &[back]);
++        }
++        building.count(Metric::BlitBarriers);
++        building.count(Metric::BlitBarriers);
++        building.count_by(Metric::HomeMoves, home_moves(&[away]) + home_moves(&[back]));
++        Ok(())
++    }
++
+     /// `copyFromBuffer:sourceOffset:toBuffer:destinationOffset:size:`: `size` bytes at
+     /// `source_offset` in `source` to `destination_offset` in `destination`, one
+     /// `vkCmdCopyBuffer` region between the bytes shaders reach (a Managed buffer's device copy,
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b769a632ee 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -281,6 +281,9 @@ pub(crate) struct Core {
+     /// `PROTECTED`, one bit each: a standalone transient `Memoryless` attachment takes a dedicated
+     /// allocation from one of these, preferring `device_local`.
+     pub(crate) lazily_allocated: u32,
++    /// Whether the device's optimal color images cannot bind into `memory_types.private`
++    /// (disjoint buffer/image `memoryTypeBits`, e.g. Mali-G2-Ultra-NX SLC/MEMPROF types).
++    pub(crate) disjoint_image_memory: bool,
+     unified_memory: bool,
+     /// Whether the device needs the Adreno 840 FlexRender two-subpass own-inputs workaround
+     /// (`VK_DRIVER_ID_QUALCOMM_PROPRIETARY`).
+@@ -1348,6 +1351,37 @@ impl Device {
+             })
+             .fold(0, |bits, (index, _)| bits | 1 << index);
+         let lazily_allocated = crate::texture::lazily_allocated_memory_types(&capabilities.memory);
++        let probe_info = vk::ImageCreateInfo::default()
++            .image_type(vk::ImageType::TYPE_2D)
++            .format(vk::Format::R8G8B8A8_UNORM)
++            .extent(vk::Extent3D {
++                width: 1,
++                height: 1,
++                depth: 1,
++            })
++            .mip_levels(1)
++            .array_layers(1)
++            .samples(vk::SampleCountFlags::TYPE_1)
++            .tiling(vk::ImageTiling::OPTIMAL)
++            .usage(
++                vk::ImageUsageFlags::SAMPLED
++                    | vk::ImageUsageFlags::TRANSFER_SRC
++                    | vk::ImageUsageFlags::TRANSFER_DST,
++            )
++            .sharing_mode(vk::SharingMode::EXCLUSIVE)
++            .initial_layout(vk::ImageLayout::UNDEFINED);
++        let probe_query = vk::DeviceImageMemoryRequirements::default().create_info(&probe_info);
++        let mut probe_needs = vk::MemoryRequirements2::default();
++        // SAFETY: `device` is live and 1x1 2D OPTIMAL R8G8B8A8_UNORM sampled/transfer is core Vulkan.
++        unsafe { device.get_device_image_memory_requirements(&probe_query, &mut probe_needs) };
++        let image_memory_bits = probe_needs.memory_requirements.memory_type_bits;
++        let disjoint_image_memory = image_memory_bits & (1 << memory_types.private) == 0;
++        if disjoint_image_memory {
++            eprintln!(
++                "metal2vulkan: device: disjoint buffer/image memory types (private={}, shared={}, img_bits={:#x})",
++                memory_types.private, memory_types.shared, image_memory_bits
++            );
++        }
+ 
+         let work = Work::new();
+         let alignment = memory::buffer_alignment(&device);
+@@ -1379,6 +1413,7 @@ impl Device {
+             coherence,
+             device_local,
+             lazily_allocated,
++            disjoint_image_memory,
+             unified_memory,
+             adreno_two_subpasses,
+             rebinds_arrays,
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index 9ac05c04e1ae32e4dac065f17ea1c998ddc2017e..7e8054e1972429e64c9ec84abe218e6a41eadb72 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -2463,6 +2463,12 @@ impl Device {
+                 pixel_format: descriptor.pixel_format,
+             }));
+         }
++        if self.core().disjoint_image_memory {
++            let fit = self.heap_texture_size_and_align(descriptor)?;
++            let (base, block_len) = (block.memory.base(), block.memory.len);
++            heap_place(heap, offset, fit, base, block_len)?;
++            return Ok(Source::HeapOwn(block, heap));
++        }
+         Ok(Source::Heap(block, heap, offset))
+     }
+ 
+@@ -3640,7 +3646,7 @@ impl Plan {
+         let looped = render && self.plane_loop;
+         let inputs = render && self.plane_inputs;
+         let sampled = self.read || looped;
+-        let mut usage = vk::ImageUsageFlags::TRANSFER_DST;
++        let mut usage = vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST;
+         if sampled {
+             usage |= vk::ImageUsageFlags::SAMPLED;
+         }
+@@ -6900,7 +6906,11 @@ fn heap_fit(
+     dedicated: bool,
+ ) -> Result<SizeAndAlign, Error> {
+     let taken = 1 << core.memory_type(class);
+-    if dedicated || requirements.memory_type_bits & taken == 0 {
++    let non_lazy_local = core.device_local & !core.lazily_allocated;
++    let heap_own = core.disjoint_image_memory
++        && !dedicated
++        && requirements.memory_type_bits & non_lazy_local != 0;
++    if dedicated || (requirements.memory_type_bits & taken == 0 && !heap_own) {
+         return Err(Error::Unsupported(Gap::HeapTexture {
+             pixel_format: d.pixel_format,
+         }));
+@@ -9290,6 +9300,16 @@ pub(crate) trait TextureObject {
+         Arc::ptr_eq(&self.object().core, core)
+     }
+ 
++    /// The second plane's image, its home layout, and whether a whole-plane copy into it may
++    /// transition from `UNDEFINED` (for `RGB10A8_2P_XR10` shape blits).
++    fn second_plane_copy_target(&self) -> Option<(vk::Image, vk::ImageLayout, bool)> {
++        let plane = self.object().imaged().plane.as_ref()?;
++        let can_discard = plane.first == vk::ImageLayout::UNDEFINED
++            && !plane.surface()
++            && plane.imported.is_none();
++        Some((plane.image, plane.home, can_discard))
++    }
++
+     /// Whether it is of `Memoryless` storage, a command that uses which plain Metal fails its
+     /// command buffer for
+     /// ([`CommandBufferError::InvalidResource`](crate::CommandBufferError::InvalidResource)).

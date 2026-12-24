@@ -808,10 +808,7 @@ final class Gpu {
         // Otherwise the press highlight turns a light button and its glyph white together.
         if (device.ios() && (a.probe == Probe.YES || a.probe == Probe.EXPERIMENTAL))
             Collections.addAll(o, "--system-env", "CA_VIBRANT_CLAMP_LIMIT=1");
-        // iPhone Duo (iOS 27.2.1 V68AP) RenderBox allocates MTLHeap textures with pixel format
-        // 550 (RGB10A8_2P_XR10), which metal2vulkan refuses, leaving app icons as blank white grids
-        // and Today View widgets black. Keep RenderBox on CPU for Duo.
-        String rbDisable = (device != Device.DUO && supportsRenderBoxGpu(a)) ? "RB_DISABLE_GPU=0" : "RB_DISABLE_GPU=1";
+        String rbDisable = supportsRenderBoxGpu(a) ? "RB_DISABLE_GPU=0" : "RB_DISABLE_GPU=1";
         Collections.addAll(o, "--system-env", rbDisable,
                 "--system-env", "CA_DISABLE_COMPUTE_BLUR=1",
                 "--system-env", "CA_DISABLE_BACKDROP_COMPUTE=1",
@@ -837,10 +834,7 @@ final class Gpu {
         // saver is on the guest may pace above the 60 Hz panel until saver turns off.
         // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
         // paces its frames at the limit and PanelView asks the panel for its reported rate.
-        // Keep 60 Hz on small-floor GPUs and on Duo's 2007x2853 two-plane b3a8 framebuffer:
-        // 120 Hz sets a 6.25 ms ADPF target that pegs all CPU cores to max turbo while copying
-        // ~1.6 GB/s of private b3a8 textures on Mali GPUs without VK_EXT_external_memory_host.
-        float allowed = allowedRate(c, device, a.small || device == Device.DUO);
+        float allowed = allowedRate(c, device, a.small);
         int limit = RefreshMode.current(c).hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));

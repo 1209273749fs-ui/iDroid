@@ -2038,10 +2038,10 @@ void shed_under_pressure() {
   // jetsam for them, so they go only with WebKit's helpers, at the severe level.
   if (identity::mac()) levels.interactive_pct = levels.severe_pct;
   // iPhone Duo runs two displays' worth of widgets and posters simultaneously (25+ extensions
-  // at boot). On a 16 GB host, pct < 35 triggers even with 3.5-5 GB truly free, causing a
-  // 60-second kill-respawn storm with heavy CPU/thermal burn. Skip early-appex shedding on Duo
-  // while at least 2.5 GB of MemAvailable remains.
-  const bool duo_headroom = identity::get().panel2_width != 0 && avail_kb >= 2500L * 1024;
+  // at boot). On a 16 GB host, pct < 35 triggers even with 2-5 GB truly free, causing a
+  // kill-respawn storm with heavy CPU/thermal burn when opening multiple apps. Skip early-appex
+  // shedding on Duo while at least 1.5 GB of MemAvailable remains.
+  const bool duo_headroom = identity::get().panel2_width != 0 && avail_kb >= 1500L * 1024;
   int early_appex = 0;
   if (!duo_headroom && pct >= levels.ondemand_pct && pct < 35) {
     shm::Hold h(g->lock);
