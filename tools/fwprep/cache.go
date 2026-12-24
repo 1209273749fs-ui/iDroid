@@ -770,7 +770,7 @@ func cacheMain(dir string) (string, error) {
 			return "", err
 		}
 	}
-	return "", fmt.Errorf("no arm64e or arm64e_x1 shared cache in %s", dir)
+	return "", fmt.Errorf("no arm64e or arm64e_x1 shared cache in %s: %w", dir, os.ErrNotExist)
 }
 
 // Images whose code checks itself: corecrypto's FIPS self-test at start-up hashes its own
@@ -1136,7 +1136,13 @@ const alwaysFile = "idroid-always"
 // Also runs on an existing install from fwprep job. Only read the
 // subcaches the overlay uses, and never rebase or modify them.
 func saveCPUOverlay(dir string) error {
-	main := filepath.Join(dir, "dyld_shared_cache_arm64e")
+	main, err := cacheMain(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
 	f, err := os.Open(main)
 	if os.IsNotExist(err) {
 		return nil
@@ -1344,20 +1350,70 @@ const (
 	hwcap2CSSC = 1 << 34 // Linux arm64 asm/hwcap.h
 )
 
-// hostAuxFlag reports whether the auxiliary vector entry tag has bit set;
-// true where /proc/self/auxv cannot be read or tag is absent.
-func hostAuxFlag(tag, bit uint64) bool {
-	aux, err := os.ReadFile("/proc/self/auxv")
+// auxFlag reads tag from an auxiliary vector file (such as /proc/self/auxv) and reports
+// (bitSet, found). found is false when the file cannot be read or tag is absent.
+func auxFlag(path string, tag, bit uint64) (bool, bool) {
+	aux, err := os.ReadFile(path)
 	if err != nil {
-		return true
+		return false, false
 	}
 	for i := 0; i+16 <= len(aux); i += 16 {
 		if le.Uint64(aux[i:]) == tag {
-			return le.Uint64(aux[i+8:])&bit != 0
+			return le.Uint64(aux[i+8:])&bit != 0, true
 		}
+	}
+	return false, false
+}
+
+// cpuinfoHasFeature parses /proc/cpuinfo's Features line for token and reports
+// (present, found). found is false when the file cannot be read or has no Features line.
+func cpuinfoHasFeature(path, token string) (bool, bool) {
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return false, false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		if !strings.HasPrefix(line, "Features") {
+			continue
+		}
+		_, rest, ok := strings.Cut(line, ":")
+		if !ok {
+			continue
+		}
+		for _, field := range strings.Fields(rest) {
+			if field == token {
+				return true, true
+			}
+		}
+		return false, true
+	}
+	return false, false
+}
+
+// hostHasCSSC reports whether the host CPU supports Armv9 FEAT_CSSC scalar instructions.
+// On non-Linux or non-arm64 hosts (e.g. cross-preparing on macOS or x86_64 tests) it returns
+// true. On Linux/Android arm64 it checks /proc/self/auxv first and falls back to /proc/cpuinfo
+// because Android SELinux may block /proc/self/auxv; if neither is readable, it returns false
+// so CSSC islands are generated rather than taking millions of SIGILL traps at runtime.
+func hostHasCSSC() bool {
+	return detectHostCSSC(runtime.GOOS, runtime.GOARCH, "/proc/self/auxv", "/proc/cpuinfo")
+}
+
+func detectHostCSSC(goos, goarch, auxPath, cpuinfoPath string) bool {
+	if (goos != "linux" && goos != "android") || goarch != "arm64" {
+		return true
+	}
+	if set, ok := auxFlag(auxPath, atHWCap2, hwcap2CSSC); ok {
+		return set
+	}
+	if has, ok := cpuinfoHasFeature(cpuinfoPath, "cssc"); ok {
+		return has
 	}
 	return false
 }
+
+// csscProbe is injectable for unit tests of CSSC island generation.
+var csscProbe = hostHasCSSC
 
 // An install can leave these out before unpacking. The standalone cache command
 // also accepts a directory that already contains them.
@@ -1423,7 +1479,7 @@ func prepareCache(dir string, o Options, progress func(done, total int)) error {
 	if failure != nil {
 		return failure
 	}
-	if err := islandCSSC(dir, hostAuxFlag(atHWCap2, hwcap2CSSC)); err != nil {
+	if err := islandCSSC(dir, csscProbe()); err != nil {
 		return err
 	}
 	return saveRestoreFiles(dir)
@@ -1544,6 +1600,9 @@ func patchCache(dir string) error {
 			return fmt.Errorf("%s: %w", filepath.Base(p), err)
 		}
 	}
+	if err := islandCSSC(dir, csscProbe()); err != nil {
+		return err
+	}
 	return saveRestoreFiles(dir)
 }
 
@@ -1553,30 +1612,47 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
+	duoCachePatchVersion   = "duo-1\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC
 )
 
 func refreshCachePatches(root string) error {
 	if isMac(root) {
 		return nil // refreshMacCachePatches
 	}
-	version := phoneCachePatchVersion
-	if isWatch(root) {
-		version = watchCachePatchVersion
-	}
 	dir := ""
+	main := ""
 	for _, rel := range []string{"private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
 		"System/Library/Caches/com.apple.dyld"} {
 		d := filepath.Join(root, rel)
-		if _, err := os.Stat(filepath.Join(d, "dyld_shared_cache_arm64e")); err == nil {
-			dir = d
+		for _, name := range []string{arm64eCache, arm64eCache + "_x1"} {
+			p := filepath.Join(d, name)
+			if _, err := os.Stat(p); err == nil {
+				dir = d
+				main = p
+				break
+			}
+		}
+		if dir != "" {
 			break
 		}
 	}
 	if dir == "" {
 		return nil // no cache yet: an install prepares it with this list
 	}
+	version := phoneCachePatchVersion
+	if isWatch(root) {
+		version = watchCachePatchVersion
+	} else if strings.HasSuffix(main, "_x1") {
+		version = duoCachePatchVersion
+	}
+	needsIslands := strings.HasSuffix(main, "_x1") && !csscProbe()
+	if needsIslands {
+		if _, err := os.Stat(filepath.Join(dir, islandFile)); err == nil {
+			needsIslands = false
+		}
+	}
 	stamp := filepath.Join(root, "System/Library/Caches/idroid/cache-patches.version")
-	if b, err := os.ReadFile(stamp); err == nil && string(b) == version {
+	if b, err := os.ReadFile(stamp); err == nil && string(b) == version && !needsIslands {
 		return nil
 	}
 	if err := patchCache(dir); err != nil {
@@ -1615,14 +1691,16 @@ const softPacgaVersion = "1\n"
 
 func refreshSoftPacga(root string, cores func() []coreCode) error {
 	dir := ""
+	main := ""
 	for _, rel := range []string{
 		"System/Volumes/Preboot/Cryptexes/OS/System/Library/dyld",
 		"private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld",
 		"System/Library/Caches/com.apple.dyld",
 	} {
 		d := filepath.Join(root, rel)
-		if _, err := os.Stat(filepath.Join(d, "dyld_shared_cache_arm64e")); err == nil {
+		if m, err := cacheMain(d); err == nil {
 			dir = d
+			main = m
 			break
 		}
 	}
@@ -1639,7 +1717,7 @@ func refreshSoftPacga(root string, cores func() []coreCode) error {
 	}
 	fmt.Printf("this processor's cores do not agree on PACGA (%s): ikernel computes it for the shared cache\n",
 		describeCores(codes))
-	at, err := imageAddresses(filepath.Join(dir, "dyld_shared_cache_arm64e"), pacgaImages)
+	at, err := imageAddresses(main, pacgaImages)
 	if err != nil {
 		return err
 	}
@@ -1956,6 +2034,9 @@ func cloneCache(src, dir string) error {
 		if err := copyFile(p, to); err != nil {
 			return err
 		}
+	}
+	if err := os.Remove(filepath.Join(dir, islandFile)); err != nil && !os.IsNotExist(err) {
+		return err
 	}
 	return nil
 }

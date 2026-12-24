@@ -4,6 +4,7 @@
 package main
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -250,6 +251,9 @@ func islandCSSC(dir string, hasCSSC bool) error {
 		return nil
 	}
 	main, err := cacheMain(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return nil
+	}
 	if err != nil {
 		return err
 	}

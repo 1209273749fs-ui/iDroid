@@ -54,7 +54,7 @@ struct CacheMapping { uint64_t addr, size, file_off; uint32_t max_prot, init_pro
 // 27) are remapped fresh per process.
 constexpr int kMaxWrFiles = 64;
 constexpr int kMaxWrMaps = 256;
-constexpr int kMaxRoRanges = 256;
+constexpr int kMaxRoRanges = 768;
 
 struct WrMap {
   uint64_t addr, size, file_off;
@@ -66,7 +66,7 @@ char g_cache_dir[256];
 
 // The cache's executable mappings, and the regions next to them that hold PACGA stubs
 // (reserve_pacga_regions). Inherited across fork and kept across exec with the cache.
-constexpr int kMaxExecMaps = 192;
+constexpr int kMaxExecMaps = 512;
 constexpr int kMaxPacgaRegions = 64;
 vm::Range g_exec_maps[kMaxExecMaps];
 struct ExecSource {
@@ -1031,6 +1031,14 @@ void map_shared_cache(const char* guest_dir) {
     int plen = snprintf(p, sizeof p, "%s/%s", host, e->d_name);
     if (plen < 0 || static_cast<size_t>(plen) >= sizeof p) fatal("cache path %s/%s too long", host, e->d_name);
     map_cache_file(p, false);
+    if (strcmp(e->d_name, "dyld_shared_cache_arm64e_x1.idroid-islands") == 0) {
+      static bool islands_logged = false;
+      if (!islands_logged) {
+        islands_logged = true;
+        logf("loader: mapped %s (exec_maps=%d ro_ranges=%d overflow=%d)", e->d_name,
+             g_nexec_maps, g_nro_ranges, g_cache_overflow ? 1 : 0);
+      }
+    }
   }
   g_cache_metal = needs_metal();
   if (g_cache_metal) {

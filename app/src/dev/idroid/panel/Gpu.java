@@ -840,9 +840,9 @@ final class Gpu {
         // saver is on the guest may pace above the 60 Hz panel until saver turns off.
         // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
         // paces its frames at the limit and PanelView asks the panel for its reported rate.
-        // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57) and Duo's 2007x2853 two-plane
-        // framebuffer so high-refresh panels do not saturate GPU copy bandwidth and thermals.
-        float allowed = allowedRate(c, device, a.small || device == Device.DUO);
+        // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57); Duo's Home Screen draws on
+        // alternate beats during drags, so let flagship GPUs follow the user's refresh mode.
+        float allowed = allowedRate(c, device, a.small);
         int limit = RefreshMode.current(c).hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));

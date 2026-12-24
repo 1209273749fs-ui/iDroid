@@ -187,7 +187,7 @@ bool rewrite_page(uint64_t pc) {
 // The trap at pc was taken before another thread rewrote its page: the word is plain by now.
 bool rewritten_meanwhile(uint64_t pc) {
   const auto l = lacks();
-  if (!l.address_pac && !l.rcpc && !l.cntpct) return false;
+  if (!l.address_pac && !l.rcpc && !l.cntpct && !l.pauth_lr && !l.cpa) return false;
   Hold hold(g_ranges_lock);
   return g_ranges.contains(pc) && plain_forms::is_plain(*reinterpret_cast<const uint32_t*>(pc));
 }
@@ -565,7 +565,12 @@ bool emulate(ucontext_t* uc) {
   }
   if (g_frintts && (insn & 0xffbe7c00u) == 0x1e284000u)  // FRINT{32,64}{Z,X} Sd/Dd
     return frintts(m, insn);
-  if (emulate_cssc(insn, m)) return true;
+  if (emulate_cssc(insn, m)) {
+    static std::atomic<uint64_t> cssc_traps{0};
+    const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
+    if (n == 10000) logf("isa_compat: pid %d hit %llu CSSC SIGILL traps (pc=%#llx)", getpid(), (unsigned long long)n, (unsigned long long)m.pc);
+    return true;
+  }
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa) return false;
   if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)

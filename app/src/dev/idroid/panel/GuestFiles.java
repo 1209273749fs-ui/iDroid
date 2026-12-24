@@ -500,8 +500,10 @@ final class GuestFiles {
                     .redirectErrorStream(true)
                     .redirectOutput(new File(root.getParentFile(), "fwprep-job.log"))
                     .start();
-            if (!BootWait.exited(p, 30)) p.destroy();
-            else if (p.exitValue() == 0) return true;
+            if (!BootWait.exited(p, 180)) {
+                p.destroy();
+                Log.w(TAG, "fwprep job timed out (files/fwprep-job.log)");
+            } else if (p.exitValue() == 0) return true;
             else Log.w(TAG, "fwprep job failed (files/fwprep-job.log)");
         } catch (IOException e) {
             Log.w(TAG, "cannot register guest daemons", e);
