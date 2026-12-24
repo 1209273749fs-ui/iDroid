@@ -1,0 +1,6 @@
+id=idroid_xring_boost
+name=iDroid 玄戒 O3 独享模式 (小米 18 Fold)
+version=v1.0
+versionCode=100
+author=iDroid-XRING
+description=检测到 iDroid 进入前台时，自动安全清理空闲后台腾出 8~10GB 物理内存、降低 swappiness 抑制 ZRAM 压缩产热、把安卓后台锁定到 4 颗小核 (0-3) 让 6 颗大核/超大核 (4-9) 专供 iOS，并保护 ikernel/gpu-host 不被 LMK 误杀；切回安卓后秒级自动还原。支持临时 Root 免重启立即生效。
