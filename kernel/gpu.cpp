@@ -1170,7 +1170,7 @@ void event_signal(uint64_t name, uint64_t value) { display_call(gpulink::kEventS
 gpulink::SwapResult swap_surface(uint32_t surface, uint64_t since_ns, uint64_t period_ns,
                                  uint64_t wait_name, uint64_t wait_value, uint32_t timeout_ms,
                                  uint64_t signal_name, uint64_t signal_value, uint32_t swap,
-                                 uint64_t not_before_ns) {
+                                 uint64_t not_before_ns, uint64_t panel) {
   // A host from before the swap's id and time takes the request without them (gpu_link.h's
   // ask_swap): its swaps are then shown as they were before, with no times told of them.
   static std::atomic<bool> g_plain_swaps{false};
@@ -1179,10 +1179,15 @@ gpulink::SwapResult swap_surface(uint32_t surface, uint64_t since_ns, uint64_t p
   const int32_t result = gpulink::ask_swap(
       [&](bool whole) {
         out = 0;
-        if (whole)
+        if (whole) {
+          if (panel)
+            return display_call(gpulink::kSwap, {surface, since_ns, period_ns, wait_name, wait_value, timeout_ms,
+                                                 signal_name, signal_value, swap, not_before_ns, panel},
+                                &out);
           return display_call(gpulink::kSwap, {surface, since_ns, period_ns, wait_name, wait_value, timeout_ms,
                                                signal_name, signal_value, swap, not_before_ns},
                               &out);
+        }
         return display_call(gpulink::kSwap, {surface, since_ns, period_ns, wait_name, wait_value, timeout_ms,
                                              signal_name, signal_value},
                             &out);
@@ -1207,10 +1212,11 @@ void frame_thread(bool compositor) {
 }
 
 bool present_surface(uint32_t surface, bool* copied, uint64_t since_ns, uint64_t period_ns, uint32_t swap,
-                     uint64_t not_before_ns) {
+                     uint64_t not_before_ns, uint64_t panel) {
   uint64_t out = 0;
   const bool shown =
-      display_call(gpulink::kPresent, {surface, since_ns, period_ns, swap, not_before_ns}, &out) == 0;
+      (panel ? display_call(gpulink::kPresent, {surface, since_ns, period_ns, swap, not_before_ns, panel}, &out)
+             : display_call(gpulink::kPresent, {surface, since_ns, period_ns, swap, not_before_ns}, &out)) == 0;
   if (copied) *copied = shown && out == 1;
   return shown;
 }

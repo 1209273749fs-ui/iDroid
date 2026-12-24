@@ -808,7 +808,10 @@ final class Gpu {
         // Otherwise the press highlight turns a light button and its glyph white together.
         if (device.ios() && (a.probe == Probe.YES || a.probe == Probe.EXPERIMENTAL))
             Collections.addAll(o, "--system-env", "CA_VIBRANT_CLAMP_LIMIT=1");
-        String rbDisable = supportsRenderBoxGpu(a) ? "RB_DISABLE_GPU=0" : "RB_DISABLE_GPU=1";
+        // iPhone Duo (iOS 27.2.1 V68AP) RenderBox allocates MTLHeap textures with pixel format
+        // 550 (RGB10A8_2P_XR10), which metal2vulkan refuses, leaving app icons as blank white grids
+        // and Today View widgets black. Keep RenderBox on CPU for Duo.
+        String rbDisable = (device != Device.DUO && supportsRenderBoxGpu(a)) ? "RB_DISABLE_GPU=0" : "RB_DISABLE_GPU=1";
         Collections.addAll(o, "--system-env", rbDisable,
                 "--system-env", "CA_DISABLE_COMPUTE_BLUR=1",
                 "--system-env", "CA_DISABLE_BACKDROP_COMPUTE=1",
@@ -822,6 +825,9 @@ final class Gpu {
     private static List<String> options(Context c, File home, String socket, Device device, Attempt a, boolean enableCamera) {
         List<String> o = serviceOptions(home, socket, false, enableCamera);
         addRenderingEnvironment(o, device, a);
+        if (device == Device.DUO) {
+            Collections.addAll(o, "--gpu-not", "iconservicesagent", "--gpu-not", "MercuryPosterExtension");
+        }
         // iOS draws as often as this screen refreshes, up to the rate the system allows.
         // The fastest advertised mode can be above that (a 165 Hz mode on a panel capped
         // at 120 Hz): asking for it makes SurfaceFlinger repeat and drop frames unevenly.
@@ -834,8 +840,9 @@ final class Gpu {
         // saver is on the guest may pace above the 60 Hz panel until saver turns off.
         // Settings' refresh rate lowers that rate, for this boot, the same way: the guest then
         // paces its frames at the limit and PanelView asks the panel for its reported rate.
-        // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57) so high-refresh panels do not saturate them.
-        float allowed = allowedRate(c, device, a.small);
+        // Keep 60 Hz on small-floor GPUs (e.g. 2-core Mali-G57) and Duo's 2007x2853 two-plane
+        // framebuffer so high-refresh panels do not saturate GPU copy bandwidth and thermals.
+        float allowed = allowedRate(c, device, a.small || device == Device.DUO);
         int limit = RefreshMode.current(c).hz;
         if (limit > 0 && allowed > limit) allowed = limit;
         if (allowed >= 10) Collections.addAll(o, "--refresh", String.valueOf(Math.round(allowed)));

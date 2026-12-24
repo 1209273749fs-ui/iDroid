@@ -4393,3 +4393,73 @@ func TestMacKeepsSuhelperd(t *testing.T) {
 		t.Fatal("com.apple.suhelperd must not be disabled: softwareupdated downloads through it")
 	}
 }
+
+func TestDuoPrunesMercuryPosterExtension(t *testing.T) {
+	root := t.TempDir()
+	xpc := filepath.Join(root, "System/Library/xpc")
+	idDir := filepath.Join(root, "System/Library/Caches/idroid")
+	iconsDir := filepath.Join(root, "private/var/containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache")
+	for _, dir := range []string{xpc, idDir, iconsDir} {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(idDir, "identity"), []byte("machine=iPhone19,4\nboard=V68AP\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(iconsDir, "stale.dat"), []byte("blank"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	const mercury = "/System/Library/ExtensionKit/Extensions/MercuryPosterExtension.appex"
+	const collections = "/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex"
+	cache := filepath.Join(xpc, "launchd.plist")
+	orig := map[string]any{
+		"LaunchDaemons": map[string]any{
+			"/System/Library/LaunchDaemons/com.apple.chronod.plist": map[string]any{
+				"Label":        "com.apple.chronod",
+				"RunAtLoad":    true,
+				"MachServices": map[string]any{"com.apple.chronod": true},
+			},
+		},
+		"AppExtensions": map[string]any{
+			mercury:     map[string]any{},
+			collections: map[string]any{},
+		},
+	}
+	if err := writePlist(cache, orig); err != nil {
+		t.Fatal(err)
+	}
+	if err := pruneLaunchdCache(root); err != nil {
+		t.Fatalf("pruneLaunchdCache: %v", err)
+	}
+	raw, err := os.ReadFile(cache)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if _, err := plist.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	appex := doc["AppExtensions"].(map[string]any)
+	if _, ok := appex[mercury]; ok {
+		t.Error("MercuryPosterExtension was not pruned on iPhone Duo")
+	}
+	if _, ok := appex[collections]; !ok {
+		t.Error("CollectionsPoster was unexpectedly pruned on iPhone Duo")
+	}
+	if _, err := os.Stat(iconsDir); !os.IsNotExist(err) {
+		t.Errorf("expected stale IconsCache to be removed on Duo re-prune, stat err=%v", err)
+	}
+	// Non-Duo keeps MercuryPosterExtension intact.
+	nonDuo := map[string]any{
+		"AppExtensions": map[string]any{
+			mercury:     map[string]any{},
+			collections: map[string]any{},
+		},
+	}
+	pruneLaunchdDoc(nonDuo)
+	if _, ok := nonDuo["AppExtensions"].(map[string]any)[mercury]; !ok {
+		t.Error("non-Duo unexpectedly pruned MercuryPosterExtension")
+	}
+}
+

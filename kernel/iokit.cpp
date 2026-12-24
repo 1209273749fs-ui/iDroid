@@ -2769,12 +2769,17 @@ bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool c
   hostlink::Picture picture{};
   const bool valid = surface_id && (!changed || prepare_picture(swap_id, surface_id, &picture));
   const uint64_t period_ns = hostlink::g_refresh_hz > 0 ? 1000000000ull / hostlink::g_refresh_hz : 0;
+  const int disp = swap ? ((swap->display >= 0 && swap->display < kDisplays) ? swap->display : 0)
+                        : (g_displays ? g_displays->shown.load(std::memory_order_acquire) : 0);
+  const uint64_t panel = identity::get().panel2_width
+                             ? (static_cast<uint64_t>(panel_width(disp)) << 32 | panel_height(disp))
+                             : 0;
   Result result = Result::Separate;
   if (swap && valid && combine && swap->waits.size() == 1 && swap->signals.size() == 1) {
     const auto& w = swap->waits.front();
     const auto& s = swap->signals.front();
     result = gpu::swap_surface(surface_id, swap->queued_ns, period_ns, w.name, w.value, kSwapWaitMs, s.name, s.value,
-                               swap_id, not_before_ns);
+                               swap_id, not_before_ns, panel);
     if (result == Result::Unconfirmed) {
       // The source may be writable again, even if it has the same id as the
       // previous front. Retire both holds without publishing or scanning it.
@@ -2824,7 +2829,7 @@ bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool c
   bool copied = result == Result::Copied || result == Result::Released;
   bool on_host = copied || result == Result::Held;
   if (swap && (result == Result::Separate || result == Result::WaitFailed))
-    on_host = gpu::present_surface(surface_id, &copied, swap->queued_ns, period_ns, swap_id, not_before_ns);
+    on_host = gpu::present_surface(surface_id, &copied, swap->queued_ns, period_ns, swap_id, not_before_ns, panel);
   // A picture the panel link carries (one the CPU made: the host holds no texture of it) is
   // shown only where the host's display lets go of the GPU picture it showed before.
   if (!swap && g_front_on_host.load()) gpu::present_surface(0);
@@ -3400,7 +3405,7 @@ struct HidService {
 std::mutex g_hid_lock;
 std::vector<HidService> g_hid;   // the services with a client
 bool g_ringer_on = true;         // the switch's position: at ring until the host says otherwise
-struct Finger { bool down, from_edge; int source; float x, y; };
+struct Finger { bool down, from_edge; int source; int node = -1; float x, y; };
 Finger g_fingers[5], g_car_fingers[5];
 struct { bool in_range, touching; int source; float x, y; } g_stylus;
 struct {
@@ -3598,6 +3603,7 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
     auto& g = fingers[k];
     bool changed = k == finger;
     if (!g.down && !changed) continue;
+    if (!changed && !car && g.node != d.node) continue;
     if (g.down) {
       ++active;
       if (mac) {
@@ -4971,11 +4977,13 @@ void input_from_host(const hostlink::Input& in) {
     for (auto& k : g_keyboards) hotplug_device(k, in.source, nullptr);
     for (auto& m : g_mice) hotplug_device(m, in.source, nullptr);
     for (auto& pad : g_gamepads) hotplug_device(pad, in.source, nullptr);
-    if (HidService* d = hid_service_for(kUsagePageDigitizer, kUsageTouchScreen)) {
-      for (uint32_t i = 0; i < 5; ++i) {
-        auto& f = g_fingers[i];
-        if (f.down && f.source == in.source) touch_from_host(*d, i, 3, f.x, f.y, 0);
-      }
+    for (uint32_t i = 0; i < 5; ++i) {
+      auto& f = g_fingers[i];
+      if (!f.down || f.source != in.source) continue;
+      HidService* was = f.node >= 0 ? hid_service(f.node)
+                                    : hid_service_for(kUsagePageDigitizer, kUsageTouchScreen);
+      if (was && was->queue && was->notify_port) touch_from_host(*was, i, 3, f.x, f.y, 0);
+      else f.down = false;
     }
     bool release = false;
     if (g_trackpad.source == in.source) {
@@ -5011,21 +5019,49 @@ void input_from_host(const hostlink::Input& in) {
   if (in.kind == hostlink::Input::kTouch || in.kind == hostlink::Input::kTrackpad) {
     auto panel_touchscreen = []() -> HidService* {
       const bool second = g_displays && g_displays->shown.load(std::memory_order_acquire) == 1;
-      for (auto& h : g_hid)
-        if (h.usage_page == kUsagePageDigitizer && h.usage == kUsageTouchScreen &&
-            !g_nodes[h.node].car_touch && (g_nodes[h.node].name == "touchscreen2") == second)
-          return &h;
+      HidService* matched = nullptr;
+      HidService* any_ready = nullptr;
+      for (auto& h : g_hid) {
+        if (h.usage_page != kUsagePageDigitizer || h.usage != kUsageTouchScreen || g_nodes[h.node].car_touch)
+          continue;
+        const bool ready = h.queue && h.notify_port;
+        if ((g_nodes[h.node].name == "touchscreen2") == second) {
+          if (ready) return &h;
+          if (!matched) matched = &h;
+        } else if (ready && !any_ready) {
+          any_ready = &h;
+        }
+      }
+      if (any_ready) return any_ready;
+      if (matched) return matched;
       return hid_service_for(kUsagePageDigitizer, kUsageTouchScreen);
     };
     HidService* d = in.kind == hostlink::Input::kTouch ? panel_touchscreen() : nullptr;
     if (d) {
+      static int touch_logged = 0;
+      if (in.b == 0 && touch_logged < 5) {
+        ++touch_logged;
+        logf("hid: touch down #%d shown=%d -> %s (queue=%p notify=%u) xy=(%.3f,%.3f)",
+             touch_logged, g_displays ? g_displays->shown.load(std::memory_order_acquire) : 0,
+             g_nodes[d->node].name.c_str(), static_cast<void*>(d->queue), d->notify_port, in.x, in.y);
+      }
       if (!d->queue || !d->notify_port || in.a >= 5) return;
       auto& f = g_fingers[in.a];
       if (in.b == 0) {
         // A new panel may already be taking input while the old connection is closing.
-        if (f.down) touch_from_host(*d, in.a, 3, f.x, f.y, in.time_ns);
+        if (f.down) {
+          HidService* was = f.node >= 0 ? hid_service(f.node) : d;
+          if (was && was->queue && was->notify_port) touch_from_host(*was, in.a, 3, f.x, f.y, in.time_ns);
+          else f.down = false;
+        }
         f.source = in.source;
-      } else if (f.source != in.source) return;
+        f.node = d->node;
+      } else if (f.source != in.source) {
+        return;
+      } else if (f.down && f.node >= 0 && f.node != d->node) {
+        if (HidService* was = hid_service(f.node)) d = was;
+      }
+      if (!d->queue || !d->notify_port) return;
       touch_from_host(*d, in.a, in.b, in.x, in.y, in.time_ns);
     } else {
       if (in.kind == hostlink::Input::kTouch) {
@@ -6072,6 +6108,9 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         }
         bool opening = !d.notify_port;
         d.notify_port = rq.nports ? rq.ports[0] : 0;
+        if (g_nodes[index].name == "touchscreen" || g_nodes[index].name == "touchscreen2")
+          logf("hid: %s notify_port=%u queue=%p", g_nodes[index].name.c_str(), d.notify_port,
+               static_cast<void*>(d.queue));
         if (opening) open_input(d);
       } else if (conn && g_nodes[conn->node].cls == "IOMobileFramebufferShim" && rd.u32() == kFrameInfoType) {
         std::lock_guard<std::mutex> hold(g_frame_info.lock);

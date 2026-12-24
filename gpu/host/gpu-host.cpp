@@ -653,8 +653,9 @@ class Host {
           rp.result = display_signal(rq.in[0], rq.in[1]);
           break;
         case gpulink::kSwap: {
-          if ((rq.scalars_in != 8 && rq.scalars_in != 10) || !rq.in[0] || rq.in[0] > UINT32_MAX ||
-              rq.in[5] > UINT32_MAX || (rq.scalars_in == 10 && rq.in[8] > UINT32_MAX)) {
+          if ((rq.scalars_in != 8 && rq.scalars_in != 10 && rq.scalars_in != 11) || !rq.in[0] ||
+              rq.in[0] > UINT32_MAX || rq.in[5] > UINT32_MAX ||
+              (rq.scalars_in >= 10 && rq.in[8] > UINT32_MAX)) {
             rp.result = kIOReturnBadArgument;
             break;
           }
@@ -675,6 +676,7 @@ class Host {
           rp.scalars_out = 1;
           bool unwaited = false;
           const auto epoch = hide_epoch_.load(std::memory_order_relaxed);
+          const uint64_t panel = rq.scalars_in >= 11 ? rq.in[10] : 0;
           auto result = gpulink::run_swap(
               [&] {
                 // No wait for the frame's render here: the device shows a present once the
@@ -696,11 +698,11 @@ class Host {
                 signal.value = rq.in[4];
                 signal.timeout_ms = static_cast<uint32_t>(rq.in[5]);
                 const bool ok = present(static_cast<uint32_t>(rq.in[0]), copied, rq.in[1], rq.in[2], epoch,
-                                        rq.scalars_in == 10 ? static_cast<uint32_t>(rq.in[8]) : 0,
-                                        rq.scalars_in == 10 ? rq.in[9] : 0,
+                                        rq.scalars_in >= 10 ? static_cast<uint32_t>(rq.in[8]) : 0,
+                                        rq.scalars_in >= 10 ? rq.in[9] : 0,
                                         frame ? &*frame : nullptr,
                                         static_cast<int>(std::min<uint64_t>(rq.in[5], kSwapWaitMaxMs)),
-                                        signal.event_obj_id ? &signal : nullptr) == kIOReturnSuccess;
+                                        signal.event_obj_id ? &signal : nullptr, panel) == kIOReturnSuccess;
                 // The panel link reads the surface's pages where the device declined the
                 // picture: they hold the frame only once its render has finished.
                 if (!ok)
@@ -738,7 +740,8 @@ class Host {
           rp.result = present(static_cast<uint32_t>(rq.in[0]), &rp.out[0], rq.scalars_in > 1 ? rq.in[1] : 0,
                               rq.scalars_in > 2 ? rq.in[2] : 0, hide_epoch_.load(std::memory_order_relaxed),
                               rq.scalars_in > 3 ? static_cast<uint32_t>(rq.in[3]) : 0,
-                              rq.scalars_in > 4 ? rq.in[4] : 0, frame ? &*frame : nullptr);
+                              rq.scalars_in > 4 ? rq.in[4] : 0, frame ? &*frame : nullptr, 0, nullptr,
+                              rq.scalars_in > 5 ? rq.in[5] : 0);
           if (frame) {
             frame->mark(FrameTrace::Returned);
             frame->finish(static_cast<uint32_t>(rp.result));
@@ -3904,7 +3907,8 @@ class Host {
   // `render_ms` is how long its render may take before the copy's own wait starts.
   int32_t present(uint32_t surface, uint64_t* copied, uint64_t since_ns, uint64_t period_ns,
                   uint64_t epoch, uint32_t swap, uint64_t not_before_ns, FrameTrace* frame = nullptr,
-                  int render_ms = 0, const RgfxPresentSurfaceWait* signal = nullptr) {
+                  int render_ms = 0, const RgfxPresentSurfaceWait* signal = nullptr,
+                  uint64_t panel = 0) {
     *copied = 0;
     if (!display_out_) return kIOReturnUnsupported;
     if (surface == 0) {
@@ -3936,6 +3940,7 @@ class Host {
     stage.locked();
     if (epoch != hide_epoch_.load(std::memory_order_relaxed) || surface == refused_surface_)
       return kIOReturnUnsupported;
+    if (panel) display_out_->resize(static_cast<uint32_t>(panel >> 32), static_cast<uint32_t>(panel));
     // Before the device has the present: its frame may come to the image reader at once, and
     // while the layer is hidden that drops it.
     display_out_->note_presented(swap, not_before_ns);

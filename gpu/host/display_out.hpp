@@ -156,6 +156,24 @@ class DisplayOut {
     if (send(link_, &p, sizeof p, MSG_NOSIGNAL) != static_cast<ssize_t>(sizeof p)) shutdown(link_, SHUT_RDWR);
   }
 
+  // Resizes the display's AImageReader and replaces the Vulkan swapchain when a dual-panel
+  // device (e.g. iPhone Duo) switches between its outer (1398x2034) and inner (2007x2853) screens.
+  void resize(uint32_t width, uint32_t height) {
+    if (!width || !height) return;
+    std::lock_guard<std::mutex> replace_hold(replace_lock_);
+    if (width == width_ && height == height_) return;
+    const uint32_t prev_w = width_, prev_h = height_;
+    width_ = width;
+    height_ = height;
+    if (replace_reader_locked()) {
+      say_("the display: resized to %ux%u", width, height);
+    } else {
+      width_ = prev_w;
+      height_ = prev_h;
+      say_("the display: resize to %ux%u failed; keeping %ux%u", width, height, prev_w, prev_h);
+    }
+  }
+
  private:
   // 120 Hz presentation with async release-fence feedback can legitimately keep 5-6 images
   // in flight at once (app/jni/display.c caches up to kBuffers = 16).
@@ -197,6 +215,11 @@ class DisplayOut {
   // The old images are still acquired. Once the window thread has destroyed its
   // producer, deleting that reader cannot return them to a live swapchain.
   bool replace_reader() {
+    std::lock_guard<std::mutex> replace_hold(replace_lock_);
+    return replace_reader_locked();
+  }
+
+  bool replace_reader_locked() {
     ANativeWindow* next_window = nullptr;
     AImageReader* next = make_reader(&next_window);
     if (!next) return false;
@@ -213,6 +236,7 @@ class DisplayOut {
       if (replaced) {
         discard = reader_;
         reader_ = next;
+        window_ = next_window;
         held_.clear();  // AImageReader_delete also deletes each acquired image.
         retired_ = false;
         sync_gate_locked();
@@ -682,6 +706,7 @@ class DisplayOut {
   DisplayPace pace_;
   std::atomic<int64_t> display_period_ns_{0};  // live physical panel period from kDisplayRefresh (0: unset)
 
+  std::mutex replace_lock_;  // serializes replace_reader and resize
   std::mutex lock_;  // all below
   AImageReader* reader_ = nullptr;
   AImageReader* next_reader_ = nullptr;

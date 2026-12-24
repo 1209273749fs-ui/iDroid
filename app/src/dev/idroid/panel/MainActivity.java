@@ -415,8 +415,8 @@ public final class MainActivity extends Activity {
         lastDensityDpi = getResources().getConfiguration().densityDpi;
         if (mac) {
             syncGuestDisplay();
-        } else if (device == Device.HOMEVIEW) {
-            // Rotate the host window with Android, respecting the user's rotation lock.
+        } else if (device == Device.HOMEVIEW || device == Device.DUO) {
+            // Rotate/unfold the host window freely with Android; never force portrait letterbox on a foldable.
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
         } else if (tv) {
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);

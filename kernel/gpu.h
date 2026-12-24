@@ -108,7 +108,7 @@ void event_signal(uint64_t name, uint64_t value);
 // (CLOCK_MONOTONIC), where nonzero, is the time the screen is not to show the picture before
 // (kernel/frame_pace.h).
 bool present_surface(uint32_t surface, bool* copied = nullptr, uint64_t since_ns = 0, uint64_t period_ns = 0,
-                     uint32_t swap = 0, uint64_t not_before_ns = 0);
+                     uint32_t swap = 0, uint64_t not_before_ns = 0, uint64_t panel = 0);
 // A swap the screen has shown (kernel/gpu_link.h's kShown): the id its present gave, when its
 // picture was on the glass (CLOCK_MONOTONIC nanoseconds) and how long before that the screen's
 // compositor took it (0: not known).
@@ -125,11 +125,11 @@ int shown(int* link, Shown* out, int max, uint32_t timeout_ms, unsigned feedback
 void frame_thread(bool compositor = false);
 
 // The single-layer case with no outstanding release from the previous swap. `swap` and
-// `not_before_ns` as present_surface's.
+// `not_before_ns` as present_surface's; `panel` (width << 32 | height) resizes dual-panel displays.
 gpulink::SwapResult swap_surface(uint32_t surface, uint64_t since_ns, uint64_t period_ns,
                                  uint64_t wait_name, uint64_t wait_value, uint32_t timeout_ms,
                                  uint64_t signal_name, uint64_t signal_value, uint32_t swap = 0,
-                                 uint64_t not_before_ns = 0);
+                                 uint64_t not_before_ns = 0, uint64_t panel = 0);
 
 // ---- surfaces in place (with a host) -------------------------------------------------------------
 //

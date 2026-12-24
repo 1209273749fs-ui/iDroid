@@ -67,7 +67,8 @@ enum Op : uint32_t {
   // nonzero, is the swap's id: kShown names the swap by it once its picture is on the screen.
   // in[4], where nonzero, is the time the screen is not to show the picture before
   // (CLOCK_MONOTONIC nanoseconds, kernel/frame_pace.h): the host sends it on with the frame
-  // (kernel/display_link.h's 'IDTM').
+  // (kernel/display_link.h's 'IDTM'). in[5], where nonzero, is the active panel's size
+  // (width << 32 | height) on dual-panel devices (e.g. iPhone Duo) so DisplayOut can resize.
   kPresent = 11,
 
   // Surfaces in place: the GPU works on an IOSurface's own pages (reims-vgpu's surface blocks,
@@ -90,7 +91,8 @@ enum Op : uint32_t {
 
   // One wait, one present and one release, in order. in[0..2] as kPresent,
   // in[3..5] as kEventWait and in[6..7] as kEventSignal; in[8..9], where given, as
-  // kPresent's in[3..4]. out[0] is SwapResult. A host whose
+  // kPresent's in[3..4]; optional in[10], where nonzero, as kPresent's in[5] (panel size).
+  // out[0] is SwapResult. A host whose
   // device orders the window's copy after the frame on the GPU (it shows a present once the
   // surface's writers and the command buffer that signals the event are submitted) posts the
   // present with the event instead of waiting for it, and waits for it only where the device

@@ -581,10 +581,14 @@ func launchdPruneStamp(root string) string {
 	if isTV(root) {
 		return strings.TrimSpace(launchdPruneVersion) + "-tv1\n"
 	}
+	base := strings.TrimSuffix(launchdPruneVersion, "\n")
 	if !isWatch(root) && !hasAppCryptex(root) {
-		return strings.TrimSuffix(launchdPruneVersion, "\n") + "-noapp\n"
+		base += "-noapp"
 	}
-	return launchdPruneVersion
+	if isDuo(root) {
+		base += "-duo1"
+	}
+	return base + "\n"
 }
 
 func jobProgram(job map[string]any) string {
@@ -679,7 +683,8 @@ func pruneLaunchdCache(root string) error {
 	}
 
 	tv := isTV(root)
-	pruneLaunchdDocWith(doc, watch, appCryptex, tv)
+	duo := isDuo(root)
+	pruneLaunchdDocOpts(doc, watch, appCryptex, tv, duo)
 	if jobs, ok := doc["LaunchDaemons"].(map[string]any); origErr == nil && !watch && (!ok || !hasNativeJobs(jobs)) {
 		return fmt.Errorf("launchd.plist.orig has no usable LaunchDaemons after pruning; restore the matching firmware's original and retry")
 	}
@@ -695,6 +700,12 @@ func pruneLaunchdCache(root string) error {
 	}
 	if err := writeLaunchdCache(cachePath, out); err != nil {
 		return err
+	}
+	if duo {
+		// Clear icons cached under the previous RB_DISABLE_GPU=0 boot so iconservicesagent
+		// rebuilds clean icons on CPU instead of displaying cached blank grids.
+		_ = os.RemoveAll(filepath.Join(root,
+			"private/var/containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache"))
 	}
 	if !watch && !tv {
 		if st, err := os.Stat(cachePath); err == nil {
@@ -760,6 +771,20 @@ func isTV(root string) bool { return productName(root) == "Apple TVOS" }
 // isMac says whether the root's firmware is macOS (SystemVersion.plist's ProductName).
 func isMac(root string) bool { return productName(root) == "macOS" }
 
+// isDuo says whether the root's identity file belongs to iPhone Duo (iPhone19,4 / V68AP).
+func isDuo(root string) bool {
+	b, err := os.ReadFile(filepath.Join(root, "System/Library/Caches/idroid/identity"))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(b), "\n") {
+		if strings.TrimSpace(line) == "machine=iPhone19,4" {
+			return true
+		}
+	}
+	return false
+}
+
 // disabledLabels are the labels disabled on the root's kind of device.
 func disabledLabels(watch bool) []string {
 	if !watch {
@@ -775,11 +800,15 @@ func disabledLabels(watch bool) []string {
 	return append(out, accountServiceLabels...)
 }
 
-func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocWith(doc, false, true, false) }
+func pruneLaunchdDoc(doc map[string]any) { pruneLaunchdDocOpts(doc, false, true, false, false) }
 
-func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocWith(doc, watch, true, false) }
+func pruneLaunchdDocFor(doc map[string]any, watch bool) { pruneLaunchdDocOpts(doc, watch, true, false, false) }
 
 func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex, tv bool) {
+	pruneLaunchdDocOpts(doc, watch, appCryptex, tv, false)
+}
+
+func pruneLaunchdDocOpts(doc map[string]any, watch, appCryptex, tv, duo bool) {
 	if lds, ok := doc["LaunchDaemons"].(map[string]any); ok {
 		disabled := map[string]bool{}
 		for _, l := range disabledLabels(watch) {
@@ -820,6 +849,12 @@ func pruneLaunchdDocWith(doc map[string]any, watch, appCryptex, tv bool) {
 	if appex, ok := doc["AppExtensions"].(map[string]any); ok {
 		for _, key := range launchdDisabledAppExtensions {
 			delete(appex, key)
+		}
+		if duo {
+			// On V68AP (iPhone Duo), MercuryPosterExtension's V68::Sky::frag shader uses
+			// ProgramScopeResource (unsupported in metal2vulkan) and fatal-traps in a 5s crash loop,
+			// saturating CPU/thermals. Keep other poster providers intact.
+			delete(appex, "/System/Library/ExtensionKit/Extensions/MercuryPosterExtension.appex")
 		}
 	}
 }

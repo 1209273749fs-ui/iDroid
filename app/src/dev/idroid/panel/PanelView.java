@@ -93,6 +93,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final boolean homeView;
     private final boolean watch;
     private final boolean mac;
+    private final boolean duo;
     private static final float WATCH_FILL = 0.70f;
     static final float WATCH_CORNER = 0.2f;
     private volatile float pixelScale;  // this screen's pixels for one of the panel's
@@ -164,6 +165,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private final Matrix frameMatrix = new Matrix();
     private boolean portraitLocked;   // UI thread
     private int quarterTurns;          // guarded by lock: 0=portrait, 1=90deg CCW, 2=180deg, 3=90deg CW
+    private int iosQuarterTurns;       // guarded by lock: orientation sent to iOS MotionSensors (differs on Duo inner panel)
     private boolean surfaceReady;      // guarded by lock
     private SurfaceHolder externalHolder;  // guarded by lock; the external display macOS or tvOS is on
     private int externalWidth, externalHeight;  // guarded by lock
@@ -355,6 +357,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         watch = device == Device.WATCH;
         homeView = device == Device.HOMEVIEW;
         mac = device == Device.MAC;
+        duo = device == Device.DUO;
         int slop = ViewConfiguration.get(context).getScaledTouchSlop();
         remote = device == Device.TV ? new TvRemote(slop) : null;
         menuBar = mac ? new MacMenuBar(device.home(context), slop, this::sendDirect) : null;
@@ -447,7 +450,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int q;
         synchronized (lock) {
             this.link = link;
-            q = quarterTurns;
+            q = iosQuarterTurns;
         }
         if (link != null) link.setDisplayQuarterTurns(q);
         onConnection(link, 0);
@@ -459,7 +462,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
      * appears (orientationResync), which a lock must not come before. Any thread.
      */
     boolean orientationSettled() {
-        synchronized (lock) { return quarterTurns == 0 || (orientationSynced && !orientationResyncPosted); }
+        synchronized (lock) { return iosQuarterTurns == 0 || (orientationSynced && !orientationResyncPosted); }
     }
 
     /** Told (on the main thread) each time the panel has re-sent its orientation to SpringBoard. */
@@ -804,7 +807,6 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
 
     /** The panel's rectangle, centered in the view. */
     private void layoutScreen(int width, int height) {
-        int q = displayQuarterTurns(width, height);
         float aspect = defaultAspect;
         int panelWidth = 0, panelHeight = 0;
         long hostSize = 0;  // the host's, where the layout is made for it
@@ -830,6 +832,19 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             } else {
                 hostSize = 0;
             }
+        }
+        // iPhone Duo's inner display (2007x2853) is scanned on its side: iOS draws its book-open
+        // wide layout rotated 90 deg CCW inside the portrait buffer while MotionSensors stays at
+        // Portrait (0). Rotate the layer 90 deg CW (q = 3) in landscape so it fills the unfolded
+        // screen upright, without reporting landscape to iOS.
+        boolean duoInner = duo && panelWidth > 1600;
+        int q, iosQ;
+        if (duoInner) {
+            q = width >= height ? 3 : 0;
+            iosQ = width >= height ? 0 : 1;
+        } else {
+            q = displayQuarterTurns(width, height);
+            iosQ = q;
         }
         boolean rotated = (q & 1) != 0;
         int frameWidth = rotated ? panelHeight : panelWidth;
@@ -884,6 +899,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
             // Readers must see the transform and its fitted rectangle together.
             quarterTurns = q;
+            iosQuarterTurns = iosQ;
             target = link;
             screen.set(l, t, r, b);
             layoutWidth = width;
@@ -892,7 +908,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             outline.rewind();
             if (watch) outline.addRoundRect(screen, (r - l) * WATCH_CORNER, (r - l) * WATCH_CORNER, android.graphics.Path.Direction.CW);
         }
-        if (target != null) target.setDisplayQuarterTurns(q);
+        if (target != null) target.setDisplayQuarterTurns(iosQ);
         pixelScale = panelWidth > 0 ? (r - l) / (float) panelWidth : 0;
         placeLayer();
         Runnable told = onLayout;
@@ -1765,7 +1781,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (previous != null) removeCallbacks(previous);
         if (isConnected) {
             int q;
-            synchronized (lock) { q = quarterTurns; }
+            synchronized (lock) { q = iosQuarterTurns; }
             source.setDisplayQuarterTurns(q);
             postDelayed(next, readyAtLatest);
         }
