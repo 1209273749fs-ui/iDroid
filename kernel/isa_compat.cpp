@@ -29,6 +29,10 @@
 #include "signals.h"
 #include "vm.h"
 
+namespace idroid {
+extern char g_exe_path[1024];
+}
+
 namespace idroid::isa_compat {
 namespace {
 
@@ -246,8 +250,19 @@ CsscPool* alloc_cssc_pool(uint64_t near_pc) {
   return nullptr;
 }
 
+// Keep libcorecrypto untouched in the boot FIPS validator and in launchd (so launchd's
+// read-only shared cache stays clean for fast execs). In every other process, wait until
+// 512 corecrypto CSSC traps have run (covering any startup self-test) before COW-patching
+// hot corecrypto sites into private pages, eliminating 100k+ SIGILL traps per process.
+std::atomic<uint64_t> g_corecrypto_cssc_traps{0};
+
+bool allow_corecrypto_cssc_patch() {
+  if (!strcmp(g_exe_path, "/sbin/launchd") || strstr(g_exe_path, "fips") != nullptr) return false;
+  return g_corecrypto_cssc_traps.load(std::memory_order_relaxed) >= 512;
+}
+
 void patch_cssc_site(uint64_t site, uint32_t insn) {
-  if (loader::in_corecrypto(site)) return;
+  if (loader::in_corecrypto(site) && !allow_corecrypto_cssc_patch()) return;
   if (g_cssc_lock.test_and_set(std::memory_order_acquire)) return;
   struct Unlock {
     ~Unlock() { g_cssc_lock.clear(std::memory_order_release); }
@@ -301,7 +316,9 @@ bool rewritten_meanwhile(uint64_t pc) {
     Hold hold(g_ranges_lock);
     tracked = g_ranges.contains(pc);
   }
-  const bool in_cache = !tracked && !loader::in_corecrypto(pc) && loader::in_shared_cache_code(pc);
+  const bool in_cache =
+      !tracked && loader::in_shared_cache_code(pc) &&
+      (!loader::in_corecrypto(pc) || allow_corecrypto_cssc_patch());
   if (!tracked && !in_cache) return false;
   const uint32_t w = *reinterpret_cast<const uint32_t*>(pc);
   if ((w & 0xfc000000u) == 0x14000000u) return is_cssc_island_branch(pc, w);
@@ -635,6 +652,7 @@ void forget(uint64_t addr, uint64_t len) {
 void reset_after_fork() {
   new (&g_ranges_lock) Lock();  // (the lock may be another thread's, not here)
   g_cssc_lock.clear();
+  g_corecrypto_cssc_traps.store(0, std::memory_order_relaxed);
 }
 
 void forget_all() {
@@ -692,6 +710,9 @@ bool emulate(ucontext_t* uc) {
   {
     const uint64_t site = m.pc;
     if (emulate_cssc(insn, m)) {
+      if (loader::in_corecrypto(site)) {
+        g_corecrypto_cssc_traps.fetch_add(1, std::memory_order_relaxed);
+      }
       patch_cssc_site(site, insn);
       static std::atomic<uint64_t> cssc_traps{0};
       const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;

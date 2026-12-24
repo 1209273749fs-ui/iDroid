@@ -2101,29 +2101,72 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         final int id = ++switcherPointer;
         final int f = fingerOf(id, true);
         if (f < 0) return;
-        fingerX[f] = 0.5f;
-        fingerY[f] = 1f;
-        link.touch(System.nanoTime(), f, PanelLink.DOWN, fingerX[f], fingerY[f], false);
+        final int q;
+        synchronized (lock) { q = quarterTurns; }
+        sendRotatedTouch(q, f, PanelLink.DOWN, 0.5f, 1f);
         for (int i = 1; i <= 28; i++) {
             float remaining = 1f - i / 28f;
             final float y = 0.62f + 0.38f * remaining * remaining;
             postDelayed(() -> {
                 if (pointerOfFinger[f] != id) return;
-                fingerY[f] = y;
-                link.touch(System.nanoTime(), f, PanelLink.MOVE, fingerX[f], y, false);
+                sendRotatedTouch(q, f, PanelLink.MOVE, 0.5f, y);
             }, i * 16L);
         }
         postDelayed(() -> {
             if (pointerOfFinger[f] != id) return;
-            link.touch(System.nanoTime(), f, PanelLink.UP, fingerX[f], fingerY[f], false);
+            sendRotatedTouch(q, f, PanelLink.UP, 0.5f, 0.62f);
             pointerOfFinger[f] = -1;
         }, 28 * 16L + 300);
+    }
+
+    /** Fast swipe up from the visual bottom edge to go Home on Home-indicator devices like Duo. */
+    private void homeSwipe() {
+        for (int pointer : pointerOfFinger) if (pointer != -1) return;
+        endFling();
+        final int id = ++switcherPointer;
+        final int f = fingerOf(id, true);
+        if (f < 0) return;
+        final int q;
+        synchronized (lock) { q = quarterTurns; }
+        final int steps = 12;
+        sendRotatedTouch(q, f, PanelLink.DOWN, 0.5f, 1.0f);
+        for (int i = 1; i <= steps; i++) {
+            final int step = i;
+            float t = step / (float) steps;
+            float eased = 1f - (1f - t) * (1f - t);
+            final float v = 1.0f - 0.65f * eased;
+            postDelayed(() -> {
+                if (pointerOfFinger[f] != id) return;
+                sendRotatedTouch(q, f, PanelLink.MOVE, 0.5f, v);
+                if (step == steps) {
+                    sendRotatedTouch(q, f, PanelLink.UP, 0.5f, v);
+                    pointerOfFinger[f] = -1;
+                }
+            }, step * 12L);
+        }
+    }
+
+    private void sendRotatedTouch(int q, int finger, int phase, float u, float v) {
+        float px, py;
+        switch (q & 3) {
+            case 1:  px = 1f - v; py = u;      break;
+            case 2:  px = 1f - u; py = 1f - v; break;
+            case 3:  px = v;      py = 1f - u; break;
+            default: px = u;      py = v;      break;
+        }
+        fingerX[finger] = px;
+        fingerY[finger] = py;
+        link.touch(System.nanoTime(), finger, phase, px, py, false);
     }
 
     void home() {
         if (!showsIos()) return;
         if (remote != null) {
             tvPress(TvRemote.HOME);
+            return;
+        }
+        if (duo) {
+            homeSwipe();
             return;
         }
         link.key(PanelLink.USAGE_HOME, true);
