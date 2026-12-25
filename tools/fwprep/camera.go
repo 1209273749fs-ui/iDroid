@@ -126,6 +126,12 @@ func cameraCmd(args []string) error {
 	if err = writeCameraFile(target, module); err != nil {
 		return err
 	}
+	if path == filepath.Join(root, duoCameraProfile) {
+		duoTarget := filepath.Join(root, "System/Library/MediaCapture/iDr.mediacapture")
+		if err = writeCameraFile(duoTarget, module); err != nil {
+			return err
+		}
+	}
 	if err = writeCameraFile(path, profile); err != nil {
 		return err
 	}

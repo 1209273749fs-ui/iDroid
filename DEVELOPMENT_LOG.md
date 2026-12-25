@@ -139,19 +139,25 @@
      - 双平面 `b3a8` 导致 `rt-shape-in-place-refused-two-plane = 299`，迫使 `gpu-host` 做了 **`18.40 GB` (`3.01 s` CPU) `rt-fills-cache-view` + `9.08 GB` (`1.06 s` CPU) `rt-downloads-cache-view` = `27.48 GB` (`4.07 s` 纯 CPU 拷贝)**，且 PosterBoard 期间影子拷贝达 `22.74 GiB`；
      - `ikernel.log` 证实所有用户态进程零 10k/100k `PAuth_LR/CPA` 误报（仅 `cc_fips_test` 与 `launchd`）。
 
+### 阶段 I：打通 iPhone Duo（V68）前后置相机——绕过共享缓存内置 `ISP.mediacapture`（v15 — 真机根因已实锤，APK **尚未验证**）
+- **真机实锤证据**（`probe_v68_exact.py` `e0dfdb0` + `find_v68_patches.py` `0084173`）：
+  - `dyld_shared_cache_arm64e_x1` 映像表实测包含 **`img[1962] addr=0x250a9e000 /System/Library/MediaCapture/ISP.mediacapture`**（与 `img[1961] H16ISP.mediacapture`），导致 `cameracaptured` 在匹配 `AppleCamera` 后 `dlopen("/System/Library/MediaCapture/ISP.mediacapture")` 直接命中苹果共享缓存里的假壳，完全无视硬盘上的安卓 Camera2 桥接驱动；
+  - `CMCapture` 位于子缓存 `dyld_shared_cache_arm64e_x1.13`，其 `AppleCamera` 路径字符串精确位于 `0x1B0C7E8C0`（`b"e/ISP.me"` = `[0x53492F65, 0x656D2E50]`）。
+- **修改内容**：
+  - `tools/fwprep/cache.go`：在 `duoCodePatches` 中将 `0x1B0C7E8C0` 原地改写为 `b"e/iDr.me"`（`[0x44692F65, 0x656D2E72]`，指向不在共享缓存中的 `/System/Library/MediaCapture/iDr.mediacapture`），保留原有导出符号 `ISPCaptureDeviceCreate`，并升级 `duoCachePatchVersion = "duo-2\n"` 以在下次启动时自动原地增量修补；
+  - `tools/fwprep/camera.go`：在准备 V68 固件时同步把 Camera2 驱动写入 `/System/Library/MediaCapture/iDr.mediacapture`（同时保留 `ISP.mediacapture`）。
+- **预期客观指标**：下次启动打开相机时，`ikernel.log` 首次出现 `camera-provider create 0`，Android 弹出/启用相机通道，前后置取景器不再黑屏且可拍照。
+- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
+
 ---
 
-## 6. 下一阶段真实瓶颈（先采集 1 次硬件实证，不盲改）
+## 6. 下一阶段真实瓶颈（以真机实测为准）
 
-1. **已验证重大进展（v13b 二次冷启彻底平反发热）**：
-   - 跳过装包首启的 19 秒着色器重编与图标缓存重建后，**裸机无背夹运行 4.5 分钟**，日常功耗降至 **`1.4–2.1W`**、芯片温度 **`cpu8=39–44°C / gpu=39–44°C`**（电池最高 `36.9°C` 并在前台运行中自行回落至 `35.0°C`），设置滑动仅 `1.6W / 50°C`，且全程 **`kswapd0 = 0%`**！
-2. **P0（v14 已落地待验证：`Keep::Direct` 消除 `1,004` 次 `rt-restoring-makes` / `2.53 s` 同步卡死）**：
-   - 实测 `v14` 覆盖安装后的**二次冷启**（跳过首启重编着色器），核对 `rt-restoring-makes = 0`、`longest_ms p90` 与帧率变化。
-3. **P1（彻底定位 V68 相机为何不加载 `ISP.mediacapture` + 去掉 `cameracaptured` 启动预热）**：
-   - 已证实 `registry.bin` 含 `AppleCamera` / `iDroidCamera` / `AppleM2ScalerCSCDriver`，且 `/usr/libexec/cameracaptured` 同时引用 `AppleCameraUserClient` 与 `AppleH16CamInUserClient`；
-   - 下一步扫描 `/System/Cryptexes/OS/System/Library/Caches/com.apple.dyld/` 内的 `CMCapture` 共享缓存，查清 V68 到底加载哪个 `.mediacapture` 文件名或 IOKit 类名。
-4. **P2（继续追踪 `rt-fills-cache-view 15.42 GB / 2.49 s` CPU 拷贝与 `rt-shape-in-place-refused-no-import = 162`）**：
-   - `v13b` 仅 6 个 shape 落盘原地、420 个（`two-plane=258`, `no-import=162`）回退拷贝。
-5. **架构上限说明（坦诚告知用户）**：
-   - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊每分钟仍需整屏读拷贝（`v13b` 活跃分钟约 `2.7–7.0 GiB`）；
-   - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v13b` 最高已达 `61.4 fps`）。
+1. **P0（v15 已落地待验证：打通 V68 前后置相机）**：
+   - 验证 `v15` 启动后 `ikernel.log` 是否打印 `camera-provider create 0`，实测前后置取景与拍照功能。
+2. **P1（双平面 `b3a8` 引起的 `27.48 GB / 4.07 s` CPU `memcpy` 与墙纸保存失败）**：
+   - `v14` 实锤 iPhone Duo 即使写入 `CAEnableDeepFramebuffer=false` 仍全程以 2 平面 `b3a8` 合成，且 D27 的墙纸 PNG/快照补丁（`PRSCodableImage`、`PFParallaxAssetResource`、`_FBSSnapshot`）与 `FigCapturePreloadShaders` 跳过补丁尚未移植至 V68；
+   - 注意：强行关闭 `b3a8` 前**必须**同步定位 V68 `QuartzCore` 的 P3 色域标志位补丁（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 iOS 应用会闪退。
+3. **架构上限说明（坦诚告知用户）**：
+   - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
+   - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v13b/v14` 最高已达 `60.4–61.4 fps`）。
