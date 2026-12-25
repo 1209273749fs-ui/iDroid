@@ -840,8 +840,12 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         boolean duoInner = duo && (panelWidth > 1600 || (panelWidth == 0 && width >= height));
         int q, iosQ;
         if (duoInner) {
-            q = width >= height ? 3 : 0;
-            iosQ = width >= height ? 0 : 1;
+            // While folding to the portrait cover screen (min(w,h) < 1500) before iOS sends the
+            // 1398x2034 outer frame, or when portrait orientation lock is enabled, keep the
+            // sideways-scanned inner buffer upright (q = 3) and never report landscape (iosQ = 1).
+            boolean sideways = !portraitLocked && width < height && Math.min(width, height) >= 1500;
+            q = sideways ? 0 : 3;
+            iosQ = sideways ? 1 : 0;
         } else {
             q = displayQuarterTurns(width, height);
             iosQ = q;

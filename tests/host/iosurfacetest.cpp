@@ -526,28 +526,34 @@ int main() {
           "&20h strips 16x16 tile geometry and serves linear 2C0h");
   }
   {
-    // '&8f0' (Lossless_420YpCbCr8BiPlanarFullRange, V68 camera preview 2670x1878) strips
-    // compressed geometry and serves linear 2-plane '420f'.
-    iosurface::Props p{};
-    p.width = 2670;
-    p.height = 1878;
-    p.pixel_format = 0x26386630;  // '&8f0'
-    p.plane_count = 2;
-    p.alloc_size = 0x792898;
-    check(iosurface::layout(p) && p.pixel_format == 0x34323066 && p.plane_count == 2 &&
-              p.planes[0].width == 2670 && p.planes[0].height == 1878 &&
-              p.planes[0].bytes_per_element == 1 && p.planes[1].width == 1335 &&
-              p.planes[1].height == 939 && p.planes[1].bytes_per_element == 2 &&
-              p.planes[1].offset >= p.planes[0].size,
-          "&8f0 normalizes to linear two-plane 420f");
+    // '&8f0' and '&8v0' (Lossless 420f/420v, V68 photo/video preview 2670x1878) strip
+    // compressed geometry and serve linear 2-plane '420f'/'420v'.
+    constexpr struct { uint32_t in, out; } kPairs[] = {
+        {0x26386630, 0x34323066},
+        {0x26387630, 0x34323076},
+    };
+    for (const auto& pair : kPairs) {
+      iosurface::Props p{};
+      p.width = 2670;
+      p.height = 1878;
+      p.pixel_format = pair.in;
+      p.plane_count = 2;
+      p.alloc_size = 0x792898;
+      check(iosurface::layout(p) && p.pixel_format == pair.out && p.plane_count == 2 &&
+                p.planes[0].width == 2670 && p.planes[0].height == 1878 &&
+                p.planes[0].bytes_per_element == 1 && p.planes[1].width == 1335 &&
+                p.planes[1].height == 939 && p.planes[1].bytes_per_element == 2 &&
+                p.planes[1].offset >= p.planes[0].size,
+            "&8f0/&8v0 normalizes to linear two-plane 420f/420v");
+    }
   }
   {
-    // Unmapped '&8v0' with an alloc too small for generic layout: method() must answer
+    // Unmapped '&x40' with an alloc too small for generic layout: method() must answer
     // Unsupported (the retry-as-linear signal), not BadArgument from layout.
     iosurface::Props p{};
     p.width = 1170;
     p.height = 2097;
-    p.pixel_format = 0x26387630;  // '&8v0'
+    p.pixel_format = 0x26783430;  // '&x40'
     p.plane_count = 2;
     p.planes[0] = {1170, 2097, 0, 0, 0, 1024, 16, 16};
     p.planes[1] = {585, 1049, 0, 0, 0, 512, 16, 16};
@@ -555,7 +561,7 @@ int main() {
     std::vector<uint64_t> out;
     std::vector<uint8_t> struct_out;
     check(iosurface::method(0, {}, "", &p, out, struct_out) == static_cast<int32_t>(0xe00002c7),
-          "unmapped &8v0 answers Unsupported before layout");
+          "unmapped &x40 answers Unsupported before layout");
   }
 
   // Extended-border 4K 10-bit 'x420' surface (VideoToolbox HEVC Main 10 pattern):
