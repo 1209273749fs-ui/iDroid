@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.1 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.2 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.2 changes:
+# - Thermal profiler resolves /proc/<pid>/comm for libikernel.so so exact iOS guest process
+#   names (e.g. iOS:SpringBoard, iOS:photoanalysisd) appear in TOP CPU%.
 # v1.1 changes:
 # - Fixes Control Center / notification stutter: NEVER runs drop_caches while iDroid is
 #   running (which evicted iOS's 2 GB dyld_shared_cache), runs am kill-all only ONCE per
@@ -270,6 +273,13 @@ sample_thermal_profile() {
       if ($2 != "" && $2 !~ /^-/) { b=$2; sub(".*/", "", b); printf "%s(%s)", a, b; }
       else printf "%s", a;
     }')
+    case "$short" in
+      libikernel.so*)
+        if [ -n "$comm" ] && [ "$comm" != "libikernel.so" ]; then
+          short="iOS:$comm"
+        fi
+        ;;
+    esac
     [ -z "$short" ] && short="$comm"
     printf '%s%%:%s ' "$pct" "$short"
   done > /data/local/tmp/.idroid-top
@@ -323,7 +333,7 @@ settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1
 device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
-log "idroid-boostd v1.1 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.2 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then

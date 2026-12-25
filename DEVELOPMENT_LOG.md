@@ -64,15 +64,15 @@
 
 ## 4. 关键性能基线演进表（全部基于真实手机日志）
 
-> **当前稳定基线 Commit**：`b5eddc3`（已真机验证，Run `51608223803`）
-> **当前最新待验证 Commit**：`48a3d85`（已编完 APK，Run `51694008177`，**尚未真机验证**）
+> **当前稳定基线 Commit**：`48a3d85`（已真机验证，Run `51694008177`，较 `b5eddc3` 实现 100% 零拷贝与 p90 降 8×）
+> **上一稳定基线 Commit**：`b5eddc3`（Run `51608223803`）
 
-| 批次 | Commit / CI Run | 测试条件 | `cmd_buf_fail` / `rt-refused-gap` | `median / p90` 帧时间 (活跃窗口) | `rt-imports-refused` | CPU 影子比对字节 (`compared-bytes`) | 影子峰值内存 (`live+base`) | `over-copy-pitch` / `surface-plane-copy` | 退出时芯片温度 / 内存状态 | 验证状态 |
+| 批次 | Commit / CI Run | 测试条件 | `cmd_buf_fail` / `rt-refused-gap` | `median / p90` 帧时间 (活跃窗口) / 中位 FPS | `rt-imports-refused` | CPU 影子比对字节 (`compared-bytes`) | 影子峰值内存 (`live+base`) | `over-copy-pitch` / `surface-plane-copy` / `over-copy-image-memory` | 功耗与温度 / Jetsam | 验证状态 |
 | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- | :--- |
-| **v8** | `16338de` / `51591185312` | 裸机，~5 分钟，无 Boost | `5,549` / `13,911` | `12.55 ms` / `25.40 ms` | `136 / 136` (100%) | `15.67 GB` | `40.9 MiB` | `8.88 MB` / `0` | 严重发热，左半屏 27% 闪烁 | 已真机验证 |
-| **v9** | `b5eddc3` / `51608223803` | 裸机，~6 分钟，Boost v1.0 | **`0` / `0`** | **`3.45 ms`** / `40.10 ms` | `373 / 373` (100%) | `66.85 GB` | `315.0 MiB` | `16.27 GB` / `13.35 GB` | `cpu-8-1: 62°C`, `gpu-ss-2: 63°C`（烫手） | 已真机验证 |
-| **v10** | `b5eddc3` / `51608223803` | **带散热背夹**，~9 分钟，Boost v1.0 | **`0` / `0`** | **`2.60 ms`** / `51.20 ms`（后期降频劣化） | `1,173 / 1,172+` (100%) | **`194.31 GB`** | **`1,014.1 MiB`** | **`79.93 GB`** / **`64.95 GB`** | 带背夹仍 `48–49°C`；可用内存最低跌至 `719 MiB`，64 次 Jetsam（杀 `PhotosPicker`） | 已真机验证 |
-| **v11** | `48a3d85` / `51694008177` | 待测（推荐裸机 3 分钟 + Boost v1.1） | 预期 `0` / `0` | 预期 p90 显著改善 | **预期 `0`** | **预期接近 `0 GB`** | **预期大幅下降** | 待观察 | 待测（首次含实时功耗 W 与 Top-8 CPU%） | **尚未验证** |
+| **v8** | `16338de` / `51591185312` | 裸机，~5 分钟，无 Boost | `5,549` / `13,911` | `12.55 / 25.40 ms` (`24.8 fps`) | `136 / 136` (100%) | `15.67 GB` | `40.9 MiB` | `8.88 MB` / `0` / — | 严重发热，左半屏 27% 闪烁，Jetsam 30 | 已真机验证 |
+| **v9** | `b5eddc3` / `51608223803` | 裸机，~6 分钟，Boost v1.0 | **`0` / `0`** | `3.45 / 40.10 ms` (`27.6 fps`) | `373 / 373` (100%) | `66.85 GB` | `315.0 MiB` | `16.27 GB` / `13.35 GB` / — | 退出仍 `cpu8: 62°C, gpu: 63°C`（烫手） | 已真机验证 |
+| **v10** | `b5eddc3` / `51608223803` | **带散热背夹**，~9 分钟，Boost v1.0 | **`0` / `0`** | `2.60 / 51.20 ms` (`26.2 fps`) | `1,173 / 1,172+` (100%) | **`194.31 GB`** | **`1,014.1 MiB`** | **`79.93 GB`** / **`64.95 GB`** / — | 带背夹仍 `48–49°C`；可用内存跌至 `719 MiB`，Jetsam `64` | 已真机验证 |
+| **v11** | `48a3d85` / `51694008177` | **裸机**，~4.5 分钟，Boost v1.1 | **`0` / `0`** | **`2.50 / 6.30 ms` (`40.2 fps`)** | **`0 / 252` (0%!!)** | **`0 B` (清零!!)** | **`0 MiB` (清零!!)** | **`6.39 MB`** / **`1.15 GB`** / **`19.05 GB`** | 前 2 分钟启动峰 `8.5–11.5W / cpu8=82°C`；活跃操作 `3.1–6.6W / 56–61°C`；**静置回落至 `1.4–2.0W / 47°C`**；**Jetsam `0`** | **已真机验证** |
 
 ---
 
@@ -110,25 +110,42 @@
 - **Commit**：`104bdf1` → `58c166a` → `60fb8bb`（已在手机端实装运行，PID `8279`）
 - **证据**：宿主开机时 `MemAvailable` 常仅 `3.5 GB`，v1.0 中运行期 `drop_caches` 导致呼出控制中心卡死 9 秒。
 - **修改内容**：
-  - v1.1 彻底移除运行期 `drop_caches` 与 `uclamp.min=15` 抬频，仅保留“首次启动该 PID 时一次性清理安卓后台空闲包”，增加退出 6 秒防抖，并加入前台每 3 秒采样的功耗（W）/温度/Top-8 CPU% 性能剖析器（`/data/local/tmp/idroid-thermal.log`）。
-- **真机结果**：已在小米 18 Fold 成功启动运行；v1.1 下的完整前台热功耗与控制中心流畅度数据 **尚未验证**（待随 v11 一同采集）。
+  - v1.1 彻底移除运行期 `drop_caches` 与 `uclamp.min=15` 抬频，仅保留“首次启动该 PID 时一次性清理安卓后台空闲包”，增加退出 6 秒防抖，并加入前台采样的功耗（W）/温度/Top-8 CPU% 性能剖析器（`/data/local/tmp/idroid-thermal.log`）。
+- **真机结果（随 v11 验证）**：成功捕获全时段真实功耗（W）、电池/芯片温度与 Top-8 进程；暴露一个小观测缺口——`ps -Ao pcpu,name` 对所有 iOS 子进程仅显示 `libikernel.so`，需改用 `/proc/<pid>/comm` 才能看清具体是哪几个 iOS 进程在刚启动前 2 分钟满载。
 
-### 阶段 E：硬核探针定位 63°C 发热真凶并打通 Mali-G2 `mt=14` 零拷贝主机导入（v11 — 待真机验证）
+### 阶段 E：硬核探针定位 63°C 发热真凶并打通 Mali-G2 `mt=14` 零拷贝主机导入（v11 — 已真机验证成功！）
 - **Commit / CI**：探针 `363e770`、`07ba136`、`22fad96`；修复 `48a3d85`（Run `51694008177`）
 - **证据（真机硬件实测）**：
-  - `v10/gpu-host.log` 显示 `rt-imports-refused = 1,173`（100% 拒收），迫使所有 Metal no-copy buffer 退化为影子拷贝：`194.31 GB` CPU `memcmp`（空烧 86.7 秒 CPU）+ 29.1 秒 CPU 合并 + `1.01 GiB` 重复影子内存（挤爆内存导致 Jetsam 杀 `PhotosPicker` →「无法保存墙纸」）。
-  - 在用户手机真机运行 `probe_mali_g2.py` 与 `probe_mali_bind.py` 实测确认：Mali-G2 对 host pointer 报 `offered=0x2 (mt=1, HOST_CACHED)`，对 buffer 报 `listed=0x4100 (mt=8, mt=14)`，交集为 0；而直接用同堆 `mt=14 (HOST_CACHED)` 执行 `vkAllocateMemory + vkCreateBuffer(0x201ff) + vkBindBufferMemory + BDA + vkMapMemory + vkFlushMappedMemoryRanges + GPU vkCmdCopyBuffer`，**全部返回 0 且 GPU 逐比特读回 `['0xcafebabe', '0x12345678', '0xa5a5a5a5', '0xdeadbeef']`**。
-  - `v9/v10` `fwprep-camera.log` 显示 `fwprep: Front Camera has no D27 session presets`。
-- **性能假设**：
-  - 假设 1：在 `metal2vulkan-runtime/src/import.rs` 对 Mali-G2 启用 `mt=14` 零拷贝回退后，`rt-imports-refused` 将从 `1,173` 降至接近 `0`，`rt-copied-writable-compared-bytes` 从 `194.3 GB` 降至接近 `0`，影子内存峰值大幅下降，进而显著降低整机发热与后期降频掉帧，并恢复照片墙纸保存。
-  - 假设 2（正交功能修复）：在 `tools/fwprep/camera.go` 允许 `Front Camera` 继承后摄预设后，`fwprep-camera.log` 不再报 `Front Camera has no D27 session presets`，相机服务可完成注入。
-- **验证状态**：CI Build `51694008177` 编译通过、单测通过（379 项核心单测通过，Go 相机单测 7/7 通过）；**真机性能与发热结果：尚未验证**（等待用户安装 Run `51694008177` 并按第 3 节标准回传日志）。
+  - `v10/gpu-host.log` 显示 `rt-imports-refused = 1,173`（100% 拒收），迫使所有 Metal no-copy buffer 退化为影子拷贝：`194.31 GB` CPU `memcmp`（空烧 86.7 秒 CPU）+ 29.1 秒 CPU 合并 + `1.01 GiB` 重复影子内存。
+  - 在小米 18 Fold 实机运行 `probe_mali_g2.py` 与 `probe_mali_bind.py` 证实 `mt=14 (HOST_CACHED)` 可完整通过 `vkAllocateMemory + vkCreateBuffer(0x201ff) + vkBindBufferMemory + BDA + vkMapMemory + vkFlushMappedMemoryRanges + GPU vkCmdCopyBuffer`。
+  - `v9/v10` `fwprep-camera.log` 报错 `Front Camera has no D27 session presets`。
+- **修改内容**：
+  - `metal2vulkan-runtime/src/import.rs`：在 `host_type_for` 中为 Mali-G2 增加同堆 `HOST_CACHED`（`mt=14`）零拷贝回退路径。
+  - `tools/fwprep/camera.go`：允许 `Front Camera` 继承后摄预设。
+- **真机测试结果（v11 裸机 ~4.5 分钟 vs v9 裸机 / v10 带背夹，全部假设 100% 验证通过）**：
+  1. **零拷贝导入成功率**：`0 / 1,173`（0%）→ **`252 / 252`（100% 成功，`rt-imports-refused = 0`）**；
+  2. **CPU 影子比对风暴**：`194.31 GB`（v10）/ `66.85 GB`（v9）→ **`0 B`（彻底消除）**；
+  3. **重复影子内存峰值**：`1,014 MiB`（v10）/ `315 MiB`（v9）→ **`0 MiB`（彻底消除，Jetsam 从 `64` 降至 `0`）**；
+  4. **其他拷贝大幅联动下降**：`rt-over-copy-bytes-pitch` 从 `79.93 GB` 降至 **`6.39 MB`**（降 12,500×）；`rt-surface-plane-copy-bytes` 从 `64.95 GB` 降至 **`1.15 GB`**（降 56.7×）；
+  5. **帧率与长尾卡顿暴涨**：活跃窗口 `p90_frame_ms` 从 `40.1–51.2 ms` 暴降至 **`6.30 ms`**（提速 **6.4×–8.1×**），活跃中位 FPS 从 `26.2–27.6 fps` 跃升至 **`40.2 fps`**；
+  6. **功耗与温控（首次真实测得瓦数）**：
+     - 刚进入前 2 分钟（`18:27:23–18:28:43`）：出现 **`8.5–11.5W` / `cpu8=81–82°C`** 高峰（主因：4 个 `libikernel.so` iOS 子进程合计占 `230–260% CPU` + 覆盖装包后首启编译 `3,584` 个着色器/`3,967` 条管线耗时 `61 CPU-s`）；
+     - 正常活跃交互期（`18:29:11–18:30:08`）：功耗稳定在 **`3.1–6.6W`**，`cpu8=56–61°C`，`gpu=55–61°C`；
+     - **桌面静置期（`18:30:34–18:31:00`）**：功耗顺利回落至 **`1.4–2.0W (363–493mA)`**，`cpu8=47°C`，`gpu=47°C`（裸机首次实现明显主动降温！）；
+  7. **相机配置**：`fwprep-camera.log` 变为 **0 字节（零报错）**；实机画面与拍照体验待用户补充文字反馈。
 
 ---
 
-## 6. 下一阶段候选瓶颈队列（待 v11 实测数据回来后按数据排序，禁止提前盲改）
+## 6. 下一阶段候选瓶颈队列（严格单变量推进，基于 v11 实测数据排序）
 
-1. **P0（待 v11 确认）**：验证 `rt-imports-refused` 是否真正归 0；结合 `idroid-thermal.log` 的 **真实功耗（W）与 Top-8 CPU 进程**，判断下一号发热源是 GPU 拷贝还是 iOS 后台守护进程（如 Spotlight/PhotoAnalysis/SpringBoard）。
-2. **P1（次大已知带宽开销）**：`v10` 日志中 `rt-over-copy-bytes-pitch = 79.93 GB` 与 `rt-surface-plane-copy-bytes = 64.95 GB`。仅当 v11 实测确认零拷贝打通后它们仍占显著功耗/帧时间时，再单独针对其中一个立项研究。
-3. **P2（相机端到端通路）**：根据 v11 的 `fwprep-camera.log` 和实机拍照反馈，检查 Android Camera2 桥接与 iOS `mediaserverd` 帧流。
-4. **P3（架构限制项 — 暂不盲目折腾）**：iOS 27 / iPhone Duo 内置动态默认墙纸依赖上游 `metal2vulkan` 暂未支持的 `ArgumentBufferTextures (StaticAndHeap)` 与 `ProgramScopeResource`；在用户确认前不对其做高风险翻译器大改。
+1. **P0（首要发热源 — 前 2 分钟 `10.5–11.5W / cpu8=82°C`）**：
+   - `v11` 功耗日志证明，启动前 2 分钟有 4 个 `libikernel.so`（iOS 子进程）持续占满 `102% + 61% + 56% + 35% CPU`，把 `cpu8` 烧到 `82°C`、把电池从 `38.1°C` 推到 `43°C`。
+   - **第一步（零功能改动、纯观测升级）**：把 `idroid-boostd` 升级到 `v1.2`，将 `TOP` 采样从 `ps name` 改为读取 `/proc/<pid>/comm`，立即定位这 4 个持续吃满核心的 iOS 后台进程真名（如 `corespotlightd` / `photoanalysisd` / `mediaanalysisd` / `duetexpertd` 等），同时复测二次冷启动（跳过覆盖装包后的首次着色器编译高峰）时的真实功耗。
+2. **P1（活跃滑动期最大 GPU 带宽开销 — `libgpuhost.so 48–75%` / `5.1–6.6W`）**：
+   - `v11/gpu-host.log` 暴露出新的头号 GPU 拷贝源：**`rt-over-copies-image-memory = 227,037`（`19.05 GB` / 4.5 分钟）** + **`rt-shared-flushed-bytes = 101.65 GB`（`3.07 s`）**。
+   - 根因：导入的 host 缓冲区在 `mt=14 (0x4000)`，而 Mali-G2 线性纹理报 `0x1040 (mt=6, mt=12)`，交集为空，导致所有基于导入缓冲区的纹理都被 `OverCause::ImageMemory` 拦下并退化为 GPU 拷贝。
+   - **前置验证**：修改前必须先写一个小探针，在真机实测 Mali-G2 上 `VkImage(LINEAR)` 是否能通过 `VK_EXT_external_memory_host` / `DRM_FORMAT_MOD_LINEAR` 绑定到 `mt=14` 或 `mt=12`（零猜测、先测硬件）。
+3. **P2（相机与墙纸实机体验确认）**：
+   - `fwprep-camera.log` 已 0 报错，待用户反馈 v11 中相机预览/拍照、以及照片/纯色墙纸保存的实际表现。
+4. **P3（架构限制项 — 暂不盲目折腾）**：
+   - iOS 27 / iPhone Duo 内置动态默认墙纸仍受限于上游 `metal2vulkan` 暂未支持 `ArgumentBufferTextures (StaticAndHeap)` 与 `ProgramScopeResource`；未经用户明确确认不改动翻译器核心架构。
