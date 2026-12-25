@@ -135,17 +135,30 @@
      - 宿主 `ZRAM` 持续占 `6.35 GB`，`kswapd0` 在滑动期间频繁冲到 **`43%–53%` CPU** 抢占；
      - `v13/ikernel.log` 证实 `camera-provider create` 从未打印，V68 `CMCapture` 根本没加载 `/System/Library/MediaCapture/ISP.mediacapture`（前后置相机仍黑屏）。
 
+### 阶段 H：消除 Mali-G2 线性主机贴图 `Keep::Restore` 同步卡死（v14 — 硬件探针已实锤，真机 APK **尚未验证**）
+- **真机硬件探针证据**（`tools/xring-ksu-module/probe_mali_restore.py`，Commit `8511125`）：
+  - 在小米 18 Fold 真实 Mali-G2-Ultra-NX (`v1.r56p0`) 上实测 5 组 `DRM_FORMAT_MOD_LINEAR` / `LINEAR` + `HOST_ALLOCATION_EXT` (`mt=12`) 从 `UNDEFINED -> GENERAL / SHADER_READ_ONLY` 转换：**5/5 全部返回 `host_intact=True, gpu_intact=True`**（全部 4,096 像素 100% 比特级完好），证实 Mali-G2 线性贴图无隐藏压缩元数据，状态转换不破坏主机内存。
+- **性能假设与预期指标**（对比 `v13b` 基线）：
+  - `rt-restoring-makes`：`1,004` → **`0`**；
+  - `rt-restoring-make-wait-ns`：`2.53 秒`（阻塞 `1,970` 次提交）→ **`0 ns`**；
+  - `rt-over-copies-host-memory-restore` / `rt-over-copies-imported`：`2,008` 次（`362.8 MiB`）→ **`0` 次（100% 零拷贝导入贴图）**；
+  - 预期减少滑动期间新建贴图导致的 `46.8–181 ms` 卡顿尖峰，并省去 `1,004` 次临时 Private 缓冲申请。
+- **修改内容**：
+  - `metal2vulkan-runtime`（`device.rs`、`texture.rs`，导出至 `gpu/patches/metal2vulkan/Skip-Keep-Restore-on-aarch64-Android-ARM-Mali-linear.patch`）：在 `aarch64 Android + VK_DRIVER_ID_ARM_PROPRIETARY` 上新增 `Keep::Direct`，用单条轻量级 `UNDEFINED -> home` 管线屏障替代 `Keep::Restore` 拷出/拷回与 `core.done.wait()` 同步等待；
+  - `kernel/isa_compat.cpp`（正交日志修复）：在 `reset_after_fork()` 重置 `g_cssc_traps` 与 `g_newer_traps`，避免子进程继承 `launchd` 历史计数造成 `ikernel.log` 误报。
+- **验证状态**：**`尚未验证`**（待 CI 打包与真机复测）。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（先采集 1 次硬件实证，不盲改）
 
 1. **已验证重大进展（v13b 二次冷启彻底平反发热）**：
    - 跳过装包首启的 19 秒着色器重编与图标缓存重建后，**裸机无背夹运行 4.5 分钟**，日常功耗降至 **`1.4–2.1W`**、芯片温度 **`cpu8=39–44°C / gpu=39–44°C`**（电池最高 `36.9°C` 并在前台运行中自行回落至 `35.0°C`），设置滑动仅 `1.6W / 50°C`，且全程 **`kswapd0 = 0%`**！
-2. **P0（消除 `46.8–181 ms` 卡顿尖峰的最大真凶：`rt-restoring-makes = 1,004` / `2.53 s` 同步卡死）**：
-   - `v13b/gpu-host.log` 实锤：每次 iOS 在零拷贝共享内存上新建线性纹理，`metal2vulkan-runtime` 都会做一次 `Keep::Restore`（分配临时缓冲 + 全局管线屏障 + 拷出再拷回 + **`core.done.wait()` 同步阻塞整个 GPU 队列**），4.5 分钟共触发 **`1,004` 次同步卡死**，阻塞 **`1,970` 次提交**，累计白等 **`2.53 秒`** 并多拷 `362.8 MB`！
-   - 下一步：用 `tools/xring-ksu-module/probe_mali_restore.py` 在真机 Mali-G2-Ultra-NX 上实测 `DRM_FORMAT_MOD_LINEAR` + `HOST_ALLOCATION_EXT` (`mt=12`) 从 `UNDEFINED -> GENERAL` 切换是否 100% 保留全部像素字节；若证实无损，即可在 Mali-G2 上将 `Keep::Restore` 改为 `Keep::Acquire`，彻底消除这 `1,004` 次同步卡顿。
+2. **P0（v14 已落地待验证：`Keep::Direct` 消除 `1,004` 次 `rt-restoring-makes` / `2.53 s` 同步卡死）**：
+   - 实测 `v14` 覆盖安装后的**二次冷启**（跳过首启重编着色器），核对 `rt-restoring-makes = 0`、`longest_ms p90` 与帧率变化。
 3. **P1（彻底定位 V68 相机为何不加载 `ISP.mediacapture` + 去掉 `cameracaptured` 启动预热）**：
-   - 核查手机上 `registry.bin` 是否含 `AppleCamera`、以及 V68 `/usr/libexec/cameracaptured` 与共享缓存内 `CMCapture` 到底在查找哪个 `.mediacapture` 路径或 IOKit 类名。
+   - 已证实 `registry.bin` 含 `AppleCamera` / `iDroidCamera` / `AppleM2ScalerCSCDriver`，且 `/usr/libexec/cameracaptured` 同时引用 `AppleCameraUserClient` 与 `AppleH16CamInUserClient`；
+   - 下一步扫描 `/System/Cryptexes/OS/System/Library/Caches/com.apple.dyld/` 内的 `CMCapture` 共享缓存，查清 V68 到底加载哪个 `.mediacapture` 文件名或 IOKit 类名。
 4. **P2（继续追踪 `rt-fills-cache-view 15.42 GB / 2.49 s` CPU 拷贝与 `rt-shape-in-place-refused-no-import = 162`）**：
    - `v13b` 仅 6 个 shape 落盘原地、420 个（`two-plane=258`, `no-import=162`）回退拷贝。
 5. **架构上限说明（坦诚告知用户）**：

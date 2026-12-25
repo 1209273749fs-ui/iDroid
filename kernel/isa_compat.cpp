@@ -256,6 +256,8 @@ CsscPool* alloc_cssc_pool(uint64_t near_pc) {
 // hot corecrypto sites into private pages, eliminating millions of SIGILL traps in trustd,
 // mobileassetd, SpringBoard, and apps using Security/corecrypto.
 std::atomic<uint64_t> g_corecrypto_traps{0};
+std::atomic<uint64_t> g_cssc_traps{0};
+std::atomic<uint64_t> g_newer_traps{0};
 
 bool allow_corecrypto_patch() {
   if (!strcmp(g_exe_path, "/sbin/launchd") || strstr(g_exe_path, "fips") != nullptr) return false;
@@ -665,6 +667,8 @@ void reset_after_fork() {
   new (&g_ranges_lock) Lock();  // (the lock may be another thread's, not here)
   g_cssc_lock.clear();
   g_corecrypto_traps.store(0, std::memory_order_relaxed);
+  g_cssc_traps.store(0, std::memory_order_relaxed);
+  g_newer_traps.store(0, std::memory_order_relaxed);
 }
 
 void forget_all() {
@@ -726,8 +730,7 @@ bool emulate(ucontext_t* uc) {
         g_corecrypto_traps.fetch_add(1, std::memory_order_relaxed);
       }
       patch_cssc_site(site, insn);
-      static std::atomic<uint64_t> cssc_traps{0};
-      const uint64_t n = cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
+      const uint64_t n = g_cssc_traps.fetch_add(1, std::memory_order_relaxed) + 1;
       if (n == 10000 || n == 100000) {
         bool tracked = false;
         {
@@ -772,8 +775,7 @@ bool emulate(ucontext_t* uc) {
   {
     const uint64_t site = m.pc;
     if ((g_pauth_lr && pauth_lr(m, insn)) || (g_cpa && cpa(m, insn))) {
-      static std::atomic<uint64_t> newer_traps{0};
-      const uint64_t n = newer_traps.fetch_add(1, std::memory_order_relaxed) + 1;
+      const uint64_t n = g_newer_traps.fetch_add(1, std::memory_order_relaxed) + 1;
       if (n == 10000 || n == 100000) {
         bool tracked = false;
         {

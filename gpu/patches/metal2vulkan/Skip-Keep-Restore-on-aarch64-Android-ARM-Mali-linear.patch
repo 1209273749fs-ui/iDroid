@@ -1,0 +1,139 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Fri, 25 Dec 2026 12:11:29 +0000
+Subject: [PATCH] Skip Keep::Restore on aarch64 Android ARM Mali linear host
+ imports
+
+---
+ crates/metal2vulkan-runtime/src/device.rs  | 10 +++
+ crates/metal2vulkan-runtime/src/texture.rs | 74 +++++++++++++++-------
+ 2 files changed, 60 insertions(+), 24 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 02d9e31afdabc3719bb3a47bb2f8669d2bb967cd..e20bb8bd87696a9fb6f41ff5579fc39430c66b6f 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -284,6 +284,12 @@ pub(crate) struct Core {
+     /// Whether the device's optimal color images cannot bind into `memory_types.private`
+     /// (disjoint buffer/image `memoryTypeBits`, e.g. Mali-G2-Ultra-NX SLC/MEMPROF types).
+     pub(crate) disjoint_image_memory: bool,
++    /// On aarch64 Android with ARM's proprietary Mali driver, `LINEAR` and `DRM_FORMAT_MOD_LINEAR`
++    /// images over `HOST_ALLOCATION_EXT` memory have no hidden compression metadata, so moving
++    /// from `VK_IMAGE_LAYOUT_UNDEFINED` to `GENERAL`/`SHADER_READ_ONLY_OPTIMAL` preserves all
++    /// underlying host bytes (verified on Mali-G2-Ultra-NX `v1.r56p0`). Avoids `Keep::Restore`
++    /// save/restore copies and synchronous `core.done.wait()` pipeline drains on texture creation.
++    pub(crate) host_linear_preserves_undefined: bool,
+     unified_memory: bool,
+     /// Whether the device needs the Adreno 840 FlexRender two-subpass own-inputs workaround
+     /// (`VK_DRIVER_ID_QUALCOMM_PROPRIETARY`).
+@@ -1415,6 +1421,10 @@ impl Device {
+             device_local,
+             lazily_allocated,
+             disjoint_image_memory,
++            host_linear_preserves_undefined: cfg!(all(
++                target_os = "android",
++                target_arch = "aarch64"
++            )) && arm_proprietary,
+             unified_memory,
+             adreno_two_subpasses,
+             rebinds_arrays,
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index 7e8054e1972429e64c9ec84abe218e6a41eadb72..7ae22de1cd0274b7a0f94e3a28703d1934d82157 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -1372,6 +1372,12 @@ enum Keep {
+     /// the foreign queue family (`VK_QUEUE_FAMILY_FOREIGN_EXT`), of the image from the general
+     /// layout and of the range under it, in one barrier, so that both keep the bytes.
+     Acquire,
++    /// Host memory's import (`Device::import_host_memory`) on a UMA driver whose linear /
++    /// `DRM_FORMAT_MOD_LINEAR` images carry no compression metadata
++    /// (`Core::host_linear_preserves_undefined`): moving out of `UNDEFINED` leaves the underlying
++    /// host bytes intact, so a single layout+memory barrier suffices without scratch allocation,
++    /// save/restore copies, or a synchronous GPU drain.
++    Direct,
+     /// Host memory's import (`Device::import_host_memory`), whose memory has no other side to
+     /// acquire from: the move is between a copy of the range into `scratch` and a copy of it back
+     /// ([`Restoring`]). `scratch` is a Private block of the runtime's, taken at the making, which
+@@ -1595,31 +1601,48 @@ impl Image {
+                 });
+             };
+             let (buffer, offset, size) = (imported.buffer, imported.offset, imported.size);
+-            let Keep::Restore {
+-                scratch,
+-                kind,
+-                class,
+-                shared,
+-            } = &imported.keep
+-            else {
+-                let first = first.old_layout(self.home);
+-                let family = self.core.family;
+-                let acquire = vk::BufferMemoryBarrier2::default()
+-                    .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
+-                    .dst_access_mask(every)
+-                    .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+-                    .dst_queue_family_index(family)
+-                    .buffer(buffer)
+-                    .offset(offset)
+-                    .size(size);
+-                return Some(Homing {
+-                    first: first
++            let (scratch, kind, class, shared) = match &imported.keep {
++                Keep::Direct => {
++                    return Some(Homing {
++                        first: first
++                            .src_stage_mask(
++                                vk::PipelineStageFlags2::ALL_COMMANDS
++                                    | vk::PipelineStageFlags2::HOST,
++                            )
++                            .src_access_mask(
++                                vk::AccessFlags2::MEMORY_WRITE | vk::AccessFlags2::HOST_WRITE,
++                            ),
++                        buffer: None,
++                        zero: None,
++                        restore: None,
++                    });
++                }
++                Keep::Acquire => {
++                    let first = first.old_layout(self.home);
++                    let family = self.core.family;
++                    let acquire = vk::BufferMemoryBarrier2::default()
++                        .dst_stage_mask(vk::PipelineStageFlags2::ALL_COMMANDS)
++                        .dst_access_mask(every)
+                         .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
+-                        .dst_queue_family_index(family),
+-                    buffer: Some(acquire),
+-                    zero: None,
+-                    restore: None,
+-                });
++                        .dst_queue_family_index(family)
++                        .buffer(buffer)
++                        .offset(offset)
++                        .size(size);
++                    return Some(Homing {
++                        first: first
++                            .src_queue_family_index(vk::QUEUE_FAMILY_FOREIGN_EXT)
++                            .dst_queue_family_index(family),
++                        buffer: Some(acquire),
++                        zero: None,
++                        restore: None,
++                    });
++                }
++                Keep::Restore {
++                    scratch,
++                    kind,
++                    class,
++                    shared,
++                } => (scratch, kind, class, shared),
+             };
+             // Over host memory's import, which has no other side to acquire from, the move out of
+             // the undefined layout "may" discard the bytes (Vulkan 1.4, section 7.1.1): it comes
+@@ -3010,6 +3033,9 @@ impl Device {
+             offset,
+             size: span.unwrap_or(bytes),
+             keep: match (laid, &named) {
++                (Some(Laid::HostMemory { .. }), Some(_)) if core.host_linear_preserves_undefined => {
++                    Keep::Direct
++                }
+                 (Some(Laid::HostMemory { .. }), Some(named)) => Keep::Restore {
+                     scratch: Mutex::new(None),
+                     kind: OverCopyKind {
