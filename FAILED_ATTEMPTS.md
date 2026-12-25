@@ -1,0 +1,61 @@
+# 失败、无效或引入副作用的尝试记录（FAILED_ATTEMPTS.md）
+
+> 本文件专门记录在本项目（小米 18 Fold / 玄戒 O3 适配 iPhone Duo）中已经验证过**失败、无效、产生严重副作用，或受限于底层架构条件**的方案。
+> **铁律**：未来提出任何新方案前必须先检索本文件；除非提供了明确的新实测证据，否则**严禁重复尝试以下已证伪路线**。
+
+---
+
+## 1. 切换 GPU 驱动为 PanVK（失败：黑屏）
+- **尝试内容**：在 iDroid 面板中将 Mali 驱动切换为开源 `PanVK` 驱动以尝试解决早期黑屏/渲染异常。
+- **失败表现**：依然完全黑屏，无法点亮 iPhone Duo 画面（`v4`/`v5` 早期诊断日志确认）。
+- **根本原因**：玄戒 O3 搭载的是最新一代 `Mali-G2-Ultra-NX (avalon r56p0)` 架构，当前打包的 Mesa `PanVK` 尚未支持该硬件代际与内核接口。
+- **结论 / 禁令**：除非上游 Mesa 明确发布支持 Mali-G2-Ultra-NX 的新版本且真机探针验证通过，否则**不再尝试切 PanVK**，专注适配原生 `ARM_PROPRIETARY` (`vulkan.mali.so`)。
+
+---
+
+## 2. 运行期定期执行 `echo 3 > /proc/sys/vm/drop_caches`（严重副作用：9 秒卡死）
+- **尝试内容**：在 `idroid-xring-boost v1.0`（Commit `104bdf1`）中，每次切回 iDroid 前台时执行 `sync && echo 3 > /proc/sys/vm/drop_caches` 试图腾出更多 `MemAvailable`。
+- **副作用表现**：用户实测反馈“不小心滑出安卓控制中心或者其他软件弹消息时明显卡顿”，日志显示每次切换前后台耗时高达 **9–12 秒**。
+- **根本原因**：`drop_caches=3` 会把 Linux 页缓存里的 **2 GB+ iOS `dyld_shared_cache`** 以及已预热二进制页全部踢出内存，导致切回 iDroid 后每个 iOS 进程都发生大规模缺页中断，重新从闪存读盘，反而加剧卡顿和 I/O 发热。
+- **处理状态**：已在 `idroid-xring-boost v1.1`（Commit `60fb8bb`）彻底移除，改为每个 iDroid PID 启动时仅清一次安卓后台空闲包，且切离前台增加 6 秒防抖。
+- **结论 / 禁令**：**严禁在 iDroid 运行期间调用 `drop_caches`**。
+
+---
+
+## 3. 在 Root 守护中设置 `uclamp.min = 15` 抬高保底性能（副作用：增加空载发热 / 违背温控原则）
+- **尝试内容**：在 `idroid-xring-boost v1.0` 中尝试给前台 `top-app` cgroup 设置 `cpu.uclamp.min = 15` 以防核心休眠掉帧。
+- **问题与风险**：不仅无法解决真正的 194 GB 内存拷贝风暴瓶颈，还会在界面静止或轻负载时抬高 CPU 最低频率，增加无效功耗与发热量；同时也违背“不得通过抬频/干涉调度掩盖性能问题”的工程准则。
+- **处理状态**：已在 `v1.1`（Commit `60fb8bb`）移除。
+- **结论 / 禁令**：**严禁通过解除温控、锁定高频或拉高 `uclamp.min` 来追求虚假流畅**。
+
+---
+
+## 4. 直接通过 KernelSU 管理器刷入模块 ZIP（环境不兼容：安装失败）
+- **尝试内容**：打包 `idroid-xring-boost-v1.0.zip`（Commit `58c166a`）让用户直接在 KernelSU App 里刷入。
+- **失败表现**：`KernelSU_install_log_2026-12-25-00-19-34-0hp3df.log` 报错退出，模块无法安装。
+- **根本原因**：用户的临时 Root 环境下 Metamodule 未启用，KernelSU 的系统模块挂载器拒绝常规 ZIP 安装；且临时 Root 重启会失效，本身也不适合依赖开机自启挂载。
+- **替代方案（已验证有效）**：通过 Termux `su` 直接将守护脚本部署到 `/data/adb/idroid-xring-boost/` 并热启动，免重启、零风险。
+- **结论 / 禁令**：在用户未切换为永久 Root + 完整 Metamodule 前，**不再提供 KSU ZIP 让用户刷入**。
+
+---
+
+## 5. 依赖双平面 XR10 (`550`) 的默认 4 字节 `texel_bytes`（导致左半屏 27% 闪烁与 5,549 次命令失败）
+- **尝试内容**：早期（`307b3b7` / `16338de`）让 `RGB10A8_2P_XR10` (`550`) 保持 GPU 驻留，但未修正 `reims-vgpu` 内 `shapes::texel_bytes(550)` 返回值。
+- **失败表现**：`v8` 实测左半屏大面积闪烁（仅 772/2853 行正常显示），`command-buffers-failed-internal = 5,549`，`rt-refused-gap = 13,911`，帧时间恶化至 `12.55 ms`。
+- **已修复**：`b5eddc3` 将 `550` 平面 0/1 步长按 2 字节计算后，`v9`/`v10` 闪烁与命令缓冲失败双双归 `0`。
+- **结论 / 禁令**：任何后续修改 `surface_shapes` / `reims-vgpu` 时，**不得破坏双平面 XR10 的 2-byte `texel_bytes` 约束**。
+
+---
+
+## 6. 试图不修改 `metal2vulkan` 翻译器就点亮苹果自带“iOS 27 / iPhone Duo 动态默认墙纸”（架构限制，无效折腾）
+- **尝试内容**：前期尝试通过调整海报进程与偏好配置让设置里自带的动态默认墙纸正常显示。
+- **失败表现**：「添加新墙纸」中的苹果动态默认墙纸仍显示黑屏。
+- **根本原因**：诊断日志已证实，动态默认墙纸的 `StyleEngine::Apply` 需要 `ArgumentBufferTextures (StaticAndHeap)`，而 `MercuryPosterExtension` 需要 `ProgramScopeResource`，这两项特性目前均被上游 `metal2vulkan` 翻译器显式拒收（非配置或内存问题）。
+- **结论 / 禁令**：在未对 `metal2vulkan` 翻译器立项实现这两项 Metal 特性之前，**禁止通过修改 plist/launchd 反复尝试修复动态默认墙纸**；照片/纯色/天气墙纸才是当前可验证的正常路径。
+
+---
+
+## 7. 构建与工具链踩坑备忘（防重复浪费 CI 时间）
+- **手工 `git format-patch` 导出 GPU 补丁**：会导致 CI `GPU sources` 校验直接失败（见失败 Run `51607577149`）。**必须**使用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh save <name>` 并验证 `matches`。
+- **在 `su -c` 内调用 `curl`**：Android 系统 `/system/bin/sh` 环境下无 `curl`（实测报错 `curl: inaccessible or not found`）。必须先在 Termux 普通用户层用 `curl` 下载到可读路径，再交给 `su -c` 执行。
+- **在 CI 监控中使用 `gh run watch`**：长耗时任务约 4 分钟后会触发 HTTP 401 断连。必须使用循环单次 `gh run view <ID>` 轮询。
