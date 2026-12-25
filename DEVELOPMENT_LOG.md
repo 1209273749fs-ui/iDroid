@@ -198,16 +198,19 @@
 - **改动**：
   - `kernel/iosurface.cpp`（`compress_normalize`）：新增 `0x26387630`（`'&8v0'`）→ 线性双平面 `0x34323076`（`'420v'`）归一化（与 `'&8f0'→'420f'` 并列），并同步更新 `tests/host/iosurfacetest.cpp`；
   - `app/src/dev/idroid/panel/PanelView.java`（`layoutScreen`）：折叠到外屏过渡窗口（`min(w,h) < 1500`）或开启旋转锁定时保持 `q=3, iosQ=0`，消除折叠瞬间闪一下横屏的问题。
-- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
+- **验证状态（真机实测，`idroid-logs-20261226-082120`）**：**验证通过！**
+  - **录像取景器**：内外屏录像模式预览全部恢复实时动态画面，`ikernel.log` 中 `&8f0`/`&8v0` 拒绝全部归零；
+  - **折叠瞬闪横屏**：桌面折叠切外屏已彻底消除瞬闪横屏（相机中折叠因保持正立宽画布放入窄外屏，会有 ~150 ms 居中缩放过渡）；
+  - **待推进的高价值主线（`v20+`）**：`v19/gpu-host.log` 在带背夹连续相机+录像测试中产生 **`53.7 GiB` `rt-fills-cache-view` + `9.55 GiB` `rt-downloads-cache-view` = `63.3 GiB`（`13.78 s` CPU 拷贝）与 `143.3 GiB` cache flush**，全部指向双平面 `b3a8`；已建立跨 AI 交接档案 [`HANDOFF.md`](./HANDOFF.md) 与版本号打包命名 [`XRING_VERSION`](./XRING_VERSION)。
 
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
-1. **P0（v17 目标：一次性修完后置相机 + 前后置内外屏方向 + 墙纸保存 + 启动相机着色器预编译）**：
-   - 通过 `probe_v68_v17.py` 读取小米 18 Fold 全部 Camera2 `SENSOR_ORIENTATION`、`V68/AVCaptureSession.plist` 前后置差异键，以及 `arm64e_x1` 低 32 位 GOT 匹配的 `PRSCodableImage` / `PFParallaxAssetResource` / `_FBSSnapshot` / `FigCapturePreloadShaders` 精确地址。
-2. **P1（双平面 `b3a8` 引起的内屏 `2×` 拷贝带宽）**：
-   - 外屏实测 `60 fps / 3.2 ms` 再次证明：缩小内屏 `b3a8` 双平面拷贝是内屏逼近外屏流畅度的最大杠杆（强行关闭 `b3a8` 前仍需同步定位 V68 `QuartzCore` P3 色域标志位补丁）。
+1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
+   - 先通过 `probe_v68_b3a8_wall.py` 定位 V68 `QuartzCore` 的 P3 标志位（对应 D27 `0x1843DA054`）与 `IODeviceTree:/arm-io` 属性，避免切 8-bit `BGRA` 后 P3 应用闪退。
+2. **P1（补齐照片墙纸保存剩余 2 处 `UTTypePNG` 补丁）**：
+   - 同脚本一并扫描 `PosterBoardServices`（`PRSCodableImage`）与 `PhotosFormats`（`PFParallaxAssetResource saveImage:toURL:error:`）的 ObjC 方法体与 `HEIC` 常量。
 3. **架构上限说明（坦诚告知用户）**：
    - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
    - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v16` 外屏已实测 `60 fps`）。

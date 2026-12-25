@@ -1,0 +1,89 @@
+# iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
+
+> **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
+> 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。
+> **强制交接规范**：每次提交新版本或完成一轮真机验证，**必须同步更新本文件的「版本演进总表」「当前状态」「下一步待办」**，并同步递增根目录 [`XRING_VERSION`](./XRING_VERSION)（如 `v20` → `v21`）。
+
+---
+
+## 1. 项目终极目标与用户背景
+
+- **用户背景**：非编程背景用户，使用通俗语言描述体验；**所有回复必须用简体中文大白话说明（做了什么 / 为什么做 / 有什么证据 / 结果如何 / 下一步）**，避免空洞术语。
+- **终极目标**：在 **小米 18 Fold（玄戒 O3）** 上深度适配并优化 **iPhone Duo（`iPhone19,4` / `V68AP` / iOS 27.2.1 `24B91034`）**，做到高流畅、低发热、低功耗、核心功能完整（内外屏折叠、触控、前后摄拍照/录像、墙纸、Wi-Fi/音频等）。
+- **仓库与分支**：
+  - GitHub 仓库：`1209273749fs-ui/iDroid`（本地 remote 名 `myfork`，上游为 `tiann/iDroid`）
+  - 工作分支：`iphone-duo-xring`
+  - 永久签名密钥：已存入 GitHub Actions Secret `ANDROID_KEYSTORE`，因此每次 CI 构建的 APK **均支持直接覆盖安装，无需重下 12.5 GB IPSW**。
+  - 产物命名规则（自 `v20` 起）：读取根目录 [`XRING_VERSION`](./XRING_VERSION)，自动打包为 `iDroid-v20-<shortsha>.zip` / `.apk`。
+
+---
+
+## 2. 宿主与 Guest 硬件指纹（全部真机实测确认）
+
+| 项目 | 实测参数 |
+| :--- | :--- |
+| **宿主手机 / 代号** | 小米 18 Fold / `lhasa`（`2608BPX34C`） |
+| **宿主系统 / 内核** | Android 17 (SDK 37) / HyperOS OS4.0 / Linux `6.18.21-android17-5` (`aarch64`, 4K 页) |
+| **SoC / CPU** | **玄戒 O3**（10 核：`0-3` 4×3.15GHz E，`4-7` 4×3.69GHz P，`8-9` 2×4.36GHz Prime；**缺少硬件 `FEAT_CSSC` / `FEAT_PAuth_LR` / `FEAT_CPA`**） |
+| **GPU / Vulkan** | **Mali-G2-Ultra-NX MC16**，`v1.r56p0-15bet0`，`drvID=9` (`VK_DRIVER_ID_ARM_PROPRIETARY`) |
+| **GPU 内存特性** | `heap0=15104 MiB`, `heap1=1432 MiB`; `Private=mt8`, `Shared=mt12/mt14(HOST_CACHED)`; `VK_EXT_external_memory_host=true` (`align=4096`); **`VK_EXT_attachment_feedback_loop_layout=false`**; `DRM_FORMAT_MOD_LINEAR` + `HOST_ALLOCATION_EXT` 在 `mt=12` 上经实机探针证实 `UNDEFINED→GENERAL` **5/5 完整保留像素** |
+| **物理屏幕与相机** | 折叠外屏 `1080×2520`（`min<1500`），展开内屏 `2364×1672`（`min>=1500`）；后摄全部 `SENSOR_ORIENTATION=90`，前摄全部 `SENSOR_ORIENTATION=270` |
+| **内存与 Root** | 16 GB RAM（`MemTotal=15.00 GB`）+ 16 GB ZRAM；临时 KernelSU Root + Termux；已常驻自研轻守护 `idroid-boostd v1.2`（`/data/adb/idroid-xring-boost/`） |
+| **Guest 固件** | **iPhone Duo**（`iPhone19,4` / `V68AP` / iOS 27.2.1 `24B91034`，外屏 `1398×2034`，内屏 `2007×2853`；共享缓存 `dyld_shared_cache_arm64e_x1`，UUID `fc6d6d5139133c879f9daff2afe3e936`） |
+
+---
+
+## 3. 全版本迭代总表（`v1` → `v19`，全部有 Commit / CI / 实测记录）
+
+| 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
+| :--- | :--- | :--- | :--- | :--- |
+| **v1–v3** | `a849e6e`..`f26f48e` | `51298583725`..`51376702161` | 接入 `iPhone Duo (V68AP)` 机型配置、固定签名、适配 `dyld_shared_cache_arm64e_x1` 与基础指令集兼容 | 解决解压/签名/安装流程，定位启动崩溃点（`als` / `b3a8` / 缺失 ISA） |
+| **v4–v5** | `42b1079`..`e66f73e` | `51450034196`..`51465764755` | 移除 `V68AP` `als` 节点止住 `backboardd` 崩溃；支持 2 平面 `b3a8` 帧缓冲；设置外屏 `1398×2034` / 内屏 `2007×2853`；禁 Mali `COMPOSER_OVERLAY` | 仍黑屏（定位到未上报活跃显示切换与触摸路由）；同时证伪 PanVK（见 `FAILED_ATTEMPTS.md` #1） |
+| **v6** | `3f9ef5a`..`ffa0f2d` | `51496843440`..`51515163742` | 修复展开态 `display_power` / `swap.display` / `touchscreen2` 路由；去掉 `dispext0/dispext1` 提速启动 | **首次点亮 iPhone Duo 内屏桌面，比例正确**，但触控无响应、极烫、启动慢 |
+| **v7** | `8b80186`..`b2d104c` | `51538660031`..`51550562112` | 重写 `FEAT_CSSC` 孤岛、修复 `PAuth_LR/CPA` 竞态、修正 `grade_cputype` 与 `csstore` 缓存、调优 Jetsam | **首次实现可流畅滑动与打开系统应用（设置/日历/时钟）**；但液态玻璃/小组件黑角、资源库黑背景、极烫 |
+| **v8** | `307b3b7` / `16338de` | `51591185312` | 适配 Mali-G2 分离式内存类型（`mt=8/14`）、开启 GPU RenderBox 液态玻璃、修复上滑回桌面手势、修补 `corecrypto` CSSC 陷阱 | **液态玻璃、资源库背景、天气定位全部正常**；CSSC 陷阱风暴归 0；但出现左半屏 27% 闪烁与严重发热 |
+| **v9 / v10** | `58191a2` / `b5eddc3` | `51608223803` | 修复 `reims-vgpu` 中 XR10 (`550`) 平面步长 4B→2B Bug；调整 Duo Jetsam；部署 `idroid-boostd v1.0` | **左半屏闪烁归 0，命令缓冲失败 `5,549→0`**，中位帧时 `12.55→2.60 ms`；但仍烫，实测查出 `rt-imports-refused=100%`（194 GB 影子拷贝） |
+| **Boost v1.1–1.2** | `60fb8bb` / `6bab96a` | 脚本热更 | 移除导致 9s 卡死的 `drop_caches` 与 `uclamp.min`；加入实时电池瓦数/温度/精确 `iOS:<进程名>` Top-8 采样 | 彻底消除切控制中心卡顿；实锤 `iOS:trustd (102%)` 等 12.7W 发热元凶 |
+| **v11 / v11b** | `48a3d85` | `51694008177` | 真机 Vulkan 探针后打通 Mali-G2 `mt=14` 零拷贝主机内存导入；补全 V68 前摄预设 | **`rt-imports-refused` `1,173→0`，CPU 影子比对 `194 GB→0 B`，`p90` `51.2→6.3 ms`，Jetsam `0`** |
+| **v12** | `8e36266` | `51769537102` | 单点优化：`kernel/isa_compat.cpp` 对 `libcorecrypto.dylib` 已执行 `PAuth_LR/CPA` 位置做 COW 原地补丁 | **`iOS:trustd` 彻底消失（<2%），常规功耗 `9.9–12.7W → 2.5–4.5W`，裸机退出 `42–43°C`** |
+| **v13 / v13b** | `b91c457` | `51776385749` | 真机线性纹理读回探针后改用 `mt=12` 实现缓冲区+线性纹理双零拷贝；裁剪 V68 无效 H16 相机进程 | **导入纹理拷贝暴降 200×；裸机日常 `1.4–2.1W / 39–44°C`，活跃 `44.6 fps`（峰值 `61.4 fps`），`kswapd0=0%`** |
+| **v14** | `56a3765` | `51783204100` | 真机验证 `UNDEFINED→GENERAL` 像素保留（5/5），实现 `metal2vulkan` `Keep::Direct`；修复 fork 陷阱计数继承 | **`rt-restoring-makes` `1,004→0`，`2.53 s` 同步卡死→`0 ns`，导入贴图 `100.0%` 零拷贝，`fps p10` `+19.3%`** |
+| **v15** | `0dc9672` | `51799600606` | X-Ray 查明 V68 共享缓存内置 `ISP.mediacapture`；`duo-2` 原地改写路径为 `iDr.mediacapture` 绕过缓存 | **重大突破**：首次加载驱动并申请 `2670×1878` 画布，暴露出 `'&8f0'` 压缩格式被拒 |
+| **v16** | `73acfbd` | `51813689504` | `iosurface.cpp` 归一 `'&8f0'→'420f'`；加 `open_camera` 日志；`duo-3` 补丁 `PhotosFormats` 图层栈 `'hvc1'→'jpeg'` | **前置相机首次出画面并可真实拍照存相册！** 外屏实测 **`54–60 fps / 3.0–3.6 ms`**；暴露后置未拉起与方向偏移 |
+| **v17** | `949a7bf` | `51820464554` | 剥离 V68 后置 19 个 H18 ISP 专属键、Duo 单摄后置；按小米 18 Fold 实测 `mount=90/270` 补偿内外屏方向 | **后置相机首次出图并拍照存相册，外屏前置完全摆正！** 确认内屏前后摄恰差 `180°` |
+| **v18** | `dce8a3f` | `51858717753` | 精确修正全 4 态方向（外前 `0°`、外后 `0°`、内前 `270°`、内后 `90°`）并锁单流 `sentDuoInner` | **内外屏前后摄全 4 态方向完全摆正，录像成片可正常播放！** 暴露录像取景器 `'&8v0'` 被拒 + 折叠瞬闪横屏 |
+| **v19** | `d54434e` | `51861259803` | `iosurface.cpp` 归一 `'&8v0'→'420v'` 解冻录像取景器；`PanelView.java` 修复折叠过渡窗口瞬闪横屏 | **已真机验证**：录像取景器恢复实时画面，桌面折叠不再闪横屏！ |
+
+---
+
+## 4. 当前功能与性能状态快照（截至 `v19`）
+
+- **已完全可用**：开机进桌面（~30s）、内外屏自由切换、桌面折叠无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、外屏 `54–60 fps`、**前后置拍照+录像（含实时预览与相册保存）**、静态/日常裸机 `1.4–2.1W / 39–44°C`（`v13b`/`v14` 基线）。
+- **已知限制（架构上限，切勿重复折腾）**：
+  1. Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃活跃模糊仍有整屏读拷贝；
+  2. iPhone Duo 桌面拖动原生为 120 Hz 隔拍渲染（上限 60 fps）；
+  3. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”无法同时点亮背面外屏（安卓普通 App 权限限制）；
+  4. 开着相机直接折叠/展开时，因 iOS 不重建单路流且内外屏宽高互换，切一次前后摄即可刷新方向；
+  5. 苹果自带动态默认墙纸（`StyleEngine::Apply` / `MercuryPosterExtension`）受限于 `metal2vulkan` 翻译器未实现特性（见 `FAILED_ATTEMPTS.md` #6）。
+- **尚未解决的高价值问题（`v20+` 优先队列）**：
+  1. **P0（最高收益 — 内屏降热/省电/提帧）**：V68 `backboardd` 尽管已有 `CAEnableDeepFramebuffer=false`，仍 100% 以 **2 平面 10-bit `b3a8` (`RGB10A8_2P_XR10`)** 合成，导致内屏活跃/相机期产生 **`54–63 GiB`（`13.8 s` CPU）的 `rt-fills-cache-view` + `rt-downloads-cache-view` 拷贝** 与 `143 GiB` cache flush。
+     - **关键线索**：`tools/fwprep/macos.go:84-87` 通过给 `IODeviceTree:/arm-io` 写 `soc-generation="H10\0"` 让 QuartzCore 改用 8-bit `BGRA`；**但强行切 8-bit 前必须同步定位并打上 V68 `QuartzCore` P3 色域位补丁**（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 UIKit 应用会闪退。
+  2. **P1（完成照片墙纸保存）**：`v16` 已修 `PFFigEncodeCVPixelBufferToData/ToURL`（`'hvc1'→'jpeg'`），还需定位 V68 `PRSCodableImage`（`PosterBoardServices`）与 `+[PFParallaxAssetResource saveImage:toURL:error:]`（`PhotosFormats`）的 `UTTypeHEIC → UTTypePNG` 补丁以及 `_FBSSnapshot`（`kCASnapshotFormatWideGamut`）。
+  3. **P2（减少开机相机着色器编译开销）**：移植 D27 的 `FigCapturePreloadShaders` 内部 `PrewarmThreadSafeSBPs` 跳过补丁至 V68（已定位导出地址 `0x1B074D93C`，需找其后台 dispatch block）。
+
+---
+
+## 5. 开发、测试与 CI 铁律（接手 AI 必读）
+
+1. **禁止重复踩坑**：任何优化前先读 [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)（禁 PanVK、禁运行期 `drop_caches`、禁 `uclamp.min`/锁频/关温控、禁发 KSU ZIP）。
+2. **GPU 补丁导出铁律**：改 `/tmp/gpu-src/metal2vulkan` 或 `reims-vgpu` 后，**必须**用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh save <repo>` 导出补丁，并用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh <repo>` 确认输出 `matches`，**严禁**手工 `git format-patch`。
+3. **Go 单元测试**：在 `tools/fwprep` 目录下必须运行 `./with-apfs.sh test ...`（直接 `go test` 会缺 `apfs.Xattr`）。
+4. **真机 Termux 诊断脚本铁律**：
+   - 脚本放 `tools/xring-ksu-module/*.py`，提交推送后用**精确 Commit SHA** 拼 `raw.githubusercontent.com` 链接；
+   - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
+   - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
+5. **CI 构建与版本命名**：
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（下次为 `v20`）；
+   - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（不改 `gpu/patches/` 时命中缓存仅需 ~1 分 15 秒）；
+   - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
+   - 任何未真机实测的改动必须显式标注 **`尚未验证`**。
