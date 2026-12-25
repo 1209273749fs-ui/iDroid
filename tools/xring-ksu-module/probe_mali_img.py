@@ -204,7 +204,7 @@ assert vk.vkCreateDevice(pdev, ctypes.byref(dci), None, ctypes.byref(dev)) == 0
 queue = ctypes.c_void_p()
 vk.vkGetDeviceQueue(dev, 0, 0, ctypes.byref(queue))
 
-# 1. Inspect linear VkImage memoryTypeBits (with & without external HOST_ALLOCATION)
+# 1. Inspect linear VkImage memoryTypeBits (with & without external HOST_ALLOCATION; initialLayout=0!)
 for ext in (False, True):
     for label, usage in [("sampled_xfer", 0x7), ("color_att_all", 0x17)]:
         emi = VkExternalMemoryImageCreateInfo(sType=1000072001, handleTypes=0x80)
@@ -212,7 +212,7 @@ for ext in (False, True):
             sType=14, pNext=ctypes.addressof(emi) if ext else 0,
             imageType=1, format=44, extent=VkExtent3D(64, 64, 1),
             mipLevels=1, arrayLayers=1, samples=1, tiling=1,
-            usage=usage, sharingMode=0, initialLayout=8,
+            usage=usage, sharingMode=0, initialLayout=0,
         )
         img = ctypes.c_uint64()
         r = vk.vkCreateImage(dev, ctypes.byref(ici_img), None, ctypes.byref(img))
@@ -249,53 +249,79 @@ libc = ctypes.CDLL(None)
 libc.mmap.restype = ctypes.c_void_p
 libc.mmap.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_long]
 
+class VkBufferCopy(ctypes.Structure):
+    _fields_ = [("srcOffset", ctypes.c_uint64), ("dstOffset", ctypes.c_uint64), ("size", ctypes.c_uint64)]
+
+vk.vkCmdCopyBuffer.argtypes = [ctypes.c_void_p, ctypes.c_uint64, ctypes.c_uint64, ctypes.c_uint32, ctypes.c_void_p]
+
 fd = os.memfd_create("m2v_img_test")
 os.ftruncate(fd, 65536)
 src_ptr = libc.mmap(None, 65536, 3, 0x01, fd, 0)
-ctypes.memmove(src_ptr, struct.pack("<IIII", 0xCAFEBABE, 0x12345678, 0xA5A5A5A5, 0xDEADBEEF), 16)
 
-# 3. Test mt=14, mt=12, mt=6: HOST_ALLOCATION_EXT import + vkBindBufferMemory + vkBindImageMemory + GPU pixel readback!
-for mt in (14, 12, 6):
+# 3. Test mt=14, mt=12, mt=6: HOST_ALLOCATION_EXT import + buffer GPU copy + linear image GPU copy!
+# For mt=6, test BOTH without flush (to verify real CPU-GPU hardware coherence) and with flush.
+for idx, (mt, do_flush, ext_img) in enumerate([
+    (14, True, True),
+    (12, True, True),
+    (12, True, False),
+    (6, False, True),
+    (6, True, True),
+]):
+    pat = (0xCAFE0000 + idx, 0x12340000 + idx, 0xA5A50000 + idx, 0xDEAD0000 + idx)
+    ctypes.memmove(src_ptr, struct.pack("<IIII", *pat), 16)
     imp = VkImportMemoryHostPointerInfoEXT(sType=1000178000, handleType=0x80, pHostPointer=ctypes.c_void_p(src_ptr))
     fl = VkMemoryAllocateFlagsInfo(sType=1000060000, pNext=ctypes.addressof(imp), flags=0x2)
     ai = VkMemoryAllocateInfo(sType=5, pNext=ctypes.addressof(fl), allocationSize=65536, memoryTypeIndex=mt)
     mem = ctypes.c_uint64()
     ra = vk.vkAllocateMemory(dev, ctypes.byref(ai), None, ctypes.byref(mem))
     if ra != 0:
-        print(f"mt={mt}: alloc={ra}")
+        print(f"mt={mt}(flush={do_flush},extImg={ext_img}): alloc={ra}")
         continue
     mp = ctypes.c_void_p()
     rm = vk.vkMapMemory(dev, mem, 0, 65536, 0, ctypes.byref(mp))
     same = (rm == 0 and mp.value == src_ptr)
-    if rm == 0:
+    if rm == 0 and do_flush:
         mr = VkMappedMemoryRange(sType=6, memory=mem, offset=0, size=65536)
         vk.vkFlushMappedMemoryRanges(dev, 1, ctypes.byref(mr))
-    # Test buffer bind
+    # Buffer bind + GPU copy
     emb = VkExternalMemoryBufferCreateInfo(sType=1000072000, handleTypes=0x80)
     bci = VkBufferCreateInfo(sType=12, pNext=ctypes.addressof(emb), size=65536, usage=0x201ff)
     buf = ctypes.c_uint64()
     rb_c = vk.vkCreateBuffer(dev, ctypes.byref(bci), None, ctypes.byref(buf))
     rb_b = vk.vkBindBufferMemory(dev, buf, mem, 0) if rb_c == 0 else -999
-    # Test linear image bind + GPU copy to dst_buf
+    buf_ok = False
+    if rb_b == 0:
+        ctypes.memset(dst_ptr.value, 0, 64)
+        bi = VkCommandBufferBeginInfo(sType=42, flags=1)
+        vk.vkBeginCommandBuffer(cb, ctypes.byref(bi))
+        bc = VkBufferCopy(srcOffset=0, dstOffset=0, size=16)
+        vk.vkCmdCopyBuffer(cb, buf, dst_buf, 1, ctypes.byref(bc))
+        vk.vkEndCommandBuffer(cb)
+        si = VkSubmitInfo(sType=4, commandBufferCount=1, pCommandBuffers=ctypes.pointer(cb))
+        if vk.vkQueueSubmit(queue, 1, ctypes.byref(si), ctypes.c_uint64(0)) == 0 and vk.vkQueueWaitIdle(queue) == 0:
+            got = struct.unpack("<IIII", ctypes.string_at(dst_ptr.value, 16))
+            buf_ok = (got == pat)
+    # Linear image bind + GPU copy to dst_buf
     emi = VkExternalMemoryImageCreateInfo(sType=1000072001, handleTypes=0x80)
     ici_img = VkImageCreateInfo(
-        sType=14, pNext=ctypes.addressof(emi),
+        sType=14, pNext=ctypes.addressof(emi) if ext_img else 0,
         imageType=1, format=44, extent=VkExtent3D(64, 64, 1),
         mipLevels=1, arrayLayers=1, samples=1, tiling=1,
-        usage=0x17, sharingMode=0, initialLayout=8,
+        usage=0x17, sharingMode=0, initialLayout=0 if ext_img else 8,
     )
     img = ctypes.c_uint64()
     ri_c = vk.vkCreateImage(dev, ctypes.byref(ici_img), None, ctypes.byref(img))
     ri_b = vk.vkBindImageMemory(dev, img, mem, 0) if ri_c == 0 else -999
-    gpu_words = None
-    rs = rw = -999
+    img_ok = False
+    got_img = None
     if ri_b == 0:
         ctypes.memset(dst_ptr.value, 0, 64)
         bi = VkCommandBufferBeginInfo(sType=42, flags=1)
         vk.vkBeginCommandBuffer(cb, ctypes.byref(bi))
         bar = VkImageMemoryBarrier(
             sType=45, srcAccessMask=0x4000, dstAccessMask=0x800,
-            oldLayout=8, newLayout=6, srcQueueFamilyIndex=0xFFFFFFFF, dstQueueFamilyIndex=0xFFFFFFFF,
+            oldLayout=0 if ext_img else 8, newLayout=6,
+            srcQueueFamilyIndex=0xFFFFFFFF, dstQueueFamilyIndex=0xFFFFFFFF,
             image=img, subresourceRange=VkImageSubresourceRange(1, 0, 1, 0, 1),
         )
         vk.vkCmdPipelineBarrier(cb, 0x4000, 0x1000, 0, 0, None, 0, None, 1, ctypes.byref(bar))
@@ -307,10 +333,9 @@ for mt in (14, 12, 6):
         vk.vkCmdCopyImageToBuffer(cb, img, 6, dst_buf, 1, ctypes.byref(reg))
         vk.vkEndCommandBuffer(cb)
         si = VkSubmitInfo(sType=4, commandBufferCount=1, pCommandBuffers=ctypes.pointer(cb))
-        rs = vk.vkQueueSubmit(queue, 1, ctypes.byref(si), ctypes.c_uint64(0))
-        rw = vk.vkQueueWaitIdle(queue)
-        raw = ctypes.string_at(dst_ptr.value, 16)
-        gpu_words = [hex(x) for x in struct.unpack("<IIII", raw)]
+        if vk.vkQueueSubmit(queue, 1, ctypes.byref(si), ctypes.c_uint64(0)) == 0 and vk.vkQueueWaitIdle(queue) == 0:
+            got_img = struct.unpack("<IIII", ctypes.string_at(dst_ptr.value, 16))
+            img_ok = (got_img == pat)
     if ri_c == 0:
         vk.vkDestroyImage(dev, img, None)
     if rb_c == 0:
@@ -318,4 +343,4 @@ for mt in (14, 12, 6):
     if rm == 0:
         vk.vkUnmapMemory(dev, mem)
     vk.vkFreeMemory(dev, mem, None)
-    print(f"mt={mt}: alloc={ra} map={rm} same_ptr={same} buf_bind={rb_b} img_bind={ri_b} submit={rs} wait={rw} img_read={gpu_words}")
+    print(f"mt={mt}(flush={do_flush},extImg={ext_img}): same_ptr={same} buf_bind={rb_b} buf_ok={buf_ok} img_create={ri_c} img_bind={ri_b} img_ok={img_ok} got={[hex(x) for x in got_img] if got_img else None}")
