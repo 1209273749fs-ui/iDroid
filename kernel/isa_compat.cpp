@@ -252,17 +252,28 @@ CsscPool* alloc_cssc_pool(uint64_t near_pc) {
 
 // Keep libcorecrypto untouched in the boot FIPS validator and in launchd (so launchd's
 // read-only shared cache stays clean for fast execs). In every other process, wait until
-// 512 corecrypto CSSC traps have run (covering any startup self-test) before COW-patching
-// hot corecrypto sites into private pages, eliminating 100k+ SIGILL traps per process.
-std::atomic<uint64_t> g_corecrypto_cssc_traps{0};
+// 2048 corecrypto traps have run (covering any startup self-test in ~4 ms) before COW-patching
+// hot corecrypto sites into private pages, eliminating millions of SIGILL traps in trustd,
+// mobileassetd, SpringBoard, and apps using Security/corecrypto.
+std::atomic<uint64_t> g_corecrypto_traps{0};
 
-bool allow_corecrypto_cssc_patch() {
+bool allow_corecrypto_patch() {
   if (!strcmp(g_exe_path, "/sbin/launchd") || strstr(g_exe_path, "fips") != nullptr) return false;
-  return g_corecrypto_cssc_traps.load(std::memory_order_relaxed) >= 512;
+  return g_corecrypto_traps.load(std::memory_order_relaxed) >= 2048;
+}
+
+// Patch a single executed instruction site inside libcorecrypto to its plain ARM64 form.
+// Patching only the exact trapping PC (instead of the whole page) guarantees we never alter
+// inline constant tables or S-boxes embedded in hand-written crypto assembly.
+bool patch_corecrypto_plain(uint64_t site, uint32_t insn, uint32_t plain) {
+  if (!plain || !loader::in_corecrypto(site) || !allow_corecrypto_patch()) return false;
+  Hold hold(g_ranges_lock);
+  if (*reinterpret_cast<const uint32_t*>(site) != insn) return true;
+  return vm::write_code(site, &plain, 4);
 }
 
 void patch_cssc_site(uint64_t site, uint32_t insn) {
-  if (loader::in_corecrypto(site) && !allow_corecrypto_cssc_patch()) return;
+  if (loader::in_corecrypto(site) && !allow_corecrypto_patch()) return;
   if (g_cssc_lock.test_and_set(std::memory_order_acquire)) return;
   struct Unlock {
     ~Unlock() { g_cssc_lock.clear(std::memory_order_release); }
@@ -316,14 +327,15 @@ bool rewritten_meanwhile(uint64_t pc) {
     Hold hold(g_ranges_lock);
     tracked = g_ranges.contains(pc);
   }
+  const bool in_corecrypto = !tracked && loader::in_corecrypto(pc) && allow_corecrypto_patch();
   const bool in_cache =
       !tracked && loader::in_shared_cache_code(pc) &&
-      (!loader::in_corecrypto(pc) || allow_corecrypto_cssc_patch());
+      (!loader::in_corecrypto(pc) || allow_corecrypto_patch());
   if (!tracked && !in_cache) return false;
   const uint32_t w = *reinterpret_cast<const uint32_t*>(pc);
   if ((w & 0xfc000000u) == 0x14000000u) return is_cssc_island_branch(pc, w);
   if (w == 0xd503201fu) return true;
-  if (!tracked) return false;
+  if (!tracked && !in_corecrypto) return false;
   const auto l = lacks();
   if (!l.address_pac && !l.rcpc && !l.cntpct && !l.pauth_lr && !l.cpa) return false;
   return plain_forms::is_plain(w);
@@ -652,7 +664,7 @@ void forget(uint64_t addr, uint64_t len) {
 void reset_after_fork() {
   new (&g_ranges_lock) Lock();  // (the lock may be another thread's, not here)
   g_cssc_lock.clear();
-  g_corecrypto_cssc_traps.store(0, std::memory_order_relaxed);
+  g_corecrypto_traps.store(0, std::memory_order_relaxed);
 }
 
 void forget_all() {
@@ -711,7 +723,7 @@ bool emulate(ucontext_t* uc) {
     const uint64_t site = m.pc;
     if (emulate_cssc(insn, m)) {
       if (loader::in_corecrypto(site)) {
-        g_corecrypto_cssc_traps.fetch_add(1, std::memory_order_relaxed);
+        g_corecrypto_traps.fetch_add(1, std::memory_order_relaxed);
       }
       patch_cssc_site(site, insn);
       static std::atomic<uint64_t> cssc_traps{0};
@@ -731,7 +743,13 @@ bool emulate(ucontext_t* uc) {
   }
   if (!g_jscvt && !g_address_pac && !g_generic_pac && !g_rcpc && !g_rcpc2 && !g_sha3 && !g_sha512 && !g_pauth_lr && !g_cpa)
     return rewritten_meanwhile(m.pc);
-  if (plain_forms::plain_form(insn, lacks()) && rewrite_page(m.pc)) return true;
+  if (const uint32_t plain = plain_forms::plain_form(insn, lacks())) {
+    if (rewrite_page(m.pc)) return true;
+    if (loader::in_corecrypto(m.pc)) {
+      g_corecrypto_traps.fetch_add(1, std::memory_order_relaxed);
+      if (patch_corecrypto_plain(m.pc, insn, plain)) return true;
+    }
+  }
   if (g_jscvt && (insn & 0xfffffc00u) == 0x1e7e0000u)
     return jscvt(m, insn);
   if ((g_sha3 || g_sha512) && (insn & 0xff000000u) == 0xce000000u)
@@ -751,8 +769,24 @@ bool emulate(ucontext_t* uc) {
   if (g_rcpc2 && (insn & 0x3f200c00u) == 0x19000000u)
     return rcpc2(m, insn);
   if (g_address_pac && address_pac(m, insn)) return true;
-  if (g_pauth_lr && pauth_lr(m, insn)) return true;
-  if (g_cpa && cpa(m, insn)) return true;
+  {
+    const uint64_t site = m.pc;
+    if ((g_pauth_lr && pauth_lr(m, insn)) || (g_cpa && cpa(m, insn))) {
+      static std::atomic<uint64_t> newer_traps{0};
+      const uint64_t n = newer_traps.fetch_add(1, std::memory_order_relaxed) + 1;
+      if (n == 10000 || n == 100000) {
+        bool tracked = false;
+        {
+          Hold hold(g_ranges_lock);
+          tracked = g_ranges.contains(site);
+        }
+        logf("isa_compat: pid %d (%s) hit %llu PAuth_LR/CPA SIGILL traps (pc=%#llx tracked=%d corecrypto=%d cache=%d)",
+             getpid(), g_exe_path, (unsigned long long)n, (unsigned long long)site, tracked ? 1 : 0,
+             loader::in_corecrypto(site) ? 1 : 0, loader::in_shared_cache_code(site) ? 1 : 0);
+      }
+      return true;
+    }
+  }
   return rewritten_meanwhile(m.pc);
 }
 
