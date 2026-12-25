@@ -108,7 +108,8 @@ func cameraCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	profile, err := configureCameraProfile(source, lenses, withMic)
+	isDuo := path == filepath.Join(root, duoCameraProfile)
+	profile, err := configureCameraProfileForBoard(source, lenses, withMic, isDuo)
 	if err != nil {
 		return err
 	}
@@ -126,7 +127,7 @@ func cameraCmd(args []string) error {
 	if err = writeCameraFile(target, module); err != nil {
 		return err
 	}
-	if path == filepath.Join(root, duoCameraProfile) {
+	if isDuo {
 		duoTarget := filepath.Join(root, "System/Library/MediaCapture/iDr.mediacapture")
 		if err = writeCameraFile(duoTarget, module); err != nil {
 			return err
@@ -149,7 +150,7 @@ func cameraCmd(args []string) error {
 	// The D27/V68 guest selects robust panorama without a working robust processor.
 	// Its high-resolution result then lacks CropRect and Camera crashes on stop.
 	// Use the standard assembler for the bridged stream.
-	if (path == filepath.Join(root, cameraProfile) || path == filepath.Join(root, duoCameraProfile)) && lenses["Back Camera"].Width > 0 {
+	if (path == filepath.Join(root, cameraProfile) || isDuo) && lenses["Back Camera"].Width > 0 {
 		if err = seedCameraPreference(root, "com.apple.act.plist", "robustPano.enable", false); err != nil {
 			return err
 		}
@@ -158,6 +159,10 @@ func cameraCmd(args []string) error {
 }
 
 func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic bool) ([]byte, error) {
+	return configureCameraProfileForBoard(source, lenses, withMic, false)
+}
+
+func configureCameraProfileForBoard(source []byte, lenses map[string]cameraLens, withMic, duo bool) ([]byte, error) {
 	var profile map[string]any
 	if _, err := plist.Unmarshal(source, &profile); err != nil {
 		return nil, err
@@ -305,6 +310,39 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic
 			if !*lens.HasAutoFocus {
 				device["smoothAutoFocusSupported"] = false
 			}
+		}
+		if duo && name == "Back Camera" {
+			// V68's Back Camera declares Apple H18 ISP hardware features (Quadra QSub,
+			// ISP MBNR, Sphere OIS, AF position sensor / timeouts, continuous AF tracking)
+			// that iDroid's Camera2 NV12 passthrough provider does not implement, causing
+			// CMCapture to abort before calling start_stream (whereas Front Camera, which
+			// lacks these keys, streams and captures cleanly). Android Camera2 still runs
+			// continuous autofocus in hardware.
+			for _, k := range []string{
+				"quadraQSubProcessingSupported",
+				"ispMBNRSupported",
+				"ispChromaNoiseReductionForPairingDisabled",
+				"sphereModeStillActivePreviewSupported",
+				"SphereVideoMaxFrameRate",
+				"SpherePowerConsumption",
+				"ContinuousAutoFocusTrackingSupported",
+				"ContinuousAutoFocusTracking120FPSSupported",
+				"ContinuousAutoFocusWindowHeightOverride",
+				"ContinuousAutoFocusWindowWidthOverride",
+				"autoFocusPositionSensorMode",
+				"stillImageCaptureNowAfterAutofocusTimeout",
+				"stillImageContrastBasedAutofocusTimeout",
+				"stillImagePhaseDetectionAutofocusTimeout",
+				"videoZoomSmoothingSupported",
+				"geometricDistortionCorrection",
+				"GeometricDistortionCorrectionExpandsImageDimensions",
+				"ThrottleFrameRatesWithDepthDisabled",
+				"MagneticInterferenceZone",
+			} {
+				delete(device, k)
+			}
+			device["hasAutoFocus"] = false
+			device["smoothAutoFocusSupported"] = false
 		}
 		props := map[string]any{}
 		for key, value := range map[string]*float64{"PixelSize": lens.PixelSize, "FocalLength": lens.FocalLength, "LensFNumber": lens.LensFNumber} {

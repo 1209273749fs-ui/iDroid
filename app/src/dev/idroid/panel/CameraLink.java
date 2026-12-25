@@ -232,9 +232,27 @@ final class CameraLink implements Closeable {
                 CameraCharacteristics info = source.info;
                 Integer mount = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 int degrees = mount == null ? 0 : (mount + 270) % 360;
-                Integer rotation = scalerRotation(info, degrees);
+                boolean duo = Device.current(activity) == Device.DUO;
+                boolean duoInner = duo && isDuoInnerDisplay(activity);
+                if (duo) {
+                    // V68 Front Camera expects +180 deg relative to D27's (mount+270)%360
+                    // (verified on Xiaomi 18 Fold: outer front with degrees=180 was upside-down).
+                    if (client.front) degrees = (degrees + 180) % 360;
+                    // On Duo's unfolded inner screen PanelView rotates the portrait guest buffer
+                    // 90 deg CW (q=3). Because iOS horizontally mirrors the front preview before
+                    // PanelView rotates it, R_90_CW o M o R_d = R_{90-d} o M -> d=+90 for front;
+                    // back has no mirror, so R_90_CW o R_d = I -> d=+270.
+                    if (duoInner) degrees = (degrees + (client.front ? 90 : 270)) % 360;
+                }
+                Integer rotation = (duo && (degrees == 90 || degrees == 270))
+                        ? null : scalerRotation(info, degrees);
                 int softwareRotation = rotation != null && rotation != CaptureRequest.SCALER_ROTATE_AND_CROP_NONE
                         ? 0 : degrees;
+                if (duo) {
+                    Log.i("iDroidCamera", "Duo open id=" + source.id + " front=" + client.front
+                            + " inner=" + duoInner + " mount=" + mount + " deg=" + degrees
+                            + " swRot=" + softwareRotation);
+                }
                 manager.openCamera(source.id, new CameraDevice.StateCallback() {
                     @Override public void onOpened(CameraDevice device) {
                         if (opened != generation || current != client || closed || paused) {
@@ -301,6 +319,23 @@ final class CameraLink implements Closeable {
         // Camera2 PREVIEW is bounded by the display and 1080p when paired with maximum YUV.
         return selectSize(sizes, Math.min(1920, Math.max(w, h)),
                           Math.min(1080, Math.min(w, h)));
+    }
+
+    private static boolean isDuoInnerDisplay(Context context) {
+        int w = 0, h = 0;
+        DisplayManager dm = context.getSystemService(DisplayManager.class);
+        Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        if (display != null) {
+            Display.Mode mode = display.getMode();
+            w = mode.getPhysicalWidth();
+            h = mode.getPhysicalHeight();
+        }
+        if (w <= 0 || h <= 0) {
+            DisplayMetrics metrics = context.getResources().getDisplayMetrics();
+            w = metrics.widthPixels;
+            h = metrics.heightPixels;
+        }
+        return Math.min(w, h) >= 1500;
     }
 
     private static boolean constrainedMemory(Context context) {

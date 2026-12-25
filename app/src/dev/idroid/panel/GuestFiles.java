@@ -342,7 +342,7 @@ final class GuestFiles {
         if (copyCached(c, "assets/camera/", staging) == 0) return;
         org.json.JSONObject lenses = null;
         try {
-            lenses = CameraLink.capabilities(c);
+            lenses = CameraLink.capabilities(c, Device.current(c) == Device.DUO);
             if (lenses.length() != 0) {
                 c.getSharedPreferences("panel", Context.MODE_PRIVATE).edit()
                         .putBoolean(CameraLink.HAS_WIDE, lenses.has(CameraLink.ULTRA_WIDE)).apply();

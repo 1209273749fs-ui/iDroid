@@ -165,6 +165,16 @@
   - **墙纸实测结果**：墙纸锁屏预览（沙漠沙丘 + 液态玻璃）已正常显示，但点击保存仍提示“无法保存墙纸”，因为仅移植了 `PFFigEncodeCVPixelBuffer*`（`'hvc1'→'jpeg'`），尚未移植 `PRSCodableImage` / `PFParallaxAssetResource` 的 `UTTypeHEIC→UTTypePNG` 补丁；
   - **流畅度验证**：外屏（`1398×2034`，像素仅为内屏 `2007×2853` 的一半）实测达 **`54–60 fps`（中位帧耗时 `3.0–3.6 ms`）**，从物理上再次印证内屏更卡的核心原因正是 `2×` 像素量与 `b3a8` 双平面带宽。
 
+### 5.7 `v17`（`尚未验证` — 打通 V68 后置相机 + 修复小米 18 Fold 内外屏前后摄方向）
+- **实测依据**：
+  - `probe_v68_v17.py` 查明小米 18 Fold 全部后摄 `SENSOR_ORIENTATION = 90`、全部前摄 `SENSOR_ORIENTATION = 270`；
+  - `V68/AVCaptureSession.plist` 中工作正常的 `Front Camera` 仅有 9 个键，而未能拉起 `stream=5` 的 `Back Camera` 带有 32 个苹果 H18 ISP 专属硬件键（`quadraQSubProcessingSupported`、`ispMBNRSupported`、`sphereModeStillActivePreviewSupported`、`autoFocusPositionSensorMode`、`stillImage*AutofocusTimeout` 等）且与 `Back Ultra Wide Camera` 组合触发双摄 MultiCam。
+- **改动**：
+  - `app/src/dev/idroid/panel/GuestFiles.java`：`Device.DUO` 调用 `CameraLink.capabilities(c, true)` 暂不暴露超广角，使 V68 直接打开单颗 `Back Camera`（`stream=5`）而非双摄虚拟设备；
+  - `tools/fwprep/camera.go`：新增 `configureCameraProfileForBoard(..., duo)`，对 V68 `Back Camera` 剥离 19 个 H18 ISP 专属硬件键并设为与 `Front Camera` 一致的 `hasAutoFocus=false`（安卓 Camera2 硬件本身仍保持自动对焦）；
+  - `app/src/dev/idroid/panel/CameraLink.java`：新增 `isDuoInnerDisplay()`（按物理短边 `>= 1500` 区分小米 18 Fold 内外屏），对 `Device.DUO` 按实测精确角度补偿：外屏前摄 `+180°`（`0°`）、外屏后摄 `0°`、内屏前摄 `+90°`（补偿 `PanelView` 顺时针 `90°` + 前摄水平镜像）、内屏后摄 `+270°`（补偿 `PanelView` 顺时针 `90°`），并在 `90°/270°` 时走 `CameraYuv` 全幅软旋转避免硬件裁剪。
+- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
