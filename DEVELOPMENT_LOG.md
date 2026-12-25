@@ -203,6 +203,19 @@
   - **折叠瞬闪横屏**：桌面折叠切外屏已彻底消除瞬闪横屏（相机中折叠因保持正立宽画布放入窄外屏，会有 ~150 ms 居中缩放过渡）；
   - **待推进的高价值主线（`v20+`）**：`v19/gpu-host.log` 在带背夹连续相机+录像测试中产生 **`53.7 GiB` `rt-fills-cache-view` + `9.55 GiB` `rt-downloads-cache-view` = `63.3 GiB`（`13.78 s` CPU 拷贝）与 `143.3 GiB` cache flush**，全部指向双平面 `b3a8`；已建立跨 AI 交接档案 [`HANDOFF.md`](./HANDOFF.md) 与版本号打包命名 [`XRING_VERSION`](./XRING_VERSION)。
 
+### 5.10 `v20`（`尚未验证` — 单变量性能攻关：切换 V68 帧缓冲从双平面 `b3a8` 到单平面 8-bit `BGRA` + 同步移植 `QuartzCore` P3 色域位）
+- **实测依据**（`probe_v68_b3a8_wall.py` `9ddd43d`）：
+  - `registry.bin` 实测 `arm-io/soc-generation = "H19\0"`；
+  - V68 `QuartzCore`（subcache `.01`）精确命中 `0x184363F0C`（`ldr w9, [x8, #688]; str w9, [x20, #8856]; ldr w9, [x8, #692]; str w9, [x20, #8860]`），寄存器与偏移量与 D27 `0x1843DA054` 逐位完全一致。
+- **性能假设与预期客观指标**：
+  - 将 V68 `arm-io/soc-generation` 设为 `"H10\0"`（与 `macos.go:87` 同机制）并同步修补 `QuartzCore` `0x184363F0C` 保留 P3 色域位后，`backboardd` `SwapEnd` 将从双平面 `0x62336138`（`b3a8`）切换为单平面 `0x42475241`（`BGRA`）；
+  - 预期 `rt-shape-in-place-refused-two-plane` 归 `0`，`rt-fills-cache-view`（`v19` `53.7 GiB`）与 `rt-downloads-cache-view`（`9.55 GiB`）断崖式下降，大幅降低内屏活跃期 CPU 拷贝功耗、发热与帧时间波动，同时所有 P3 图集应用正常打开。
+- **改动**：
+  - `tools/fwprep/cache.go`：在 `duoCodePatches` 中新增 `0x184363F0C`（P3 色域 bit 3 补丁），升级 `duoCachePatchVersion = "duo-4\n"`；
+  - `tools/fwprep/registry.go`：新增 `duoAdded()` 写入 `arm-io/soc-generation = "H10\0"`，升级 `duoRegistryVersion = "duo-6\n"`（下次启动自动重建 `registry.bin` 并清除 `MobileGestalt` 缓存）；
+  - `.github/workflows/apk.yml` + `XRING_VERSION`：产物按版本号命名为 `iDroid-v20-<sha>.zip`。
+- **验证状态**：**`尚未验证`**（待 CI 打包与真机实测 `SwapEnd fmt`、`rt-fills-cache-view`、瓦数与温度）。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）

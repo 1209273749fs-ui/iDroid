@@ -955,6 +955,13 @@ var duoCodePatches = []codePatch{
 	// (0x1E5B02AE0, used by PFFigJPEGDataFromImage): add x8, x8, #0xae0 (0x912B8108).
 	{addr: 0x1B39E6C9C, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
 	{addr: 0x1B39E6ABC, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
+	// QuartzCore (V68AP / 24B91034): keep bit 3 ("extended colours" / P3 gamut) set on the
+	// CADisplay flags copied to apps while backboardd composites into an 8-bit BGRA framebuffer,
+	// so P3-only UIKit asset catalogs keep working (exact equivalent of D27 0x1843DA054):
+	// ldr x9, [x8, #688]; orr x9, x9, #8; str x9, [x20, #8856]; nop.
+	{addr: 0x184363F0C,
+		expect: []uint32{0xB942B109, 0xB9229A89, 0xB942B509, 0xB9229E89},
+		words:  []uint32{0xF9415909, 0xB27D0129, 0xF9114E89, 0xD503201F}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1624,7 +1631,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-3\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg
+	duoCachePatchVersion   = "duo-4\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer
 )
 
 func refreshCachePatches(root string) error {
