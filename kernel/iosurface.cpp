@@ -1144,6 +1144,23 @@ void compress_normalize(Props& p) {
       }
       break;
     }
+    case 0x26386630: {  // &8f0 -> 420f (two-plane 8-bit 4:2:0 full-range YCbCr, e.g. V68 camera preview)
+      if (p.plane_count) {
+        if (!p.width) p.width = p.planes[0].width;
+        if (!p.height) p.height = p.planes[0].height;
+      }
+      p.pixel_format = 0x34323066;  // '420f'
+      p.alloc_size = 0;
+      p.bytes_per_row = 0;
+      p.bytes_per_element = 0;
+      p.offset = 0;
+      p.element_width = 1;
+      p.element_height = 1;
+      p.plane_count = 2;
+      p.planes[0] = {p.width, p.height, 0, 0, 0, 1, 1, 1};
+      p.planes[1] = {(p.width + 1) / 2, (p.height + 1) / 2, 0, 0, 0, 2, 1, 1};
+      break;
+    }
     default: break;
   }
 }

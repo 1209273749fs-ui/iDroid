@@ -949,6 +949,12 @@ var duoCodePatches = []codePatch{
 	// from ".../ISP.mediacapture" ("e/ISP.me") to ".../iDr.mediacapture" ("e/iDr.me",
 	// absent from the shared cache) while keeping the exported ISPCaptureDeviceCreate symbol.
 	{addr: 0x1B0C7E8C0, expect: []uint32{0x53492F65, 0x656D2E50}, words: []uint32{0x44692F65, 0x656D2E72}},
+	// PhotosFormats (V68AP / 24B91034): PFFigEncodeCVPixelBufferToData and ...ToURL encode
+	// wallpaper layer-stack mattes and backgrounds as HEIF ('hvc1' at 0x1E5B02B40), which fails
+	// without Apple's hardware HEVC encoder (-12782). Point both to the 'jpeg' codec constant
+	// (0x1E5B02AE0, used by PFFigJPEGDataFromImage): add x8, x8, #0xae0 (0x912B8108).
+	{addr: 0x1B39E6C9C, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
+	{addr: 0x1B39E6ABC, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1618,7 +1624,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-2\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass
+	duoCachePatchVersion   = "duo-3\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg
 )
 
 func refreshCachePatches(root string) error {

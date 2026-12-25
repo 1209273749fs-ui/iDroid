@@ -330,7 +330,10 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
 Sys open_camera(int flags, uint8_t stream) {
   if (strcmp(g_exe_path, "/usr/libexec/cameracaptured") || (flags & O_ACCMODE) != O_RDWR)
     return Sys::fail(d::EACCES_);
-  return open_bridge(flags, "camera.sock", stream);
+  Sys r = open_bridge(flags, "camera.sock", stream);
+  logf("ikernel: camera open stream=%u %s=%lld", stream, r.err ? "err" : "fd",
+       r.err ? static_cast<long long>(r.err) : static_cast<long long>(r.v0));
+  return r;
 }
 
 // The screen iOS sends to an AirPlay receiver (guest/airplay): the video conference daemon

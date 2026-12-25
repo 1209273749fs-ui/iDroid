@@ -149,16 +149,23 @@
 - **预期客观指标**：下次启动打开相机时，`ikernel.log` 首次出现 `camera-provider create 0`，Android 弹出/启用相机通道，前后置取景器不再黑屏且可拍照。
 - **验证状态（真机实测，`idroid-logs-20261226-004433`）**：**部分打通（核心加载突破，画面仍黑屏）**
   - **重大突破**：与 `v1`–`v14` 中 `ikernel.log` 零 `cameracaptured` 行为不同，`v15` 打开相机瞬间 `ikernel.log` 首次触发 `cameracaptured` 分配 `2670x1878` 预览 IOSurface（证明 `duo-2` 补丁 + `iDr.mediacapture` 首次成功绕过 shared cache 并被 `cameracaptured` 加载）；
-  - **新发现的阻塞点**：`ikernel.log` 连续 4 次打印 `cameracaptured: IOSurface create refused (compressed format, retried linear): 2670x1878 fmt 0x26386630 '&8f0' planes 2 ...: 0xe00002c7`，同时预览仍黑屏、按快门无反应；需通过只读诊断脚本确认 Android CAMERA 权限 / `iDroidCamera` logcat / `V68/AVCaptureSession.plist` 压缩格式字段及 `BWImageQueueSinkNode` 选择器。
+  - **新发现的阻塞点**：`ikernel.log` 连续 4 次打印 `cameracaptured: IOSurface create refused (compressed format, retried linear): 2670x1878 fmt 0x26386630 '&8f0' planes 2 ...: 0xe00002c7`，同时预览仍黑屏、按快门无反应；只读诊断脚本（`probe_v68_cam_wall.py` / `probe_v68_macho.py`）确认 Android `CAMERA` 权限已授予、`duo-2` 与 `iDr.mediacapture` 与 3 颗镜头配置全部就位，并定位到 V68 `PhotosFormats` 中 `PFFigEncodeCVPixelBufferToData`（`0x1B39E6C9C`）与 `PFFigEncodeCVPixelBufferToURL`（`0x1B39E6ABC`）的 `'hvc1'` 编码指令。
+
+### 5.6 `v16`（`尚未验证` — V68 相机 `'&8f0'→'420f'` 线性归一 + 通道日志 + 墙纸图层栈 JPEG 补丁）
+- **改动**：
+  - `kernel/iosurface.cpp`（`compress_normalize`）：新增 `0x26386630`（`'&8f0'`，Apple 无损压缩 420f）→ 线性双平面 `0x34323066`（`'420f'`，NV12 全范围）归一化，剥离压缩块几何并交由 `layout_at()` 推导真实线性步长与偏移，避免 `cameracaptured` 分配 `2670×1878` 预览画布被 `0xe00002c7` 拦截；同步在 `tests/host/iosurfacetest.cpp` 增加 `&8f0` 单元测试；
+  - `kernel/bsd.cpp`（`open_camera`）：增加一行 `ikernel: camera open stream=...` 日志，确保无论成功还是受阻都能直接在 `ikernel.log` 确认 `iDr.mediacapture` 是否连上安卓 `CameraLink`；
+  - `tools/fwprep/cache.go`（`duoCodePatches` / `duoCachePatchVersion = "duo-3\n"`）：移植 D27 的 `PhotosFormats` 墙纸图层栈补丁到 V68 实测地址 `0x1B39E6C9C`（`_PFFigEncodeCVPixelBufferToData`）与 `0x1B39E6ABC`（`_PFFigEncodeCVPixelBufferToURL`），将 `add x8, x8, #0xb40`（`0x912D0108`，`'hvc1'`）改为 `add x8, x8, #0xae0`（`0x912B8108`，`'jpeg'`）。
+- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
 
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
-1. **P0（打通 V68 相机出图与拍照）**：
-   - `v15` 已证实 `iDr.mediacapture` 成功加载，当前需精准定位 `2670x1878 '&8f0'` 压缩格式拒绝后为何无画面（以及 Android 端 `CameraLink` 是否已接通、V68 `BWImageQueueSinkNode` 是否兼容）。
-2. **P1（移植 D27 的墙纸保存 PNG / 快照补丁与 `FigCapturePreloadShaders` 跳过补丁至 V68）**：
-   - 通过 V68 `.symbols` 一次性精确定位 `PRSCodableImage`、`PFParallaxAssetResource`、`PFFigEncodeCVPixelBufferToData/ToURL`、`_FBSSnapshot` 与 `FigCapturePreloadShaders` 的确切虚拟地址，修复“墙纸保存失败”与启动时 4 条被拒 Metal 管线。
+1. **P0（v16 已落地待验证：打通 V68 相机取景与拍照）**：
+   - 验证 `v16` 消除 `'&8f0'` 拒绝后相机是否出图，并观察 `ikernel: camera open stream=...` 确认 `CameraLink` 接通情况。
+2. **P1（补齐剩余 V68 墙纸保存 `UTTypePNG` / `_FBSSnapshot` 补丁与 `FigCapturePreloadShaders` 跳过补丁）**：
+   - 本轮已完成 `PFFigEncodeCVPixelBufferToData/ToURL`（`'hvc1'→'jpeg'`）；如仍提示墙纸保存失败，需解码 V68 `arm64e_x1` chained-fixup GOT 表补齐 `PRSCodableImage`、`PFParallaxAssetResource`（`UTTypeHEIC→UTTypePNG`）及 `_FBSSnapshot`（`kCASnapshotFormatWideGamut`）和 `FigCapturePreloadShaders`（`0x1B074D93C` 内部 block）。
 3. **P2（双平面 `b3a8` 引起的 `27.48 GB / 4.07 s` CPU `memcpy`）**：
    - 强行关闭 `b3a8` 前**必须**同步定位 V68 `QuartzCore` 的 P3 色域标志位补丁（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 iOS 应用会闪退。
 4. **架构上限说明（坦诚告知用户）**：

@@ -526,6 +526,22 @@ int main() {
           "&20h strips 16x16 tile geometry and serves linear 2C0h");
   }
   {
+    // '&8f0' (Lossless_420YpCbCr8BiPlanarFullRange, V68 camera preview 2670x1878) strips
+    // compressed geometry and serves linear 2-plane '420f'.
+    iosurface::Props p{};
+    p.width = 2670;
+    p.height = 1878;
+    p.pixel_format = 0x26386630;  // '&8f0'
+    p.plane_count = 2;
+    p.alloc_size = 0x792898;
+    check(iosurface::layout(p) && p.pixel_format == 0x34323066 && p.plane_count == 2 &&
+              p.planes[0].width == 2670 && p.planes[0].height == 1878 &&
+              p.planes[0].bytes_per_element == 1 && p.planes[1].width == 1335 &&
+              p.planes[1].height == 939 && p.planes[1].bytes_per_element == 2 &&
+              p.planes[1].offset >= p.planes[0].size,
+          "&8f0 normalizes to linear two-plane 420f");
+  }
+  {
     // Unmapped '&8v0' with an alloc too small for generic layout: method() must answer
     // Unsupported (the retry-as-linear signal), not BadArgument from layout.
     iosurface::Props p{};
