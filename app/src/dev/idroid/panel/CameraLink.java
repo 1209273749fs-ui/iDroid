@@ -63,6 +63,7 @@ final class CameraLink implements Closeable {
         // told, as the streams deliver them (before rotation), for every camera opened after.
         String sentCameraId;
         Size sentPreview, sentStill;
+        Boolean sentDuoInner;
         Client(LocalSocket socket, boolean front, boolean wide) {
             this.socket = socket;
             this.front = front;
@@ -233,16 +234,17 @@ final class CameraLink implements Closeable {
                 Integer mount = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 int degrees = mount == null ? 0 : (mount + 270) % 360;
                 boolean duo = Device.current(activity) == Device.DUO;
-                boolean duoInner = duo && isDuoInnerDisplay(activity);
+                boolean duoInner = duo && (client.sentDuoInner != null
+                        ? client.sentDuoInner : isDuoInnerDisplay(activity));
                 if (duo) {
-                    // V68 Front Camera expects +180 deg relative to D27's (mount+270)%360
-                    // (verified on Xiaomi 18 Fold: outer front with degrees=180 was upside-down).
+                    // Verified on Xiaomi 18 Fold (lhasa, back mount=90, front mount=270):
+                    // - Outer Front: degrees=0 (verified upright in v17)
+                    // - Outer Back:  degrees=0 (v17 stale 270 was 90 deg CCW -> 0 is upright)
+                    // - Inner Front: degrees=270 (v17 90 was 180 deg upside-down -> 270 is upright)
+                    // - Inner Back:  degrees=90  (v17 270 was 180 deg upside-down -> 90 is upright)
                     if (client.front) degrees = (degrees + 180) % 360;
-                    // On Duo's unfolded inner screen PanelView rotates the portrait guest buffer
-                    // 90 deg CW (q=3). Because iOS horizontally mirrors the front preview before
-                    // PanelView rotates it, R_90_CW o M o R_d = R_{90-d} o M -> d=+90 for front;
-                    // back has no mirror, so R_90_CW o R_d = I -> d=+270.
-                    if (duoInner) degrees = (degrees + (client.front ? 90 : 270)) % 360;
+                    if (duoInner) degrees = (degrees + (client.front ? 270 : 90)) % 360;
+                    if (client.sentDuoInner == null) client.sentDuoInner = duoInner;
                 }
                 Integer rotation = (duo && (degrees == 90 || degrees == 270))
                         ? null : scalerRotation(info, degrees);

@@ -173,6 +173,18 @@
   - `app/src/dev/idroid/panel/GuestFiles.java`：`Device.DUO` 调用 `CameraLink.capabilities(c, true)` 暂不暴露超广角，使 V68 直接打开单颗 `Back Camera`（`stream=5`）而非双摄虚拟设备；
   - `tools/fwprep/camera.go`：新增 `configureCameraProfileForBoard(..., duo)`，对 V68 `Back Camera` 剥离 19 个 H18 ISP 专属硬件键并设为与 `Front Camera` 一致的 `hasAutoFocus=false`（安卓 Camera2 硬件本身仍保持自动对焦）；
   - `app/src/dev/idroid/panel/CameraLink.java`：新增 `isDuoInnerDisplay()`（按物理短边 `>= 1500` 区分小米 18 Fold 内外屏），对 `Device.DUO` 按实测精确角度补偿：外屏前摄 `+180°`（`0°`）、外屏后摄 `0°`、内屏前摄 `+90°`（补偿 `PanelView` 顺时针 `90°` + 前摄水平镜像）、内屏后摄 `+270°`（补偿 `PanelView` 顺时针 `90°`），并在 `90°/270°` 时走 `CameraYuv` 全幅软旋转避免硬件裁剪。
+- **验证状态（真机实测，`idroid-logs-20261226-072943`）**：**重大里程碑验证通过（后置相机首次出图并拍照存相册，外屏前置完全摆正！）**
+  - **已确认打通**：`ikernel.log` 首次出现 `camera open stream=5 fd=13/14`（后置）与 `stream=7 fd=13`（前置），**前后置均已可实时取景、拍照并保存进相册**；折叠外屏前置（`degrees=0°`）画面方向 100% 正常；
+  - **暴露并定位的剩余 2 个问题**：
+    1. **内屏前后摄均上下颠倒 180°**：因 `PanelView` 对内屏横置缓冲做的是 `q=3`（逆时针 90°），导致 `v17` 内屏前置（`90°`）与内屏后置（`270°`）恰好差 `180°`（外屏后置则是因折叠时 iOS 未重连 `stream=5` 沿用了内屏后置的 `270°`）；
+    2. **折叠再展开回内屏时卡死**：`v17/gpu-host.log` 第 672 行抓到确切日志 `command buffer ... was lost in flight on Mali-G2-Ultra-NX MC16 (rt-device-lost-in-flight)`（`VK_ERROR_DEVICE_LOST`），伴随折叠切换时 `display=1 on=0/1` 抖动 7 次与 `sentPreview` 跨折叠维度不匹配风险；
+  - **说明（内屏右上角“Duo 双屏预览 / 看看镜头”）**：`ikernel.log` 证实点击后 iOS 已发出 `RequestPowerChange display=0 on=1` 试图同时点亮外屏，但安卓普通 App 窗口无法在展开态下同时驱动背面外屏硬件。
+
+### 5.8 `v18`（`尚未验证` — 修正小米 18 Fold 全 4 态相机方向 + 防止跨折叠维度错位）
+- **改动**：
+  - `app/src/dev/idroid/panel/CameraLink.java`：
+    - 基于 `v17` 四组实拍截图，将内屏方向精确翻转 180°：**外屏前置 `0°`（已验证正）、外屏后置 `0°`、内屏前置 `270°`、内屏后置 `90°`**；
+    - 在 `Client` 上记录 `sentDuoInner`，防止同一相机连接在折叠/展开恢复时因宽高互换与 `provider.m` 初始尺寸头错位。
 - **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
 
 ---
