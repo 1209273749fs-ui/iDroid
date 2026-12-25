@@ -147,17 +147,20 @@
   - `tools/fwprep/cache.go`：在 `duoCodePatches` 中将 `0x1B0C7E8C0` 原地改写为 `b"e/iDr.me"`（`[0x44692F65, 0x656D2E72]`，指向不在共享缓存中的 `/System/Library/MediaCapture/iDr.mediacapture`），保留原有导出符号 `ISPCaptureDeviceCreate`，并升级 `duoCachePatchVersion = "duo-2\n"` 以在下次启动时自动原地增量修补；
   - `tools/fwprep/camera.go`：在准备 V68 固件时同步把 Camera2 驱动写入 `/System/Library/MediaCapture/iDr.mediacapture`（同时保留 `ISP.mediacapture`）。
 - **预期客观指标**：下次启动打开相机时，`ikernel.log` 首次出现 `camera-provider create 0`，Android 弹出/启用相机通道，前后置取景器不再黑屏且可拍照。
-- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
+- **验证状态（真机实测，`idroid-logs-20261226-004433`）**：**部分打通（核心加载突破，画面仍黑屏）**
+  - **重大突破**：与 `v1`–`v14` 中 `ikernel.log` 零 `cameracaptured` 行为不同，`v15` 打开相机瞬间 `ikernel.log` 首次触发 `cameracaptured` 分配 `2670x1878` 预览 IOSurface（证明 `duo-2` 补丁 + `iDr.mediacapture` 首次成功绕过 shared cache 并被 `cameracaptured` 加载）；
+  - **新发现的阻塞点**：`ikernel.log` 连续 4 次打印 `cameracaptured: IOSurface create refused (compressed format, retried linear): 2670x1878 fmt 0x26386630 '&8f0' planes 2 ...: 0xe00002c7`，同时预览仍黑屏、按快门无反应；需通过只读诊断脚本确认 Android CAMERA 权限 / `iDroidCamera` logcat / `V68/AVCaptureSession.plist` 压缩格式字段及 `BWImageQueueSinkNode` 选择器。
 
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
-1. **P0（v15 已落地待验证：打通 V68 前后置相机）**：
-   - 验证 `v15` 启动后 `ikernel.log` 是否打印 `camera-provider create 0`，实测前后置取景与拍照功能。
-2. **P1（双平面 `b3a8` 引起的 `27.48 GB / 4.07 s` CPU `memcpy` 与墙纸保存失败）**：
-   - `v14` 实锤 iPhone Duo 即使写入 `CAEnableDeepFramebuffer=false` 仍全程以 2 平面 `b3a8` 合成，且 D27 的墙纸 PNG/快照补丁（`PRSCodableImage`、`PFParallaxAssetResource`、`_FBSSnapshot`）与 `FigCapturePreloadShaders` 跳过补丁尚未移植至 V68；
-   - 注意：强行关闭 `b3a8` 前**必须**同步定位 V68 `QuartzCore` 的 P3 色域标志位补丁（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 iOS 应用会闪退。
-3. **架构上限说明（坦诚告知用户）**：
+1. **P0（打通 V68 相机出图与拍照）**：
+   - `v15` 已证实 `iDr.mediacapture` 成功加载，当前需精准定位 `2670x1878 '&8f0'` 压缩格式拒绝后为何无画面（以及 Android 端 `CameraLink` 是否已接通、V68 `BWImageQueueSinkNode` 是否兼容）。
+2. **P1（移植 D27 的墙纸保存 PNG / 快照补丁与 `FigCapturePreloadShaders` 跳过补丁至 V68）**：
+   - 通过 V68 `.symbols` 一次性精确定位 `PRSCodableImage`、`PFParallaxAssetResource`、`PFFigEncodeCVPixelBufferToData/ToURL`、`_FBSSnapshot` 与 `FigCapturePreloadShaders` 的确切虚拟地址，修复“墙纸保存失败”与启动时 4 条被拒 Metal 管线。
+3. **P2（双平面 `b3a8` 引起的 `27.48 GB / 4.07 s` CPU `memcpy`）**：
+   - 强行关闭 `b3a8` 前**必须**同步定位 V68 `QuartzCore` 的 P3 色域标志位补丁（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 iOS 应用会闪退。
+4. **架构上限说明（坦诚告知用户）**：
    - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
    - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v13b/v14` 最高已达 `60.4–61.4 fps`）。
