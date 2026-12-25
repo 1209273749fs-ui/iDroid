@@ -209,12 +209,23 @@ func configureCameraProfile(source []byte, lenses map[string]cameraLens, withMic
 		seen[name] = true
 		multi, _ := device["MultiStream"].(map[string]any)
 		presets, _ := multi["AVCaptureSessionPresets"].(map[string]any)
-		if len(presets) == 0 && name == ultraWideCamera {
-			// D27's ultra wide device has no presets of its own (an S24 Ultra's firmware): it
-			// takes the back camera's names, each set to this lens's own format below.
+		if len(presets) == 0 && (name == ultraWideCamera || name == "Front Camera") {
+			// D27's ultra wide device and V68's (iPhone Duo) front camera have no session
+			// presets of their own: inherit the back camera's preset names, each set to this
+			// lens's own format below.
 			presets = map[string]any{}
 			for p := range backPresets {
 				presets[p] = map[string]any{}
+			}
+			if len(presets) == 0 && name == "Front Camera" {
+				for _, p := range []string{
+					"Common", "Photo", "High", "Medium", "Low",
+					"AVCaptureSessionPreset640x480",
+					"AVCaptureSessionPreset1280x720",
+					"AVCaptureSessionPreset1920x1080",
+				} {
+					presets[p] = map[string]any{}
+				}
 			}
 		}
 		if len(presets) == 0 {

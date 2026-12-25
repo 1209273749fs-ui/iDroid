@@ -1,14 +1,16 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 08:38:59 +0000
-Subject: [PATCH] Runtime: support disjoint buffer/image memory and XR10
- second-plane blits
+Subject: [PATCH] Runtime: support disjoint buffer/image memory, XR10
+ second-plane blits, and Mali-G2 host import
 
 ---
- crates/metal2vulkan-runtime/src/blit.rs    | 223 +++++++++++++++++++++
- crates/metal2vulkan-runtime/src/device.rs  |  35 ++++
- crates/metal2vulkan-runtime/src/texture.rs |  24 ++-
- 3 files changed, 280 insertions(+), 2 deletions(-)
+ crates/metal2vulkan-runtime/src/blit.rs       | 223 ++++++++++++++++++
+ crates/metal2vulkan-runtime/src/device.rs     |  35 +++
+ crates/metal2vulkan-runtime/src/import.rs     |  16 +-
+ .../metal2vulkan-runtime/src/tests/import.rs  |   9 +
+ crates/metal2vulkan-runtime/src/texture.rs    |  24 +-
+ 5 files changed, 304 insertions(+), 3 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/blit.rs b/crates/metal2vulkan-runtime/src/blit.rs
 index 8266a0f7d539ae337b05fefb73a85968306e4a94..7710eedb615be8b2a699c7b24e2d50e18a43b3f2 100644
@@ -304,6 +306,53 @@ index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b7
              unified_memory,
              adreno_two_subpasses,
              rebinds_arrays,
+diff --git a/crates/metal2vulkan-runtime/src/import.rs b/crates/metal2vulkan-runtime/src/import.rs
+index 089abbd6960ef1cd56573f7efdf600f20fad9746..060d0b5fc32eccdf2a513899d7536961ccad11a9 100644
+--- a/crates/metal2vulkan-runtime/src/import.rs
++++ b/crates/metal2vulkan-runtime/src/import.rs
+@@ -729,7 +729,21 @@ pub(crate) fn host_type_for(
+         return Some((cached.trailing_zeros(), true));
+     }
+     let visible = offered & listed & host_visible;
+-    (visible != 0).then(|| (visible.trailing_zeros(), true))
++    if visible != 0 {
++        return Some((visible.trailing_zeros(), true));
++    }
++    // Mali-G2-Ultra-NX (avalon r56p0) reports host pointer type bit 1 (0x2, HOST_CACHED)
++    // while buffers with TRANSFER/SSBO/TEXEL usage report memoryTypeBits 0x4100 (bits 8 & 14,
++    // where bit 14 is the matching HOST_CACHED type on the same heap). Hardware probing on
++    // XRING O3 confirmed vkAllocateMemory + vkBindBufferMemory + vkMapMemory + BDA + GPU copy
++    // succeed on bit 14; `memory::import` still dynamically verifies in-place vkMapMemory.
++    if offered & host_visible & host_cached != 0 {
++        let domain_cached = listed & host_visible & host_cached;
++        if domain_cached != 0 {
++            return Some((domain_cached.trailing_zeros(), true));
++        }
++    }
++    None
+ }
+ 
+ impl Device {
+diff --git a/crates/metal2vulkan-runtime/src/tests/import.rs b/crates/metal2vulkan-runtime/src/tests/import.rs
+index 5f65fb6ca58acce11c4b9c9f88c4d379b108f8e6..e4a24a27d901cc8959f933bae12f7fe6d89781b3 100644
+--- a/crates/metal2vulkan-runtime/src/tests/import.rs
++++ b/crates/metal2vulkan-runtime/src/tests/import.rs
+@@ -345,6 +345,15 @@ fn host_memory_falls_back_to_non_coherent_when_coherence_is_active() {
+         host_type_for(0b1000, 0b1111, 0b001, 0b111, 0b100, true),
+         None
+     );
++    // Mali-G2-Ultra-NX layout: offered = 0x2 (mt=1 HOST_CACHED), listed = 0x4100 (mt=8 COH, mt=14 CACHED).
++    assert_eq!(
++        host_type_for(0x2, 0x4100, 0x101, 0x4103, 0x4002, false),
++        None
++    );
++    assert_eq!(
++        host_type_for(0x2, 0x4100, 0x101, 0x4103, 0x4002, true),
++        Some((14, true))
++    );
+ }
+ 
+ #[cfg(any(m2v_gpu, m2v_cpu_icd))]
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
 index 9ac05c04e1ae32e4dac065f17ea1c998ddc2017e..7e8054e1972429e64c9ec84abe218e6a41eadb72 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
