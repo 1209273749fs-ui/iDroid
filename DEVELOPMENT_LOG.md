@@ -156,18 +156,23 @@
   - `kernel/iosurface.cpp`（`compress_normalize`）：新增 `0x26386630`（`'&8f0'`，Apple 无损压缩 420f）→ 线性双平面 `0x34323066`（`'420f'`，NV12 全范围）归一化，剥离压缩块几何并交由 `layout_at()` 推导真实线性步长与偏移，避免 `cameracaptured` 分配 `2670×1878` 预览画布被 `0xe00002c7` 拦截；同步在 `tests/host/iosurfacetest.cpp` 增加 `&8f0` 单元测试；
   - `kernel/bsd.cpp`（`open_camera`）：增加一行 `ikernel: camera open stream=...` 日志，确保无论成功还是受阻都能直接在 `ikernel.log` 确认 `iDr.mediacapture` 是否连上安卓 `CameraLink`；
   - `tools/fwprep/cache.go`（`duoCodePatches` / `duoCachePatchVersion = "duo-3\n"`）：移植 D27 的 `PhotosFormats` 墙纸图层栈补丁到 V68 实测地址 `0x1B39E6C9C`（`_PFFigEncodeCVPixelBufferToData`）与 `0x1B39E6ABC`（`_PFFigEncodeCVPixelBufferToURL`），将 `add x8, x8, #0xb40`（`0x912D0108`，`'hvc1'`）改为 `add x8, x8, #0xae0`（`0x912B8108`，`'jpeg'`）。
-- **验证状态**：**`尚未验证`**（待 CI 打包与真机测试）。
+- **验证状态（真机实测，`idroid-logs-20261226-015811`）**：**重大里程碑验证通过（前置相机已出画面并可真实拍照存相册！）**
+  - **相机实测结果**：
+    1. `ikernel.log` 中 `&8f0` 拒绝完全消失，首次成功出现 4 次 `ikernel: camera open stream=7 fd=13/14/15`；
+    2. **前置相机（`stream=7`）首次真实出图、可按快门拍照并正常存入 iOS 相册**；内屏展开时仅右半屏显示是 iPhone Duo 原生双屏相机 UI（截图确认“Duo 双屏预览 / 关闭外屏”菜单）；
+    3. **待修 1（后置相机未拉起）**：切换到后置相机（`.5 / 1x / 2`）时 `ikernel.log` 中从未出现 `stream=5`/`stream=6`，说明 V68 `Back Camera` 独有的 H18/双摄属性导致 `CMCapture` 在 `start_stream` 之前中止；
+    4. **待修 2（前置画面方向偏移）**：外屏竖持头顶朝下（差 180°）、内屏展开头顶朝左（差 90°，正好对应 `PanelView` 对内屏横置缓冲区顺时针旋转 90° 的补偿）；
+  - **墙纸实测结果**：墙纸锁屏预览（沙漠沙丘 + 液态玻璃）已正常显示，但点击保存仍提示“无法保存墙纸”，因为仅移植了 `PFFigEncodeCVPixelBuffer*`（`'hvc1'→'jpeg'`），尚未移植 `PRSCodableImage` / `PFParallaxAssetResource` 的 `UTTypeHEIC→UTTypePNG` 补丁；
+  - **流畅度验证**：外屏（`1398×2034`，像素仅为内屏 `2007×2853` 的一半）实测达 **`54–60 fps`（中位帧耗时 `3.0–3.6 ms`）**，从物理上再次印证内屏更卡的核心原因正是 `2×` 像素量与 `b3a8` 双平面带宽。
 
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
-1. **P0（v16 已落地待验证：打通 V68 相机取景与拍照）**：
-   - 验证 `v16` 消除 `'&8f0'` 拒绝后相机是否出图，并观察 `ikernel: camera open stream=...` 确认 `CameraLink` 接通情况。
-2. **P1（补齐剩余 V68 墙纸保存 `UTTypePNG` / `_FBSSnapshot` 补丁与 `FigCapturePreloadShaders` 跳过补丁）**：
-   - 本轮已完成 `PFFigEncodeCVPixelBufferToData/ToURL`（`'hvc1'→'jpeg'`）；如仍提示墙纸保存失败，需解码 V68 `arm64e_x1` chained-fixup GOT 表补齐 `PRSCodableImage`、`PFParallaxAssetResource`（`UTTypeHEIC→UTTypePNG`）及 `_FBSSnapshot`（`kCASnapshotFormatWideGamut`）和 `FigCapturePreloadShaders`（`0x1B074D93C` 内部 block）。
-3. **P2（双平面 `b3a8` 引起的 `27.48 GB / 4.07 s` CPU `memcpy`）**：
-   - 强行关闭 `b3a8` 前**必须**同步定位 V68 `QuartzCore` 的 P3 色域标志位补丁（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 iOS 应用会闪退。
-4. **架构上限说明（坦诚告知用户）**：
+1. **P0（v17 目标：一次性修完后置相机 + 前后置内外屏方向 + 墙纸保存 + 启动相机着色器预编译）**：
+   - 通过 `probe_v68_v17.py` 读取小米 18 Fold 全部 Camera2 `SENSOR_ORIENTATION`、`V68/AVCaptureSession.plist` 前后置差异键，以及 `arm64e_x1` 低 32 位 GOT 匹配的 `PRSCodableImage` / `PFParallaxAssetResource` / `_FBSSnapshot` / `FigCapturePreloadShaders` 精确地址。
+2. **P1（双平面 `b3a8` 引起的内屏 `2×` 拷贝带宽）**：
+   - 外屏实测 `60 fps / 3.2 ms` 再次证明：缩小内屏 `b3a8` 双平面拷贝是内屏逼近外屏流畅度的最大杠杆（强行关闭 `b3a8` 前仍需同步定位 V68 `QuartzCore` P3 色域标志位补丁）。
+3. **架构上限说明（坦诚告知用户）**：
    - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
-   - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v13b/v14` 最高已达 `60.4–61.4 fps`）。
+   - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v16` 外屏已实测 `60 fps`）。
