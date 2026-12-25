@@ -92,6 +92,12 @@ var launchdDisabledLabels = []string{
 	"com.apple.driverkitd",
 	"com.apple.appleh13camerad",
 	"com.apple.dietappleh13camerad",
+	"com.apple.appleh16camerad",
+	"com.apple.dietappleh16camerad",
+	"com.apple.dietapplecamerad",
+	"com.apple.cameraispd",
+	"com.apple.restorecameraispd",
+	"com.apple.realitycamerad",
 	"com.apple.uarpassetmanagerd",
 	"com.apple.uarpd",
 	"com.apple.uarphidd",
@@ -586,7 +592,7 @@ func launchdPruneStamp(root string) string {
 		base += "-noapp"
 	}
 	if isDuo(root) {
-		base += "-duo2"
+		base += "-duo3"
 	}
 	return base + "\n"
 }

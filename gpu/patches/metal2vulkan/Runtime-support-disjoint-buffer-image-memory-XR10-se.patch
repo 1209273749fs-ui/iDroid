@@ -2,15 +2,15 @@ From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
 Date: Thu, 24 Dec 2026 08:38:59 +0000
 Subject: [PATCH] Runtime: support disjoint buffer/image memory, XR10
- second-plane blits, and Mali-G2 host import
+ second-plane blits, and Mali-G2 mt=12 host+image import
 
 ---
  crates/metal2vulkan-runtime/src/blit.rs       | 223 ++++++++++++++++++
- crates/metal2vulkan-runtime/src/device.rs     |  35 +++
- crates/metal2vulkan-runtime/src/import.rs     |  16 +-
- .../metal2vulkan-runtime/src/tests/import.rs  |   9 +
+ crates/metal2vulkan-runtime/src/device.rs     |  36 +++
+ crates/metal2vulkan-runtime/src/import.rs     |  28 ++-
+ .../metal2vulkan-runtime/src/tests/import.rs  |  26 +-
  crates/metal2vulkan-runtime/src/texture.rs    |  24 +-
- 5 files changed, 304 insertions(+), 3 deletions(-)
+ 5 files changed, 328 insertions(+), 9 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/blit.rs b/crates/metal2vulkan-runtime/src/blit.rs
 index 8266a0f7d539ae337b05fefb73a85968306e4a94..7710eedb615be8b2a699c7b24e2d50e18a43b3f2 100644
@@ -247,7 +247,7 @@ index 8266a0f7d539ae337b05fefb73a85968306e4a94..7710eedb615be8b2a699c7b24e2d50e1
      /// `source_offset` in `source` to `destination_offset` in `destination`, one
      /// `vkCmdCopyBuffer` region between the bytes shaders reach (a Managed buffer's device copy,
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b769a632ee 100644
+index 5b0bf96415df9f3d97f3c761776510e90288a19b..02d9e31afdabc3719bb3a47bb2f8669d2bb967cd 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -281,6 +281,9 @@ pub(crate) struct Core {
@@ -260,7 +260,7 @@ index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b7
      unified_memory: bool,
      /// Whether the device needs the Adreno 840 FlexRender two-subpass own-inputs workaround
      /// (`VK_DRIVER_ID_QUALCOMM_PROPRIETARY`).
-@@ -1348,6 +1351,37 @@ impl Device {
+@@ -1348,6 +1351,38 @@ impl Device {
              })
              .fold(0, |bits, (index, _)| bits | 1 << index);
          let lazily_allocated = crate::texture::lazily_allocated_memory_types(&capabilities.memory);
@@ -290,6 +290,7 @@ index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b7
 +        let image_memory_bits = probe_needs.memory_requirements.memory_type_bits;
 +        let disjoint_image_memory = image_memory_bits & (1 << memory_types.private) == 0;
 +        if disjoint_image_memory {
++            imports.disjoint_image_bits = image_memory_bits;
 +            eprintln!(
 +                "metal2vulkan: device: disjoint buffer/image memory types (private={}, shared={}, img_bits={:#x})",
 +                memory_types.private, memory_types.shared, image_memory_bits
@@ -298,7 +299,7 @@ index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b7
  
          let work = Work::new();
          let alignment = memory::buffer_alignment(&device);
-@@ -1379,6 +1413,7 @@ impl Device {
+@@ -1379,6 +1414,7 @@ impl Device {
              coherence,
              device_local,
              lazily_allocated,
@@ -307,10 +308,37 @@ index 5b0bf96415df9f3d97f3c761776510e90288a19b..e630898671191a11d8e9363e9faca3b7
              adreno_two_subpasses,
              rebinds_arrays,
 diff --git a/crates/metal2vulkan-runtime/src/import.rs b/crates/metal2vulkan-runtime/src/import.rs
-index 089abbd6960ef1cd56573f7efdf600f20fad9746..060d0b5fc32eccdf2a513899d7536961ccad11a9 100644
+index 089abbd6960ef1cd56573f7efdf600f20fad9746..a955722e7ef2c8b53cee82e221f7937122694627 100644
 --- a/crates/metal2vulkan-runtime/src/import.rs
 +++ b/crates/metal2vulkan-runtime/src/import.rs
-@@ -729,7 +729,21 @@ pub(crate) fn host_type_for(
+@@ -99,6 +99,10 @@ pub(crate) struct Imports {
+     /// in-place via `vkMapMemory` and maintained by `Coherence` (gated in `device.rs` to
+     /// aarch64 Android PIPT caches + ARM proprietary Mali driver with active Shared coherence).
+     pub(crate) non_coherent_host_import: bool,
++    /// When the device has disjoint buffer/image memory types (e.g. Mali-G2-Ultra-NX where
++    /// buffers list 0x4100 and images list 0x1040), the image memoryTypeBits so host imports
++    /// can select the shared HOST_CACHED type accepted by both buffers and linear images.
++    pub(crate) disjoint_image_bits: u32,
+     /// What the dma-buf rule reads of the device's memory types ([`dma_buf_type`]).
+     #[cfg(unix)]
+     pub(crate) dma_buf_types: DmaBufTypes,
+@@ -223,6 +227,7 @@ impl Imports {
+             host_visible,
+             host_cached,
+             non_coherent_host_import,
++            disjoint_image_bits: 0,
+             #[cfg(unix)]
+             dma_buf_types,
+         }
+@@ -716,6 +721,7 @@ pub(crate) fn host_type_for(
+     coherent: u32,
+     host_visible: u32,
+     host_cached: u32,
++    disjoint_image_bits: u32,
+     allow_non_coherent: bool,
+ ) -> Option<(u32, bool)> {
+     if let Some(index) = host_type(offered, listed, coherent) {
+@@ -729,7 +735,26 @@ pub(crate) fn host_type_for(
          return Some((cached.trailing_zeros(), true));
      }
      let visible = offered & listed & host_visible;
@@ -318,12 +346,17 @@ index 089abbd6960ef1cd56573f7efdf600f20fad9746..060d0b5fc32eccdf2a513899d7536961
 +    if visible != 0 {
 +        return Some((visible.trailing_zeros(), true));
 +    }
-+    // Mali-G2-Ultra-NX (avalon r56p0) reports host pointer type bit 1 (0x2, HOST_CACHED)
-+    // while buffers with TRANSFER/SSBO/TEXEL usage report memoryTypeBits 0x4100 (bits 8 & 14,
-+    // where bit 14 is the matching HOST_CACHED type on the same heap). Hardware probing on
-+    // XRING O3 confirmed vkAllocateMemory + vkBindBufferMemory + vkMapMemory + BDA + GPU copy
-+    // succeed on bit 14; `memory::import` still dynamically verifies in-place vkMapMemory.
++    // Mali-G2-Ultra-NX (avalon r56p0) reports host pointer type bit 1 (0x2, HOST_CACHED),
++    // buffers with TRANSFER/SSBO/TEXEL list 0x4100 (bits 8 & 14), and linear/optimal images
++    // list 0x1040 (bits 6 & 12, where bit 12 is HOST_CACHED on the same heap). Hardware probing
++    // on XRING O3 confirmed bit 12 passes vkAllocateMemory + vkMapMemory(same_ptr) +
++    // vkBindBufferMemory(0x201ff) + GPU vkCmdCopyBuffer AND vkBindImageMemory(LINEAR) + GPU
++    // vkCmdCopyImageToBuffer, eliminating OverCause::ImageMemory copies over imported buffers.
 +    if offered & host_visible & host_cached != 0 {
++        let image_cached = disjoint_image_bits & host_visible & host_cached;
++        if image_cached != 0 {
++            return Some((image_cached.trailing_zeros(), true));
++        }
 +        let domain_cached = listed & host_visible & host_cached;
 +        if domain_cached != 0 {
 +            return Some((domain_cached.trailing_zeros(), true));
@@ -333,22 +366,68 @@ index 089abbd6960ef1cd56573f7efdf600f20fad9746..060d0b5fc32eccdf2a513899d7536961
  }
  
  impl Device {
+@@ -1180,6 +1205,7 @@ impl Device {
+             core.imports.coherent,
+             core.imports.host_visible,
+             core.imports.host_cached,
++            core.imports.disjoint_image_bits,
+             core.imports.non_coherent_host_import,
+         )
+         .ok_or(Error::Limit(Limit::ImportType {
 diff --git a/crates/metal2vulkan-runtime/src/tests/import.rs b/crates/metal2vulkan-runtime/src/tests/import.rs
-index 5f65fb6ca58acce11c4b9c9f88c4d379b108f8e6..e4a24a27d901cc8959f933bae12f7fe6d89781b3 100644
+index 5f65fb6ca58acce11c4b9c9f88c4d379b108f8e6..3e8668aa699666bb2f2add06c5714e8c32e20f11 100644
 --- a/crates/metal2vulkan-runtime/src/tests/import.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/import.rs
-@@ -345,6 +345,15 @@ fn host_memory_falls_back_to_non_coherent_when_coherence_is_active() {
-         host_type_for(0b1000, 0b1111, 0b001, 0b111, 0b100, true),
+@@ -318,33 +318,47 @@ fn host_memory_falls_back_to_non_coherent_when_coherence_is_active() {
+     // Mali-G715 layout: type 0 = DEV|HVIS|HCOH, type 1 = DEV|HVIS|HCACH (offered = 0b10, listed = 0b11).
+     let (coherent, host_visible, host_cached) = (0b01, 0b11, 0b10);
+     assert_eq!(
+-        host_type_for(0b10, 0b11, coherent, host_visible, host_cached, false),
++        host_type_for(0b10, 0b11, coherent, host_visible, host_cached, 0, false),
          None
      );
-+    // Mali-G2-Ultra-NX layout: offered = 0x2 (mt=1 HOST_CACHED), listed = 0x4100 (mt=8 COH, mt=14 CACHED).
+     assert_eq!(
+-        host_type_for(0b10, 0b11, coherent, host_visible, host_cached, true),
++        host_type_for(0b10, 0b11, coherent, host_visible, host_cached, 0, true),
+         Some((1, true))
+     );
+     // When both coherent (type 0) and non-coherent cached (type 1) are offered, coherent wins.
+     assert_eq!(
+-        host_type_for(0b11, 0b11, coherent, host_visible, host_cached, true),
++        host_type_for(0b11, 0b11, coherent, host_visible, host_cached, 0, true),
+         Some((0, false))
+     );
+     // When both uncached non-coherent (type 1) and cached non-coherent (type 2) are offered, cached wins.
+     assert_eq!(
+-        host_type_for(0b110, 0b111, 0b001, 0b111, 0b100, true),
++        host_type_for(0b110, 0b111, 0b001, 0b111, 0b100, 0, true),
+         Some((2, true))
+     );
+     // Falls back to uncached host-visible if no cached type is offered.
+     assert_eq!(
+-        host_type_for(0b010, 0b111, 0b001, 0b111, 0b100, true),
++        host_type_for(0b010, 0b111, 0b001, 0b111, 0b100, 0, true),
+         Some((1, true))
+     );
+     // Never picks a non-host-visible type.
+     assert_eq!(
+-        host_type_for(0b1000, 0b1111, 0b001, 0b111, 0b100, true),
++        host_type_for(0b1000, 0b1111, 0b001, 0b111, 0b100, 0, true),
+         None
+     );
++    // Mali-G2-Ultra-NX layout: offered = 0x2 (mt=1 HOST_CACHED), listed = 0x4100 (mt=8 COH, mt=14 CACHED),
++    // disjoint_image_bits = 0x1040 (mt=6 COH, mt=12 CACHED).
 +    assert_eq!(
-+        host_type_for(0x2, 0x4100, 0x101, 0x4103, 0x4002, false),
++        host_type_for(0x2, 0x4100, 0x141, 0x5143, 0x5002, 0x1040, false),
 +        None
 +    );
 +    assert_eq!(
-+        host_type_for(0x2, 0x4100, 0x101, 0x4103, 0x4002, true),
++        host_type_for(0x2, 0x4100, 0x141, 0x5143, 0x5002, 0, true),
 +        Some((14, true))
++    );
++    assert_eq!(
++        host_type_for(0x2, 0x4100, 0x141, 0x5143, 0x5002, 0x1040, true),
++        Some((12, true))
 +    );
  }
  
