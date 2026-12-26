@@ -108,6 +108,49 @@ public final class CameraYuvTest {
         if (frame[w * h + w + 7] != 99) throw new AssertionError("fallback Cr");
     }
 
+    private static void referenceFitted(byte[] expected, int at, int step, ByteBuffer src, int w, int h,
+                                        int row, int pixel, int wireRotation, int liveRotation) {
+        boolean wireSwap = wireRotation == 90 || wireRotation == 270;
+        int ow = wireSwap ? h : w, oh = wireSwap ? w : h;
+        boolean liveSwap = liveRotation == 90 || liveRotation == 270;
+        int rw = liveSwap ? h : w, rh = liveSwap ? w : h;
+        int cropW = rw, cropH = rh;
+        if ((long) rw * oh > (long) rh * ow) cropW = Math.max(1, (int) ((long) rh * ow / oh));
+        else if ((long) rw * oh < (long) rh * ow) cropH = Math.max(1, (int) ((long) rw * oh / ow));
+        int cropX = (rw - cropW) / 2, cropY = (rh - cropH) / 2;
+        for (int oy = 0; oy < oh; oy++) {
+            int ry = cropY + (int) ((long) oy * cropH / oh);
+            for (int ox = 0; ox < ow; ox++) {
+                int rx = cropX + (int) ((long) ox * cropW / ow);
+                int sx = liveSwap ? ry : rx, sy = liveSwap ? rx : ry;
+                if (liveRotation == 180 || liveRotation == 270) sx = w - 1 - sx;
+                if (liveRotation == 90 || liveRotation == 180) sy = h - 1 - sy;
+                expected[at] = src.get(src.position() + sy * row + sx * pixel);
+                at += step;
+            }
+        }
+    }
+
+    private static void checkFitted(int w, int h, int wireRotation, int liveRotation, int pad, int pixel) {
+        int yRow = w + pad, uRow = w / 2 * pixel + pad, vRow = uRow + 3;
+        ByteBuffer y = plane(samples(5 + h * yRow), 5, w, h, yRow, 1);
+        ByteBuffer u = plane(samples(8 + h / 2 * uRow), 4, w / 2, h / 2, uRow, pixel);
+        ByteBuffer v = plane(samples(8 + h / 2 * vRow), 4, w / 2, h / 2, vRow, pixel);
+
+        byte[] actual = new byte[HEADER + w * h * 3 / 2 + 5];
+        random.nextBytes(actual);
+        byte[] expected = actual.clone();
+        referenceFitted(expected, HEADER, 1, y, w, h, yRow, 1, wireRotation, liveRotation);
+        referenceFitted(expected, HEADER + w * h, 2, u, w / 2, h / 2, uRow, pixel, wireRotation, liveRotation);
+        referenceFitted(expected, HEADER + w * h + 1, 2, v, w / 2, h / 2, vRow, pixel, wireRotation, liveRotation);
+        CameraYuv converter = new CameraYuv(w, h, wireRotation);
+        converter.copyFitted(actual, HEADER, y.duplicate(), yRow, 1, u.duplicate(), uRow, pixel,
+                v.duplicate(), vRow, pixel, liveRotation);
+        if (!Arrays.equals(expected, actual))
+            throw new AssertionError("copyFitted " + w + "x" + h + " wire=" + wireRotation
+                    + " live=" + liveRotation + " pad=" + pad + " stride=" + pixel);
+    }
+
     public static void main(String[] args) {
         if (args.length == 1) {
             System.load(args[0]);
@@ -122,6 +165,16 @@ public final class CameraYuvTest {
                     for (int stride : new int[]{1, 2, 3}) check(converter, w, h, rotation, pad, stride, 0);
                     check(converter, w, h, rotation, pad, 2, 1);
                     check(converter, w, h, rotation, pad, 2, -1);
+                }
+            }
+        }
+        for (int wireRot : new int[]{0, 90, 180, 270}) {
+            for (int liveRot : new int[]{0, 90, 180, 270}) {
+                for (int[] size : new int[][]{{18, 14}, {34, 38}, {160, 120}}) {
+                    for (int pad : new int[]{0, 7}) {
+                        for (int stride : new int[]{1, 2, 3})
+                            checkFitted(size[0], size[1], wireRot, liveRot, pad, stride);
+                    }
                 }
             }
         }

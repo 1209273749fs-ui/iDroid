@@ -99,4 +99,4 @@ Enable-RGB10_420_2P-sampling-in-plane_formats.patch
 Runtime-respect-the-sampled-slice-of-a-render-target.patch
 Runtime-support-disjoint-buffer-image-memory-XR10-se.patch
 Skip-Keep-Restore-on-aarch64-Android-ARM-Mali-linear.patch
-Mali-G2-allow-in-place-COLOR_ATTACHMENT-on-DRM_FORMA.patch
+Mali-G2-defer-host-import-frees-until-in-flight-GPU-.patch

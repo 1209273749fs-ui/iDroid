@@ -9,6 +9,9 @@ final class CameraYuv {
     private static final int ROWS = 16;
     private final int width, height, rotation;
     private final byte[] scratch;
+    private int fitRotation = -1;
+    private int[] fitYRx, fitYRy, fitCRx, fitCRy;
+    private byte[] fitBuf;
 
     CameraYuv(int width, int height, int rotation) {
         this.width = width;
@@ -26,6 +29,102 @@ final class CameraYuv {
         } else {
             plane(u, uRow, uPixel, dst, uv, width / 2, height / 2, 2);
             plane(v, vRow, vPixel, dst, uv + 1, width / 2, height / 2, 2);
+        }
+    }
+
+    // Rotate by liveRotation and aspect-preservingly center-crop into the already-negotiated wire
+    // dimensions (derived from this.rotation), so folding/unfolding a foldable mid-stream stays
+    // upright without closing the guest camera socket.
+    void copyFitted(byte[] dst, int start, ByteBuffer y, int yRow, int yPixel,
+                    ByteBuffer u, int uRow, int uPixel, ByteBuffer v, int vRow, int vPixel,
+                    int liveRotation) {
+        if (liveRotation == rotation) {
+            copy(dst, start, y, yRow, yPixel, u, uRow, uPixel, v, vRow, vPixel);
+            return;
+        }
+        boolean wireSwap = rotation == 90 || rotation == 270;
+        int outW = wireSwap ? height : width;
+        int outH = wireSwap ? width : height;
+        ensureFitMaps(outW, outH, liveRotation);
+        int uv = start + outW * outH;
+        planeFitted(y, yRow, yPixel, dst, start, width, height, outW, outH, 1, liveRotation, fitYRx, fitYRy);
+        planeFitted(u, uRow, uPixel, dst, uv, width / 2, height / 2, outW / 2, outH / 2, 2, liveRotation, fitCRx, fitCRy);
+        planeFitted(v, vRow, vPixel, dst, uv + 1, width / 2, height / 2, outW / 2, outH / 2, 2, liveRotation, fitCRx, fitCRy);
+    }
+
+    private void ensureFitMaps(int outW, int outH, int liveRotation) {
+        if (fitRotation == liveRotation && fitYRx != null) return;
+        boolean liveSwap = liveRotation == 90 || liveRotation == 270;
+        int rotW = liveSwap ? height : width;
+        int rotH = liveSwap ? width : height;
+        fitYRx = new int[outW];
+        fitYRy = new int[outH];
+        buildFitAxisMaps(rotW, rotH, outW, outH, fitYRx, fitYRy);
+        fitCRx = new int[outW / 2];
+        fitCRy = new int[outH / 2];
+        buildFitAxisMaps(rotW / 2, rotH / 2, outW / 2, outH / 2, fitCRx, fitCRy);
+        fitRotation = liveRotation;
+    }
+
+    private static void buildFitAxisMaps(int rotW, int rotH, int outW, int outH, int[] rxMap, int[] ryMap) {
+        int cropW = rotW, cropH = rotH;
+        if ((long) rotW * outH > (long) rotH * outW) {
+            cropW = Math.max(1, (int) ((long) rotH * outW / outH));
+        } else if ((long) rotW * outH < (long) rotH * outW) {
+            cropH = Math.max(1, (int) ((long) rotW * outH / outW));
+        }
+        int cropX = (rotW - cropW) / 2;
+        int cropY = (rotH - cropH) / 2;
+        for (int ox = 0; ox < outW; ox++) rxMap[ox] = cropX + (int) ((long) ox * cropW / outW);
+        for (int oy = 0; oy < outH; oy++) ryMap[oy] = cropY + (int) ((long) oy * cropH / outH);
+    }
+
+    private void planeFitted(ByteBuffer src, int row, int pixel, byte[] dst, int at,
+                             int w, int h, int ow, int oh, int step, int liveRotation,
+                             int[] rxMap, int[] ryMap) {
+        int first = src.position();
+        int rowCount = (w - 1) * pixel + 1;
+        int needed = rowCount * h;
+        if (fitBuf == null || fitBuf.length < needed) fitBuf = new byte[needed];
+        if (row == rowCount) {
+            src.position(first);
+            src.get(fitBuf, 0, needed);
+        } else {
+            for (int y = 0; y < h; y++) {
+                src.position(first + y * row);
+                src.get(fitBuf, y * rowCount, rowCount);
+            }
+        }
+        int out = at;
+        switch (liveRotation) {
+            case 90:
+                for (int oy = 0; oy < oh; oy++) {
+                    int colOff = ryMap[oy] * pixel;
+                    for (int ox = 0; ox < ow; ox++, out += step)
+                        dst[out] = fitBuf[(h - 1 - rxMap[ox]) * rowCount + colOff];
+                }
+                break;
+            case 180:
+                for (int oy = 0; oy < oh; oy++) {
+                    int rowBase = (h - 1 - ryMap[oy]) * rowCount;
+                    for (int ox = 0; ox < ow; ox++, out += step)
+                        dst[out] = fitBuf[rowBase + (w - 1 - rxMap[ox]) * pixel];
+                }
+                break;
+            case 270:
+                for (int oy = 0; oy < oh; oy++) {
+                    int colOff = (w - 1 - ryMap[oy]) * pixel;
+                    for (int ox = 0; ox < ow; ox++, out += step)
+                        dst[out] = fitBuf[rxMap[ox] * rowCount + colOff];
+                }
+                break;
+            default: // 0
+                for (int oy = 0; oy < oh; oy++) {
+                    int rowBase = ryMap[oy] * rowCount;
+                    for (int ox = 0; ox < ow; ox++, out += step)
+                        dst[out] = fitBuf[rowBase + rxMap[ox] * pixel];
+                }
+                break;
         }
     }
 

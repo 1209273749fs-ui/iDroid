@@ -1,15 +1,13 @@
 From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
 From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
 Date: Sat, 26 Dec 2026 02:44:17 +0000
-Subject: [PATCH] Mali-G2: allow in-place COLOR_ATTACHMENT on
- DRM_FORMAT_MOD_LINEAR host imports and defer host-import frees until
- in-flight GPU work retires
+Subject: [PATCH] Mali-G2: defer host-import frees until in-flight GPU work
+ retires
 
 ---
- crates/metal2vulkan-runtime/src/memory.rs  | 26 +++++++++--
- crates/metal2vulkan-runtime/src/submit.rs  | 12 ++++++
- crates/metal2vulkan-runtime/src/texture.rs | 50 ++++++++++++++++------
- 3 files changed, 73 insertions(+), 15 deletions(-)
+ crates/metal2vulkan-runtime/src/memory.rs | 26 ++++++++++++++++++++---
+ crates/metal2vulkan-runtime/src/submit.rs | 12 +++++++++++
+ 2 files changed, 35 insertions(+), 3 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
 index 7d759863265a4ba6743ccec091628f70bd4478c6..b8c0f37da68c5b3a893fec98b9700b9e8cb32357 100644
@@ -108,85 +106,3 @@ index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d
              drop(state);
              submit(core, (earlier, value), None, uploads, Batch::empty());
              state = work.lock();
-diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 7ae22de1cd0274b7a0f94e3a28703d1934d82157..227592f7fa946260dd498b6bfe54ed3faa97d94f 100644
---- a/crates/metal2vulkan-runtime/src/texture.rs
-+++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -4037,7 +4037,11 @@ fn check_over(
-             Laid::HostMemory {
-                 memory_type,
-                 explicit: false,
--            } => explicit_host_usage_allowed(plan.linear_usage()).then_some(Laid::HostMemory {
-+            } => explicit_host_usage_allowed(
-+                plan.linear_usage(),
-+                core.disjoint_image_memory && core.host_linear_preserves_undefined,
-+            )
-+            .then_some(Laid::HostMemory {
-                 memory_type,
-                 explicit: true,
-             }),
-@@ -4419,12 +4423,18 @@ enum Laid {
- }
- 
- /// Whether a host-memory texture's `linear_usage` is eligible for the explicit
--/// `DRM_FORMAT_MOD_LINEAR` in-place fallback ([`check_over`]). Render-target and storage usages
--/// are excluded so drivers that advertise `COLOR_ATTACHMENT` or `STORAGE` on
--/// `DRM_FORMAT_MOD_LINEAR` keep rendered and shader-written surfaces in optimal device-local
--/// memory rather than uncompressed linear host-memory imports.
--fn explicit_host_usage_allowed(usage: vk::ImageUsageFlags) -> bool {
--    !usage.intersects(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE)
-+/// `DRM_FORMAT_MOD_LINEAR` in-place fallback ([`check_over`]). Storage usages are always excluded;
-+/// render-target usages (`COLOR_ATTACHMENT`) are excluded by default unless the device opts in
-+/// (`allow_color_attachment`, used on Mali-G2 unified memory where `LINEAR` + `HOST_ALLOCATION_EXT`
-+/// is refused but `DRM_FORMAT_MOD_LINEAR` + `COLOR_ATTACHMENT` binds in place and avoids 22+ MiB
-+/// per-frame `OverCause::HostMemory` framebuffer copies).
-+fn explicit_host_usage_allowed(usage: vk::ImageUsageFlags, allow_color_attachment: bool) -> bool {
-+    let disallowed = if allow_color_attachment {
-+        vk::ImageUsageFlags::STORAGE
-+    } else {
-+        vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE
-+    };
-+    !usage.intersects(disallowed)
- }
- 
- impl Laid {
-@@ -12690,18 +12700,34 @@ mod explicit_in_block_tests {
-         let sampled = vk::ImageUsageFlags::SAMPLED
-             | vk::ImageUsageFlags::TRANSFER_SRC
-             | vk::ImageUsageFlags::TRANSFER_DST;
--        assert!(explicit_host_usage_allowed(sampled));
-+        assert!(explicit_host_usage_allowed(sampled, false));
-         assert!(explicit_host_usage_allowed(
--            vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST
-+            vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST,
-+            false
-+        ));
-+        assert!(!explicit_host_usage_allowed(
-+            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT,
-+            false
-+        ));
-+        assert!(explicit_host_usage_allowed(
-+            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT,
-+            true
-+        ));
-+        assert!(!explicit_host_usage_allowed(
-+            sampled | vk::ImageUsageFlags::STORAGE,
-+            false
-         ));
-         assert!(!explicit_host_usage_allowed(
--            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT
-+            sampled | vk::ImageUsageFlags::STORAGE,
-+            true
-         ));
-         assert!(!explicit_host_usage_allowed(
--            sampled | vk::ImageUsageFlags::STORAGE
-+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE,
-+            false
-         ));
-         assert!(!explicit_host_usage_allowed(
--            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE
-+            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE,
-+            true
-         ));
-     }
- }

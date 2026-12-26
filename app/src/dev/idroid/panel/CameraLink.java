@@ -23,6 +23,7 @@ import android.net.LocalSocketAddress;
 import android.os.Build;
 import android.os.Handler;
 import android.os.HandlerThread;
+import android.os.SystemClock;
 import android.util.Log;
 import android.view.Surface;
 import java.io.Closeable;
@@ -105,6 +106,20 @@ final class CameraLink implements Closeable {
     /** The name the guest's ultrawide lens has in the capabilities and the D27 profile. */
     static final String ULTRA_WIDE = "Back Ultra Wide Camera";
     private int copyRotation;
+    private int duoAltRotation;
+    private boolean duoLiveFold;
+    private volatile boolean duoInnerNow;
+    private long lastDisplayCheckMs;
+    private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
+        @Override public void onDisplayAdded(int displayId) {}
+        @Override public void onDisplayRemoved(int displayId) {}
+        @Override public void onDisplayChanged(int displayId) {
+            if (displayId == Display.DEFAULT_DISPLAY) {
+                duoInnerNow = isDuoInnerDisplay(activity);
+                lastDisplayCheckMs = SystemClock.uptimeMillis();
+            }
+        }
+    };
 
     CameraLink(Activity activity) throws IOException {
         this.activity = activity;
@@ -117,6 +132,10 @@ final class CameraLink implements Closeable {
         handler = new Handler(thread.getLooper());
         CameraManager manager = activity.getSystemService(CameraManager.class);
         if (manager != null) manager.registerAvailabilityCallback(availability, handler);
+        DisplayManager dm = activity.getSystemService(DisplayManager.class);
+        duoInnerNow = isDuoInnerDisplay(activity);
+        lastDisplayCheckMs = SystemClock.uptimeMillis();
+        if (dm != null) dm.registerDisplayListener(displayListener, handler);
         socketThread.start();
         sender = new Handler(socketThread.getLooper());
         new Thread(this::serve, "camera-link").start();
@@ -234,25 +253,35 @@ final class CameraLink implements Closeable {
                 Integer mount = info.get(CameraCharacteristics.SENSOR_ORIENTATION);
                 int degrees = mount == null ? 0 : (mount + 270) % 360;
                 boolean duo = Device.current(activity) == Device.DUO;
+                boolean currentInner = duo && isDuoInnerDisplay(activity);
+                if (duo) {
+                    duoInnerNow = currentInner;
+                    lastDisplayCheckMs = SystemClock.uptimeMillis();
+                }
                 boolean duoInner = duo && (client.sentDuoInner != null
-                        ? client.sentDuoInner : isDuoInnerDisplay(activity));
+                        ? client.sentDuoInner : currentInner);
+                int altDegrees = degrees;
                 if (duo) {
                     // Verified on Xiaomi 18 Fold (lhasa, back mount=90, front mount=270):
-                    // - Outer Front: degrees=0 (verified upright in v17)
-                    // - Outer Back:  degrees=0 (v17 stale 270 was 90 deg CCW -> 0 is upright)
-                    // - Inner Front: degrees=270 (v17 90 was 180 deg upside-down -> 270 is upright)
-                    // - Inner Back:  degrees=90  (v17 270 was 180 deg upside-down -> 90 is upright)
+                    // - Outer Front: degrees=0 (verified upright in v17 & v18)
+                    // - Outer Back:  degrees=0 (verified upright in v18 & v19)
+                    // - Inner Front: degrees=270 (verified upright in v18 & v19)
+                    // - Inner Back:  degrees=90  (verified upright in v18 & v19)
                     if (client.front) degrees = (degrees + 180) % 360;
-                    if (duoInner) degrees = (degrees + (client.front ? 270 : 90)) % 360;
+                    int innerDegrees = (degrees + (client.front ? 270 : 90)) % 360;
+                    int outerDegrees = degrees;
+                    degrees = duoInner ? innerDegrees : outerDegrees;
+                    altDegrees = duoInner ? outerDegrees : innerDegrees;
                     if (client.sentDuoInner == null) client.sentDuoInner = duoInner;
                 }
-                Integer rotation = (duo && (degrees == 90 || degrees == 270))
-                        ? null : scalerRotation(info, degrees);
+                final int altSoftwareRotation = altDegrees;
+                Integer rotation = duo ? null : scalerRotation(info, degrees);
                 int softwareRotation = rotation != null && rotation != CaptureRequest.SCALER_ROTATE_AND_CROP_NONE
                         ? 0 : degrees;
                 if (duo) {
                     Log.i("iDroidCamera", "Duo open id=" + source.id + " front=" + client.front
-                            + " inner=" + duoInner + " mount=" + mount + " deg=" + degrees
+                            + " inner=" + duoInner + " nowInner=" + currentInner
+                            + " mount=" + mount + " deg=" + degrees + " altDeg=" + altSoftwareRotation
                             + " swRot=" + softwareRotation);
                 }
                 manager.openCamera(source.id, new CameraDevice.StateCallback() {
@@ -265,6 +294,8 @@ final class CameraLink implements Closeable {
                         cameraRotation = rotation;
                         zoomRatio = source.zoom;
                         copyRotation = softwareRotation;
+                        duoAltRotation = altSoftwareRotation;
+                        duoLiveFold = duo;
                         startPreview(client, source);
                     }
                     @Override public void onDisconnected(CameraDevice device) {
@@ -638,8 +669,19 @@ final class CameraLink implements Closeable {
         configureSession(client);
     }
 
+    private boolean currentDuoInner() {
+        long now = SystemClock.uptimeMillis();
+        if (now - lastDisplayCheckMs >= 250) {
+            duoInnerNow = isDuoInnerDisplay(activity);
+            lastDisplayCheckMs = now;
+        }
+        return duoInnerNow;
+    }
+
     private ImageReader makeReader(Client client, OutputStream out, Size size, int tag) {
         int width = size.getWidth(), height = size.getHeight(), rotation = copyRotation;
+        final boolean liveFold = duoLiveFold;
+        final int altRotation = duoAltRotation;
         int payload = 1 + Long.BYTES;
         byte[] frame = new byte[payload + width * height * 3 / 2];
         CameraYuv yuv = new CameraYuv(width, height, rotation);
@@ -652,6 +694,7 @@ final class CameraLink implements Closeable {
             private boolean sending;
             private Image pending;
             private boolean shotAtAcquisition;
+            private int lastLiveRotation = rotation;
 
             @Override public void onImageAvailable(ImageReader source) {
                 if (current != client || (source != reader && source != stillReader)) return;
@@ -676,10 +719,28 @@ final class CameraLink implements Closeable {
                     header.putLong(1, image.getTimestamp());
                     Image.Plane[] planes = image.getPlanes();
                     Image.Plane y = planes[0], u = planes[1], v = planes[2];
-                    yuv.copy(frame, payload,
-                            y.getBuffer(), y.getRowStride(), y.getPixelStride(),
-                            u.getBuffer(), u.getRowStride(), u.getPixelStride(),
-                            v.getBuffer(), v.getRowStride(), v.getPixelStride());
+                    int liveRotation = rotation;
+                    if (liveFold && client.sentDuoInner != null) {
+                        boolean innerNow = currentDuoInner();
+                        if (innerNow != client.sentDuoInner) liveRotation = altRotation;
+                        if (liveRotation != lastLiveRotation) {
+                            lastLiveRotation = liveRotation;
+                            Log.i("iDroidCamera", "Duo live fold tag=" + tag + " inner=" + innerNow
+                                    + " liveRot=" + liveRotation + " wireRot=" + rotation);
+                        }
+                    }
+                    if (liveRotation == rotation) {
+                        yuv.copy(frame, payload,
+                                y.getBuffer(), y.getRowStride(), y.getPixelStride(),
+                                u.getBuffer(), u.getRowStride(), u.getPixelStride(),
+                                v.getBuffer(), v.getRowStride(), v.getPixelStride());
+                    } else {
+                        yuv.copyFitted(frame, payload,
+                                y.getBuffer(), y.getRowStride(), y.getPixelStride(),
+                                u.getBuffer(), u.getRowStride(), u.getPixelStride(),
+                                v.getBuffer(), v.getRowStride(), v.getPixelStride(),
+                                liveRotation);
+                    }
                     if (tag == 0) {
                         frame[0] = 0;
                         if (shotAtAcquisition) {
@@ -819,6 +880,8 @@ final class CameraLink implements Closeable {
         path.delete();
         CameraManager manager = activity.getSystemService(CameraManager.class);
         if (manager != null) manager.unregisterAvailabilityCallback(availability);
+        DisplayManager dm = activity.getSystemService(DisplayManager.class);
+        if (dm != null) dm.unregisterDisplayListener(displayListener);
         releaseNow();
         thread.quitSafely();
         socketThread.quitSafely();

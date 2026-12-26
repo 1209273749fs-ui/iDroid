@@ -72,3 +72,15 @@
   - **禁止**通过篡改全局 `arm-io/soc-generation="H10\0"` 欺骗整个 iOS（会伤及相机与 MobileGestalt）；
   - 正确路线（`v21`）：**恢复原生 `soc-generation="H19\0"`**，改在 V68 `QuartzCore` 内精准定点补丁 `b3a8 → BGRA` 判定，同时补齐 V68 `_FBSSnapshot` + `PRSCodableImage` + `PFParallaxAssetResource`（`UTTypePNG`）彻底消灭 PosterBoard 死循环与墙纸保存失败。
 
+---
+
+## 9. 在 Mali-G2 上放开 `DRM_FORMAT_MOD_LINEAR` + `HOST_ALLOCATION_EXT` 用于 `COLOR_ATTACHMENT`（丧失 AFBC 压缩，反致功耗与缓存刷新暴涨）
+- **尝试内容**：`v22`（`ffd3e92`）在 `metal2vulkan-runtime/src/texture.rs` 放开 `explicit_host_usage_allowed(..., allow_color_attachment=true)`，意图让 Mali-G2 把渲染目标（`COLOR_ATTACHMENT`）也原地绑定到 `mt=12` 线性主机导入内存，以消除 `v21` 的 `69.9 GB` `rt-over-copy-bytes-host-memory`。
+- **实际表现（实机验证，`/tmp/idroid-logs-v22`）**：
+  - `rt-over-copy-bytes-host-memory` 确实从 `69.9 GB` 降到了 `4.06 GB`；
+  - **但带来严重负收益**：渲染目标退化为无压缩线性布局后彻底失去 Mali 硬件 **AFBC 带宽压缩**，导致每次呈现都必须大面积做 CPU/GPU 缓存刷新与失效，`rt-shared-flushed + invalidated` 从 `v21` 的 `203 GB (5.81 s)` 暴涨到 **`388.9 GB (11.29 s CPU)`**，GPU 忙时飙升到 `24–35 s/min`，整机功耗回涨到 `6.5–13.7W`（电池 `45.1°C`），内屏依然仅 `33.7–37.6 fps`。
+  - （同批次另一项改动 `submit.rs`/`memory.rs` 的 `Work::submitted_progress` 延迟释放主机导入块**非常成功**：`VK_ERROR_DEVICE_LOST` 从 `9,064 → 0`，整局进程退出仅 `6` 次，必须保留！）
+- **结论 / 禁令**：
+  - **禁止**再次把 `COLOR_ATTACHMENT` 放到 `DRM_FORMAT_MOD_LINEAR` 主机导入内存中；必须维持 `explicit_host_usage_allowed` 排除 `COLOR_ATTACHMENT | STORAGE`，让渲染目标保留在 Mali 硬件最优 **AFBC** 私有显存中；
+  - 真正压低内屏带宽与拷贝体积的正道（`v23`）：把 iPhone Duo 内屏逻辑分辨率从虚高超采的 `2007×2853`（`5.73M` px）1:1 匹配到小米 18 Fold 物理内屏 **`1668×2370`**（`3.95M` px，直接省掉 **31%** 像素、显存、液态玻璃拷贝与缓存刷新）。
+
