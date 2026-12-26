@@ -107,6 +107,7 @@ void release(uint64_t addr, uint64_t len) {
   munmap(reinterpret_cast<void*>(addr), len);
 }
 }  // namespace vm
+namespace proc { int32_t self_pid() { return getpid(); } }
 namespace ipc {
 uint32_t g_next_port = 0;
 mig::Kobj kobject_of(uint32_t, uint64_t*) { return mig::Kobj::kNone; }
