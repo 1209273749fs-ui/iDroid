@@ -157,6 +157,12 @@ public final class CameraYuvTest {
             nativeAvailable = true;
         }
         separateChroma();
+        for (int rotation : new int[]{90, 270}) {
+            for (int[] size : new int[][]{{1440, 1080}, {2304, 1728}, {4096, 3072}}) {
+                int w = size[0], h = size[1];
+                check(new CameraYuv(w, h, rotation), w, h, rotation, 16, 2, -1);
+            }
+        }
         for (int rotation : new int[]{0, 90, 180, 270}) {
             for (int[] size : new int[][]{{2, 2}, {4, 4}, {18, 14}, {32, 32}, {34, 38}, {640, 480}}) {
                 int w = size[0], h = size[1];

@@ -1299,7 +1299,7 @@ void read_guest_string(uint64_t addr, char* out, size_t cap) {
 // a message, a signature, a backtrace and a second message), where abort(), assertions,
 // the Swift runtime, libdispatch and others put the reason before they stop the process.
 // On a phone the reason is in the crash log; here it is logged with the fault.
-void log_crash_messages() {
+static void log_crash_messages_at(uint64_t pc) {
   const uint64_t base = loader::g_cache.base;
   uint32_t images[2];  // imagesOffset, imagesCount
   if (!base || !read_guest(base + 0x1c0, images, sizeof images) || images[1] > 20000) return;
@@ -1317,6 +1317,18 @@ void log_crash_messages() {
       memcpy(&len, cmds + at + 4, 4);
       if (len < 8 || len > size - at) break;
       if (cmd == 0x19 && len >= 72) {  // LC_SEGMENT_64, its sections after 72 bytes, 80 each
+        if (pc && !strncmp(reinterpret_cast<const char*>(cmds + at + 8), "__TEXT", 16)) {
+          uint64_t start, span;
+          memcpy(&start, cmds + at + 24, 8);
+          memcpy(&span, cmds + at + 32, 8);
+          if (pc >= start && pc - start < span) {
+            char path[256];
+            read_guest_string(base + info.path_offset, path, sizeof path);
+            const char* name = strrchr(path, '/');
+            logf("  crash image %s + %#llx", name ? name + 1 : path, (unsigned long long)(pc - start));
+            pc = 0;
+          }
+        }
         uint32_t nsects;
         memcpy(&nsects, cmds + at + 64, 4);
         for (uint32_t n = 0; n < nsects && 72 + (n + 1) * 80ull <= len; ++n) {
@@ -1340,6 +1352,8 @@ void log_crash_messages() {
     }
   }
 }
+
+void log_crash_messages() { log_crash_messages_at(0); }
 
 namespace {
 
@@ -1613,7 +1627,28 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
          (unsigned long long)(i + 3 < 31 ? m.regs[i + 3] : 0));
   log_guest_frames(m.regs[29]);
   identify_tweak_culprit(m.pc, m.regs[30], m.regs[29]);
-  log_crash_messages();
+  // Journal on 24B91034: check the actual mapped copy of the gamut patch
+  // (tools/fwprep/cache.go). Only report known markers, never journal content.
+  constexpr uint8_t duo_uuid[] = {0xfc, 0x6d, 0x6d, 0x51, 0x39, 0x13, 0x3c, 0x87,
+                                  0x9f, 0x9d, 0xaf, 0xf2, 0xaf, 0xe3, 0xe9, 0x36};
+  if (sig == SIGTRAP && m.pc == 0x1862400d8 && strstr(g_exe_path, "/Journal.app/Journal") &&
+      !memcmp(loader::g_cache.uuid, duo_uuid, sizeof duo_uuid)) {
+    constexpr uint32_t gamut[] = {0xF9415909, 0xB27D0129, 0xF9114E89, 0xD503201F};
+    uint32_t actual[4];
+    const bool mapped = read_guest(0x184363F0C, actual, sizeof actual);
+    bool image = false, icon = false;
+    for (int r = 0; r < 29; ++r) {
+      const uint64_t addr = m.regs[r];
+      if (addr - loader::g_cache.base >= loader::g_cache.size) continue;
+      char text[192];
+      read_guest_string(addr, text, sizeof text);
+      image |= strstr(text, "UIImage") || strstr(text, "image named") || strstr(text, "image resource");
+      icon |= strstr(text, "EmptyJournalIcon") != nullptr;
+    }
+    logf("  Journal: P3 patch=%s image marker=%d icon marker=%d",
+         !mapped ? "unreadable" : !memcmp(actual, gamut, sizeof actual) ? "present" : "different", image, icon);
+  }
+  log_crash_messages_at(m.pc);
 }
 
 // Apple implementation-defined system registers some cache code touches; emulated

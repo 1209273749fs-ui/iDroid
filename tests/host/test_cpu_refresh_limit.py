@@ -42,7 +42,7 @@ class RefreshDefaults {
     }
     public static void main(String[] args) {
         Context c = new Context();
-        assert RefreshMode.current(c) == RefreshMode.HZ60;
+        assert RefreshMode.current(c) == RefreshMode.AUTO;
         for (RefreshMode m : RefreshMode.values()) {
             c.saved = m.name();
             assert RefreshMode.current(c) == m;

@@ -266,7 +266,20 @@ final class CameraYuv {
             }
             for (int x = 0; x < w; x++) {
                 int out = at + dx * x, in = x * pixel;
-                for (int y = 0; y < n; y++, out += dy, in += width) dst[out] = scratch[in];
+                // Quarter turns write adjacent columns. Handle a block of eight
+                // samples per iteration, leaving the short final tile to the tail.
+                int y = 0;
+                for (; y + 7 < n; y += 8, out += 8 * dy, in += 8 * width) {
+                    dst[out] = scratch[in];
+                    dst[out + dy] = scratch[in + width];
+                    dst[out + 2 * dy] = scratch[in + 2 * width];
+                    dst[out + 3 * dy] = scratch[in + 3 * width];
+                    dst[out + 4 * dy] = scratch[in + 4 * width];
+                    dst[out + 5 * dy] = scratch[in + 5 * width];
+                    dst[out + 6 * dy] = scratch[in + 6 * width];
+                    dst[out + 7 * dy] = scratch[in + 7 * width];
+                }
+                for (; y < n; y++, out += dy, in += width) dst[out] = scratch[in];
             }
             at += dy * n;
         }
