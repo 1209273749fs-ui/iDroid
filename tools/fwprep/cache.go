@@ -974,6 +974,20 @@ var duoCodePatches = []codePatch{
 	{addr: 0x184363F0C,
 		expect: []uint32{0xB942B109, 0xB9229A89, 0xB942B509, 0xB9229E89},
 		words:  []uint32{0xF9415909, 0xB27D0129, 0xF9114E89, 0xD503201F}},
+	// QuartzCore (V68AP / 24B91034): the same bit in the copy that apps on the Duo do read.
+	// CADeviceUseDisplayInfoShmem names this device by its product-id, so CA::Display::update
+	// takes the flags from the shared memory that Display::build_display_info_data fills, and
+	// not from get_display_info's reply above. Without the bit there UIKit's gamut stays sRGB,
+	// and UIImage(resource:) ends Journal on EmptyJournalIcon, which its catalogue has for P3
+	// alone. x23 is the data's address + 0x2c8 here:
+	// ldr x8, [x20, #0x2b0] (this word and the next); orr x8, x8, #8; stur x8, [x23, #0x3c]; nop.
+	{addr: 0x1844FEC48,
+		expect: []uint32{0xB942B288, 0xB9030668, 0xB942B688, 0xB9030A68},
+		words:  []uint32{0xF9415A88, 0xB27D0108, 0xF803C2E8, 0xD503201F}},
+	// FrontBoardServices _FBSSnapshot (V68AP / 24B91034): with that gamut it would ask for wide
+	// pictures, which come back transparent (D27's 0x1A88B49DC, above): cset w2, eq for
+	// kCASnapshotFormatWideGamut -> mov w2, #0.
+	{addr: 0x1A7C6C770, expect: []uint32{0x1A9F17E2}, words: []uint32{0x52800002}},
 	// PosterBoardServices PRSCodableImage (V68AP / 24B91034, subcache .17): use UTTypePNG
 	// (0x1E0BD01F8) instead of UTTypeHEIC (0x1E0BD0320) so photo wallpapers & poster snapshots
 	// do not fail HEVC encode (-12782) ("Unable to Save Wallpaper" + PosterBoard retry loop).
@@ -1662,7 +1676,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-6\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658)
+	duoCachePatchVersion   = "duo-7\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

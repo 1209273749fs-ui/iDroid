@@ -1633,9 +1633,9 @@ void crash_report(int sig, siginfo_t* si, ucontext_t* uc, const char* why) {
                                   0x9f, 0x9d, 0xaf, 0xf2, 0xaf, 0xe3, 0xe9, 0x36};
   if (sig == SIGTRAP && m.pc == 0x1862400d8 && strstr(g_exe_path, "/Journal.app/Journal") &&
       !memcmp(loader::g_cache.uuid, duo_uuid, sizeof duo_uuid)) {
-    constexpr uint32_t gamut[] = {0xF9415909, 0xB27D0129, 0xF9114E89, 0xD503201F};
+    constexpr uint32_t gamut[] = {0xF9415A88, 0xB27D0108, 0xF803C2E8, 0xD503201F};
     uint32_t actual[4];
-    const bool mapped = read_guest(0x184363F0C, actual, sizeof actual);
+    const bool mapped = read_guest(0x1844FEC48, actual, sizeof actual);
     bool image = false, icon = false;
     for (int r = 0; r < 29; ++r) {
       const uint64_t addr = m.regs[r];
