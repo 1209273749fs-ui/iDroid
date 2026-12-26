@@ -58,23 +58,25 @@
 | **v22** | `ffd3e92` | `51885826899` | `metal2vulkan-runtime`：① `submit.rs` + `memory.rs` 增加 `Work::submitted_progress` 延后释放 Mali-G2 `HostMemory` 导入块；② `texture.rs` 尝试放开 `DRM_FORMAT_MOD_LINEAR` + `COLOR_ATTACHMENT` | **已实机验证（假死归 0 + 外屏满帧，但线性渲染目标损 AFBC）**：**`VK_ERROR_DEVICE_LOST` `9,064 → 0`**！整局进程退出仅 `6` 次；前后摄全正常、设置里可直接设墙纸不卡死；**外屏稳定 `57.8–60.4 fps`**。但放开线性 `COLOR_ATTACHMENT` 丧失 AFBC 致 `rt-shared-flushed` 涨到 `388.9 GB`（已记入 `FAILED_ATTEMPTS.md` #9） |
 | **v23** | `e20f435` | `51890194289` | ① 撤回 `texture.rs` 线性 `COLOR_ATTACHMENT` 恢复 Mali AFBC（保留 `submitted_progress`）；② 尝试将 `identity.go` `panels2` 改为 `1668×2370`（`duo-8`）；③ `CameraYuv.copyFitted` + `CameraLink` 实时折叠摆正；④ 全链路解锁 Duo 蓝牙 | **已实机验证（AFBC 恢复大胜，但仅改 `panels2` 致画布失配）**：AFBC 恢复后内屏在 `2007×2853` 下即跑到 **`51–56 fps`**、`rt-shared-flushed` `388.9 GB → 7.9 GB`、`VK_ERROR_DEVICE_LOST = 0`、开机后回落 `3.9W`、`discovery.sock` 创建成功；但因 V68AP `WindowServer` 仍固定分配 `2007×2853` `IOSurface`，仅改 `panels2=1668×2370` 导致图标右偏且触控失灵（已记入 `FAILED_ATTEMPTS.md` #10） |
 | **v24** | `8d73def` | `51897444514` | **恢复内屏比例与触控**：将 `identity.go` `panels2[duoDevice]` 恢复 `{2007, 2853}`（`duo-9`），完整保留 `v23` 的 Mali AFBC 恢复、零 `DEVICE_LOST`、相机折叠实时摆正与蓝牙开关解锁 | **已实机验证**：屏幕比例与触控完全恢复；**相机折叠/展开自动摆正成功**（外屏相机稳跑 `58–59 fps`，仅切换瞬间顿约 1 秒）；电池温度降至 **`37.6–38.7°C`**、待机功耗 **`1.3W`**、`VK_ERROR_DEVICE_LOST = 0`；外屏 **`59.8–60.4 fps` (`1.8–2.3 ms`)**；内屏仍偏卡（`28–52 fps` + `30–70 ms` 尖峰）；**设置→蓝牙开关已可拨绿**，但几秒后自动变灰关闭（探针证实安卓蓝牙权限与开关均正常，且 `V68AP` `bluetoothd` 含 `AppleOLYHAL`/`BT_HCI_TRANSPORT` 但无 `Koa`） |
-| **v25** | `010e057` | `51900963279` | **放大镜黑屏根治 + 内屏触控抢核加速 + Duo 硬解视频 + 蓝牙 HCI 透视诊断**：① `reims-vgpu` (`buffer.rs`) 将 `P3_D65`/`DCI_P3` YCbCr 映射至 `BT.709`，解决放大镜广色域相机 `rt-unbuilt-iosurface-texture` 黑屏；② `Gpu.java` 为 Duo 开启 `--home-cores`（触控按下瞬间将 `SpringBoard` 绑至玄戒 O3 P/Prime 核直到 `SwapBegin`，零待机功耗惩罚）；③ `Kernel.java` 为 Duo 放行 `VideoDecoderLink` 硬解视频；④ `kernel/bluetooth.cpp` + `BluetoothLink/Power` 增加有界 HCI 命令与开关日志，一次拍清 `V68AP` `bluetoothd` 掉线精确原因 | **`尚未验证`**（产物 `iDroid-v25-010e057` 待真机验证：放大镜出画面、内屏滑动跟手度、在 iDroid 设置中测试刷新率 `60 Hz` 是否消除 120 Hz 隔拍掉帧、以及蓝牙拨开后的 `ikernel.log` 精确 HCI 诊断） |
+| **v25** | `010e057` | `51900963279` | **放大镜广色域映射 + 内屏触控抢核 + Duo 硬解视频 + 蓝牙 HCI 透视**：① `reims-vgpu` 映射 `P3_D65`/`DCI_P3`→`BT.709`；② Duo 开启 `--home-cores`；③ Duo 放行 `VideoDecoderLink`；④ 蓝牙增加有界 HCI 日志 | **已实机验证（精准暴露三大深层根因）**：① 放大镜常态预览仍黑屏、点拍摄能出真实静态照片，日志实锤 `rt-unbuilt-iosurface-texture: 23`（预编译 `v0.12.0` Guest Bundle 仍发 `SurfaceMatrix::Other`）+ `Magnifier: IOSurface create refused (no layout): 122880x1 'L008' off 0x78000 size 0x1e000`；② **查出内屏长期卡顿的双屏核心 Bug**：`kernel/iokit.cpp` 的 `g_frame_info` 是单屏全局单例，展开后 `disp0` 关屏时把 `dispsec`（内屏）的垂直同步/帧时队列一并关停，导致内屏计时器完全脱轨且日志里仍停在 `120 Hz (budget 6.25 ms)` 与 60 fps 上限硬打架；③ **查出刚进桌面左半边小组件空白根因**：`PanelLink` 建连后未补发折叠角 `HINGE`，`backboardd` 启动先读到 `hinge_default(0.0°)` 误按折叠外屏初始化，再被 `179°` 强切内屏，导致左半屏 Today 小组件未触发首绘直到手滑；④ 蓝牙本轮未拨动开关，未触发 `bluetooth:` 日志 |
+| **v26** | *(待填)* | *(待填)* | **根治内屏双屏帧同步脱轨 + 开机左半屏小组件空白 + 放大镜预览黑屏双因**：① `kernel/iokit.cpp` 将 `g_frame_info` 彻底重构为**双屏独立 `g_frame_info[2]`** + `g_swap_display[64]` 按 `swap_id` 精准路由，外屏关屏不再杀掉内屏 VSync/FramePace/FramePhase；② `MotionSensors.java` + `PanelLink.java` 在建连握手即补发真实折叠角 `seedHinge()`（未出传感器前按展开屏物理宽度兜底 `180°`），消除开机 `0°→179°` 误切换；③ `reims-vgpu` (`buffer.rs`) 在宿主侧将 `SurfaceMatrix::Other`/`Smpte240M1995` 兜底映射 `BT.601`（对齐上游 M5 实测并兼容预编译 Bundle），并在 `Unbuilt::IosurfaceTexture` 加前 8 次精确格式日志；④ `kernel/iosurface.cpp` 兼容非平面表面传入 `offset + 像素数据大小` 的 `alloc_size`（放行放大镜 `122880×1 L008 off=0x78000 size=0x1e000`）并补单测 | **`尚未验证`**（待真机验收：① 刚进桌面左半边小组件是否直接显示无需先滑；② 放大镜常态预览是否出实时画面；③ 双屏独立 `FrameInfo` 生效后内屏流畅度变化，以及分别在 `Auto` 与重启生效后的 `60 Hz` 下的体感；④ 顺手拨一次设置→蓝牙开关以采集 `bluetooth:` HCI 诊断日志） |
 
 ---
 
-## 4. 当前功能与性能状态快照（截至 `v24`）
+## 4. 当前功能与性能状态快照（截至 `v25`）
 
 - **已验证能力**：开机进桌面（~30s）、内外屏自由切换、桌面折叠无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**外屏 `59.8–60.4 fps`**、裸机待机 **`1.3W` / 电池 `37.6–38.7°C`**。
 - **已知限制与可行性边界**：
-  1. Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃活跃模糊仍有整屏读拷贝；
-  2. iPhone Duo 桌面拖动原生为 120 Hz 隔拍渲染（上限 60 fps）；内屏 `2007×2853` 在 120 Hz 下若超 8.33 ms 会滑向 40–48 fps，建议同步对比 iDroid 设置内锁定 `60 Hz` 刷新率；
+  1. Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃活跃模糊仍有整屏读拷贝（活跃滑动期 60s 内约 `47,832` 次 / `4.3 GB`）；且启动阶段偶发 4 条多附件管线在 Mali-G2 `vkCreateGraphicsPipelines` 内部 `SIGSEGV`（`colors [91, 97, 100]` / `[91, 97]`, `pass true`，已被 `driver_guard` 安全兜住不崩溃）；
+  2. iDroid 设置中切换刷新率（`Auto` ↔ `60 Hz`）**仅在下次重启 iOS 后生效**（`Gpu.java`）；`v25` 导出的日志仍停在 `120 Hz` 档；
   3. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”无法同时点亮背面外屏（安卓普通 App 权限限制）；
   4. 苹果自带动态默认墙纸（`StyleEngine::Apply` / `MercuryPosterExtension`）受限于 `metal2vulkan` 翻译器未实现特性（见 `FAILED_ATTEMPTS.md` #6）；
   5. **Apple 账号 / iCloud / App Store 登录（经参考 [`GIT-LINCC/nx789j-hakios-ios26`](https://github.com/GIT-LINCC/nx789j-hakios-ios26) 修正认知）**：**并非完全不可行**！标准非 ADP Apple ID 登录已在开源方案中打通——核心组件是 100% 硬件无关的用户态 `redwood_anisetted`（基于开源 `apple-auth` ADI 的本地 `127.0.0.1:6969` Anisette 服务）+ `inject_store26`（注入 `akd`/`accountsd`/`Preferences`/`appstored` 做 BAA 豁免与 GSA 四元组身份对齐）；其中首次登录若遇 NAC 校验或下载 App Store / 图书商店 FairPlay 加密内容、推送证书，则需借助一台一次性 macOS 虚拟机提取 `credential.bin` / `apns_identity.p12`。已列为中长期专项（P3）。
-- **当前优先队列（`v25` → `v26+` 目标）**：
-  1. **P0（`v25` — 放大镜黑屏修复 + 内屏 `--home-cores` 提速 + 蓝牙 HCI 精准诊断）**：待 `v25` 真机验收放大镜预览、内屏流畅度（并实测 iDroid 设置锁定 60 Hz 效果），并根据 `v25` `ikernel.log` 中的 `bluetooth:` 日志在 `v26` 彻底修通 Duo 蓝牙。
-  2. **P2（减少开机相机着色器编译开销）**：移植 D27 的 `FigCapturePreloadShaders`（`0x1B074D93C`）内部预热跳过补丁。
-  3. **P3（Apple 账号登录专项调研与移植）**：评估将 `nx789j-hakios-ios26` 的纯软件 Stage 1（`redwood_anisetted` + `akd`/`accountsd`/`Preferences` GSA 对齐注入）移植到 iDroid 的工作量与安全边界。
+- **当前优先队列（`v26` → `v27+` 目标）**：
+  1. **P0（`v26` — 双屏独立 `FrameInfo` + 启动折叠角补发 + 放大镜双因修复）**：待 `v26` 真机验证内屏流畅度、刚进桌面左半屏小组件、放大镜实时画面、以及 `ikernel.log` 中的 `iokit: frame_info display=1` 与 `bluetooth:` 日志。
+  2. **P1（若 `v26` 内屏 `2007×2853` 仍不够顺滑）**：通过只读探针查明 `V68AP` `display-scale=2`（内屏 `@2x` `1338×1902` = 像素直降 `2.25×`）及 Mali-G2 `colors [91,97,100]` `SIGSEGV` 的精确绕过方案；同时基于 `bluetooth:` 日志彻底修通 Duo 蓝牙。
+  3. **P2（减少开机相机着色器编译开销）**：移植 D27 的 `FigCapturePreloadShaders`（`0x1B074D93C`）内部预热跳过补丁。
+  4. **P3（Apple 账号登录专项调研与移植）**：评估将 `nx789j-hakios-ios26` 的纯软件 Stage 1（`redwood_anisetted` + `akd`/`accountsd`/`Preferences` GSA 对齐注入）移植到 iDroid 的工作量与安全边界。
 
 ---
 

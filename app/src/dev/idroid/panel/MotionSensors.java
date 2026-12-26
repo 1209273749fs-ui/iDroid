@@ -575,6 +575,33 @@ final class MotionSensors implements SensorEventListener {
         post(() -> link.sensor(0, ORIENTATION, effectiveOrientation(), 0, 1));
     }
 
+    /**
+     * Seeds the foldable hinge angle on PanelLink connect before backboardd queries hinge_default().
+     * Without this, an unfolded boot starts at 0 deg (folded) and flips mid-boot to 179 deg, leaving
+     * unfolded-only Today View widgets blank until the first manual swipe.
+     */
+    void seedHinge() {
+        post(() -> {
+            if (hingeSensor == null) return;
+            if (!hingeRegistered) {
+                hingeRegistered = manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
+            }
+            float deg = lastHingeDegrees;
+            if (Float.isNaN(deg) && displayManager != null) {
+                Display d = displayManager.getDisplay(Display.DEFAULT_DISPLAY);
+                if (d != null) {
+                    Display.Mode m = d.getMode();
+                    if (m != null && Math.min(m.getPhysicalWidth(), m.getPhysicalHeight()) >= 1500) {
+                        deg = 180f;
+                    }
+                }
+            }
+            if (!Float.isNaN(deg)) {
+                link.sensor(System.nanoTime(), HINGE, deg, 0f, 0f);
+            }
+        });
+    }
+
     /** Syncs iOS's UIDeviceOrientation directly with Android's display quarter-turns (0..3). */
     void setDisplayQuarterTurns(int q) {
         post(() -> setDisplayQuarterTurnsOnHandler(q));

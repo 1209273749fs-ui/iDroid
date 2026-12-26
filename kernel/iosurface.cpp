@@ -1225,8 +1225,27 @@ bool layout_at(Props& p, uint64_t row_align) {
         default: p.bytes_per_element = 4; bytes_known = false;
       }
     }
-    if (!layout_rows(p.width, p.height, p.element_width, p.element_height, p.bytes_per_element,
-                     row_align, bytes_known, p.offset, p.bytes_per_row, p.alloc_size, backed)) return false;
+    uint64_t bpr = p.bytes_per_row;
+    uint64_t alloc = p.alloc_size;
+    if (layout_rows(p.width, p.height, p.element_width, p.element_height, p.bytes_per_element,
+                    row_align, bytes_known, p.offset, bpr, alloc, backed)) {
+      p.bytes_per_row = bpr;
+      p.alloc_size = alloc;
+    } else if (p.offset > 0 && p.alloc_size > 0) {
+      // Some iOS callers (e.g. Magnifier 1D L008 surfaces) pass kIOSurfaceAllocSize as the pixel
+      // data extent rather than offset + extent. Accept when the extent itself fits and back the
+      // full offset + extent range.
+      bpr = p.bytes_per_row;
+      alloc = p.alloc_size;
+      if (!layout_rows(p.width, p.height, p.element_width, p.element_height, p.bytes_per_element,
+                       row_align, bytes_known, 0, bpr, alloc, backed))
+        return false;
+      if (p.offset > (1ull << 31) || alloc > (1ull << 31) - p.offset) return false;
+      p.bytes_per_row = bpr;
+      p.alloc_size = alloc + p.offset;
+    } else {
+      return false;
+    }
     if (p.offset > (1ull << 31) || backed > (1ull << 31) - p.offset) return false;
     backed += p.offset;
   }

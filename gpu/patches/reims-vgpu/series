@@ -60,3 +60,4 @@ Enable-RGB10_420_2P-543-over-two-plane-x420-xf20-sur.patch
 bundle-use-BT.601-for-unknown-video-matrix-names.patch
 Keep-two-plane-XR10-IOSurfaces-in-surface_shapes-wit.patch
 reims-vgpu-map-Display-P3-P3_D65-DCI_P3-YCbCr-IOSurf.patch
+reims-vgpu-map-unknown-YCbCr-matrices-to-BT.601-and-.patch

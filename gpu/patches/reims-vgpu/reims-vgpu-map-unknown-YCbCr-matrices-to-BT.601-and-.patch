@@ -1,0 +1,103 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 05:48:51 +0000
+Subject: [PATCH] reims-vgpu: map unknown YCbCr matrices to BT.601 and log
+ unbuilt IOSurface refusals
+
+---
+ .../src/rt_platform/buffer.rs                 | 51 ++++++++++++-------
+ 1 file changed, 33 insertions(+), 18 deletions(-)
+
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+index 397eadcca883132bea20737cd5e70a6f45280144..b195efe85e143273005380ff79cb2679d8fb0796 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+@@ -3601,6 +3601,19 @@ impl Buffer<RtPlatform> for RtObj<RtBuffer> {
+                     let conversion = (pf.filter(|_| plane.plane == 0))
+                         .and_then(|pf| ycbcr_conversion(pf, &facts));
+                     let Some(conversion) = conversion else {
++                        static REFUSED_LOGGED: std::sync::atomic::AtomicU32 =
++                            std::sync::atomic::AtomicU32::new(0);
++                        if REFUSED_LOGGED.fetch_add(1, Ordering::Relaxed) < 8 {
++                            let fourcc = facts.pixel_format.to_be_bytes();
++                            eprintln!(
++                                "reims-vgpu: unbuilt iosurface texture: pf={pf:?} raw={raw:?} plane={} planes={} ostype={:?} ({:#x}) matrix={:?}",
++                                plane.plane,
++                                facts.plane_count,
++                                std::str::from_utf8(&fourcc).unwrap_or("????"),
++                                facts.pixel_format,
++                                facts.ycbcr_matrix,
++                            );
++                        }
+                         refuse_create(Unbuilt::IosurfaceTexture, sel);
+                         return Ok(None);
+                     };
+@@ -3706,7 +3719,11 @@ fn ycbcr_conversion(
+             Some(rt::YCbCrMatrix::Bt709)
+         }
+         Some(SurfaceMatrix::Itu2020) => Some(rt::YCbCrMatrix::Bt2020),
+-        Some(SurfaceMatrix::Smpte240M1995 | SurfaceMatrix::Other) => None,
++        // Unknown matrix strings (e.g. YCbCrMatrix#50 on iOS camera/Magnifier surfaces) read
++        // bit-for-bit as BT.601 on Apple Silicon; handle them on the host too for prebuilt bundles.
++        Some(SurfaceMatrix::Smpte240M1995 | SurfaceMatrix::Other) => {
++            Some(rt::YCbCrMatrix::Bt601)
++        }
+     };
+     match codes {
+         true => Some((
+@@ -5263,12 +5280,17 @@ mod tests {
+                 "{os_type:?} of {matrix:?}"
+             );
+         }
+-        for (os_type, matrix) in [
+-            (b"444f", None),
+-            (b"x420", None),
+-            (b"420v", Some(SurfaceMatrix::Other)),
+-            (b"420f", Some(SurfaceMatrix::Smpte240M1995)),
++        for (os_type, matrix, range) in [
++            (b"420v", Some(SurfaceMatrix::Other), rt::YCbCrRange::Video),
++            (b"420f", Some(SurfaceMatrix::Smpte240M1995), rt::YCbCrRange::Full),
+         ] {
++            assert_eq!(
++                ycbcr_conversion(P::YCBCR84202P, &facts(os_type, matrix)),
++                Some((range, rt::YCbCrMatrix::Bt601)),
++                "{os_type:?} of {matrix:?}"
++            );
++        }
++        for (os_type, matrix) in [(b"444f", None), (b"x420", None)] {
+             assert_eq!(
+                 ycbcr_conversion(P::YCBCR84202P, &facts(os_type, matrix)),
+                 None,
+@@ -5537,19 +5559,12 @@ mod tests {
+             }
+         }
+ 
+-        // Over a surface whose OSType names no range for the format, and over one whose matrix rt
+-        // has no value of.
++        // Over a surface whose OSType names no range for the format.
+         let before = counted(unbuilt);
+-        for (os_type, matrix) in [
+-            (b"444f", None),
+-            (b"420v", Some(SurfaceMatrix::Other)),
+-            (b"420f", Some(SurfaceMatrix::Smpte240M1995)),
+-        ] {
+-            assert!(over(500, &surface(os_type, matrix, 8, (2, 1))).is_none());
+-        }
+-        assert_eq!(counted(unbuilt), before + 3, "500 three times");
++        assert!(over(500, &surface(b"444f", None, 8, (2, 1))).is_none());
++        assert_eq!(counted(unbuilt), before + 1, "500 once");
+         let before = counted(unbuilt);
+-        let odd = [(b"420f", None), (b"444f", Some(SurfaceMatrix::Smpte240M1995))];
++        let odd = [(b"420f", None)];
+         for (os_type, matrix) in odd {
+             assert!(over(503, &surface(os_type, matrix, 8, (4, 2))).is_none());
+             let made = over(542, &surface(os_type, matrix, 8, (4, 2)));
+@@ -5566,7 +5581,7 @@ mod tests {
+                 );
+             }
+         }
+-        assert_eq!(counted(unbuilt), before + 2, "503 twice, 542 never");
++        assert_eq!(counted(unbuilt), before + 1, "503 once, 542 never");
+     }
+ 
+     /// On Linux, on the GPU the test holds, where the GPU takes no pointer to a no-copy buffer's

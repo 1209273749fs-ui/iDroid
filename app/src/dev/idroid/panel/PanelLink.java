@@ -455,6 +455,7 @@ final class PanelLink {
                 }
                 sendRinger();
                 sensors.seedHostOrientation();
+                sensors.seedHinge();
                 keyboard.connected();
                 gamepad.connected(this);
                 listener.onConnection(this, connection);

@@ -2784,6 +2784,32 @@ int main() {
     check(!iosurface::layout(p), "a non-video plane with a short stride is still refused");
   }
 
+  {
+    // Magnifier 1D L008 surface passing alloc_size as pixel extent alongside a leading offset.
+    iosurface::Props p{};
+    p.width = 122880;
+    p.height = 1;
+    p.pixel_format = 0x4c303038;  // 'L008'
+    p.bytes_per_row = 122880;
+    p.bytes_per_element = 1;
+    p.offset = 0x78000;
+    p.alloc_size = 0x1e000;
+    check(iosurface::layout(p), "non-planar L008 with offset + extent alloc_size accepted");
+    check(p.alloc_size == vm::round_up(0x78000 + 0x1e000),
+          "non-planar L008 offset + extent alloc_size backed to offset + extent");
+  }
+  {
+    iosurface::Props p{};
+    p.width = 122880;
+    p.height = 1;
+    p.pixel_format = 0x4c303038;  // 'L008'
+    p.bytes_per_row = 122880;
+    p.bytes_per_element = 1;
+    p.offset = 0x78000;
+    p.alloc_size = 0x1dfff;  // 1 byte short of pixel extent
+    check(!iosurface::layout(p), "non-planar L008 with offset and short pixel extent refused");
+  }
+
   if (failures) {
     fprintf(stderr, "iosurfacetest: %d failed\n", failures);
     return 1;
