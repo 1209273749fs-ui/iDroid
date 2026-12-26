@@ -63,24 +63,48 @@
 | **v27** | `fef0d4c` | `51916871285` | **精准合体版（吸收上游 PR `#4928`/`#5020`/`#4927` 与 `zygame/iDroid_o3` Duo 蓝牙/预热发现，完整保留本支相机/墙纸/BGRA/corecrypto 成果）**：① `metal2vulkan` 移植上游 **PR `#4928`**（MMMHT/weishu）：Mali-G2 无 `feedback_loop` 时启用片上直读 **`VK_EXT_shader_tile_image`** 动态渲染（`RUNTIME_VERSION` 2661→2662）；② `metal2vulkan` 移植上游 **PR `#5020`**（Arlia Étoile）：Arm 私有驱动每 64 次动态渲染自动释放命令池视图缓存；③ 移植上游 **PR `#4927`**（MMMHT）：`MainActivity`/`PanelView`/`display.c`/`DisplayRefreshFilter`/`FrameHint::notify_resume`/`home_cores` 抬手续期；④ `kernel/bluetooth.cpp` + `main.cpp` 接入 Duo `24B91034` 专属 3 条 H4 初始化指令（`0xfc06→0xff0b→0xfe44`）+ `logf()` 诊断；⑤ `tools/fwprep/cache.go`（`duo-6`）跳过 `FigCapturePreloadShaders`（`0x1B074E658` NOP）+ `launchd.go`（`p1-2-v39`）禁用 `com.apple.ap.promotedcontentd` | **已实机验证（`/tmp/idroid-logs-v27`）**：① **温控功耗大幅胜利**：`#4928` 成功激活（`rt-attachment-in-place-reads=185,991`、`VK_ERROR_DEVICE_LOST=0`），电池温度从 `v25` 的 `40.8°C` 骤降至 **`33.9→36.6°C`**，CPU8 `49°C` / GPU `47–49°C`，活跃功耗 **`3.1–4.6W`**；② `v26` `seedHinge()` 生效（`hinge #1 deg=178.0`，零误切）且放大镜 `122880×1 L008` 拒绝归零；③ **精准锁定三大剩余根因**：(a) **放大镜黑屏残余**：`reims-vgpu` 诊断抓到 `ostype="|8f0" (0x7c386630)`（苹果有损压缩 420f，未在 `compress_normalize` 归一化）致 `rt-unbuilt-iosurface-texture=9` / `251` 次命令缓冲拒绝；(b) **Duo 蓝牙 13 次重启循环**：`0xfc06→0xff0b→0xfe44→0x0c03→0x1001..0x1004` 全部成功，但随后 18 条厂商指令（`0xfff8..0xfd10..0xfd73(0)`）返回 `status=1`，紧接 `0xfd73(0)` 后 `bluetoothd` 立即关闭并重启 13 次（切忌盲目全回 `status=0` 0 字节，见 `FAILED_ATTEMPTS.md` #11）；(c) **内屏流畅度**：本局因 `RUNTIME_VERSION` 2661→2662 首次启动清缓存重编 `2,394` 条管线（耗时 `28.0s` 转译 + `12.0s` 建管线），稳态下 GPU 中位帧时仅 `2.8–4.6 ms` 但最高止步 `52–59 fps`（仍有 `42,809` 次 `9.72 GB` 任意 UV 模糊影子拷贝），左半屏小组件刚开机仍需滑屏才显出主体 |
 | **v28** | `360d9e5` | `51934719834` | **放大镜 `\|8f0` 根治 + 后台冻结/ZRAM 减压/前台回温/冷启动加速全家桶 + Duo 蓝牙 128 步全链路追踪（不改 `RUNTIME_VERSION`，完整保留 `v27` 226.5 MiB 热着色器缓存）**：① `kernel/iosurface.cpp` 归一化 `\|8f0`/`\|8v0` → `420f`/`420v` + 单测；② 移植上游 `#4539`/`#4655`/`#4820`/`#5129`/`#5145`/`#5150`/`#5158`/`#5168`/`#5179`；③ `kernel/bluetooth.cpp` 扩展 Duo 前 2 次会话 128 步全指令与退出点日志 | **已实机验证（`/tmp/idroid-logs-v28`）**：① **放大镜彻底打通**：`command-buffers-failed=0`（`v27` 为 `251`）、`rt-unbuilt-iosurface-texture=0`（`v27` 为 `9`），实机可用；② **热缓存与内存/休眠大见效**：`pipeline-cache-misses` 从 `621 → 18`、管线编译从 `12.0s → 1.18s`（10× 加速），`#5168` 自动回收 `25` 个空闲 `.appex` 扩展，ZRAM 降至 **`5.55 GB`**，关放大镜后功耗立刻回落 **`1.6W`**，内屏活跃中位帧率从 `24.8 → 34.3 fps`（p75 `48.5` / p90 `55.4` / max `60.4`）；③ **蓝牙 128 步彻底水落石出**：`seq=1..25`（3 条 Duo 启动 + 22 条标准 HCI 指令）**100% 全部通过**，紧接 `seq=26..43`（18 条厂商 VSC `0xfff8..0xfd73(0)`）返回 `status=1`，**第 43 条 `0xfd73(0)` 后 `bluetoothd` 未发第 44 条指令、无崩溃报告、直接调用 `exit()` 退出并由 `launchd` 拉起循环**；④ **内屏仍逊于外屏与峰值发热根因锁定**：内屏 `2007×2853`（5.73M 像素 = 小米 18 Fold 物理内屏 `1672×2364` 的 `1.45×`、外屏 `1398×2034` 的 `2.02×`）在 4.5 分钟内产生 `108,158` 次液态玻璃影子拷贝（**`20.86 GB`**）与 **`60.21 GB`** 共享刷写，快速滑动峰值冲至 `12.3W`（`bat=41.4°C`），且开屏左半屏小组件仍空白 |
 | **v29** | `db57aa6` | `51938138553` | **Duo 蓝牙回调级精准修复 + 可逆 Duo `@2x` 流畅省电渲染倍率开关（不改 `RUNTIME_VERSION`，保留热缓存）**：① `kernel/bluetooth.cpp` + `bluetoothtest.cpp` 实装 13 个状态类 VSC（`status=0` 0B）与 3 个查询类 VSC 安全负载（`0xfe01` 4B、`0xffa3` 8B、`0xfd73` 4B）；② 新增可选 `2x` 开关（默认 `3x`） | **已实机验证（`/tmp/idroid-logs-v29`）**：① **蓝牙重大突破**：`seq=1..43` **100% 全部通过且零 `BRK` 崩溃**，控制中心/设置蓝牙开关终于成功点亮并冲进 **`seq=44..69`**（`0x0c24×4` + 21 条新厂商指令，最终在 **`0xff1e (len=42)`** 退出，`0xfe3b (len=4)` 返回 `status=18`）；② **`3x` 比例正常，桌面左右滑动比之前更顺畅**，`rt-pipeline-cache-misses=0`，热缓存 `121.0 MiB` 预热仅 `96 ms`，ZRAM **`4.20 GB`**；③ 点开软件及【设置】内上下滑动仍卡顿（缺冷启动 ADPF 与前台主线程 P 核绑定）；④ **`2x` 比例错位**且用户明确要求**以原生 `3x` 为前提**（已记录 `FAILED_ATTEMPTS.md` #12） |
-| **v30** | `310d830` | `51940358032` | **纯原生 `3x` 回归 + 专治“点开软件与设置卡顿”的上游 `#5192` + 隐藏帧快速回收 `#4899`（保留 `v29` 蓝牙 `seq=1..43` 修复与热缓存）**：① **彻底回退 Duo `2x` 开关**，永久保持原生 `3x`（`2007×2853` / `1398×2034`）；② 移植上游 **PR `#5192`**（weishu）：冷启动软件（如设置）立即触发 `idroid-launch` ADPF 提频 + `GuestWork` 48 ms 快速接管 + **`launch_boost.h`** 将启动中前台 App 主线程绑定到玄戒 O3 的 6 颗 P 核（3.15–4.36 GHz，最长 1500 ms，`CloneGuard` 不影响子线程，超时/挂起/exec 自动还原）；③ 移植上游 **PR `#4899`**：后台隐藏期间按同屏快速回收被取代的事件型 swap 并以 100 ms 节拍探活，杜绝滑出安卓控制中心时 `IOSurface` 堆积卡顿；④ 推送 `probe_v68_bt_seq2.py` 拆解蓝牙 `seq=48..69` 剩余 21 条指令回调 | **`尚未验证`**（待真机验收：① 恢复纯 `3x` 零异常；② 点开【设置】等软件速度与列表滚动流畅度；③ 蓝牙开关保持开启状态；④ 运行 2 秒只读探针 `probe_v68_bt_seq2.py` 为 `v31` 一次性打通周边设备扫描） |
+| **v30** | `310d830` | `51940358032` | **纯原生 `3x` 回归 + 专治“点开软件与设置卡顿”的上游 `#5192` + 隐藏帧快速回收 `#4899`（保留 `v29` 蓝牙 `seq=1..43` 修复与热缓存）**：① 回退 Duo `2x` 开关，永久锁定原生 `3x`；② 移植 `#5192`（冷启动 `idroid-launch` ADPF + `launch_boost.h` 前台 App 主线程绑 6 颗 P 核）；③ 移植 `#4899`（后台同屏隐藏帧快速回收 + 100 ms 节拍）；④ 新增 `probe_v68_bt_seq2.py` | **已实机验证（`/tmp/idroid-logs-v30`）**：① **纯原生 `3x` 与 `#5192` 见效**：【设置】内上下滑动更顺畅，中位帧时从 `v28` 的 `5.0/9.9 ms` 压至 **`3.5/6.5 ms`**（p75 `49.0` / p90 `54.5` / max `60.4 fps`），`pipeline-cache-misses=6`（编译仅 **`0.69 s`**），影子拷贝降至 `12.67 GB`（`v28` `20.86 GB`）、共享刷写降至 `39.08 GB`（`v28` `60.21 GB`）；② **抓住【设置→蓝牙】卡死主因**：`bt open_endpoint` 循环重启 **17 次**（34 行），每次都卡死在 **`0xff1e (len=42)` (`_ACI_LeSetScanEnableWithParameters`)** 返回 `status=1`，同时 `probe_v68_bt_seq2.py` 已拿到 `seq=48..69` **全部 21 条指令的精确回调表**（见第 4 节，Codex 可直接实装 `v31`！）；③ 桌面仍偶有掉帧（`p25=24.0 / p50=32.7 fps`，仍有 `88,666` 次影子拷贝与 `5` 次 `vkCreateGraphicsPipelines signal 11`） |
 
 ---
 
-## 4. 当前功能与性能状态快照（截至 `v29` 实测 / `v30` 待验）
+## 4. 当前功能与性能状态快照（截至 `v30` 实测，Codex 接手即做 `v31`）
 
-- **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **后台挂起/关传感器（`#4655`）+ 25 个 `.appex` 回收（`#5168`）** + **热缓存 `0` 未命中（96 ms 预热）** → ZRAM **`4.20 GB`**、蓝牙开关已可稳定穿过 `seq=1..43` 点亮（零崩溃）。
-- **已知限制与可行性边界**：
-  1. 严格保持原生 `3x`（`2007×2853` / `1398×2034`），不再尝试 Duo `2x`（见 `FAILED_ATTEMPTS.md` #12）；
-  2. 蓝牙已冲到 `seq=44..69`，待 `probe_v68_bt_seq2.py` 拆出最后 21 条厂商指令回调（至 `0xff1e` 与 `0xfe3b len=4`），`v31` 即可完整驻留并开启扫描；
-  3. 展开态刚进桌面左半屏 Today View 4 个小组件主体仍需首次滑动桌面才刷出（属 V68AP SpringBoard 首绘时机问题）；
-  4. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”无法同时点亮背面外屏（安卓普通 App 权限限制）；
-  5. 苹果自带动态默认墙纸（`StyleEngine::Apply` / `MercuryPosterExtension`）受限于 `metal2vulkan` 翻译器未实现特性（见 `FAILED_ATTEMPTS.md` #6）；
-  6. **Apple 账号 / iCloud / App Store 登录（参考 [`GIT-LINCC/nx789j-hakios-ios26`](https://github.com/GIT-LINCC/nx789j-hakios-ios26)）**：列为 P3。
-- **当前优先队列（`v30` → `v31+` 目标）**：
-  1. **P0（2 秒 Termux 探针 `probe_v68_bt_seq2.py` + `v30` 真机验收）**：① 拿到 `seq=48..69` 回调字节数后在 `v31` 彻底打通蓝牙常驻与周边设备搜索；② 验收 `v30` 纯 `3x` 下 `#5192` + `#4899` 对打开软件和设置滑动的提升。
-  2. **P1（`v31`）**：实装蓝牙 `seq=48..69` 回调级回复 + `0xfe3b len=4` 适配，并按需合入 `#4955`。
-  3. **P2（后续深度优化）**：评估 `zygame/iDroid_o3` 的 `ProgramScopeResource`（动态壁纸）补丁、以及 Apple ID Stage 1 移植。
+- **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **后台挂起/关传感器（`#4655`）+ 25 个 `.appex` 回收（`#5168`）+ `#5192` 冷启动 P 核绑定 + `#4899` 隐藏帧回收** → `pipeline-cache-misses=6`（编译 `0.69s`）、`MED_MS p50=3.5 ms`、ZRAM `4.20 GB`。
+- **已知剩余问题 & `v31` 即时落地蓝图（Codex 首要任务！）**：
+  1. **【P0 / `v31` 立即可做】彻底终结 Duo 蓝牙 17 次重启循环与【设置→蓝牙】卡死**：
+     - `v30` 中 `seq=1..43` 已全部通过，`seq=48..75` 的 **21 条剩余指令**已由 `probe_v68_bt_seq2.py` 完全拆解完毕：
+       - **16 条共用状态回调 `CB 0x1002a29e0`（`BT_VSC_COMPLETE_CB`，回 `status=0` + 0 字节额外负载，零 `BRK` 风险）**：
+         - `0xff41` (len=4, `_ACI_LEMetaEnableFeatures`)
+         - `0xfd46` (len=1, `_ACI_OlympicWriteLeNumOfCompletedPackets`)
+         - `0xffde` (len=1, `_ACI_OlympicSetMinAFHLeChannels`)
+         - `0xfdac` (len=4, `_ACI_ConfigureCreateConnection`)
+         - `0xfdc0` (len=6, `_ACI_EnableExtendedDuplicateFilter`)
+         - `0xfe93` (len=4, `_ACI_AntennaAndPowerDiversityPolicy`)
+         - `0xffbd` (len=1, `_ACI_SetDefaultLoggingOptions`)
+         - `0xff80` (len=202, `_ACI_HRBSetAFHHostChannelClassification`)
+         - `0xfe79` (len=6, `_ACI_SPMICoexType53Config`)
+         - `0xff77` (len=1, `_ACI_SCOBufferSizeControl`)
+         - `0xff79` (len=1, `_ACI_HRBControl`)
+         - `0xff7a` (len=1, `_ACI_HRBAllowedBands`)
+         - `0xfe72` (len=2, `_ACI_PHYPowerLevelLoadV3`)
+         - `0xfe19` (len=31)
+         - `0xfdbd` (len=16, `_ACI_LEMetaEnableFilteringFeatures`)
+         - **`0xff1e` (len=42, `_ACI_LeSetScanEnableWithParameters` — 每次重启前的最后一条指令！若 `p[0]` 非零可考虑联动 `scanning`，或先回 `status=0` 并保留 `128` 步日志确认后续是否有 `seq=76+` 及扫描行为！)**
+       - **4 条带 `ByteStream` 解析器（慎回长度，先保持 `status=1` 或仅按实证反汇编确认后回准确字节数，切忌盲回 0 字节！）**：
+         - `0xfe9e` (len=0, `CB 0x1002cb88c`, `_ACI_FastLeConnectionReadLocalCachedInfoEventParser`)
+         - `0xfe3b` (len=4 on Duo vs len=1 on D27, `CB 0x1002cc3b0`, `_ACI_ReadEnhancedPowerStatsPerCore`) — 当前 `case 0xfe3b:` 返回 `status=18` (`0x12`)
+         - `0xfdf6` (len=32 & len=4, `CB 0x1002cb0c4`, `_ACI_AdvBufExtFilterConfigEventParser`) — 注意检查 `sub-opcode` 回显
+         - `0xfe8c` (len=29, `CB 0x1002a5138`, `_ACI_U8EventParser`, reads `>= 1` byte)
+       - **1 条工厂校准读取**：`0xfd20` (len=1, `cb=none`, `_ACI_ReadFactoryCalTable`) — 建议先保持 `status=1`。
+     - 同步更新 `tests/host/bluetoothtest.cpp` 并检查 `0xff1e` 是否需要桥接到 `scanning`（与 `0xfe29` / `0x200c` 类似）+ 评估合入上游 `f2bb140`（`#4968` 保留无 RSSI Classic 设备）。
+  2. **【P1】原生 `3x` 内屏桌面卡顿深度优化（保持 `3x`，严禁改 `2x`！）**：
+     - 重点盯 `v30/gpu-host.log` 的 3 个实测数据：
+       - **`rt-attachment-read-copies: 88,666` (`12.67 GB`)** 与 **`rt-shared-flushed-bytes: 39.08 GB`**（Liquid Glass 任意 UV 模糊在 Mali-G2 无 `feedback_loop` 下仍整张拷贝）；
+       - **5 次 `vkCreateGraphicsPipelines signal 11`**（导致 `pipeline-finish-failed` 与瞬时卡顿，可用 `gpu-host.log` 或 `metal2vulkan` 管线缓存规避）；
+       - **`live refresh 120.0 Hz` vs 内屏实际 `32–55 fps`**：检查 `SpringBoard` 与 `backboardd` 帧步调/大核调度及 `v30` 中 `0xff1e` 蓝牙重启风暴消除后的整体流畅度对比。
+  3. **【P2】展开态刚进桌面左半屏 Today View 4 个小组件主体空白**（首滑才刷出，属 V68AP SpringBoard 首绘时机问题）。
+  4. **【P3】其他**：动态默认壁纸（参考 `zygame/iDroid_o3` `ProgramScopeResource` 补丁）、Apple ID Stage 1（参考 `GIT-LINCC/nx789j-hakios-ios26`）。
+  5. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”受限于安卓普通 App 权限无法同时点亮背面外屏。
 
 ---
 
