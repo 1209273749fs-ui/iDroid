@@ -225,6 +225,13 @@
 - **编译机器**：ARM 苹果机器分不到，改用 `macos-26-intel` + Xcode 26.6。小组件源码编译、CarPlay 编码器和相机变焦单测在 [51980785602](https://github.com/1209273749fs-ui/iDroid/actions/runs/51980785602) 通过。
 - **构建**：[51981079902](https://github.com/1209273749fs-ui/iDroid/actions/runs/51981079902) 成功，APK 内容与签名核对通过。
 - **未做**：真机测试。帧率与功耗影响未知。
+- **真机结果（2026-12-27）**：手记可以打开，假设成立。卡顿与发热仍在，数据见 HANDOFF 第 4 节。
+
+### 5.12 `v37`（`尚未验证`：`launchd` 加密库非法指令陷阱）
+- **实测依据**：v36 日志 `launchd` 命中 ≥10 万次 `PAuth_LR/CPA` 陷阱，最热时段占 180–190% CPU。v12 的修补排除了 `launchd`，因为它的代码页会被所有子程序继承，而 `cc_fips_test` 要校验加密库原文。
+- **改动**：`launchd` 陷阱满 2048 次后原地改写自己的副本；只改内容与文件一致的页并登记，子程序 exec 时重新映射原始页（`kernel/kept_pages.h`）。加密库的 CSSC 跳板仍不给 `launchd` 用，因为它不能跨 exec。
+- **可验证指标**：`launchd` 不再出现 `hit 100000`；同类操作的 `iOS:launchd` 占用与瓦数下降；子程序启动和开机自检正常。
+- **检查**：`keptpagestest` 在 ARM64 模拟器通过，`isa_compat.cpp`、`loader.cpp` 语法检查通过。`rcpc2test` 在改动前就因本分支缺少桩函数而链接失败，未处理。
 
 ---
 
