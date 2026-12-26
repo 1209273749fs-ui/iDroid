@@ -250,17 +250,20 @@ CsscPool* alloc_cssc_pool(uint64_t near_pc) {
   return nullptr;
 }
 
-// Keep libcorecrypto untouched in the boot FIPS validator and in launchd (so launchd's
-// read-only shared cache stays clean for fast execs). In every other process, wait until
+// Keep libcorecrypto untouched in the boot FIPS validator. In every other process, wait until
 // 2048 corecrypto traps have run (covering any startup self-test in ~4 ms) before COW-patching
 // hot corecrypto sites into private pages, eliminating millions of SIGILL traps in trustd,
-// mobileassetd, SpringBoard, and apps using Security/corecrypto.
+// mobileassetd, SpringBoard, and apps using Security/corecrypto. launchd, which decodes DER with
+// it for as long as the system is up, does too, but for itself alone: its children start with
+// the cache's own bytes and still take over its mappings (loader::patch_corecrypto_until_exec).
 std::atomic<uint64_t> g_corecrypto_traps{0};
 std::atomic<uint64_t> g_cssc_traps{0};
 std::atomic<uint64_t> g_newer_traps{0};
 
+bool is_launchd() { return !strcmp(g_exe_path, "/sbin/launchd"); }
+
 bool allow_corecrypto_patch() {
-  if (!strcmp(g_exe_path, "/sbin/launchd") || strstr(g_exe_path, "fips") != nullptr) return false;
+  if (strstr(g_exe_path, "fips") != nullptr) return false;
   return g_corecrypto_traps.load(std::memory_order_relaxed) >= 2048;
 }
 
@@ -271,11 +274,13 @@ bool patch_corecrypto_plain(uint64_t site, uint32_t insn, uint32_t plain) {
   if (!plain || !loader::in_corecrypto(site) || !allow_corecrypto_patch()) return false;
   Hold hold(g_ranges_lock);
   if (*reinterpret_cast<const uint32_t*>(site) != insn) return true;
+  if (is_launchd()) return loader::patch_corecrypto_until_exec(site, plain);
   return vm::write_code(site, &plain, 4);
 }
 
 void patch_cssc_site(uint64_t site, uint32_t insn) {
-  if (loader::in_corecrypto(site) && !allow_corecrypto_patch()) return;
+  // (an island's pool does not outlive an exec, so none in launchd's corecrypto)
+  if (loader::in_corecrypto(site) && (is_launchd() || !allow_corecrypto_patch())) return;
   if (g_cssc_lock.test_and_set(std::memory_order_acquire)) return;
   struct Unlock {
     ~Unlock() { g_cssc_lock.clear(std::memory_order_release); }
@@ -776,7 +781,7 @@ bool emulate(ucontext_t* uc) {
     const uint64_t site = m.pc;
     if ((g_pauth_lr && pauth_lr(m, insn)) || (g_cpa && cpa(m, insn))) {
       const uint64_t n = g_newer_traps.fetch_add(1, std::memory_order_relaxed) + 1;
-      if (n == 10000 || n == 100000) {
+      if (n == 10000 || n == 100000 || n == 1000000 || n == 10000000) {
         bool tracked = false;
         {
           Hold hold(g_ranges_lock);

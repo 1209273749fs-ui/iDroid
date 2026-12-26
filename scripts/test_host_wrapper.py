@@ -78,6 +78,7 @@ EXPECTED_HOST_ORDER = [
     "avcseektest",
     "carplaytouchtest",
     "videosurfacetest",
+    "keptpagestest",
     "plainformtest",
     "rcpc2test",
     "panelreadtest",

@@ -3,6 +3,7 @@
 #include "loader.h"
 #include "identity.h"
 #include "isa_compat.h"
+#include "kept_pages.h"
 
 #include <dirent.h>
 #include <fcntl.h>
@@ -84,6 +85,8 @@ int g_nexec_maps;
 pacga::Region g_pacga_regions[kMaxPacgaRegions];
 int g_npacga_regions;
 vm::Range g_corecrypto;  // code that checks its own bytes: never rewritten
+// corecrypto's __TEXT is 46 pages.
+KeptPages<vm::kPage, 64> g_corecrypto_kept;  // rewritten here, the file's again at exec
 uint64_t g_pacga_sites;
 std::atomic_flag g_pacga_lock = ATOMIC_FLAG_INIT;
 
@@ -1337,12 +1340,32 @@ bool in_shared_cache_code(uint64_t addr) {
   return false;
 }
 
+// The file and offset that the cache's code page `page` is mapped from.
+static const char* exec_source(uint64_t page, uint64_t* off) {
+  for (int i = 0; i < g_nexec_maps; ++i) {
+    if (page < g_exec_maps[i].lo || page + vm::kPage > g_exec_maps[i].hi) continue;
+    *off = g_exec_sources[i].file_off + (page - g_exec_maps[i].lo);
+    return g_exec_sources[i].host_path.c_str();
+  }
+  return nullptr;
+}
+
+bool patch_corecrypto_until_exec(uint64_t site, uint32_t word) {
+  const uint64_t page = vm::round_down(site);
+  uint64_t off = 0;
+  if (!g_cache_ready || !in_corecrypto(site)) return false;
+  const char* path = exec_source(page, &off);
+  if (!path || !g_corecrypto_kept.add(page, path, off)) return false;
+  return vm::write_code(site, &word, 4, true);
+}
+
 void reset_and_map_shared_cache(const char* guest_dir) {
   // One thread now: a lock another thread held at fork is no one's.
   g_pacga_lock.clear();
   if (g_cache_ready && g_cache_metal == needs_metal() && g_cache_cpu_apps == needs_cpu_apps() &&
       !vm::ro_cache_dirty() && strcmp(guest_dir, g_cache_dir) == 0) {
     vm::reset_keeping(g_ro_ranges, g_nro_ranges);
+    if (!g_corecrypto_kept.restore(exec_source)) fatal("remap corecrypto: %s", strerror(errno));
     g_nknown = 0;
     register_file(g_cache.dev, g_cache.ino, cache_guest_path());
     for (int f = 0; f < g_nwr_files; ++f) {
@@ -1364,6 +1387,7 @@ void reset_and_map_shared_cache(const char* guest_dir) {
     return;
   }
   vm::reset();
+  g_corecrypto_kept.clear();
   vm::clear_ro_cache_dirty();
   map_shared_cache(guest_dir);
 }

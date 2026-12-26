@@ -50,6 +50,10 @@ void patch_pacga(uint64_t site, uint32_t insn);
 bool is_pacga_branch(uint64_t site, uint32_t insn);
 // True when `addr` lies in libcorecrypto's self-checked __TEXT or any executable shared-cache mapping.
 bool in_corecrypto(uint64_t addr);
+// Writes `word` over the instruction at `site` in libcorecrypto for this process alone: the
+// next program it execs has the cache's own bytes there again (cc_fips_test hashes them),
+// and still keeps the cache's mappings. False, and nothing written, where it cannot be so.
+bool patch_corecrypto_until_exec(uint64_t site, uint32_t word);
 bool in_shared_cache_code(uint64_t addr);
 
 struct Image {
