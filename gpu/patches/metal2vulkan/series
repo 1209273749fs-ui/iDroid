@@ -100,3 +100,4 @@ Runtime-respect-the-sampled-slice-of-a-render-target.patch
 Runtime-support-disjoint-buffer-image-memory-XR10-se.patch
 Skip-Keep-Restore-on-aarch64-Android-ARM-Mali-linear.patch
 Mali-G2-defer-host-import-frees-until-in-flight-GPU-.patch
+Mali-G2-coherent-shader_tile_image-without-feedback_.patch

@@ -987,6 +987,12 @@ var duoCodePatches = []codePatch{
 	{addr: 0x1B39DD7A8,
 		expect: []uint32{0xF01639A8, 0xF947C508},
 		words:  []uint32{0xF0168F88, 0x9107E108}},
+	// CMCapture (V68AP / 24B91034, .13): skip FigCapturePreloadShaders' call to
+	// PrewarmThreadSafeSBPs (verified by SHA-256, ported from zygame/iDroid_o3 O3 1511)
+	// so cameracaptured never compiles unused Apple-ISP VideoProcessor shaders at boot.
+	{addr: 0x1B074E658,
+		sum:   "0c5825e6a2d28ff5a0950f788d54e955d6352bf5541c68fdc7a337a6100639c0",
+		words: []uint32{0xD503201F}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1656,7 +1662,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-5\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG
+	duoCachePatchVersion   = "duo-6\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658)
 )
 
 func refreshCachePatches(root string) error {

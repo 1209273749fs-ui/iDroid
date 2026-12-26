@@ -22,6 +22,7 @@
 #include <mutex>
 #include <utility>
 
+#include "log.h"
 #include "signals.h"
 
 namespace idroid::bluetooth {
@@ -46,6 +47,7 @@ struct Controller {
   bool pairing_events = false;
   bool scanning = false, meta_events = false, reports = false;
   bool enhanced_complete = false, listed = false;
+  unsigned duo_expected = 0;
   uint8_t filter[7]{};
   Clock::time_point inquiry = never;
 
@@ -79,13 +81,14 @@ struct Controller {
       if (n != size) status = 0x12;
       return !status;
     };
+    // 24B91034 sends 0xfc06 (6B) -> 0xff0b (16B) -> 0xfe44 (24B) during controller startup.
+    // Consume the expected-next window even on an invalid command; retain no vendor payload.
+    const unsigned expected = std::exchange(duo_expected, 0u);
     switch (opcode) {
       case 0x0c03:  // Reset retains the controller address.
         if (required(0)) {
           Controller reset;
           memcpy(reset.address, address, sizeof address);
-          reset.cmd_logs = cmd_logs;
-          reset.unknown_logs = unknown_logs;
           *this = reset;
         }
         break;
@@ -254,6 +257,20 @@ struct Controller {
         break;
       // Firmware-specific setup. Nothing is sent to the physical controller.
       case 0xfc01: write(address, sizeof address); break;
+      case 0xfc06:
+        // 24B91034 retries controller startup after Unknown Command here.
+        // Acknowledge only the observed six-byte setup without altering BD_ADDR.
+        if (!duo_setup) status = 1;
+        else if (required(6)) duo_expected = 0xff0b;
+        break;
+      case 0xff0b:
+        if (!duo_setup || expected != opcode) status = 1;
+        else if (required(16)) duo_expected = 0xfe44;
+        break;
+      case 0xfe44:  // observed immediately after 0xff0b on 24B91034 boots
+        if (!duo_setup || expected != opcode) status = 1;
+        else required(24);
+        break;
       case 0xfce2:
         if (n < 4 || n > 251) status = 0x12;
         else { memcpy(data, p, n); event[2] += n; }
@@ -269,24 +286,17 @@ struct Controller {
       case 0xfe3b:
         if (required(1)) event[2] += 248;
         break;
-      default:
+      default: {
+        static std::atomic<unsigned> unknown_logged{0};
+        if (unknown_logged.fetch_add(1, std::memory_order_relaxed) < 32)
+          logf("ikernel: bt unknown HCI opcode=0x%04x len=%u", opcode, n);
         status = 1;  // Unknown HCI Command
-        if (unknown_logs < 40) {
-          ++unknown_logs;
-          fprintf(stderr, "bluetooth: unknown HCI opcode=0x%04x len=%u\n", opcode, n);
-          fflush(stderr);
-        }
-    }
-    if (cmd_logs < 16) {
-      ++cmd_logs;
-      fprintf(stderr, "bluetooth: cmd #%u opcode=0x%04x len=%u status=0x%02x\n", cmd_logs, opcode, n, status);
-      fflush(stderr);
+        break;
+      }
     }
     return 3u + event[2];
   }
 
-  unsigned cmd_logs = 0;
-  unsigned unknown_logs = 0;
   bool discovering() const { return scanning && meta_events && reports; }
   bool inquiring() const { return inquiry != never && results[inquiry_mode]; }
 };
@@ -817,6 +827,8 @@ void* serve(void* opaque) {
   const auto [commands, events] = *transport;
   delete transport;
   Controller state;
+  bool traced_setup = false;
+  unsigned trace_left = 0;
   // On 24B156 Settings off resets and closes the transport. A subsequent
   // power-on opens it afresh. Ordinary scan/filter changes must never bring
   // up Android's permission UI. The panel also ignores this notice at boot.
@@ -871,8 +883,13 @@ void* serve(void* opaque) {
     int r = poll(fds, 6, timeout);
     if (r < 0 && errno == EINTR) continue;
     if (r < 0 || fds[2].revents) break;
-    if (!fds[0].revents) {
-      if (fds[5].revents && !central.receive(events)) break;
+    // A resumed route has no second Connection Complete. If its confirmation
+    // and the next HCI command are both queued, consume the confirmation first
+    // so Set Connection Encryption sees the verified link.
+    const bool confirming = classic.resume && classic.stage == ClassicPairing::Verify &&
+                            (fds[4].revents & POLLIN) && (fds[0].revents & POLLIN);
+    if (!fds[0].revents || confirming) {
+      if (!confirming && fds[5].revents && !central.receive(events)) break;
       if (fds[4].revents && classic.stage == ClassicPairing::Audio) {
         if (!classic.receive(events, visibility)) break;
         if (classic.stage == ClassicPairing::Idle) end_offer();
@@ -911,6 +928,7 @@ void* serve(void* opaque) {
           if (!classic.finish(events, approved && Clock::now() < classic.deadline)) break;
         }
       }
+      if (confirming) continue;
       if (fds[3].revents) {
         uint8_t record[10 + 248], result[258]{};
         ssize_t n = recv(inquiry, record, sizeof record, MSG_TRUNC);
@@ -957,6 +975,7 @@ void* serve(void* opaque) {
     if (have < 4 || have < 4u + packet[3]) continue;
     uint8_t event[258]{};
     const unsigned op = packet[1] | (packet[2] << 8);
+    if (op != state.duo_expected) state.duo_expected = 0;  // includes commands handled outside Controller
     if (op == 0x0405) {  // Create Connection from the guest's Classic device row
       uint8_t status[] = {4, 15, 4, 0, 1, 5, 4};
       if (packet[3] != 13) status[3] = 0x12;
@@ -998,6 +1017,15 @@ void* serve(void* opaque) {
     bool active = state.discovering();
     bool searching = state.inquiring();
     unsigned size = state.command(op, packet + 4, packet[3], event);
+    if (duo_setup && op == 0xfc06 && !traced_setup) {
+      traced_setup = true;
+      trace_left = 9;
+    }
+    if (trace_left) {
+      --trace_left;
+      logf("ikernel: bt Duo setup opcode=0x%04x len=%u status=%u", unsigned(op), unsigned(packet[3]),
+           unsigned(event[1] == 0x0f ? event[3] : event[6]));
+    }
     bool reset = op == 0x0c03 && !event[6];
     if (reset) {
       central.reset();
@@ -1051,8 +1079,6 @@ void* serve(void* opaque) {
   central.reset();
   close(commands);
   close(events);
-  fprintf(stderr, "bluetooth: serve end (cmds=%u unknown=%u)\n", state.cmd_logs, state.unknown_logs);
-  fflush(stderr);
   return nullptr;
 }
 
@@ -1065,8 +1091,6 @@ int open_endpoint(bool commands, int flags) {
   static std::mutex endpoints;
   static int pending = -1;
   std::lock_guard<std::mutex> hold(endpoints);
-  fprintf(stderr, "bluetooth: open_endpoint commands=%d pending=%d\n", commands ? 1 : 0, pending);
-  fflush(stderr);
   if (!commands && pending < 0) { errno = ENXIO; return -1; }
   int fds[2];
   if (pipe2(fds, O_CLOEXEC)) return -1;
@@ -1079,10 +1103,18 @@ int open_endpoint(bool commands, int flags) {
     errno = error;
     return -1;
   }
+  auto opened = [commands](int fd) {
+    static unsigned logged = 0;  // guarded by endpoints
+    if (logged < 16) {
+      ++logged;
+      logf("ikernel: bt open_endpoint %s -> fd %d", commands ? "in" : "out", fd);
+    }
+    return fd;
+  };
   if (commands) {
     if (pending >= 0) close(pending);
     pending = fds[0];
-    return fds[1];
+    return opened(fds[1]);
   }
   auto* transport = new Transport{std::exchange(pending, -1), fds[1]};
   pthread_t t;
@@ -1096,7 +1128,7 @@ int open_endpoint(bool commands, int flags) {
     return -1;
   }
   pthread_detach(t);
-  return fds[0];
+  return opened(fds[0]);
 }
 
 }  // namespace idroid::bluetooth

@@ -279,6 +279,9 @@ int main(int argc, char** argv) {
     for (int j = 0; j < proc::g_nguest_env; ++j)
       if (!strncmp(proc::g_guest_env[j], "BT_HCI_TRANSPORT=", sizeof("BT_HCI_TRANSPORT=") - 1))
         bluetooth::socket_path = nullptr;
+    bluetooth::duo_setup = bluetooth::socket_path &&
+                           !strcmp(model.machine, "iPhone19,4") &&
+                           !strcmp(model.os_build, "24B91034");
   }
   if (g_carplay) {
     g_carplay = bluetooth::socket_path && wifi_socket && !scratch && identity::phone() &&

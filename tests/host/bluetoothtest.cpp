@@ -24,6 +24,7 @@ namespace idroid {
 int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(void*), void* arg) {
   return pthread_create(t, attr, main, arg);
 }
+void logf(const char*, ...) {}
 }  // namespace idroid
 
 using namespace idroid::bluetooth;

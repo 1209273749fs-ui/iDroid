@@ -122,7 +122,12 @@ final class DisplayLink {
 
     /** How many pictures a second the layer gets at most: what it asks the screen to refresh at. */
     static synchronized void frameRate(PanelView view, float hz) {
-        if (view == owner) setFrameRate(hz);
+        frameRate(view, hz, hz);
+    }
+
+    /** Same as {@link #frameRate(PanelView, float)}, also passing the guest's nominal boot cadence. */
+    static synchronized void frameRate(PanelView view, float hz, float guestHz) {
+        if (view == owner) setFrameRate(hz, guestHz);
     }
 
     static synchronized void press(PanelView view, int guestHz) {
@@ -154,7 +159,7 @@ final class DisplayLink {
 
     private static native void setSurface(Surface surface, SurfaceControl parent);
 
-    private static native void setFrameRate(float hz);
+    private static native void setFrameRate(float hz, float guestHz);
 
     private static native void setAlpha(float alpha);
 
