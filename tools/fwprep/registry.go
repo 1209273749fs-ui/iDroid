@@ -469,6 +469,18 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		deviceFills = applyIdentityFills(deviceFills, devID)
 	}
 	tree := dtToNodes(dt, id)
+	if duo {
+		// A capability on a differently named node survives the "ane" node filter.
+		// Keep the node and its other properties, including display capabilities.
+		var omitANE func(*regNode)
+		omitANE = func(n *regNode) {
+			n.props.del("ane-type")
+			for _, child := range n.children {
+				omitANE(child)
+			}
+		}
+		omitANE(tree)
+	}
 	// Only services the kernel implements (or that are harmless when present) are published:
 	// a published service sends its clients down the hardware path.
 	services := []*regNode{
@@ -549,7 +561,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		physical.children[0].chain = cat(media, "AppleAPFSMedia")
 	}
 	blkDev := &regNode{name: "IOBlockStorageDevice", class: "IOBlockStorageDevice",
-		chain: []string{"IOBlockStorageDevice", "IOService", "IORegistryEntry", "OSObject"},
+		chain:  []string{"IOBlockStorageDevice", "IOService", "IORegistryEntry", "OSObject"},
 		planes: 1, id: id.take(), children: []*regNode{physical}}
 	services = append(services, blkDev)
 
@@ -1165,7 +1177,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-9\n"
+const duoRegistryVersion = "duo-10\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
@@ -1424,6 +1436,10 @@ func registryCmd(args []string) error {
 			usage()
 		}
 		made, err := refreshRegistry(*root, fl.Arg(0))
+		if stamp, _ := os.ReadFile(filepath.Join(*root, registryDir, registryStamp)); string(stamp) == duoRegistryVersion {
+			raw, _ := os.ReadFile(filepath.Join(*root, "private/var/Managed Preferences/mobile/.GlobalPreferences.plist"))
+			fmt.Println("Duo boot planeEstimation.mlOnANEDevices=" + planeMLSetting(raw))
+		}
 		if made {
 			fmt.Println("registry: made again")
 			if err == nil {

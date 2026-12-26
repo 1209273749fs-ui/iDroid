@@ -52,6 +52,7 @@
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Panel">
+        <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"

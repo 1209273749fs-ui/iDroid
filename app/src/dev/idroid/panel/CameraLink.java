@@ -131,6 +131,7 @@ final class CameraLink implements Closeable {
     private int copyRotation;
     private int duoAltRotation;
     private boolean duoLiveFold;
+    private boolean rearStatusChecked;
     private volatile boolean duoInnerNow;
     private long lastDisplayCheckMs;
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
@@ -677,6 +678,10 @@ final class CameraLink implements Closeable {
                         note("configured preview=" + client.sentPreview + " still=" + client.sentStill
                                 + " previewOnly=" + (stillReader == null) + " requestedZoom=" + zoomRatio);
                         noteDisplays();
+                        if (!rearStatusChecked) {
+                            rearStatusChecked = true;
+                            activity.runOnUiThread(() -> RearDisplayProbe.check(CameraLink::note));
+                        }
                     }
                     configured.setRepeatingRequest(preview, null, handler);
                     TorchLink.cameraStreaming(camera.getId(), torch);

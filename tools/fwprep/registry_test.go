@@ -1707,3 +1707,18 @@ func TestFillZeroDeviceTreeProperties(t *testing.T) {
 		})
 	}
 }
+
+func TestDuoOmitANECapability(t *testing.T) {
+	for _, model := range []string{duoDevice, "iPhone14,7"} {
+		dt := &dtNode{props: []dtProp{{name: "model", value: []byte(model + "\x00")}}, children: []*dtNode{
+			{props: []dtProp{{name: "name", value: []byte("arm-io\x00")}}, children: []*dtNode{
+				{props: []dtProp{{name: "name", value: []byte("accelerator\x00")}, {name: "ane-type", value: u32(112)}, {name: "plane-type", value: u32(9)}}},
+			}},
+		}}
+		var s ser
+		s.value(nodeValue(buildRegistry(dt, false)), true)
+		if bytes.Contains(s.out, []byte("\x09\x00\x00\x08ane-type\x00")) != (model != duoDevice) || !bytes.Contains(s.out, []byte("plane-type\x00")) {
+			t.Errorf("unexpected capability for %s", model)
+		}
+	}
+}

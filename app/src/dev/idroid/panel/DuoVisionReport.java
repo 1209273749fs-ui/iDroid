@@ -30,8 +30,9 @@ final class DuoVisionReport {
 
     static String describe(File root) {
         String registry = read(new File(root, "System/Library/Caches/idroid/registry.bin"), 4 << 20);
+        // OSSerializeBinary symbol tag, including length. Avoid matching plane-type.
         String ane = !registry.startsWith("\u00d3\0\0\0") ? "unknown"
-                : registry.contains("ane-type\0") ? "present" : "absent";
+                : registry.contains("\011\000\000\010ane-type\0") ? "present" : "absent";
         String prefs = read(new File(root,
                 "private/var/Managed Preferences/mobile/.GlobalPreferences.plist"), 128 << 10);
         Matcher match = PLANE_ML.matcher(prefs);

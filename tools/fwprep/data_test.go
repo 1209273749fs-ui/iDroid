@@ -1277,3 +1277,28 @@ func TestRecordingCodecKeepsGuestMetadata(t *testing.T) {
 		t.Errorf("host mode changed: %v, %v", st, err)
 	}
 }
+
+func TestPlaneMLSetting(t *testing.T) {
+	for _, format := range []int{plist.BinaryFormat, plist.XMLFormat} {
+		for _, tc := range []struct {
+			doc  map[string]any
+			want string
+		}{
+			{map[string]any{}, "unset"},
+			{map[string]any{arkitPlaneMLKey: false}, "false"},
+			{map[string]any{arkitPlaneMLKey: true}, "true"},
+			{map[string]any{arkitPlaneMLKey: "false"}, "unknown"},
+		} {
+			raw, err := plist.Marshal(tc.doc, format)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if got := planeMLSetting(raw); got != tc.want {
+				t.Errorf("%d: got %s want %s", format, got, tc.want)
+			}
+		}
+	}
+	if planeMLSetting(nil) != "unknown" {
+		t.Error("missing file")
+	}
+}

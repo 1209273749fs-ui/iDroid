@@ -951,3 +951,19 @@ func seedRecordingCodec(root string) error {
 	}
 	return guest.Rename(tmp, replayKitFlags)
 }
+
+// Report only the ARKit switch, including on volumes using binary preferences.
+func planeMLSetting(raw []byte) string {
+	var prefs map[string]any
+	if _, err := plist.Unmarshal(raw, &prefs); err != nil || prefs == nil {
+		return "unknown"
+	}
+	v, ok := prefs[arkitPlaneMLKey]
+	if !ok {
+		return "unset"
+	}
+	if enabled, ok := v.(bool); ok {
+		return fmt.Sprint(enabled)
+	}
+	return "unknown"
+}
