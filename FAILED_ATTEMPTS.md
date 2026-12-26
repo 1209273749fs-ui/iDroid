@@ -59,3 +59,16 @@
 - **手工 `git format-patch` 导出 GPU 补丁**：会导致 CI `GPU sources` 校验直接失败（见失败 Run `51607577149`）。**必须**使用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh save <name>` 并验证 `matches`。
 - **在 `su -c` 内调用 `curl`**：Android 系统 `/system/bin/sh` 环境下无 `curl`（实测报错 `curl: inaccessible or not found`）。必须先在 Termux 普通用户层用 `curl` 下载到可读路径，再交给 `su -c` 执行。
 - **在 CI 监控中使用 `gh run watch`**：长耗时任务约 4 分钟后会触发 HTTP 401 断连。必须使用循环单次 `gh run view <ID>` 轮询。
+
+---
+
+## 8. 在 iPhone Duo 上把 `IODeviceTree:/arm-io/soc-generation` 改成 `"H10\0"`（严重副作用：前置相机失效 + PosterBoard 死循环）
+- **尝试内容**：`v20`（`f55a87d`）照搬 `macos.go` 给 Duo 写入 `arm-io/soc-generation="H10\0"`，意图让 `QuartzCore` 跳过 `b3a8` 切到单平面 `BGRA`。
+- **实际表现（实机验证）**：
+  - **有效一面**：`SwapEnd` 确实 100% 切成了 `fmt=0x42475241`（`BGRA`），第 1 分钟 `rt-shape-in-place-refused-two-plane=0`、`rt-fills-cache-view` 仅 `625 MiB`（`210 ms`），内屏中位帧时压到 `2.5–3.5 ms`，GPU 忙时从 `33.2 s/min` 降到 `6.9–10.7 s/min`（3× 下降）。
+  - **严重副作用 1（前置相机回退）**：内外屏切换前置摄像头（`stream=7`）全部卡死黑屏（仅右上角绿点），`cameracaptured` 崩溃重启，后置（`stream=5`）仍可用。
+  - **严重副作用 2（204 次 PosterBoard 死循环 → 11.4W / 87°C / 5 分钟掉电 10%）**：`v19` 整局仅 `3` 次进程退出，`v20` 暴增到 **`204` 次**（`WeatherFace` 23×、`CollectionsPoster` 22×、`PhotosClockPoster` 19× 等），且因 V68 尚未移植 `_FBSSnapshot (kCASnapshotFormatWideGamut=0)` 与 `UTTypeHEIC→UTTypePNG`，每次海报快照继续申请 2 平面 `BGRA10_XR` 并保存失败，触发 `rt-shape-in-place-refused-two-plane=908`、`36 GiB` 拷贝、CPU `87°C` 降频掉核（10 核掉成 8 核）。
+- **结论 / 路线修正**：
+  - **禁止**通过篡改全局 `arm-io/soc-generation="H10\0"` 欺骗整个 iOS（会伤及相机与 MobileGestalt）；
+  - 正确路线（`v21`）：**恢复原生 `soc-generation="H19\0"`**，改在 V68 `QuartzCore` 内精准定点补丁 `b3a8 → BGRA` 判定，同时补齐 V68 `_FBSSnapshot` + `PRSCodableImage` + `PFParallaxAssetResource`（`UTTypePNG`）彻底消灭 PosterBoard 死循环与墙纸保存失败。
+

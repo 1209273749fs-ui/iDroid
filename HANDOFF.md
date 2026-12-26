@@ -53,24 +53,23 @@
 | **v17** | `949a7bf` | `51820464554` | 剥离 V68 后置 19 个 H18 ISP 专属键、Duo 单摄后置；按小米 18 Fold 实测 `mount=90/270` 补偿内外屏方向 | **后置相机首次出图并拍照存相册，外屏前置完全摆正！** 确认内屏前后摄恰差 `180°` |
 | **v18** | `dce8a3f` | `51858717753` | 精确修正全 4 态方向（外前 `0°`、外后 `0°`、内前 `270°`、内后 `90°`）并锁单流 `sentDuoInner` | **内外屏前后摄全 4 态方向完全摆正，录像成片可正常播放！** 暴露录像取景器 `'&8v0'` 被拒 + 折叠瞬闪横屏 |
 | **v19** | `d54434e` | `51861259803` | `iosurface.cpp` 归一 `'&8v0'→'420v'` 解冻录像取景器；`PanelView.java` 修复折叠过渡窗口瞬闪横屏 | **已真机验证**：录像取景器恢复实时画面，桌面折叠不再闪横屏！ |
-| **v20** | `f55a87d` | `51866258643` | **单变量性能攻关**：`registry.go` 设 Duo `arm-io/soc-generation="H10\0"`（`duo-6`）切单平面 8-bit `BGRA` 干掉 `63.3 GiB` 双平面 `b3a8` 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位补丁 `0x184363F0C`（`duo-4`）；启用 `iDroid-v20-<sha>` 版本命名 | **`尚未验证`**（产物 `iDroid-v20-f55a87d3` 待真机验证 `SwapEnd fmt=0x42475241`、`rt-fills-cache-view` 及温控/帧率） |
+| **v20** | `f55a87d` | `51866258643` | **单变量实验**：`registry.go` 设 Duo `arm-io/soc-generation="H10\0"`（`duo-6`）+ 移植 V68 `QuartzCore` P3 位补丁 `0x184363F0C`（`duo-4`）；启用 `iDroid-v20-<sha>` 版本命名 | **已实机验证（证实 BGRA 收益，但 H10 有严重副作用，需在 v21 替换方案）**：`SwapEnd` 成功 100% 切为 `BGRA`，首分钟 `rt-fills` 仅 `625 MiB`、帧时 `2.5–3.5 ms`、GPU 忙时降 3×（`33.2→6.9–10.7 s/min`）；但 `H10` 导致**前置相机（`stream=7`）黑屏卡死**，且缺 `_FBSSnapshot/UTTypePNG` 引发 **204 次 PosterBoard 死循环（11.4W / 87°C / 5 分钟掉电 10%）** |
 
 ---
 
-## 4. 当前功能与性能状态快照（截至 `v19`）
+## 4. 当前功能与性能状态快照（截至 `v20`）
 
-- **已完全可用**：开机进桌面（~30s）、内外屏自由切换、桌面折叠无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、外屏 `54–60 fps`、**前后置拍照+录像（含实时预览与相册保存）**、静态/日常裸机 `1.4–2.1W / 39–44°C`（`v13b`/`v14` 基线）。
+- **已完全可用**：开机进桌面（~30s）、内外屏自由切换、桌面折叠无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、外屏 `54–60 fps`、后置拍照+录像、`BGRA` 合成通道已被 `v20` 实测证明可将 GPU 忙时降 3×、中位帧时压到 `2.5–3.5 ms`。
 - **已知限制（架构上限，切勿重复折腾）**：
   1. Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃活跃模糊仍有整屏读拷贝；
   2. iPhone Duo 桌面拖动原生为 120 Hz 隔拍渲染（上限 60 fps）；
   3. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”无法同时点亮背面外屏（安卓普通 App 权限限制）；
   4. 开着相机直接折叠/展开时，因 iOS 不重建单路流且内外屏宽高互换，切一次前后摄即可刷新方向；
   5. 苹果自带动态默认墙纸（`StyleEngine::Apply` / `MercuryPosterExtension`）受限于 `metal2vulkan` 翻译器未实现特性（见 `FAILED_ATTEMPTS.md` #6）。
-- **尚未解决的高价值问题（`v20+` 优先队列）**：
-  1. **P0（最高收益 — 内屏降热/省电/提帧）**：V68 `backboardd` 尽管已有 `CAEnableDeepFramebuffer=false`，仍 100% 以 **2 平面 10-bit `b3a8` (`RGB10A8_2P_XR10`)** 合成，导致内屏活跃/相机期产生 **`54–63 GiB`（`13.8 s` CPU）的 `rt-fills-cache-view` + `rt-downloads-cache-view` 拷贝** 与 `143 GiB` cache flush。
-     - **关键线索**：`tools/fwprep/macos.go:84-87` 通过给 `IODeviceTree:/arm-io` 写 `soc-generation="H10\0"` 让 QuartzCore 改用 8-bit `BGRA`；**但强行切 8-bit 前必须同步定位并打上 V68 `QuartzCore` P3 色域位补丁**（对应 D27 `0x1843DA054`），否则依赖 P3 资源的 UIKit 应用会闪退。
-  2. **P1（完成照片墙纸保存）**：`v16` 已修 `PFFigEncodeCVPixelBufferToData/ToURL`（`'hvc1'→'jpeg'`），还需定位 V68 `PRSCodableImage`（`PosterBoardServices`）与 `+[PFParallaxAssetResource saveImage:toURL:error:]`（`PhotosFormats`）的 `UTTypeHEIC → UTTypePNG` 补丁以及 `_FBSSnapshot`（`kCASnapshotFormatWideGamut`）。
-  3. **P2（减少开机相机着色器编译开销）**：移植 D27 的 `FigCapturePreloadShaders` 内部 `PrewarmThreadSafeSBPs` 跳过补丁至 V68（已定位导出地址 `0x1B074D93C`，需找其后台 dispatch block）。
+- **当前优先队列（`v21` 目标）**：
+  1. **P0（恢复前置相机 + 无副作用保留 `BGRA` 3× 降载）**：撤销 `registry.go` 的 `soc-generation="H10\0"` 假冒（恢复原生 `H19`，立即恢复内外屏前置相机 `stream=7`），改用探针 `probe_v68_v21.py` 定位 V68 `QuartzCore` 内 `CAEnableDeepFramebuffer` / `CADeviceUseCIF10` / `'b3a8'` 判定点做精准单点补丁。
+  2. **P0（消灭 204 次 PosterBoard 11.4W 死循环 + 修通照片墙纸保存）**：通过 `probe_v68_v21.py` 定位并移植 D27 的 3 处 V68 补丁：`_FBSSnapshot`（`kCASnapshotFormatWideGamut=0`，消灭海报 2 平面 `b3a8` 快照拷贝）、`PRSCodableImage` 与 `PFParallaxAssetResource`（`UTTypeHEIC → UTTypePNG`，解决「无法保存墙纸」并停止 PosterBoard 无限重试）。
+  3. **P2（减少开机相机着色器编译开销）**：移植 D27 的 `FigCapturePreloadShaders`（`0x1B074D93C`）内部预热跳过补丁。
 
 ---
 
