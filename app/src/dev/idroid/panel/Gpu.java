@@ -820,7 +820,8 @@ final class Gpu {
         List<String> o = serviceOptions(home, socket, false, enableCamera);
         addRenderingEnvironment(o, device, a);
         if (device == Device.DUO) {
-            Collections.addAll(o, "--gpu-not", "iconservicesagent", "--gpu-not", "MercuryPosterExtension");
+            Collections.addAll(o, "--home-cores",
+                    "--gpu-not", "iconservicesagent", "--gpu-not", "MercuryPosterExtension");
         }
         // iOS draws as often as this screen refreshes, up to the rate the system allows.
         // The fastest advertised mode can be above that (a 165 Hz mode on a panel capped

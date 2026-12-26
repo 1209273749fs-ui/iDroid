@@ -17,6 +17,7 @@
 #include <cerrno>
 #include <chrono>
 #include <cstdint>
+#include <cstdio>
 #include <iterator>
 #include <mutex>
 #include <utility>
@@ -83,6 +84,8 @@ struct Controller {
         if (required(0)) {
           Controller reset;
           memcpy(reset.address, address, sizeof address);
+          reset.cmd_logs = cmd_logs;
+          reset.unknown_logs = unknown_logs;
           *this = reset;
         }
         break;
@@ -266,11 +269,24 @@ struct Controller {
       case 0xfe3b:
         if (required(1)) event[2] += 248;
         break;
-      default: status = 1;  // Unknown HCI Command
+      default:
+        status = 1;  // Unknown HCI Command
+        if (unknown_logs < 40) {
+          ++unknown_logs;
+          fprintf(stderr, "bluetooth: unknown HCI opcode=0x%04x len=%u\n", opcode, n);
+          fflush(stderr);
+        }
+    }
+    if (cmd_logs < 16) {
+      ++cmd_logs;
+      fprintf(stderr, "bluetooth: cmd #%u opcode=0x%04x len=%u status=0x%02x\n", cmd_logs, opcode, n, status);
+      fflush(stderr);
     }
     return 3u + event[2];
   }
 
+  unsigned cmd_logs = 0;
+  unsigned unknown_logs = 0;
   bool discovering() const { return scanning && meta_events && reports; }
   bool inquiring() const { return inquiry != never && results[inquiry_mode]; }
 };
@@ -1035,6 +1051,8 @@ void* serve(void* opaque) {
   central.reset();
   close(commands);
   close(events);
+  fprintf(stderr, "bluetooth: serve end (cmds=%u unknown=%u)\n", state.cmd_logs, state.unknown_logs);
+  fflush(stderr);
   return nullptr;
 }
 
@@ -1047,6 +1065,8 @@ int open_endpoint(bool commands, int flags) {
   static std::mutex endpoints;
   static int pending = -1;
   std::lock_guard<std::mutex> hold(endpoints);
+  fprintf(stderr, "bluetooth: open_endpoint commands=%d pending=%d\n", commands ? 1 : 0, pending);
+  fflush(stderr);
   if (!commands && pending < 0) { errno = ENXIO; return -1; }
   int fds[2];
   if (pipe2(fds, O_CLOEXEC)) return -1;

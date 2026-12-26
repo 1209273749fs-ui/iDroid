@@ -128,7 +128,7 @@ final class Kernel {
         if (process == null && panelAnswers(c)) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
-            if ((current == Device.PHONE || current == Device.MAC) && video == null)
+            if ((current.phone() || current == Device.MAC) && video == null)
                 video = VideoDecoderLink.reattach(home(c), current == Device.MAC);
             if (current.wifiBridge()) {
                 final int reattachBoot;
@@ -349,7 +349,7 @@ final class Kernel {
         File ended = new File(home, "ikernel.reboot");
         ended.delete();  // what an earlier system said as it ended
         final int thisBoot = generation;
-        if (device == Device.PHONE || device == Device.MAC) {
+        if (device.phone() || device == Device.MAC) {
             video = VideoDecoderLink.forBoot(home, decoders, device == Device.MAC);
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }

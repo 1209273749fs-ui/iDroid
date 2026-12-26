@@ -88,6 +88,7 @@ final class BluetoothPower {
     }
 
     private void off() {
+        android.util.Log.i("iDroidBluetooth", "power off (reconcile/denied)");
         if (link != null) link.accessResult(false);
         if (Device.current(activity).phone())
             Installer.quickAction(activity, (byte)'B');  // guest BluetoothManager only
@@ -100,6 +101,7 @@ final class BluetoothPower {
 
     // Called only for a new guest controller following foreground input.
     private void powerOn() {
+        android.util.Log.i("iDroidBluetooth", "powerOn pending=" + pending);
         if (pending != 0) return;
         if (activity.isFinishing() || activity.isDestroyed()) {
             stop();

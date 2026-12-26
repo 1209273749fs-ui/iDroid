@@ -1,0 +1,72 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 05:08:16 +0000
+Subject: [PATCH] reims-vgpu: map Display P3 (P3_D65/DCI_P3) YCbCr IOSurfaces
+ to BT.709 matrix
+
+---
+ .../src/rt_platform/buffer.rs                 | 27 ++++++++++++-------
+ 1 file changed, 17 insertions(+), 10 deletions(-)
+
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+index dcc53849f750ba6e08a8a3659e0e40cdfd670193..397eadcca883132bea20737cd5e70a6f45280144 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+@@ -3702,14 +3702,11 @@ fn ycbcr_conversion(
+     let matrix = match facts.ycbcr_matrix {
+         None => unmatrixed.then_some(rt::YCbCrMatrix::Bt601),
+         Some(SurfaceMatrix::Itu601) => Some(rt::YCbCrMatrix::Bt601),
+-        Some(SurfaceMatrix::Itu709) => Some(rt::YCbCrMatrix::Bt709),
++        Some(SurfaceMatrix::Itu709 | SurfaceMatrix::DciP3 | SurfaceMatrix::P3D65) => {
++            Some(rt::YCbCrMatrix::Bt709)
++        }
+         Some(SurfaceMatrix::Itu2020) => Some(rt::YCbCrMatrix::Bt2020),
+-        Some(
+-            SurfaceMatrix::Smpte240M1995
+-            | SurfaceMatrix::DciP3
+-            | SurfaceMatrix::P3D65
+-            | SurfaceMatrix::Other,
+-        ) => None,
++        Some(SurfaceMatrix::Smpte240M1995 | SurfaceMatrix::Other) => None,
+     };
+     match codes {
+         true => Some((
+@@ -5256,11 +5253,21 @@ mod tests {
+                 );
+             }
+         }
++        for (os_type, matrix) in [
++            (b"420f", Some(SurfaceMatrix::P3D65)),
++            (b"420f", Some(SurfaceMatrix::DciP3)),
++        ] {
++            assert_eq!(
++                ycbcr_conversion(P::YCBCR84202P, &facts(os_type, matrix)),
++                Some((rt::YCbCrRange::Full, rt::YCbCrMatrix::Bt709)),
++                "{os_type:?} of {matrix:?}"
++            );
++        }
+         for (os_type, matrix) in [
+             (b"444f", None),
+             (b"x420", None),
+             (b"420v", Some(SurfaceMatrix::Other)),
+-            (b"420f", Some(SurfaceMatrix::P3D65)),
++            (b"420f", Some(SurfaceMatrix::Smpte240M1995)),
+         ] {
+             assert_eq!(
+                 ycbcr_conversion(P::YCBCR84202P, &facts(os_type, matrix)),
+@@ -5536,13 +5543,13 @@ mod tests {
+         for (os_type, matrix) in [
+             (b"444f", None),
+             (b"420v", Some(SurfaceMatrix::Other)),
+-            (b"420f", Some(SurfaceMatrix::P3D65)),
++            (b"420f", Some(SurfaceMatrix::Smpte240M1995)),
+         ] {
+             assert!(over(500, &surface(os_type, matrix, 8, (2, 1))).is_none());
+         }
+         assert_eq!(counted(unbuilt), before + 3, "500 three times");
+         let before = counted(unbuilt);
+-        let odd = [(b"420f", None), (b"444f", Some(SurfaceMatrix::P3D65))];
++        let odd = [(b"420f", None), (b"444f", Some(SurfaceMatrix::Smpte240M1995))];
+         for (os_type, matrix) in odd {
+             assert!(over(503, &surface(os_type, matrix, 8, (4, 2))).is_none());
+             let made = over(542, &surface(os_type, matrix, 8, (4, 2)));

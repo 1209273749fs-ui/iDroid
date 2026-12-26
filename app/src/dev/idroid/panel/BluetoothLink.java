@@ -270,6 +270,7 @@ final class BluetoothLink {
                 return true;
             }
             if (msg[0] == 'P') {
+                Log.i(TAG, "power notice scanner=" + (scanner(activity) != null) + " hasInput=" + request.hasInput());
                 synchronized (this) { peers.clear(); }
                 activity.runOnUiThread(() -> {
                     if (!closed) {
