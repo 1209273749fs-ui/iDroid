@@ -1499,11 +1499,30 @@ void load() {
   add_node(root, -1);
   // MobileGestalt reads the backing scale from IODeviceTree:/chosen (fwprep/registry.go).
   if (identity::display_scale() != 3) {
+    const auto& id = identity::get();
+    auto set_dt_u32 = [](Value& v, uint32_t val) {
+      if (v.t == Value::kData && v.s.size() == 4) {
+        memcpy(v.s.data(), &val, 4);
+      } else if (v.t == Value::kNumber) {
+        v.num = val;
+      }
+    };
     for (auto& n : g_nodes) {
-      if (n.name != "chosen") continue;
-      for (auto& [key, v] : n.props.dict)
-        if (key == "display-scale" && v.t == Value::kData && v.s.size() == 4)
-          v.s[0] = static_cast<char>(identity::display_scale());
+      if (n.name == "chosen") {
+        for (auto& [key, v] : n.props.dict)
+          if (key == "display-scale" && v.t == Value::kData && v.s.size() == 4)
+            v.s[0] = static_cast<char>(identity::display_scale());
+      } else if (id.panel2_width && id.panel2_height && n.name == "dispsec") {
+        for (auto& [key, v] : n.props.dict) {
+          if (key == "canvas-width") set_dt_u32(v, id.panel2_width);
+          else if (key == "canvas-height") set_dt_u32(v, id.panel2_height);
+        }
+      } else if (id.panel2_width && id.panel2_height && n.name == "disp0") {
+        for (auto& [key, v] : n.props.dict) {
+          if (key == "canvas-width") set_dt_u32(v, id.panel_width);
+          else if (key == "canvas-height") set_dt_u32(v, id.panel_height);
+        }
+      }
     }
   }
   // MobileGestalt's DeviceSupportsDynamicIsland is /product's island-notch-location being

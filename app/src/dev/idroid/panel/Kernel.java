@@ -265,8 +265,13 @@ final class Kernel {
             cmd.add("--touch-rotate");
             cmd.add("0");
         } else if (device == Device.DUO && !extra.contains("--panel")) {
+            int duoScale = PhoneDisplay.duoScale(c);
             cmd.add("--panel");
-            cmd.add("1398x2034");
+            cmd.add(duoScale == 2 ? "932x1356" : "1398x2034");
+            if (duoScale == 2 && !extra.contains("--duo-scale")) {
+                cmd.add("--duo-scale");
+                cmd.add("2");
+            }
         }
         boolean cpuDisplay = gpu.isEmpty() || gpu.contains("--gpu-only");
         if (cpuDisplay && !safe && program.isEmpty() && !Gpu.cpuAllowed(c, home)

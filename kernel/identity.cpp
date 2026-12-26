@@ -91,6 +91,21 @@ bool configure_display(const char* spec) {
   return false;
 }
 
+bool configure_duo_scale(unsigned scale) {
+  if (scale != 2 && scale != 3) return false;
+  get();
+  if (!g_id.panel2_width || !g_id.panel2_height) return false;
+  if (scale == 2 && g_scale == 3) {
+    g_id.panel_width = g_id.panel_width * 2 / 3;
+    g_id.panel_height = g_id.panel_height * 2 / 3;
+    g_id.panel2_width = g_id.panel2_width * 2 / 3;
+    g_id.panel2_height = g_id.panel2_height * 2 / 3;
+    g_id.panel_ppi = g_id.panel_ppi * 2 / 3;
+    g_scale = 2;
+  }
+  return true;
+}
+
 bool phone() { return strncmp(get().machine, "iPhone", 6) == 0; }
 bool homeview() { return strcmp(get().machine, "HomeAccessory17,1") == 0; }
 bool tv() {

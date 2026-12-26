@@ -271,6 +271,51 @@ struct Controller {
         if (!duo_setup || expected != opcode) status = 1;
         else required(24);
         break;
+      // 24B91034 post-Reset vendor initialization commands verified against V68AP bluetoothd:
+      // these 13 opcodes (14 calls incl. 0xfd10 x2) share status-only callback 0x1002a29e0
+      // (BT_VSC_COMPLETE_CB, zero extra reply bytes). Retain no vendor payload.
+      case 0xfdf3: case 0xff69: case 0xfe8a: case 0xfdad:
+        if (!duo_setup) status = 1;
+        else required(1);
+        break;
+      case 0xfe85: case 0xff4c:
+        if (!duo_setup) status = 1;
+        else required(3);
+        break;
+      case 0xfda3: case 0xffea: case 0xff4b:
+        if (!duo_setup) status = 1;
+        else required(4);
+        break;
+      case 0xff4a:
+        if (!duo_setup) status = 1;
+        else required(7);
+        break;
+      case 0xff71:
+        if (!duo_setup) status = 1;
+        else required(8);
+        break;
+      case 0xfd10:  // _ACI_TASSetCountryCodes (observed len=9 and len=2)
+        if (!duo_setup) status = 1;
+        else if (n < 1 || n > 32) status = 0x12;
+        break;
+      case 0xfeec:  // _ACI_AppleLeFeatureSetVendorList (observed len=33)
+        if (!duo_setup) status = 1;
+        else if (n < 1 || n > 251) status = 0x12;
+        break;
+      // Query VSCs whose bluetoothd event parsers assert ByteStream_NumReadBytesAvail(*pBs) >= N:
+      // replying with zero extra bytes triggers BRK; return zero-filled payloads of safe length.
+      case 0xfe01:  // _ACI_SCOBufferSizeControlEventParser (reads >= 2 and >= 1 bytes)
+        if (!duo_setup) status = 1;
+        else if (required(4)) event[2] += 4;
+        break;
+      case 0xffa3:  // _ACI_PropLocalFeaturesEventParser (reads >= 4 bytes, <= 32)
+        if (!duo_setup) status = 1;
+        else if (required(0)) event[2] += 8;
+        break;
+      case 0xfd73:  // _ACI_ByteStreamEventParser (last VSC in Duo init; 0xfd73 status=1 caused exit)
+        if (!duo_setup) status = 1;
+        else if (required(0)) event[2] += 4;
+        break;
       case 0xfce2:
         if (n < 4 || n > 251) status = 0x12;
         else { memcpy(data, p, n); event[2] += n; }

@@ -1578,6 +1578,22 @@ public final class SettingsActivity extends Activity {
                 });
             });
             ui.footer(islandGroup, getString(R.string.settings_dynamic_island_detail));
+        } else if (Device.current(this) == Device.DUO) {
+            android.content.SharedPreferences prefs = getSharedPreferences(PhoneDisplay.PREFS, MODE_PRIVATE);
+            int curScale = PhoneDisplay.duoScale(this);
+            String title = getString(R.string.phone_quality);
+            String[] labels = {
+                    "3x 原生高清 (内屏 2007×2853 / 外屏 1398×2034)",
+                    "2x 流畅省电 (内屏 1338×1902 / 外屏 932×1356)"
+            };
+            int curIdx = curScale == 2 ? 1 : 0;
+            LinearLayout duoScreen = group(getString(R.string.phone_display));
+            row(duoScreen, title, labels[curIdx], v -> ui.choose(title, labels, curIdx, which -> {
+                if (which == curIdx) return;
+                prefs.edit().putInt(PhoneDisplay.DUO_SCALE, which == 1 ? 2 : 3).apply();
+                render();
+            }));
+            ui.footer(duoScreen, getString(R.string.display_next_boot));
         }
         g = group(getString(R.string.panel_brightness));
         android.widget.SeekBar brightness = new android.widget.SeekBar(this);

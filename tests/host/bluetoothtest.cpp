@@ -15,6 +15,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <tuple>
 #include <vector>
 
 #include "../../kernel/bluetooth.h"
@@ -725,6 +726,44 @@ int main() {
   assert(!ready(rx, 25));
   close(rx);
   close(tx);
+  // Verify Duo 24B91034 post-Reset vendor HCI opcodes are gated by duo_setup and carry exact reply sizes.
+  {
+    idroid::bluetooth::duo_setup = false;
+    tx = idroid::bluetooth::open_endpoint(true, 0);
+    rx = idroid::bluetooth::open_endpoint(false, O_NONBLOCK);
+    assert(tx >= 0 && rx >= 0);
+    command(0xfdf3, Bytes(1), 1);
+    command(0xfe01, Bytes(4), 1);
+    command(0xffa3, {}, 1);
+    command(0xfd73, {}, 1);
+    close(rx);
+    close(tx);
+    idroid::bluetooth::duo_setup = true;
+    tx = idroid::bluetooth::open_endpoint(true, 0);
+    rx = idroid::bluetooth::open_endpoint(false, O_NONBLOCK);
+    assert(tx >= 0 && rx >= 0);
+    command(0xfc06, Bytes(6));
+    command(0xff0b, Bytes(16));
+    command(0xfe44, Bytes(24));
+    command(0x0c03);
+    command(0xfff8, {}, 1);  // informational FW version query stays Unknown Command
+    for (auto [op, len, reply_sz] : std::initializer_list<std::tuple<uint16_t, unsigned, size_t>>{
+             {0xfdf3, 1, 7}, {0xfe01, 4, 11}, {0xfe85, 3, 7}, {0xffa3, 0, 15},
+             {0xff71, 8, 7}, {0xfda3, 4, 7}, {0xff69, 1, 7}, {0xffea, 4, 7},
+             {0xff4a, 7, 7}, {0xff4b, 4, 7}, {0xff4c, 3, 7}, {0xfeec, 33, 7},
+             {0xfe8a, 1, 7}, {0xfdad, 1, 7}, {0xfd10, 9, 7}, {0xfd10, 2, 7},
+             {0xfd73, 0, 11}}) {
+      Bytes rep = command(op, Bytes(len, 0x11));
+      assert(rep.size() == reply_sz);
+      for (size_t i = 7; i < rep.size(); ++i) assert(rep[i] == 0);
+    }
+    command(0xfe01, Bytes(3), 0x12);
+    command(0xffa3, Bytes(1), 0x12);
+    command(0xfd73, Bytes(1), 0x12);
+    close(rx);
+    close(tx);
+    idroid::bluetooth::duo_setup = false;
+  }
   close(server);
   assert(!unlink(socket_path) && !rmdir(dir));
   puts("bluetoothtest: ok");

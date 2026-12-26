@@ -118,6 +118,7 @@ int main(int argc, char** argv) {
   const char* torch_socket = nullptr;
   const char* wifi_socket = nullptr;
   int first_pid = -1;
+  unsigned duo_scale = 0;
   bool sileo_enabled = false;
   bool home_placement = false;
   const char* envs[64];
@@ -160,6 +161,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--pid") && i + 1 < argc) first_pid = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--pacga-trap")) isa_compat::set_pacga_stubs(false);
     else if (!strcmp(argv[i], "--phone-display") && i + 1 < argc) display = argv[++i];
+    else if (!strcmp(argv[i], "--duo-scale") && i + 1 < argc) duo_scale = static_cast<unsigned>(atoi(argv[++i]));
     else if (!strcmp(argv[i], "--dynamic-island") && i + 1 < argc) {
       const char* how = argv[++i];
       if (strcmp(how, "always") && strcmp(how, "activities")) usage();
@@ -295,6 +297,11 @@ int main(int argc, char** argv) {
     iokit::g_panel_width = phone.panel_width;
     iokit::g_panel_height = phone.panel_height;
     iokit::g_panel_ppi = phone.panel_ppi;
+  } else if (duo_scale && identity::configure_duo_scale(duo_scale)) {
+    const auto& duo = identity::get();
+    iokit::g_panel_width = duo.panel_width;
+    iokit::g_panel_height = duo.panel_height;
+    iokit::g_panel_ppi = duo.panel_ppi;
   }
   // Determine System-volume seal policy once from the host-selected guest root and preserve
   // it across all guest fork/exec calls (never derived from guest Mach-O metadata).
