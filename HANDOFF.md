@@ -27,7 +27,7 @@
 | **SoC / CPU** | **玄戒 O3**（10 核：`0-3` 4×3.15GHz E，`4-7` 4×3.69GHz P，`8-9` 2×4.36GHz Prime；**缺少硬件 `FEAT_CSSC` / `FEAT_PAuth_LR` / `FEAT_CPA`**） |
 | **GPU / Vulkan** | **Mali-G2-Ultra-NX MC16**，`v1.r56p0-15bet0`，`drvID=9` (`VK_DRIVER_ID_ARM_PROPRIETARY`) |
 | **GPU 内存特性** | `heap0=15104 MiB`, `heap1=1432 MiB`; `Private=mt8`, `Shared=mt12/mt14(HOST_CACHED)`; `VK_EXT_external_memory_host=true` (`align=4096`); **`VK_EXT_attachment_feedback_loop_layout=false`**; `DRM_FORMAT_MOD_LINEAR` + `HOST_ALLOCATION_EXT` 在 `mt=12` 上经实机探针证实 `UNDEFINED→GENERAL` **5/5 完整保留像素** |
-| **物理屏幕与相机** | 折叠外屏 `1080×2520`（`min<1500`），展开内屏 `2364×1672`（`min>=1500`）；后摄全部 `SENSOR_ORIENTATION=90`，前摄全部 `SENSOR_ORIENTATION=270` |
+| **物理屏幕与相机** | 早期记录折叠外屏 `1080×2520`（待复核），本次原厂相机双屏模式外屏 `1168×1712`（`min<1500`），展开内屏 `2364×1672`（`min>=1500`）；后摄全部 `SENSOR_ORIENTATION=90`，前摄全部 `SENSOR_ORIENTATION=270` |
 | **内存与 Root** | 16 GB RAM（`MemTotal=15.00 GB`）+ 16 GB ZRAM；临时 KernelSU Root + Termux；已常驻自研轻守护 `idroid-boostd v1.2`（`/data/adb/idroid-xring-boost/`） |
 | **Guest 固件** | **iPhone Duo**（`iPhone19,4` / `V68AP` / iOS 27.2.1 `24B91034`，外屏 `1398×2034`，内屏 `2007×2853`；共享缓存 `dyld_shared_cache_arm64e_x1`，UUID `fc6d6d5139133c879f9daff2afe3e936`） |
 
@@ -78,7 +78,9 @@
 - **v32 实测**（2026-12-26 21:40:29、21:42:29，带散热背夹）：同一局累计日志，首份含测距仪开相机。手动 HZ60，203 个报告窗口全为 12.5 ms 预算，安卓 live refresh 报 120 Hz。按 ≥10 fps 统计，首份 p50 20.7、全局 p50 22.6，上限 30.7。21:40:58→21:41:58 共享刷写 +74.88 GB，影子拷贝仅 +0.60 GB，缓存填充 +28,961,840 KiB，21:41:45 相机期整机 11.1 W、kswapd0 101%。勿将刷写量等同实际 DRAM 流量。
 - **相机**：后摄预览 1440×1080，两次独立静态输入均 4096×3072、5.35 mm、zoom=1、未裁切，iOS 3 倍没传至 Camera2。前摄静态配置 2304×1728。外屏 SwapEnd 计数达 512，安卓仅见 display 0 内屏，尚需验证系统双屏并发能力及第二路输出。v33 未改变焦与双屏路由。
 - **v33 验证**：v32 手选过 60 Hz 需在「显示与图形」切回自动再完整重启 iOS。复测桌面和相机分段，检查 90/270 度方向、耗时与刷写。分别启动测距仪和手记，导出新日志，查看 duo-vision.txt、crash image 和 Journal P3 标志。测距仪两次 AppleCV3D MLDescriptorExtractor.cpp:116 断言，区别于上游 #3631 的平面检测故障。手记在 0x1862400d8 BRK，已有 Duo P3 补丁，尚不能判定与 #1635 同因。两者均未修复。
-- **小米双屏模块线索（18duo 2.2.68，仅静态分析，真机接入尚未验证）**：相机分支在原厂相机已有的非默认屏 Presentation 中叠加本地视频。另一个 OPENED_REVERSE_PRESENTATION 用于 QQ 音乐帐篷背光，方向相反，不能推定为原厂相机的双屏状态。仅参考行为，不引入模块、素材或代码。可用只读 `tools/xring-ksu-module/probe_lhasa_displays.py` 采样原厂相机开启前、开启中和关闭后。先核实 [Android 官方双屏模式](https://developer.android.com/develop/adaptive-apps/guides/foldables/support-foldable-display-modes) 的 WindowAreaController 同时显示能力，普通应用权限与系统相机不同。成功后先显示测试色块，再在 `kernel/iokit.cpp` 非当前屏帧回收前设计独立输出，保持内屏触控，外屏慢时可丢帧，关屏、折叠或退后台立即释放相机画面。不要把 iOS display=0 直接当安卓 displayId=0，也不要用当前 macOS/TV 的整屏迁移逻辑。
+- **小米双屏模块线索（18duo 2.2.68，仅静态分析，真机接入尚未验证）**：相机分支在原厂相机已有的非默认屏 Presentation 中叠加本地视频。另一个 OPENED_REVERSE_PRESENTATION 用于 QQ 音乐帐篷背光，方向相反，不能推定为原厂相机的双屏状态。仅参考行为，不引入模块、素材或代码。已用只读 `tools/xring-ksu-module/probe_lhasa_displays.py` 采样，结果见下。先核实 [Android 官方双屏模式](https://developer.android.com/develop/adaptive-apps/guides/foldables/support-foldable-display-modes) 的 WindowAreaController 同时显示能力，普通应用权限与系统相机不同。成功后先显示测试色块，再在 `kernel/iokit.cpp` 非当前屏帧回收前设计独立输出，保持内屏触控，外屏慢时可丢帧，关屏、折叠或退后台立即释放相机画面。不要把 iOS display=0 直接当安卓 displayId=0，也不要用当前 macOS/TV 的整屏迁移逻辑。
+- **lhasa 原厂相机双屏实测（v33 测试期间，独立于 iDroid）**：基础姿态始终是 `3 OPENED`。0 秒仅内屏亮，3 秒系统切到 `5 OPENED_PRESENTATION`，两块面板已亮，逻辑屏 1 仍 OFF。6 秒逻辑屏 1 为 ON 且有 PRESENTATION 标志，21 秒恢复状态 3、外屏 OFF。采样间隔 3 秒，不能据此推断切换恰需 3 秒。内屏逻辑 0 为 1672×2364，外屏逻辑 1 为 1168×1712。这是本轮映射，运行时应按显示事件、可用状态和目标窗口尺寸判断，勿写死编号、尺寸或等待时间。保留 iOS 原生 3x。原厂能并发不代表普通应用获准，v32 外屏计数 512 也只证明提交，未核实帧内容。
+- **miDuo Next 1383 v341 静态分析**：`FoldDualScreenRenderer.DualOutputSession` 为折叠过渡分别管理两路输出，`requestPhysicalTargetState` 对内外目标请求 3 / 0。`SystemServerFoldLease` 涉及系统侧临时接管，未发现相机持续使用状态 5 的依据。`FoldGyroAngleFuser`、`FoldPanelSnapshotCache` 可供评估折叠预测与桌面衔接，不应缓存相机画面。未运行模块，不依赖其内部接口。下一步在 iDroid 前台单独确认普通应用能否使用双屏展示会话，获准后先测色块与退出清理，再做第二路送帧。
 - **下一步待办**：
   1. **【蓝牙已通过本轮复测】保留回归依据**：
      - `v30` 中 `seq=1..43` 已全部通过，`seq=48..75` 的 **21 条剩余指令**已由 `probe_v68_bt_seq2.py` 完全拆解完毕：
@@ -114,7 +116,7 @@
        - **`live refresh 120.0 Hz` vs 内屏实际 `32–55 fps`**：检查 `SpringBoard` 与 `backboardd` 帧步调/大核调度及 `v30` 中 `0xff1e` 蓝牙重启风暴消除后的整体流畅度对比。
   3. **【P2】展开态刚进桌面左半屏 Today View 4 个小组件主体空白**（首滑才刷出，属 V68AP SpringBoard 首绘时机问题）。
   4. **【P3】其他**：动态默认壁纸（参考 `zygame/iDroid_o3` `ProgramScopeResource` 补丁）、Apple ID Stage 1（参考 `GIT-LINCC/nx789j-hakios-ios26`）。
-  5. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”需核实 Android 双屏并发能力，当前 shows() 只选择一路显示。
+  5. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”已确认原厂相机能双屏并发。iDroid 的权限及独立输出尚未验证，当前 shows() 只选择一路显示。
 
 ---
 
