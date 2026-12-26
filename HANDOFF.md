@@ -67,27 +67,28 @@
 | **v31** | `d71238f` | [51945846546](https://github.com/1209273749fs-ui/iDroid/actions/runs/51945846546) | Duo 第二批 16 条状态指令按长度应答，前两次会话记录至 192 步并观察扫描首字节 | CI 成功，`iDroid-v31-d71238fb.apk` 校验通过，签名证书与 v30 一致。ARM64 Linux QEMU `bluetoothtest: ok`，真机蓝牙可发现周边设备、切换设置页不卡，日志只一组端点，跑至 seq=192。相机可用，用户反馈 3 倍模糊、卡顿发热严重 |
 | **v32** | `e4457fe` | [51948006469](https://github.com/1209273749fs-ui/iDroid/actions/runs/51948006469) | lhasa Duo 未指定刷新率时默认 60 Hz，新增相机、外屏诊断。保留原生 3x、GPU 和缓存 | 3 项刷新率测试与 CI 通过，APK 校验正常，证书与 v31 相同。实测手选 60 Hz 更卡，最高约 30.7 fps，见失败记录 #13 |
 | **v33** | `6ba9dae` | [51950439908](https://github.com/1209273749fs-ui/iDroid/actions/runs/51950439908) | 恢复自动默认值，保留用户显式选择。相机旋转分组拷贝，增加两款应用崩溃诊断 | CI、刷新率、CameraYuv 和诊断样例测试通过，APK 校验正常，签名同 v32。主机 90° 三轮加快，270° 有一轮变慢。真机 AUTO 已恢复，测距仪和手记仍闪退 |
-| **v34** | `9367053b` | [51955119907](https://github.com/1209273749fs-ui/iDroid/actions/runs/51955119907) | Duo 注册表升级到 duo-10，过滤其他节点的 ane-type，核对 ARKit 开关，首次相机串流只读查询外屏演示能力 | fwprep 全包、Java 样例、CI 及 APK 校验通过，签名同 v33。实测双快门均 1 倍，测距仪未见同一断点，外屏状态未返回 |
+| **v34** | `9367053b` | [51955119907](https://github.com/1209273749fs-ui/iDroid/actions/runs/51955119907) | Duo 注册表升级到 duo-10，过滤其他节点的 ane-type，核对 ARKit 开关，首次相机串流只读查询外屏演示能力 | fwprep 全包、Java 样例、CI 及 APK 校验通过，签名同 v33。用户复核：① **测距仪成功打开**并显示「移动 iPhone 开始测量」与动态后摄取景（待实际走动测读数）；② 确认两张照片分别点了 **1 倍与 3 倍**，坐实 iOS 3 倍未下传 Camera2；③ 手记本轮未点开，外屏监听超时未返回 |
+| **v35** | `HEAD` | 待触发 | **原生 `3x` 流畅度与内存保留全家桶 + 外屏双屏探测完善（保留热着色器缓存）**：① 移植上游 `#5198`（冷启动 `dyld_shared_cache`/资源异步预读 + 响应 Darwin `madvise`/`fcntl` 预读提示）；② `#5199`（冷启动 P 核绑定适配玄戒 O3 温控核热插拔）；③ `#5226`（按 16 GB 大内存缩放后台挂起应用保留上限 + 拆分辅助 `.app`）；④ `#5162`（修复 `swap_warm` 跳过私有 memfd 与 `[uprobes]`）；⑤ `RearDisplayProbe` + `CameraLink` 每次相机会话只读复测外屏演示/后屏状态并显式记录超时 | **`尚未验证`**（本地 `readaheadtest`/`cputopotest`/`memwarmtest`/`test_cpu_refresh_limit.py`/`fwprep ./with-apfs.sh test` 全通过） |
 
 ---
 
-## 4. 当前功能与性能状态快照（`v34` 代码，真机基线为 `v34`）
+## 4. 当前功能与性能状态快照（`v35` 代码，真机基线为 `v34`）
 
-- **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **后台挂起/关传感器（`#4655`）+ 25 个 `.appex` 回收（`#5168`）+ `#5192` 冷启动 P 核绑定 + `#4899` 隐藏帧回收** → `pipeline-cache-misses=6`（编译 `0.69s`）、`MED_MS p50=3.5 ms`、ZRAM `4.20 GB`。
+- **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪已可打开并显示动态后摄取景（待实测读数）**、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **后台挂起/关传感器（`#4655`）+ 25 个 `.appex` 回收（`#5168`）+ `#5192` 冷启动 P 核绑定 + `#4899` 隐藏帧回收** → `pipeline-cache-misses=6`（编译 `0.69s`）、`MED_MS p50=3.5 ms`、ZRAM `4.20 GB`。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
 - **v31 性能**：222 个报告窗口，帧耗时中位数的 p50/p90 为 4.4/19.76 ms，174 个目标为 6.25 ms，48 个为 12.50 ms。末次累计 98,560 次影子拷贝 11.12 GB，共享刷写 107.26 GB（逐分钟增量 6.56/15.29/40.11/45.31 GB），管线缓存未命中 4，未见 signal 11。四个分钟内各报告窗口中位耗时的中位数 2.8/3.1/5.8/13.6 ms。末分钟 rt-fills-cache-view 增加 15,921,456 KiB、3.61 CPU 秒。整机采样电池 38.4→43.9°C，峰值 10.1 W。场景与时长不同，不能直接比较累计量或归因单一进程。
 - **v32 实测**（2026-12-26 21:40:29、21:42:29，带散热背夹）：同一局累计日志，首份含测距仪开相机。手动 HZ60，203 个报告窗口全为 12.5 ms 预算，安卓 live refresh 报 120 Hz。按 ≥10 fps 统计，首份 p50 20.7、全局 p50 22.6，上限 30.7。21:40:58→21:41:58 共享刷写 +74.88 GB，影子拷贝仅 +0.60 GB，缓存填充 +28,961,840 KiB，21:41:45 相机期整机 11.1 W、kswapd0 101%。勿将刷写量等同实际 DRAM 流量。
 - **相机**：后摄预览 1440×1080，两次独立静态输入均 4096×3072、5.35 mm、zoom=1、未裁切，iOS 3 倍没传至 Camera2。前摄静态配置 2304×1728。外屏 SwapEnd 计数达 512，安卓仅见 display 0 内屏，尚需验证系统双屏并发能力及第二路输出。v33 未改变焦与双屏路由。
 - **v33 实测**（22:24:30，散热背夹）：AUTO 120/60 切换，111 个窗口，耗时中位数 p50/p90 3.9/11.1 ms，活跃 ≥10 fps 分位 p25/50/75/90/max 为 24.76/35.82/46.75/53.53/59.41，98 个活跃窗口中 39 个低于 30 fps。末次累计 3309 帧，缓存未命中 1，共享刷写 40.08 GB，影子拷贝 3.10 GB。仅 4 个本轮功耗点，启动图标服务 226% 时 9.7 W，相机 8.3 W，电池采样最高 39.8°C。场景混合，未证实省电。后/前静态输入分别 4096×3072、2304×1728，均 1 倍，仅见屏 0。
 - **v34 实测**（22:53:33，背夹，AUTO，9367053b）：152 个窗口，148 个 ≥10 fps，39 个低于 30，活跃中位 37.15、最高 60.40 fps，交换到显示耗时中位数 8.1 ms。22:51:32→22:52:32→22:53:32 两段共享刷写增量 63.41/59.63 GB，影子拷贝 1.54/1.36 GB。混合场景，不能直接推断功耗因果。启动阶段 13.4 W，相机相关采样 7.0/12.1 W，电池采样 31.7→39.2°C。用 `python3 tools/xring_log_summary.py <日志ZIP> ...` 在电脑离线复核。
-- **v34 测距仪与手记**：注册表已重建，完整 ane-type 键未检出，开机时 ARKit 开关为 false。22:51:34 测距仪进程活跃。两条断点在 ikernel.previous.log，与 v33 PID/地址/栈相同，本次 ikernel.log 均未见。不能推断已经能测量或手记已修复。
-- **v34 相机**：22:52:09、22:52:24 两次静态输入均 4096×3072 / 5.35 mm / zoom=1.0 / 全幅。guest/camera/provider.m 的 set 只发快门字节到相机控制通道，CameraLink 没接收连续倍率。WindowExtensions 10 已注册监听，2.5 秒内未收到状态，首次注册在 22:51:12，早于 22:51:55 第三次开流。第三次后 iOS 外屏请求开、计数达到 512、随后请求关，Android 采样仅见屏 0，内容和物理亮屏未验证。
-- **v33 崩溃**：测距仪仍报 AppleCV3D MLDescriptorExtractor.cpp:116，区别于上游 #3631。旧 ane-type 子串命中不能排除 plane-type，偏好 unknown 也不能证明未设置。手记在 UIKitCore 0x1862400d8 BRK，P3 补丁存在，image/icon 标志均 0，未证实与 #1635 同因。
+- **v34 测距仪与手记**：注册表已重建，完整 ane-type 键未检出，开机时 ARKit 开关为 false。用户确认测距仪已成功打开并显示「移动 iPhone 开始测量」与动态后摄画面（尚未实际走动测读数）；手记在 v34 未打开，待 v35 单测。
+- **v34 相机**：用户确认 22:52:09、22:52:24 两次拍照分别点了 1 倍与 3 倍，日志显示两次静态输入均 4096×3072 / 5.35 mm / zoom=1.0 / 全幅，坐实预编译 `guest/camera/provider.m` 仅发送快门字节、CameraLink 未接收连续变焦倍率。WindowExtensions 10 已注册监听，2.5 秒内未收到状态；v35 已改为逐相机会话只读探测 `rearPresentation` 与 `rearDisplay` 并显式记录超时。
+- **v33 崩溃**：测距仪仍报 AppleCV3D MLDescriptorExtractor.cpp:116，区别于上游 #3631（v34 已解决启动闪退）。手记在 UIKitCore 0x1862400d8 BRK，P3 补丁存在，image/icon 标志均 0，未证实与 #1635 同因，待 v35 实测。
 - **小米双屏模块线索（18duo 2.2.68，仅静态分析，真机接入尚未验证）**：相机分支在原厂相机已有的非默认屏 Presentation 中叠加本地视频。另一个 OPENED_REVERSE_PRESENTATION 用于 QQ 音乐帐篷背光，方向相反，不能推定为原厂相机的双屏状态。仅参考行为，不引入模块、素材或代码。已用只读 `tools/xring-ksu-module/probe_lhasa_displays.py` 采样，结果见下。先核实 [Android 官方双屏模式](https://developer.android.com/develop/adaptive-apps/guides/foldables/support-foldable-display-modes) 的 WindowAreaController 同时显示能力，普通应用权限与系统相机不同。成功后先显示测试色块，再在 `kernel/iokit.cpp` 非当前屏帧回收前设计独立输出，保持内屏触控，外屏慢时可丢帧，关屏、折叠或退后台立即释放相机画面。不要把 iOS display=0 直接当安卓 displayId=0，也不要用当前 macOS/TV 的整屏迁移逻辑。
 - **lhasa 原厂相机双屏实测（v33 测试期间，独立于 iDroid）**：基础姿态始终是 `3 OPENED`。0 秒仅内屏亮，3 秒系统切到 `5 OPENED_PRESENTATION`，两块面板已亮，逻辑屏 1 仍 OFF。6 秒逻辑屏 1 为 ON 且有 PRESENTATION 标志，21 秒恢复状态 3、外屏 OFF。采样间隔 3 秒，不能据此推断切换恰需 3 秒。内屏逻辑 0 为 1672×2364，外屏逻辑 1 为 1168×1712。这是本轮映射，运行时应按显示事件、可用状态和目标窗口尺寸判断，勿写死编号、尺寸或等待时间。保留 iOS 原生 3x。原厂能并发不代表普通应用获准，v32 外屏计数 512 也只证明提交，未核实帧内容。
 - **miDuo Next 1383 v341 静态分析**：`FoldDualScreenRenderer.DualOutputSession` 为折叠过渡分别管理两路输出，`requestPhysicalTargetState` 对内外目标请求 3 / 0。`SystemServerFoldLease` 涉及系统侧临时接管，未发现相机持续使用状态 5 的依据。`FoldGyroAngleFuser`、`FoldPanelSnapshotCache` 可供评估折叠预测与桌面衔接，不应缓存相机画面。未运行模块，不依赖其内部接口。下一步在 iDroid 前台单独确认普通应用能否使用双屏展示会话，获准后先测色块与退出清理，再做第二路送帧。
 - **下一步待办**：
-  - **v34 后续**：验证测距仪是否实际读数，手记单测。先定位 iOS 变焦数值在哪一层出现，防止两侧重复裁切。外屏监听应覆盖每次相机会话并记录超时，按开关时点对齐内外屏工作量；单独测同一画面下的外屏关闭与预览，保持 AUTO 和原生 3x。
+  - **v35 真机实测重点**：① 打开测距仪并实际移动手机测一段距离，确认能否出读数；② 单测打开「手记」确认是否仍闪退；③ 对比冷启动应用速度、后台切回保活与原生 3x 流畅度；④ 核对 `RearDisplayProbe` 逐会话日志（`rearPresentation` / `rearDisplay` 是否返回状态或超时）。后续再结合预编译 `guest` 编译链评估相机连续变焦透传。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
      - `v30` 中 `seq=1..43` 已全部通过，`seq=48..75` 的 **21 条剩余指令**已由 `probe_v68_bt_seq2.py` 完全拆解完毕：
        - **16 条共用状态回调 `CB 0x1002a29e0`（`BT_VSC_COMPLETE_CB`，回 `status=0` + 0 字节额外负载，仅 Duo 且长度匹配）**：
@@ -136,7 +137,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v34`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v35`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（本仓 `ios` job 已改为 Linux 直接解包预编译件，改 `reims-vgpu` 也仅需 ~5 分钟）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。
