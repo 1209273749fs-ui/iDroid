@@ -54,7 +54,7 @@
 | **v18** | `dce8a3f` | `51858717753` | 精确修正全 4 态方向（外前 `0°`、外后 `0°`、内前 `270°`、内后 `90°`）并锁单流 `sentDuoInner` | **内外屏前后摄全 4 态方向完全摆正，录像成片可正常播放！** 暴露录像取景器 `'&8v0'` 被拒 + 折叠瞬闪横屏 |
 | **v19** | `d54434e` | `51861259803` | `iosurface.cpp` 归一 `'&8v0'→'420v'` 解冻录像取景器；`PanelView.java` 修复折叠过渡窗口瞬闪横屏 | **已真机验证**：录像取景器恢复实时画面，桌面折叠不再闪横屏！ |
 | **v20** | `f55a87d` | `51866258643` | **单变量实验**：`registry.go` 设 Duo `arm-io/soc-generation="H10\0"`（`duo-6`）+ 移植 V68 `QuartzCore` P3 位补丁 `0x184363F0C`（`duo-4`）；启用 `iDroid-v20-<sha>` 版本命名 | **已实机验证（证实 BGRA 收益，但 H10 有严重副作用，需在 v21 替换方案）**：`SwapEnd` 成功 100% 切为 `BGRA`，首分钟 `rt-fills` 仅 `625 MiB`、帧时 `2.5–3.5 ms`、GPU 忙时降 3×（`33.2→6.9–10.7 s/min`）；但 `H10` 导致**前置相机（`stream=7`）黑屏卡死**，且缺 `_FBSSnapshot/UTTypePNG` 引发 **204 次 PosterBoard 死循环（11.4W / 87°C / 5 分钟掉电 10%）** |
-| **v21** | 待提交 | 待构建 | **定点修复 v20 两大副作用 + 墙纸保存**：恢复 Duo 原生 `soc-generation="H19\0"`（`duo-7`，救活前置相机）；改在 V68 `QuartzCore` 打 2 处精准补丁（`0x1842D85B4` `CA_use_cif10→0` + `0x1842D809C` `tbnz→nop`）无副作用保留单平面 `BGRA`；移植 V68 `PRSCodableImage` (`0x1C5546904`) 与 `PFParallaxAssetResource` (`0x1B39DD7A8`) `UTTypeHEIC→UTTypePNG`（`duo-5`）修墙纸保存并终结 PosterBoard 重试循环 | **`尚未验证`**（待 CI 打包与真机验证：前置相机恢复 + `SwapEnd BGRA` + 照片墙纸可保存 + PosterBoard 进程退出归常 + 降热省电） |
+| **v21** | `311236b` | `51870203351` | **定点修复 v20 两大副作用 + 墙纸保存**：恢复 Duo 原生 `soc-generation="H19\0"`（`duo-7`，救活前置相机）；改在 V68 `QuartzCore` 打 2 处精准补丁（`0x1842D85B4` `CA_use_cif10→0` + `0x1842D809C` `tbnz→nop`）无副作用保留单平面 `BGRA`；移植 V68 `PRSCodableImage` (`0x1C5546904`) 与 `PFParallaxAssetResource` (`0x1B39DD7A8`) `UTTypeHEIC→UTTypePNG`（`duo-5`）修墙纸保存并终结 PosterBoard 重试循环 | **`尚未验证`**（产物 `iDroid-v21-311236b5` 待真机验证：前置相机恢复 + `SwapEnd BGRA` + 照片墙纸可保存 + PosterBoard 进程退出归常 + 降热省电） |
 
 ---
 
