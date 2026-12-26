@@ -829,6 +829,7 @@ void* serve(void* opaque) {
   Controller state;
   bool traced_setup = false;
   unsigned trace_left = 0;
+  unsigned command_count = 0, last_op = 0, last_status = 0;
   // On 24B156 Settings off resets and closes the transport. A subsequent
   // power-on opens it afresh. Ordinary scan/filter changes must never bring
   // up Android's permission UI. The panel also ignores this notice at boot.
@@ -1019,12 +1020,18 @@ void* serve(void* opaque) {
     unsigned size = state.command(op, packet + 4, packet[3], event);
     if (duo_setup && op == 0xfc06 && !traced_setup) {
       traced_setup = true;
-      trace_left = 9;
+      static std::atomic<unsigned> sessions{0};
+      trace_left = sessions.fetch_add(1, std::memory_order_relaxed) < 2 ? 128 : 9;
+    }
+    if (duo_setup) {
+      ++command_count;
+      last_op = op;
+      last_status = event[1] == 0x0f ? event[3] : event[6];
     }
     if (trace_left) {
       --trace_left;
-      logf("ikernel: bt Duo setup opcode=0x%04x len=%u status=%u", unsigned(op), unsigned(packet[3]),
-           unsigned(event[1] == 0x0f ? event[3] : event[6]));
+      logf("ikernel: bt Duo setup seq=%u opcode=0x%04x len=%u status=%u replyBytes=%u",
+           command_count, unsigned(op), unsigned(packet[3]), last_status, size);
     }
     bool reset = op == 0x0c03 && !event[6];
     if (reset) {
@@ -1071,6 +1078,10 @@ void* serve(void* opaque) {
       scan = state.discovering() ? connect_panel() : -1;
     }
     have = 0;
+  }
+  if (duo_setup && traced_setup) {
+    logf("ikernel: bt Duo session ended cmds=%u last_op=0x%04x last_status=%u",
+         command_count, last_op, last_status);
   }
   if (scan >= 0) close(scan);
   if (inquiry >= 0) close(inquiry);
