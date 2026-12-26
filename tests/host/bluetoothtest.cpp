@@ -732,6 +732,13 @@ int main() {
     tx = idroid::bluetooth::open_endpoint(true, 0);
     rx = idroid::bluetooth::open_endpoint(false, O_NONBLOCK);
     assert(tx >= 0 && rx >= 0);
+    constexpr struct { uint16_t op; unsigned len; } duo_status[] = {
+        {0xff41, 4}, {0xfd46, 1}, {0xffde, 1}, {0xfdac, 4}, {0xfdc0, 6}, {0xfe93, 4},
+        {0xffbd, 1}, {0xff80, 202}, {0xfe79, 6}, {0xff77, 1}, {0xff79, 1}, {0xff7a, 1},
+        {0xfe72, 2}, {0xfe19, 31}, {0xfdbd, 16}, {0xff1e, 42},
+    };
+    for (auto [op, len] : duo_status) command(op, Bytes(len), 1);
+    assert(command(0xfe3b, Bytes(1)).size() == 255);
     command(0xfdf3, Bytes(1), 1);
     command(0xfe01, Bytes(4), 1);
     command(0xffa3, {}, 1);
@@ -757,6 +764,17 @@ int main() {
       assert(rep.size() == reply_sz);
       for (size_t i = 7; i < rep.size(); ++i) assert(rep[i] == 0);
     }
+    for (auto [op, len] : duo_status) {
+      assert(command(op, Bytes(len, 1)).size() == 7);
+      command(op, Bytes(len - 1), 0x12);
+      command(op, Bytes(len + 1), 0x12);
+    }
+    command(0xfe9e, {}, 1);
+    command(0xfe3b, Bytes(4), 0x12);
+    command(0xfdf6, Bytes(32), 1);
+    command(0xfdf6, Bytes(4), 1);
+    command(0xfe8c, Bytes(29), 1);
+    command(0xfd20, Bytes(1), 1);
     command(0xfe01, Bytes(3), 0x12);
     command(0xffa3, Bytes(1), 0x12);
     command(0xfd73, Bytes(1), 0x12);

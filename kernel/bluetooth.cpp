@@ -272,19 +272,29 @@ struct Controller {
         else required(24);
         break;
       // 24B91034 post-Reset vendor initialization commands verified against V68AP bluetoothd:
-      // these 13 opcodes (14 calls incl. 0xfd10 x2) share status-only callback 0x1002a29e0
+      // these commands share status-only callback 0x1002a29e0
       // (BT_VSC_COMPLETE_CB, zero extra reply bytes). Retain no vendor payload.
+      case 0xfd46: case 0xffde: case 0xffbd: case 0xff77: case 0xff79: case 0xff7a:
       case 0xfdf3: case 0xff69: case 0xfe8a: case 0xfdad:
         if (!duo_setup) status = 1;
         else required(1);
+        break;
+      case 0xfe72:
+        if (!duo_setup) status = 1;
+        else required(2);
         break;
       case 0xfe85: case 0xff4c:
         if (!duo_setup) status = 1;
         else required(3);
         break;
+      case 0xff41: case 0xfdac: case 0xfe93:
       case 0xfda3: case 0xffea: case 0xff4b:
         if (!duo_setup) status = 1;
         else required(4);
+        break;
+      case 0xfdc0: case 0xfe79:
+        if (!duo_setup) status = 1;
+        else required(6);
         break;
       case 0xff4a:
         if (!duo_setup) status = 1;
@@ -293,6 +303,22 @@ struct Controller {
       case 0xff71:
         if (!duo_setup) status = 1;
         else required(8);
+        break;
+      case 0xfdbd:
+        if (!duo_setup) status = 1;
+        else required(16);
+        break;
+      case 0xfe19:
+        if (!duo_setup) status = 1;
+        else required(31);
+        break;
+      case 0xff1e:
+        if (!duo_setup) status = 1;
+        else required(42);
+        break;
+      case 0xff80:
+        if (!duo_setup) status = 1;
+        else required(202);
         break;
       case 0xfd10:  // _ACI_TASSetCountryCodes (observed len=9 and len=2)
         if (!duo_setup) status = 1;
@@ -1066,7 +1092,7 @@ void* serve(void* opaque) {
     if (duo_setup && op == 0xfc06 && !traced_setup) {
       traced_setup = true;
       static std::atomic<unsigned> sessions{0};
-      trace_left = sessions.fetch_add(1, std::memory_order_relaxed) < 2 ? 128 : 9;
+      trace_left = sessions.fetch_add(1, std::memory_order_relaxed) < 2 ? 192 : 9;
     }
     if (duo_setup) {
       ++command_count;
@@ -1077,6 +1103,10 @@ void* serve(void* opaque) {
       --trace_left;
       logf("ikernel: bt Duo setup seq=%u opcode=0x%04x len=%u status=%u replyBytes=%u",
            command_count, unsigned(op), unsigned(packet[3]), last_status, size);
+      // Compare enable/disable traces before assuming the 24B156 scan layout.
+      if (op == 0xff1e && !last_status && packet[3] == 42)
+        logf("ikernel: bt Duo scan seq=%u p0=0x%02x scanning=%u discovering=%u",
+             command_count, unsigned(packet[4]), unsigned(state.scanning), unsigned(state.discovering()));
     }
     bool reset = op == 0x0c03 && !event[6];
     if (reset) {
