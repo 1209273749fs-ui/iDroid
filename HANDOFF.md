@@ -8,6 +8,8 @@
 
 ## 1. 项目终极目标与用户背景
 
+换助手时可复制 [接手提示词](XRING_AGENT_PROMPT.md)。
+
 - **用户背景**：非编程背景用户，使用通俗语言描述体验；**所有回复必须用简体中文大白话说明（做了什么 / 为什么做 / 有什么证据 / 结果如何 / 下一步）**，避免空洞术语。
 - **终极目标**：在 **小米 18 Fold（玄戒 O3）** 上深度适配并优化 **iPhone Duo（`iPhone19,4` / `V68AP` / iOS 27.2.1 `24B91034`）**，做到高流畅、低发热、低功耗、核心功能完整（内外屏折叠、触控、前后摄拍照/录像、墙纸、Wi-Fi/音频等）。
 - **仓库与分支**：
@@ -33,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v34`）
+## 3. 全版本迭代总表（`v1` → `v35`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -81,15 +83,16 @@
 - **相机**：后摄预览 1440×1080，两次独立静态输入均 4096×3072、5.35 mm、zoom=1、未裁切，iOS 3 倍没传至 Camera2。前摄静态配置 2304×1728。外屏 SwapEnd 计数达 512，安卓仅见 display 0 内屏，尚需验证系统双屏并发能力及第二路输出。v33 未改变焦与双屏路由。
 - **v33 实测**（22:24:30，散热背夹）：AUTO 120/60 切换，111 个窗口，耗时中位数 p50/p90 3.9/11.1 ms，活跃 ≥10 fps 分位 p25/50/75/90/max 为 24.76/35.82/46.75/53.53/59.41，98 个活跃窗口中 39 个低于 30 fps。末次累计 3309 帧，缓存未命中 1，共享刷写 40.08 GB，影子拷贝 3.10 GB。仅 4 个本轮功耗点，启动图标服务 226% 时 9.7 W，相机 8.3 W，电池采样最高 39.8°C。场景混合，未证实省电。后/前静态输入分别 4096×3072、2304×1728，均 1 倍，仅见屏 0。
 - **v34 实测**（22:53:33，背夹，AUTO，9367053b）：152 个窗口，148 个 ≥10 fps，39 个低于 30，活跃中位 37.15、最高 60.40 fps，交换到显示耗时中位数 8.1 ms。22:51:32→22:52:32→22:53:32 两段共享刷写增量 63.41/59.63 GB，影子拷贝 1.54/1.36 GB。混合场景，不能直接推断功耗因果。启动阶段 13.4 W，相机相关采样 7.0/12.1 W，电池采样 31.7→39.2°C。用 `python3 tools/xring_log_summary.py <日志ZIP> ...` 在电脑离线复核。
-- **v35 实测**（23:37:07，AUTO，bc1409a0）：284 个窗口，228 个 ≥10 fps，42 个低于 30，**活跃中位 `48.51 fps`、最高 `61.39 fps`**（其中 `14:33:27` 段 58 窗中位 **`59.41 fps`** 0 窗低于 30，`14:34:27` 段 45 窗中位 **`59.00 fps`** 仅 1 窗低于 30），交换到显示耗时中位数 **`6.30 ms`**；管线缓存未命中仅 `1` 次；`Measure` 0 断点（连续运行 40s+）；`Journal` 命中 1 次 `UIKitCore + 0x1b6b0d8` (`pc 0x1862400d8`) 断点；蓝牙仅 1 组端点（0 重启）；`RearDisplayProbe` 第二次相机会话明确返回 `windowExtensions=10`、`rearPresentationStatus=0`、`rearDisplayStatus=0`（`STATUS_UNSUPPORTED`），证实普通 App 权限下澎湃 OS 拒绝双屏演示会话；功耗采样：桌面 `3.6W (50°C)`，相机 `7.1–8.2W`，静置待机 **`1.4–1.5W (42–44°C)`**。
+- **v35 实测**（23:37:07，AUTO，bc1409a0）：284 个窗口，228 个 ≥10 fps，42 个低于 30，**活跃中位 `48.51 fps`、最高 `61.39 fps`**（其中 `14:33:27` 段 58 窗中位 **`59.41 fps`** 0 窗低于 30，`14:34:27` 段 45 窗中位 **`59.00 fps`** 仅 1 窗低于 30），交换到显示耗时中位数 **`6.30 ms`**；管线缓存未命中仅 `1` 次；`Measure` 0 断点（连续运行 40s+）；`Journal` 命中 1 次 `UIKitCore + 0x1b6b0d8` (`pc 0x1862400d8`) 断点；蓝牙仅 1 组端点（0 重启）；`RearDisplayProbe` 第二次相机会话明确返回 `windowExtensions=10`、`rearPresentationStatus=0`、`rearDisplayStatus=0`（`STATUS_UNSUPPORTED`），本次标准接口报告不支持，未发起演示会话；功耗采样：桌面 `3.6W (50°C)`，相机 `7.1–8.2W`，静置待机 **`1.4–1.5W (42–44°C)`**。
 - **v34 测距仪与手记**：注册表已重建，完整 ane-type 键未检出，开机时 ARKit 开关为 false。用户确认测距仪已成功打开并显示「移动 iPhone 开始测量」与动态后摄画面（尚未实际走动测读数）；手记在 v34 未打开，v35 单测复现 `UIKitCore + 0x1b6b0d8` 断点。
-- **v34 相机**：用户确认 22:52:09、22:52:24 两次拍照分别点了 1 倍与 3 倍，日志显示两次静态输入均 4096×3072 / 5.35 mm / zoom=1.0 / 全幅，坐实预编译 `guest/camera/provider.m` 仅发送快门字节、CameraLink 未接收连续变焦倍率。v35 `RearDisplayProbe` 已证实普通 App 侧 `rearPresentationStatus=0 / rearDisplayStatus=0`（系统拒绝）。
-- **v33 崩溃**：测距仪仍报 AppleCV3D MLDescriptorExtractor.cpp:116，区别于上游 #3631（v34 已解决启动闪退）。手记在 UIKitCore 0x1862400d8 BRK，P3 补丁存在，image/icon 标志均 0，未证实与 #1635 同因，待 v35 实测。
+- **v34 相机**：用户确认 22:52:09、22:52:24 两次拍照分别点了 1 倍与 3 倍，日志显示两次静态输入均 4096×3072 / 5.35 mm / zoom=1.0 / 全幅，坐实预编译 `guest/camera/provider.m` 仅发送快门字节、CameraLink 未接收连续变焦倍率。v35 `RearDisplayProbe` 已证实普通 App 侧 `rearPresentationStatus=0 / rearDisplayStatus=0`（标准接口报告不支持）。
+- **v33 崩溃**：测距仪仍报 AppleCV3D MLDescriptorExtractor.cpp:116，区别于上游 #3631（v34 已解决启动闪退）。手记在 UIKitCore 0x1862400d8 BRK，P3 补丁存在，image/icon 标志均 0，未证实与 #1635 同因，v35 单测仍复现。
 - **小米双屏模块线索（18duo 2.2.68，仅静态分析，真机接入尚未验证）**：相机分支在原厂相机已有的非默认屏 Presentation 中叠加本地视频。另一个 OPENED_REVERSE_PRESENTATION 用于 QQ 音乐帐篷背光，方向相反，不能推定为原厂相机的双屏状态。仅参考行为，不引入模块、素材或代码。已用只读 `tools/xring-ksu-module/probe_lhasa_displays.py` 采样，结果见下。先核实 [Android 官方双屏模式](https://developer.android.com/develop/adaptive-apps/guides/foldables/support-foldable-display-modes) 的 WindowAreaController 同时显示能力，普通应用权限与系统相机不同。成功后先显示测试色块，再在 `kernel/iokit.cpp` 非当前屏帧回收前设计独立输出，保持内屏触控，外屏慢时可丢帧，关屏、折叠或退后台立即释放相机画面。不要把 iOS display=0 直接当安卓 displayId=0，也不要用当前 macOS/TV 的整屏迁移逻辑。
 - **lhasa 原厂相机双屏实测（v33 测试期间，独立于 iDroid）**：基础姿态始终是 `3 OPENED`。0 秒仅内屏亮，3 秒系统切到 `5 OPENED_PRESENTATION`，两块面板已亮，逻辑屏 1 仍 OFF。6 秒逻辑屏 1 为 ON 且有 PRESENTATION 标志，21 秒恢复状态 3、外屏 OFF。采样间隔 3 秒，不能据此推断切换恰需 3 秒。内屏逻辑 0 为 1672×2364，外屏逻辑 1 为 1168×1712。这是本轮映射，运行时应按显示事件、可用状态和目标窗口尺寸判断，勿写死编号、尺寸或等待时间。保留 iOS 原生 3x。原厂能并发不代表普通应用获准，v32 外屏计数 512 也只证明提交，未核实帧内容。
-- **miDuo Next 1383 v341 静态分析**：`FoldDualScreenRenderer.DualOutputSession` 为折叠过渡分别管理两路输出，`requestPhysicalTargetState` 对内外目标请求 3 / 0。`SystemServerFoldLease` 涉及系统侧临时接管，未发现相机持续使用状态 5 的依据。`FoldGyroAngleFuser`、`FoldPanelSnapshotCache` 可供评估折叠预测与桌面衔接，不应缓存相机画面。未运行模块，不依赖其内部接口。下一步在 iDroid 前台单独确认普通应用能否使用双屏展示会话，获准后先测色块与退出清理，再做第二路送帧。
+- **miDuo Next 1383 v341 静态分析**：`FoldDualScreenRenderer.DualOutputSession` 为折叠过渡分别管理两路输出，`requestPhysicalTargetState` 对内外目标请求 3 / 0。`SystemServerFoldLease` 涉及系统侧临时接管，未发现相机持续使用状态 5 的依据。`FoldGyroAngleFuser`、`FoldPanelSnapshotCache` 可供评估折叠预测与桌面衔接，不应缓存相机画面。未运行模块，不依赖其内部接口。v35 已检查标准接口。以后找到受支持的双屏路径时，先测色块与退出清理，再做第二路送帧。
 - **下一步待办**：
-  - **v35 真机实测重点**：① 打开测距仪并实际移动手机测一段距离，确认能否出读数；② 单测打开「手记」确认是否仍闪退；③ 对比冷启动应用速度、后台切回保活与原生 3x 流畅度；④ 核对 `RearDisplayProbe` 逐会话日志（`rearPresentation` / `rearDisplay` 是否返回状态或超时）。后续再结合预编译 `guest` 编译链评估相机连续变焦透传。
+  - **v35 后续**：手记单测已复现，先运行只读脚本 `tools/xring-ksu-module/probe_v68_journal.py`。仅检查 24B91034 系统缓存的 UUID、UIKitCore 断点附近常量和调用目标，不读取手记数据。模拟样例已过，真机尚未验证。邻近字符串只能作为线索，禁止直接跳过断点。测距仪仍待实际移动测出读数。
+  - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，先核对构建链。`apk.yml` 的 ios 作业从官方 v0.12.0 APK 解包预编译组件，单改 guest/camera 源码目前不会替换安装包中的实现。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
      - `v30` 中 `seq=1..43` 已全部通过，`seq=48..75` 的 **21 条剩余指令**已由 `probe_v68_bt_seq2.py` 完全拆解完毕：
        - **16 条共用状态回调 `CB 0x1002a29e0`（`BT_VSC_COMPLETE_CB`，回 `status=0` + 0 字节额外负载，仅 Duo 且长度匹配）**：
