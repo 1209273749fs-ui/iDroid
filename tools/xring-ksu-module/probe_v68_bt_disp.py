@@ -28,7 +28,7 @@ else:
     off = 0
     hits = []
     def parse_node(path=""):
-        nonlocal off
+        global off
         if off + 8 > len(data): return
         nprops, nchildren = struct.unpack_from("<II", data, off)
         off += 8
