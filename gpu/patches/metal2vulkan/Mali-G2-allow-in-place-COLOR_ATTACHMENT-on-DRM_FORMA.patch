@@ -1,0 +1,192 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Sat, 26 Dec 2026 02:44:17 +0000
+Subject: [PATCH] Mali-G2: allow in-place COLOR_ATTACHMENT on
+ DRM_FORMAT_MOD_LINEAR host imports and defer host-import frees until
+ in-flight GPU work retires
+
+---
+ crates/metal2vulkan-runtime/src/memory.rs  | 26 +++++++++--
+ crates/metal2vulkan-runtime/src/submit.rs  | 12 ++++++
+ crates/metal2vulkan-runtime/src/texture.rs | 50 ++++++++++++++++------
+ 3 files changed, 73 insertions(+), 15 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
+index 7d759863265a4ba6743ccec091628f70bd4478c6..b8c0f37da68c5b3a893fec98b9700b9e8cb32357 100644
+--- a/crates/metal2vulkan-runtime/src/memory.rs
++++ b/crates/metal2vulkan-runtime/src/memory.rs
+@@ -858,7 +858,19 @@ impl Drop for Block {
+             let release = (self.release.get_mut())
+                 .unwrap_or_else(PoisonError::into_inner)
+                 .take();
+-            self.core.pool.give_back_own(self.memory, release);
++            let min_progress = (self.core.disjoint_image_memory
++                && matches!(
++                    self.memory.own,
++                    Some(Own::Import {
++                        handle: crate::ImportHandle::HostMemory,
++                        ..
++                    })
++                ))
++            .then(|| self.core.work.submitted_progress())
++            .unwrap_or(0);
++            self.core
++                .pool
++                .give_back_own(self.memory, release, min_progress);
+         } else {
+             self.core.pool.give_back(self.memory);
+         }
+@@ -2619,10 +2631,18 @@ impl Pool {
+ 
+     /// Takes back an imported or exported block, for the block-maker thread to free, and then to
+     /// run an import's release. It counts as a release waiting until it is freed.
+-    pub(crate) fn give_back_own(&self, memory: Memory, release: Option<Release>) {
++    pub(crate) fn give_back_own(
++        &self,
++        memory: Memory,
++        release: Option<Release>,
++        min_progress: u64,
++    ) {
+         // Noted under the lock, as a release's ([`release`](Self::release)).
+         let mut state = self.lock();
+-        let wait = self.noted();
++        let wait = match self.noted() {
++            Wait::Progress(progress) => Wait::Progress(progress.max(min_progress)),
++            other => other,
++        };
+         // Counted under the lock, before the block-maker thread can take it.
+         self.counters.rise(Gauge::ReleasesWaiting);
+         self.counters.given_back(memory.len);
+diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
+index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d9155d181 100644
+--- a/crates/metal2vulkan-runtime/src/submit.rs
++++ b/crates/metal2vulkan-runtime/src/submit.rs
+@@ -234,6 +234,10 @@ pub(crate) struct Work {
+     /// for a completion that reaches it ([`Work::completed`]); 0 while the thread passes, so any
+     /// completion then wakes it again, and `u64::MAX` while no queue holds.
+     wake_at: AtomicU64,
++    /// Lock-free mirror of `WorkState::progress` updated whenever a submission advances it, so
++    /// `Block::drop` (which may run under `Work::lock`) can defer freeing imported host memory
++    /// until already-submitted GPU work retires.
++    submitted_progress: AtomicU64,
+     /// Bytes of textures and blocks released while an upload held them, since the last
+     /// submission that left no upload unsent: they count against [`UPLOAD_BYTES`]. A texture's
+     /// release adds without the work lock, which its drop may run under.
+@@ -1130,6 +1134,7 @@ impl Work {
+             }),
+             spans: Condvar::new(),
+             wake_at: AtomicU64::new(u64::MAX),
++            submitted_progress: AtomicU64::new(0),
+             released: AtomicU64::new(0),
+             owed: Mutex::new(Vec::new()),
+             #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+@@ -2187,6 +2192,11 @@ impl Work {
+         self.lock().progress
+     }
+ 
++    /// Lock-free progress value of the last submission (safe to read from `Block::drop`).
++    pub(crate) fn submitted_progress(&self) -> u64 {
++        self.submitted_progress.load(Ordering::SeqCst)
++    }
++
+     /// Once every command buffer that may reach past what it keeps (`crate::command::Unbound`)
+     /// committed up to place `commits` in the commit order is submitted, or ended before it was:
+     /// the progress value of the last submission that carried the last segment of one of them,
+@@ -3446,6 +3456,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+         let Some((value, alone, uploads, batch)) = state.close(index, core, &work.released) else {
+             continue;
+         };
++        work.submitted_progress.store(value, Ordering::SeqCst);
+         drop(state);
+         // Scheduled handlers run here, with no lock held, before the submission they are in.
+         scheduled(&mut joined);
+@@ -3460,6 +3471,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+         let uploads = state.take_uploads(core, &work.released, value, 0);
+         if !uploads.is_empty() {
+             state.progress = value;
++            work.submitted_progress.store(value, Ordering::SeqCst);
+             drop(state);
+             submit(core, (earlier, value), None, uploads, Batch::empty());
+             state = work.lock();
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index 7ae22de1cd0274b7a0f94e3a28703d1934d82157..227592f7fa946260dd498b6bfe54ed3faa97d94f 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -4037,7 +4037,11 @@ fn check_over(
+             Laid::HostMemory {
+                 memory_type,
+                 explicit: false,
+-            } => explicit_host_usage_allowed(plan.linear_usage()).then_some(Laid::HostMemory {
++            } => explicit_host_usage_allowed(
++                plan.linear_usage(),
++                core.disjoint_image_memory && core.host_linear_preserves_undefined,
++            )
++            .then_some(Laid::HostMemory {
+                 memory_type,
+                 explicit: true,
+             }),
+@@ -4419,12 +4423,18 @@ enum Laid {
+ }
+ 
+ /// Whether a host-memory texture's `linear_usage` is eligible for the explicit
+-/// `DRM_FORMAT_MOD_LINEAR` in-place fallback ([`check_over`]). Render-target and storage usages
+-/// are excluded so drivers that advertise `COLOR_ATTACHMENT` or `STORAGE` on
+-/// `DRM_FORMAT_MOD_LINEAR` keep rendered and shader-written surfaces in optimal device-local
+-/// memory rather than uncompressed linear host-memory imports.
+-fn explicit_host_usage_allowed(usage: vk::ImageUsageFlags) -> bool {
+-    !usage.intersects(vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE)
++/// `DRM_FORMAT_MOD_LINEAR` in-place fallback ([`check_over`]). Storage usages are always excluded;
++/// render-target usages (`COLOR_ATTACHMENT`) are excluded by default unless the device opts in
++/// (`allow_color_attachment`, used on Mali-G2 unified memory where `LINEAR` + `HOST_ALLOCATION_EXT`
++/// is refused but `DRM_FORMAT_MOD_LINEAR` + `COLOR_ATTACHMENT` binds in place and avoids 22+ MiB
++/// per-frame `OverCause::HostMemory` framebuffer copies).
++fn explicit_host_usage_allowed(usage: vk::ImageUsageFlags, allow_color_attachment: bool) -> bool {
++    let disallowed = if allow_color_attachment {
++        vk::ImageUsageFlags::STORAGE
++    } else {
++        vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE
++    };
++    !usage.intersects(disallowed)
+ }
+ 
+ impl Laid {
+@@ -12690,18 +12700,34 @@ mod explicit_in_block_tests {
+         let sampled = vk::ImageUsageFlags::SAMPLED
+             | vk::ImageUsageFlags::TRANSFER_SRC
+             | vk::ImageUsageFlags::TRANSFER_DST;
+-        assert!(explicit_host_usage_allowed(sampled));
++        assert!(explicit_host_usage_allowed(sampled, false));
+         assert!(explicit_host_usage_allowed(
+-            vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST
++            vk::ImageUsageFlags::TRANSFER_SRC | vk::ImageUsageFlags::TRANSFER_DST,
++            false
++        ));
++        assert!(!explicit_host_usage_allowed(
++            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT,
++            false
++        ));
++        assert!(explicit_host_usage_allowed(
++            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT,
++            true
++        ));
++        assert!(!explicit_host_usage_allowed(
++            sampled | vk::ImageUsageFlags::STORAGE,
++            false
+         ));
+         assert!(!explicit_host_usage_allowed(
+-            sampled | vk::ImageUsageFlags::COLOR_ATTACHMENT
++            sampled | vk::ImageUsageFlags::STORAGE,
++            true
+         ));
+         assert!(!explicit_host_usage_allowed(
+-            sampled | vk::ImageUsageFlags::STORAGE
++            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE,
++            false
+         ));
+         assert!(!explicit_host_usage_allowed(
+-            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE
++            vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::STORAGE,
++            true
+         ));
+     }
+ }
