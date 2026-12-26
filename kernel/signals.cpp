@@ -37,6 +37,7 @@
 #include "home_cores.h"
 #include "isa_compat.h"
 #include "kevent.h"
+#include "launch_boost.h"
 #include "loader.h"
 #include "lock.h"
 #include "log.h"
@@ -109,8 +110,12 @@ int create_host_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)(v
     if (lsig > 0) sigaddset(&set, lsig);
   }
   pthread_sigmask(SIG_BLOCK, &set, &old);
-  auto placement = home_cores::before_clone();
-  int r = pthread_create(t, attr, main, arg);
+  int r;
+  {
+    auto placement = home_cores::before_clone();
+    launch_boost::CloneGuard boost_guard;
+    r = pthread_create(t, attr, main, arg);
+  }
   pthread_sigmask(SIG_SETMASK, &old, nullptr);
   return r;
 }
@@ -644,6 +649,7 @@ void stop_if_suspended(ThreadHost* th, ucontext_t* uc) {
 
 void wait_task_hold() {
   while (task_held() && !thread_ending()) {
+    launch_boost::end();
     const uint32_t seq = g_task_hold->seq.load(std::memory_order_acquire);
     if (!task_held()) break;
     shm::wait_raw(&g_task_hold->seq, seq, -1);
