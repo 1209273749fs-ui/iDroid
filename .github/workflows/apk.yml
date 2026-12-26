@@ -84,9 +84,9 @@ jobs:
   ios:
     needs: ios-kept
     if: needs.ios-kept.outputs.hit != 'true'
-    # Not xcode-27: no such runner was ever acquired by this fork (cancelled after 15 minutes
-    # on 2026-12-23 and 2026-12-26). The build scripts support Xcode 26.
-    runs-on: macos-26
+    # An Intel Mac: on 2026-12-26 GitHub had no arm64 one to give (xcode-27 and macos-26 were both
+    # cancelled after 15 minutes in the queue). The scripts name the target's arch themselves.
+    runs-on: macos-26-intel
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
