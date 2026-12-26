@@ -216,6 +216,14 @@
   - `.github/workflows/apk.yml` + `XRING_VERSION`：产物按版本号命名为 `iDroid-v20-<sha>.zip`。
 - **验证状态**：**`尚未验证`**（待 CI 打包与真机实测 `SwapEnd fmt`、`rt-fills-cache-view`、瓦数与温度）。
 
+### 5.11 `v36`（`尚未验证`：手记闪退根因修补 + iOS 小组件恢复源码编译）
+- **手记假设**：Duo 应用从共享内存读显示信息，缺 P3 标志，取不到只有 P3 版的图片，`UIImage.init(resource:)` 主动中止。预期 v36 手记能打开，`UIKitCore 0x1862400d8` 断点归零。
+- **改动**：`tools/fwprep/cache.go` 增 `0x1844FEC48`（`build_display_info_data` 保留 P3 位）和 `0x1A7C6C770`（启动快照用标准色域），版本升到 `duo-7`，手机会原地改写缓存，无需重下固件。`kernel/signals.cpp` 的手记诊断改查新位置。
+- **小组件假设**：此前安装包一直用 v0.12.0 旧件，后来的相机变焦、分享、剪贴板等源码从未进包。预期 v36 包内出现这些文件。
+- **改动**：`.github/workflows/apk.yml` 的 `ios` 作业恢复源码编译，并检查成品是否缺件。Metal bundle 不变，避免混入图形变量。
+- **已做检查**：fwprep 全包测试通过；真实缓存应用补丁后四处指令回读一致，重复运行无误；`signals.cpp` 交叉语法检查通过。
+- **未做**：完整内核编译、CI、真机测试。帧率与功耗影响未知。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
