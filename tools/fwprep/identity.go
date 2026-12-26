@@ -33,10 +33,10 @@ var panels = map[string][3]int{
 }
 
 // Second built-in panel (inner folding display), by model.
-// Xiaomi 18 Fold (lhasa) physical inner panel is 1672x2364; 1668x2370 (556x790 pt @3x,
-// identical 0.7038 aspect ratio, multiple of 6) avoids 45% wasted supersampling at 2007x2853.
+// Must match V68AP's fixed 2007x2853 IOSurface allocation (setting a smaller size causes
+// GetDisplaySize/gpu-host to disagree with WindowServer's 2007x2853 canvas).
 var panels2 = map[string][2]int{
-	duoDevice: {1668, 2370},
+	duoDevice: {2007, 2853},
 }
 
 // writeIdentity writes or removes the identity beside the registry in dir, which is

@@ -82,5 +82,16 @@
   - （同批次另一项改动 `submit.rs`/`memory.rs` 的 `Work::submitted_progress` 延迟释放主机导入块**非常成功**：`VK_ERROR_DEVICE_LOST` 从 `9,064 → 0`，整局进程退出仅 `6` 次，必须保留！）
 - **结论 / 禁令**：
   - **禁止**再次把 `COLOR_ATTACHMENT` 放到 `DRM_FORMAT_MOD_LINEAR` 主机导入内存中；必须维持 `explicit_host_usage_allowed` 排除 `COLOR_ATTACHMENT | STORAGE`，让渲染目标保留在 Mali 硬件最优 **AFBC** 私有显存中；
-  - 真正压低内屏带宽与拷贝体积的正道（`v23`）：把 iPhone Duo 内屏逻辑分辨率从虚高超采的 `2007×2853`（`5.73M` px）1:1 匹配到小米 18 Fold 物理内屏 **`1668×2370`**（`3.95M` px，直接省掉 **31%** 像素、显存、液态玻璃拷贝与缓存刷新）。
+  - 真正要降内屏渲染负载，不能只改 `panels2`（见第 10 条）。
+
+---
+
+## 10. 仅修改 `tools/fwprep/identity.go` 中的 `panels2[duoDevice]` 为 `1668×2370`（与 V68AP 硬编码 `2007×2853` 画布失配，导致布局右偏 + 触摸失效）
+- **尝试内容**：`v23`（`e20f435`）把 `panels2[duoDevice]` 从 `{2007, 2853}` 改为 `{1668, 2370}`（`duo-8`），试图 1:1 匹配小米 18 Fold 物理内屏 `1672×2364`。
+- **实际表现（实机验证，`/tmp/idroid-logs-v23`）**：
+  - **AFBC 恢复本身大获成功**：内屏帧率从 `v22` 的 `33–37 fps` 直接跳到 **`51–56 fps`**，`rt-shared-flushed` 从 `388.9 GB (11.29 s)` 暴降到 `7.9 GB (0.17 s)`，开机后回落到 `3.9W`，`VK_ERROR_DEVICE_LOST = 0`，`discovery.sock` 也已正常创建。
+  - **但仅改 `panels2` 导致屏幕错位与触控失灵**：`ikernel.log` 证实 iOS `WindowServer` 依然固定分配 `2007×2853` `IOSurface`（`SwapEnd display=1 ... surf=4 (2007x2853)`），而 `GetDisplaySize(1)` 与 `gpu-host` 被改成了 `1668×2370`，导致 SpringBoard 按 `1668×2370` 排版嵌在 `2007×2853` 画布里且 `gpu-host` 按 `1668×2370` 裁切，时间和图标错位、点击无响应。
+- **结论 / 禁令**：
+  - **禁止**只改 `identity.go` 的 `panels2[duoDevice]` 而不联动修改 V68AP `dispsec` / `MobileGestalt` 内屏画布尺寸；`v24` 立即恢复 `{2007, 2853}`（`duo-9`）。
+
 
