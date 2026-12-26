@@ -70,10 +70,10 @@ jobs:
           INPUTS=$(git ls-files -s -- guest site/idroid-logo.svg scripts/build-camera.sh scripts/build-airplay.sh \
             scripts/build-audio.sh scripts/build-gamepad.sh scripts/build-installer.sh scripts/build-dns.sh \
             scripts/build-location.sh \
-            scripts/test-ftvc.sh tests/host/FtvcEncoderTest.m tests/host/ftvctimingtest.c \
+            scripts/test-ftvc.sh tests/host/FtvcEncoderTest.m tests/host/ftvctimingtest.c tests/host/CameraZoomTest.m \
             scripts/build-gpu.sh gpu/env.sh gpu/sources.lock gpu/patches/reims-vgpu gpu/bundle)
           [ -n "$INPUTS" ]
-          echo "key=ios-v0120-v2-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "key=ios-src-bundle0120-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         id: kept
         with:
@@ -84,37 +84,56 @@ jobs:
   ios:
     needs: ios-kept
     if: needs.ios-kept.outputs.hit != 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 15
+    runs-on: xcode-27
+    timeout-minutes: 30
     steps:
-      - name: Extract unchanged prebuilt iOS guest binaries and Metal bundles from official v0.12.0 APK
+      - uses: actions/checkout@v7
+      - name: Xcode
         run: |
-          curl -fsSL https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk -o /tmp/idroid-base.apk
-          mkdir -p /tmp/apk_extract build/ios \
-            build/gpu/bundle build/gpu/bundle-watch build/gpu/bundle-mac \
-            build/camera build/guest-airplay build/guest-audio build/guest-audio-mac \
-            build/guest-gamepad build/guest-installer build/guest-dns build/guest-location
-          unzip -q /tmp/idroid-base.apk "assets/*" -d /tmp/apk_extract
-          cp -R /tmp/apk_extract/assets/gpu/reims-graphics.bundle build/gpu/bundle/
-          cp -R /tmp/apk_extract/assets/gpu-watch/reims-graphics.bundle build/gpu/bundle-watch/
-          cp -R /tmp/apk_extract/assets/gpu-mac/reims-graphics.bundle build/gpu/bundle-mac/
-          cp -R /tmp/apk_extract/assets/camera/. build/camera/
-          cp -R /tmp/apk_extract/assets/airplay/. build/guest-airplay/
-          cp -R /tmp/apk_extract/assets/audio/. build/guest-audio/
-          cp -R /tmp/apk_extract/assets/audio-mac/. build/guest-audio-mac/
-          cp -R /tmp/apk_extract/assets/gamepad/. build/guest-gamepad/
-          cp -R /tmp/apk_extract/assets/daemons/idroid-installd /tmp/apk_extract/assets/daemons/idroid-pkgclient /tmp/apk_extract/assets/daemons/idroid-map-snapshot.dylib /tmp/apk_extract/assets/daemons/idroid-sensors.dylib build/guest-installer/ 2>/dev/null || true
-          [ -f /tmp/apk_extract/assets/daemons/idroid-camera-zoom.dylib ] && cp /tmp/apk_extract/assets/daemons/idroid-camera-zoom.dylib build/camera/ || true
-          [ -f /tmp/apk_extract/assets/daemons/idroid-status-bar.dylib ] && cp /tmp/apk_extract/assets/daemons/idroid-status-bar.dylib build/guest-installer/ || true
-          [ -f /tmp/apk_extract/assets/daemons-mac/idroid-mac-input ] && cp /tmp/apk_extract/assets/daemons-mac/idroid-mac-input build/guest-installer/ || true
-          cp -R /tmp/apk_extract/assets/daemons/idroid-dns build/guest-dns/ 2>/dev/null || true
-          cp -R /tmp/apk_extract/assets/daemons/idroid-location build/guest-location/ 2>/dev/null || true
-          [ -f /tmp/apk_extract/assets/daemons-mac/idroid-dns ] && cp /tmp/apk_extract/assets/daemons-mac/idroid-dns build/guest-dns/idroid-dns-mac || true
+          DEVELOPER_DIR="/Applications/Xcode_${XCODE_VERSION}.app/Contents/Developer"
+          echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
+
+      # Built from this branch's own guest/, as upstream does: parts taken from a release's APK
+      # leave out every change to guest/ made since it.
+      - name: Camera provider, mirroring encoder, speaker driver, IPA installer, DNS bridge and location daemon
+        run: |
+          scripts/build-camera.sh
+          scripts/build-airplay.sh
+          scripts/build-audio.sh
+          scripts/build-gamepad.sh
+          scripts/build-installer.sh
+          scripts/build-dns.sh
+          scripts/build-location.sh
+      - name: CarPlay display encoder and camera zoom tests
+        run: |
+          scripts/test-ftvc.sh
+          xcrun --sdk macosx clang -Wall -fno-objc-arc -framework Foundation \
+            tests/host/CameraZoomTest.m -o build/camerazoomtest
+          build/camerazoomtest
+
+      # XRING keeps the Metal bundles of v0.12.0, which every measurement on the phone so far was
+      # made with. Pinned by hash: a replaced release asset must not change the build silently.
+      - name: Metal bundles (from the v0.12.0 APK)
+        run: |
+          curl -fsSL https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk -o "$RUNNER_TEMP/base.apk"
+          echo "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8  $RUNNER_TEMP/base.apk" | shasum -a 256 -c -
+          unzip -q "$RUNNER_TEMP/base.apk" "assets/gpu*" -d "$RUNNER_TEMP/base"
+          for part in "gpu bundle" "gpu-watch bundle-watch" "gpu-mac bundle-mac"; do
+            set -- $part
+            mkdir -p "build/gpu/$2"
+            cp -R "$RUNNER_TEMP/base/assets/$1/reims-graphics.bundle" "build/gpu/$2/"
+          done
+
+      # One archive, which keeps the files' modes as they are: an artifact's files lose them.
+      - name: Pack
+        run: |
+          mkdir -p build/ios
           tar -cf build/ios/ios.tar -C build camera guest-airplay guest-audio guest-audio-mac guest-gamepad guest-installer guest-dns \
             guest-location \
             gpu/bundle/reims-graphics.bundle gpu/bundle-watch/reims-graphics.bundle \
             gpu/bundle-mac/reims-graphics.bundle
-          ls -lh build/ios/ios.tar
+          ls -l build/ios
       - uses: actions/upload-artifact@v7
         with:
           name: ios
@@ -318,13 +337,16 @@ jobs:
         run: |
           scripts/build-apk.sh | tee build/apk.log
           # Every part is in it: build-apk.sh only warns about a missing one.
-          if grep '^build-apk.sh: no' build/apk.log | grep -vE 'no git tag:|idroid-camera-zoom\.dylib|idroid-status-bar\.dylib'; then exit 1; fi
+          if grep '^build-apk.sh: no' build/apk.log | grep -v 'no git tag:'; then exit 1; fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
             cmp - build/guest-airplay/H264H7.videoencoder
           unzip -l build/apk/idroid.apk > build/apk-contents.txt
           for lib in libidroid_vulkan.so libvulkan_freedreno.so libvulkan_panfrost.so; do
             grep -q "lib/arm64-v8a/$lib\$" build/apk-contents.txt ||
               { echo "::error::APK has no lib/arm64-v8a/$lib"; exit 1; }
+          done
+          for part in daemons/idroid-camera-zoom.dylib share/Payload/Install.app/Install; do
+            grep -q "assets/$part\$" build/apk-contents.txt || { echo "::error::APK has no $part"; exit 1; }
           done
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"
           NAME=iDroid-${GITHUB_REF_NAME//\//-}
