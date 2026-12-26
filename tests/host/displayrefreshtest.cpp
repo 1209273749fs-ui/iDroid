@@ -14,6 +14,7 @@
 
 #include "../../gpu/host/display_pace.hpp"
 #include "../../kernel/display_link.h"
+#include "../../kernel/heartbeat.h"
 
 namespace {
 
@@ -22,6 +23,13 @@ int failures;
 void check(bool ok, const char* what) {
   printf("%s %s\n", ok ? "ok" : "FAIL", what);
   if (!ok) ++failures;
+}
+
+void test_heartbeat_rate() {
+  check(idroid::heartbeat_rate("iPhone14,7", 120) == 120, "a fixed-rate phone beats once a refresh");
+  check(idroid::heartbeat_rate("iPhone19,4", 120) == 240, "iPhone Duo beats twice a 120 Hz refresh");
+  check(idroid::heartbeat_rate("iPhone19,4", 60) == 120, "iPhone Duo beats twice a 60 Hz refresh");
+  check(idroid::heartbeat_rate(nullptr, 60) == 60, "an unknown machine beats once a refresh");
 }
 
 void test_refresh_rate_conversion() {
@@ -550,6 +558,7 @@ void test_display_pace() {
 }  // namespace
 
 int main() {
+  test_heartbeat_rate();
   test_refresh_rate_conversion();
   test_refresh_rate_selection();
   test_display_switch_transitions();

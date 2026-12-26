@@ -227,11 +227,19 @@
 - **未做**：真机测试。帧率与功耗影响未知。
 - **真机结果（2026-12-27）**：手记可以打开，假设成立。卡顿与发热仍在，数据见 HANDOFF 第 4 节。
 
-### 5.12 `v37`（`尚未验证`：`launchd` 加密库非法指令陷阱）
+### 5.12 `v37`（真机已测：`launchd` 加密库非法指令陷阱）
 - **实测依据**：v36 日志 `launchd` 命中 ≥10 万次 `PAuth_LR/CPA` 陷阱，最热时段占 180–190% CPU。v12 的修补排除了 `launchd`，因为它的代码页会被所有子程序继承，而 `cc_fips_test` 要校验加密库原文。
 - **改动**：`launchd` 陷阱满 2048 次后原地改写自己的副本；只改内容与文件一致的页并登记，子程序 exec 时重新映射原始页（`kernel/kept_pages.h`）。加密库的 CSSC 跳板仍不给 `launchd` 用，因为它不能跨 exec。
 - **可验证指标**：`launchd` 不再出现 `hit 100000`；同类操作的 `iOS:launchd` 占用与瓦数下降；子程序启动和开机自检正常。
 - **检查**：`keptpagestest` 在 ARM64 模拟器通过，`isa_compat.cpp`、`loader.cpp` 语法检查通过。`rcpc2test` 在改动前就因本分支缺少桩函数而链接失败，未处理。
+- **真机结果**：`launchd` 陷阱告警消失，体感发热下降，耗电差不多，帧率未改善。
+
+### 5.13 `v38`（`尚未验证`：Duo 帧率被减半）
+- **现象**：告诉 iOS 120 Hz 时最高 61 帧，60 Hz 时最高 30.7 帧，而单帧交换到显示中位仅 4–6 ms。
+- **根因**：Duo 按半个刷新周期算一拍，每帧至少 2 拍、常规 4 拍；`--refresh` 却把刷新率直接当成拍数。
+- **改动**：`heartbeat_rate()` 对 `iPhone19,4` 返回 2 倍，其余机型不变。屏幕、触控、帧步调仍用真实刷新率。
+- **风险**：帧率上限提高后功耗可能上升，须用同场景对比。
+- **检查**：`displayrefreshtest`、`test_display_refresh_intervals.py` 通过，`main.cpp` 语法检查通过。
 
 ---
 
@@ -243,4 +251,4 @@
    - 同脚本一并扫描 `PosterBoardServices`（`PRSCodableImage`）与 `PhotosFormats`（`PFParallaxAssetResource saveImage:toURL:error:`）的 ObjC 方法体与 `HEIC` 常量。
 3. **架构上限说明（坦诚告知用户）**：
    - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
-   - iPhone Duo 的 SpringBoard 桌面拖动本身是“隔拍渲染”（120 Hz 屏幕上限 60 fps，`v16` 外屏已实测 `60 fps`）。
+   - ~~iPhone Duo 桌面拖动本身是“隔拍渲染”，上限 60 fps~~：**结论有误**，是 iDroid 给的节拍少了一半，见 5.13。

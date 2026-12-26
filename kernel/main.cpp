@@ -26,6 +26,7 @@
 #include "fileport.h"
 #include "sensors.h"
 #include "gpu.h"
+#include "heartbeat.h"
 #include "home_cores.h"
 #include "hostlink.h"
 #include "identity.h"
@@ -120,6 +121,7 @@ int main(int argc, char** argv) {
   int first_pid = -1;
   bool sileo_enabled = false;
   bool home_placement = false;
+  bool refresh_given = false;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -219,11 +221,9 @@ int main(int argc, char** argv) {
       // rate and takes the screen's phase and exact period (kernel/iokit.cpp, the display's
       // frame info).
       const int hz = atoi(argv[++i]);
-      static char beat[40];
       if (hz >= 10 && hz <= 240) {
         hostlink::g_refresh_hz = hz;
-        snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", hz);
-        proc::g_panel_env = beat;
+        refresh_given = true;
       }
     }
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
@@ -271,6 +271,14 @@ int main(int argc, char** argv) {
   threads::qos_nice_init();
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);
+  if (refresh_given) {
+    static char beat[40];
+    const int rate = heartbeat_rate(identity::get().machine, hostlink::g_refresh_hz);
+    snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", rate);
+    proc::g_panel_env = beat;
+    if (rate != hostlink::g_refresh_hz)
+      logf("ikernel: display beat %d a second for a %d Hz screen", rate, hostlink::g_refresh_hz);
+  }
   if (bluetooth::socket_path) {
     // Keep the idle VM fallback for other roots or a developer's own transport.
     const auto& model = identity::get();
