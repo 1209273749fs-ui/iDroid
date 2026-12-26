@@ -78,6 +78,7 @@
 - **v32 实测**（2026-12-26 21:40:29、21:42:29，带散热背夹）：同一局累计日志，首份含测距仪开相机。手动 HZ60，203 个报告窗口全为 12.5 ms 预算，安卓 live refresh 报 120 Hz。按 ≥10 fps 统计，首份 p50 20.7、全局 p50 22.6，上限 30.7。21:40:58→21:41:58 共享刷写 +74.88 GB，影子拷贝仅 +0.60 GB，缓存填充 +28,961,840 KiB，21:41:45 相机期整机 11.1 W、kswapd0 101%。勿将刷写量等同实际 DRAM 流量。
 - **相机**：后摄预览 1440×1080，两次独立静态输入均 4096×3072、5.35 mm、zoom=1、未裁切，iOS 3 倍没传至 Camera2。前摄静态配置 2304×1728。外屏 SwapEnd 计数达 512，安卓仅见 display 0 内屏，尚需验证系统双屏并发能力及第二路输出。v33 未改变焦与双屏路由。
 - **v33 验证**：v32 手选过 60 Hz 需在「显示与图形」切回自动再完整重启 iOS。复测桌面和相机分段，检查 90/270 度方向、耗时与刷写。分别启动测距仪和手记，导出新日志，查看 duo-vision.txt、crash image 和 Journal P3 标志。测距仪两次 AppleCV3D MLDescriptorExtractor.cpp:116 断言，区别于上游 #3631 的平面检测故障。手记在 0x1862400d8 BRK，已有 Duo P3 补丁，尚不能判定与 #1635 同因。两者均未修复。
+- **小米双屏模块线索（18duo 2.2.68，仅静态分析，真机接入尚未验证）**：相机分支在原厂相机已有的非默认屏 Presentation 中叠加本地视频。另一个 OPENED_REVERSE_PRESENTATION 用于 QQ 音乐帐篷背光，方向相反，不能推定为原厂相机的双屏状态。仅参考行为，不引入模块、素材或代码。可用只读 `tools/xring-ksu-module/probe_lhasa_displays.py` 采样原厂相机开启前、开启中和关闭后。先核实 [Android 官方双屏模式](https://developer.android.com/develop/adaptive-apps/guides/foldables/support-foldable-display-modes) 的 WindowAreaController 同时显示能力，普通应用权限与系统相机不同。成功后先显示测试色块，再在 `kernel/iokit.cpp` 非当前屏帧回收前设计独立输出，保持内屏触控，外屏慢时可丢帧，关屏、折叠或退后台立即释放相机画面。不要把 iOS display=0 直接当安卓 displayId=0，也不要用当前 macOS/TV 的整屏迁移逻辑。
 - **下一步待办**：
   1. **【蓝牙已通过本轮复测】保留回归依据**：
      - `v30` 中 `seq=1..43` 已全部通过，`seq=48..75` 的 **21 条剩余指令**已由 `probe_v68_bt_seq2.py` 完全拆解完毕：
