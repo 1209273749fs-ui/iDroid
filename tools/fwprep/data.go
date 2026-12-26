@@ -954,6 +954,9 @@ func seedRecordingCodec(root string) error {
 
 // Report only the ARKit switch, including on volumes using binary preferences.
 func planeMLSetting(raw []byte) string {
+	if len(raw) == 0 {
+		return "unknown"
+	}
 	var prefs map[string]any
 	if _, err := plist.Unmarshal(raw, &prefs); err != nil || prefs == nil {
 		return "unknown"
