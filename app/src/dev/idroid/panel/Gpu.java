@@ -869,7 +869,12 @@ final class Gpu {
         static RefreshMode current(Context c) {
             android.content.SharedPreferences prefs = c.getSharedPreferences("panel", Context.MODE_PRIVATE);
             String saved = prefs.getString(PREF, null);
-            if (saved == null) return prefs.getBoolean(LEGACY_CAP_60, false) ? HZ60 : AUTO;
+            if (saved == null) {
+                // lhasa / Duo v31 peaked at ~60 fps while the host often targeted 120 Hz.
+                // Try one consistent cadence without overriding an explicit Auto or legacy setting.
+                boolean duo60 = "lhasa".equals(Build.DEVICE) && Device.current(c) == Device.DUO;
+                return prefs.getBoolean(LEGACY_CAP_60, duo60) ? HZ60 : AUTO;
+            }
             try { return valueOf(saved); }
             catch (IllegalArgumentException e) { return AUTO; }
         }

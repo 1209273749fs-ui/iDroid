@@ -16,6 +16,58 @@ JAVA = 'public class CpuRefresh {\n static class Context {}\n static class Refre
 
 class CpuRefreshLimitTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "requires JDK")
+    def test_duo_refresh_default(self):
+        source = (ROOT / "app/src/dev/idroid/panel/Gpu.java").read_text()
+        method = block(source, "static RefreshMode current(")
+        java = """
+class RefreshDefaults {
+    static class Build { static String DEVICE = "lhasa"; }
+    enum Device {
+        DUO, PHONE;
+        static Device active = DUO;
+        static Device current(Context c) { return active; }
+    }
+    static class Context {
+        static final int MODE_PRIVATE = 0;
+        String saved;
+        Boolean legacy;
+        Context getSharedPreferences(String key, int mode) { return this; }
+        String getString(String key, String fallback) { return saved; }
+        boolean getBoolean(String key, boolean fallback) { return legacy == null ? fallback : legacy; }
+    }
+    enum RefreshMode {
+        AUTO, HZ60, HZ30;
+        static final String PREF = "refresh_mode", LEGACY_CAP_60 = "cap-60hz";
+        __METHOD__
+    }
+    public static void main(String[] args) {
+        Context c = new Context();
+        assert RefreshMode.current(c) == RefreshMode.HZ60;
+        for (RefreshMode m : RefreshMode.values()) {
+            c.saved = m.name();
+            assert RefreshMode.current(c) == m;
+        }
+        c.saved = null;
+        c.legacy = false;
+        assert RefreshMode.current(c) == RefreshMode.AUTO;
+        c.legacy = null;
+        Device.active = Device.PHONE;
+        assert RefreshMode.current(c) == RefreshMode.AUTO;
+        Device.active = Device.DUO;
+        Build.DEVICE = "other";
+        assert RefreshMode.current(c) == RefreshMode.AUTO;
+        c.legacy = true;
+        assert RefreshMode.current(c) == RefreshMode.HZ60;
+    }
+}
+"""
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "RefreshDefaults.java"
+            path.write_text(java.replace("__METHOD__", method.replace("android.content.SharedPreferences", "Context")))
+            subprocess.run(["javac", "--release", "8", str(path)], check=True, timeout=30)
+            subprocess.run(["java", "-ea", "-cp", d, "RefreshDefaults"], check=True, timeout=30)
+
+    @unittest.skipUnless(shutil.which("javac") and shutil.which("java"), "requires JDK")
     def test_real_selected_rate_helper(self):
         source=(ROOT/"app/src/dev/idroid/panel/Gpu.java").read_text()
         method=block(source,"static int limitedRate(")

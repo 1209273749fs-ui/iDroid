@@ -6947,6 +6947,16 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             }
           }
           if (active_mask & kCursorLayer) update_cursor_layer(inband, ids[2], delta);
+          // The normal trace ends during boot. Look for guest outer-panel frames
+          // while unfolded, without changing the active display or touch routing.
+          if (display == 0 && g_displays && g_displays->shown.load(std::memory_order_acquire) == 1 &&
+              g_displays->on[0].load(std::memory_order_acquire)) {
+            static std::atomic<unsigned> outer_swaps{0};
+            unsigned n = outer_swaps.fetch_add(1, std::memory_order_relaxed) + 1;
+            if (n <= 4 || (n <= 65536 && (n & (n - 1)) == 0))
+              logf("iokit: outer SwapEnd while inner shown count=%u surface=%u layers=%zu",
+                   n, swap.surface, swap.layers.size());
+          }
           static std::atomic<int> swap_logs{0};
           if (swap_logs.fetch_add(1, std::memory_order_relaxed) < 8) {
             uint32_t w = 0, h = 0, fmt = 0;

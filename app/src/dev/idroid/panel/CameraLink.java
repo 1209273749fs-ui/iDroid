@@ -72,6 +72,29 @@ final class CameraLink implements Closeable {
         }
     }
 
+    // Android's logcat can roll over in seconds. Keep only stream metadata in memory.
+    private static final java.util.ArrayDeque<String> recent = new java.util.ArrayDeque<>();
+    private static synchronized void note(String line) {
+        if (recent.size() == 32) recent.removeFirst();
+        recent.addLast(System.currentTimeMillis() + " " + line);
+    }
+
+    static synchronized String diagnostics() {
+        return String.join("\n", recent) + "\n";
+    }
+
+    private void noteDisplays() {
+        if (!duoLiveFold || current == null) return;
+        DisplayManager dm = activity.getSystemService(DisplayManager.class);
+        if (dm == null) return;
+        for (Display display : dm.getDisplays()) {
+            Display.Mode mode = display.getMode();
+            if (mode != null) note("display=" + display.getDisplayId() + " state=" + display.getState()
+                    + " mode=" + mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight()
+                    + " presentation=" + ((display.getFlags() & Display.FLAG_PRESENTATION) != 0));
+        }
+    }
+
     private final File path;
     private LocalSocket bound;
     private LocalServerSocket listener;
@@ -111,8 +134,8 @@ final class CameraLink implements Closeable {
     private volatile boolean duoInnerNow;
     private long lastDisplayCheckMs;
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
-        @Override public void onDisplayAdded(int displayId) {}
-        @Override public void onDisplayRemoved(int displayId) {}
+        @Override public void onDisplayAdded(int displayId) { noteDisplays(); }
+        @Override public void onDisplayRemoved(int displayId) { noteDisplays(); }
         @Override public void onDisplayChanged(int displayId) {
             if (displayId == Display.DEFAULT_DISPLAY) {
                 duoInnerNow = isDuoInnerDisplay(activity);
@@ -255,6 +278,11 @@ final class CameraLink implements Closeable {
                 boolean duo = Device.current(activity) == Device.DUO;
                 boolean currentInner = duo && isDuoInnerDisplay(activity);
                 if (duo) {
+                    note("open front=" + client.front + " sensor=" + info.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
+                            + " stillTarget=" + source.still + " focalLengths="
+                            + java.util.Arrays.toString(info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS))
+                            + " zoomRange=" + (Build.VERSION.SDK_INT >= 30
+                                ? info.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null));
                     duoInnerNow = currentInner;
                     lastDisplayCheckMs = SystemClock.uptimeMillis();
                 }
@@ -645,6 +673,11 @@ final class CameraLink implements Closeable {
                     Log.i("iDroidCamera", "Camera2 " + camera.getId() + " preview " + reader.getWidth() + "x" +
                           reader.getHeight() + " still " + still.getWidth() + "x" + still.getHeight() + " copy rotation " + copyRotation
                           + (zoomRatio == null ? "" : " zoom " + zoomRatio));
+                    if (duoLiveFold) {
+                        note("configured preview=" + client.sentPreview + " still=" + client.sentStill
+                                + " previewOnly=" + (stillReader == null) + " requestedZoom=" + zoomRatio);
+                        noteDisplays();
+                    }
                     configured.setRepeatingRequest(preview, null, handler);
                     TorchLink.cameraStreaming(camera.getId(), torch);
                 } catch (CameraAccessException | IllegalStateException e) { lose(); }
@@ -716,6 +749,9 @@ final class CameraLink implements Closeable {
             private void send(ImageReader source, Image next) {
                 try (Image image = next) {
                     retries = errors = 0;
+                    if (liveFold && (tag == 1 || shotAtAcquisition))
+                        note("shot source=" + (tag == 1 ? "still" : "preview") + " input="
+                                + image.getWidth() + "x" + image.getHeight());
                     header.putLong(1, image.getTimestamp());
                     Image.Plane[] planes = image.getPlanes();
                     Image.Plane y = planes[0], u = planes[1], v = planes[2];
@@ -775,6 +811,14 @@ final class CameraLink implements Closeable {
         try {
             CaptureRequest shot = request(CameraDevice.TEMPLATE_STILL_CAPTURE, stillReader.getSurface());
             session.capture(shot, new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req,
+                                                         TotalCaptureResult result) {
+                    if (duoLiveFold && session == s)
+                        note("shot focalLength=" + result.get(CaptureResult.LENS_FOCAL_LENGTH)
+                                + " zoom=" + (Build.VERSION.SDK_INT >= 30 ? result.get(CaptureResult.CONTROL_ZOOM_RATIO) : null)
+                                + " crop=" + result.get(CaptureResult.SCALER_CROP_REGION)
+                                + " af=" + result.get(CaptureResult.CONTROL_AF_STATE));
+                }
                 @Override public void onCaptureFailed(CameraCaptureSession s, CaptureRequest req,
                                                       CaptureFailure failure) {
                     if (!paused && !lost) disconnect(client.socket);

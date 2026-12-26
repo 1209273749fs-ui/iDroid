@@ -51,6 +51,9 @@ final class LogShare {
                     + "\n- GPU driver: " + Gpu.driverSummary(c, home)
                     + ExitReport.archiveDetail(c, guest.system)
                     + "\n\n" + listing(home));
+            if (guest == Device.DUO)
+                text(out, "duo-camera.txt", "refreshSetting=" + Gpu.RefreshMode.current(c)
+                        + "\n" + CameraLink.diagnostics());
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
             tail(out, PREVIOUS, new File(home, PREVIOUS), PREVIOUS_BYTES);
