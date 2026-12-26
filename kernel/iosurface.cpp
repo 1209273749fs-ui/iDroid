@@ -1144,13 +1144,16 @@ void compress_normalize(Props& p) {
       }
       break;
     }
-    case 0x26386630:  // &8f0 -> 420f (two-plane 8-bit 4:2:0 full-range YCbCr, e.g. V68 photo preview)
-    case 0x26387630: {  // &8v0 -> 420v (two-plane 8-bit 4:2:0 video-range YCbCr, e.g. V68 video preview)
+    case 0x26386630:  // &8f0 -> 420f (lossless two-plane 8-bit 4:2:0 full-range YCbCr, V68 photo preview)
+    case 0x26387630:  // &8v0 -> 420v (lossless two-plane 8-bit 4:2:0 video-range YCbCr, V68 video preview)
+    case 0x7c386630:  // |8f0 -> 420f (lossy two-plane 8-bit 4:2:0 full-range YCbCr, V68 Magnifier preview)
+    case 0x7c387630: {  // |8v0 -> 420v (lossy two-plane 8-bit 4:2:0 video-range YCbCr)
       if (p.plane_count) {
         if (!p.width) p.width = p.planes[0].width;
         if (!p.height) p.height = p.planes[0].height;
       }
-      p.pixel_format = (p.pixel_format == 0x26386630) ? 0x34323066 : 0x34323076;
+      const bool full_range = (p.pixel_format == 0x26386630 || p.pixel_format == 0x7c386630);
+      p.pixel_format = full_range ? 0x34323066 : 0x34323076;
       p.alloc_size = 0;
       p.bytes_per_row = 0;
       p.bytes_per_element = 0;

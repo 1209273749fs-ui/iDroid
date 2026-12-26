@@ -1034,6 +1034,24 @@ int main() {
           "&b38 compress_normalize clears extended pixel counts and has_offset");
   }
   {
+    // Lossy compressed '|8f0' and '|8v0' (V68 Magnifier / camera preview) normalize to linear 420f/420v.
+    for (auto [in_fmt, out_fmt] : std::initializer_list<std::pair<uint32_t, uint32_t>>{
+             {0x7c386630u, 0x34323066u}, {0x7c387630u, 0x34323076u}}) {
+      iosurface::Props p{};
+      p.width = 1920;
+      p.height = 1440;
+      p.pixel_format = in_fmt;
+      p.plane_count = 2;
+      p.planes[0] = {1920, 1440, 0, 0, 0, 1, 1, 1, 0x400, true, false};
+      p.planes[1] = {960, 720, 0x300000, 0, 0, 2, 1, 1, 0x200, true, false};
+      check(iosurface::layout(p) && p.pixel_format == out_fmt && p.plane_count == 2 &&
+                p.planes[0].width == 1920 && p.planes[0].height == 1440 && p.planes[0].bytes_per_element == 1 &&
+                p.planes[1].width == 960 && p.planes[1].height == 720 && p.planes[1].bytes_per_element == 2 &&
+                p.planes[0].offset == 0 && p.planes[1].offset == p.planes[0].size,
+            "|8f0/|8v0 compress_normalize produces linear two-plane 420f/420v");
+    }
+  }
+  {
     iosurface::Props p{};
     p.width = 16;
     p.height = 16;
