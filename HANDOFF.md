@@ -33,7 +33,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v24`，全部有 Commit / CI / 实测记录）
+## 3. 全版本迭代总表（`v1` → `v26`，全部有 Commit / CI / 实测记录）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -59,7 +59,7 @@
 | **v23** | `e20f435` | `51890194289` | ① 撤回 `texture.rs` 线性 `COLOR_ATTACHMENT` 恢复 Mali AFBC（保留 `submitted_progress`）；② 尝试将 `identity.go` `panels2` 改为 `1668×2370`（`duo-8`）；③ `CameraYuv.copyFitted` + `CameraLink` 实时折叠摆正；④ 全链路解锁 Duo 蓝牙 | **已实机验证（AFBC 恢复大胜，但仅改 `panels2` 致画布失配）**：AFBC 恢复后内屏在 `2007×2853` 下即跑到 **`51–56 fps`**、`rt-shared-flushed` `388.9 GB → 7.9 GB`、`VK_ERROR_DEVICE_LOST = 0`、开机后回落 `3.9W`、`discovery.sock` 创建成功；但因 V68AP `WindowServer` 仍固定分配 `2007×2853` `IOSurface`，仅改 `panels2=1668×2370` 导致图标右偏且触控失灵（已记入 `FAILED_ATTEMPTS.md` #10） |
 | **v24** | `8d73def` | `51897444514` | **恢复内屏比例与触控**：将 `identity.go` `panels2[duoDevice]` 恢复 `{2007, 2853}`（`duo-9`），完整保留 `v23` 的 Mali AFBC 恢复、零 `DEVICE_LOST`、相机折叠实时摆正与蓝牙开关解锁 | **已实机验证**：屏幕比例与触控完全恢复；**相机折叠/展开自动摆正成功**（外屏相机稳跑 `58–59 fps`，仅切换瞬间顿约 1 秒）；电池温度降至 **`37.6–38.7°C`**、待机功耗 **`1.3W`**、`VK_ERROR_DEVICE_LOST = 0`；外屏 **`59.8–60.4 fps` (`1.8–2.3 ms`)**；内屏仍偏卡（`28–52 fps` + `30–70 ms` 尖峰）；**设置→蓝牙开关已可拨绿**，但几秒后自动变灰关闭（探针证实安卓蓝牙权限与开关均正常，且 `V68AP` `bluetoothd` 含 `AppleOLYHAL`/`BT_HCI_TRANSPORT` 但无 `Koa`） |
 | **v25** | `010e057` | `51900963279` | **放大镜广色域映射 + 内屏触控抢核 + Duo 硬解视频 + 蓝牙 HCI 透视**：① `reims-vgpu` 映射 `P3_D65`/`DCI_P3`→`BT.709`；② Duo 开启 `--home-cores`；③ Duo 放行 `VideoDecoderLink`；④ 蓝牙增加有界 HCI 日志 | **已实机验证（精准暴露三大深层根因）**：① 放大镜常态预览仍黑屏、点拍摄能出真实静态照片，日志实锤 `rt-unbuilt-iosurface-texture: 23`（预编译 `v0.12.0` Guest Bundle 仍发 `SurfaceMatrix::Other`）+ `Magnifier: IOSurface create refused (no layout): 122880x1 'L008' off 0x78000 size 0x1e000`；② **查出内屏长期卡顿的双屏核心 Bug**：`kernel/iokit.cpp` 的 `g_frame_info` 是单屏全局单例，展开后 `disp0` 关屏时把 `dispsec`（内屏）的垂直同步/帧时队列一并关停，导致内屏计时器完全脱轨且日志里仍停在 `120 Hz (budget 6.25 ms)` 与 60 fps 上限硬打架；③ **查出刚进桌面左半边小组件空白根因**：`PanelLink` 建连后未补发折叠角 `HINGE`，`backboardd` 启动先读到 `hinge_default(0.0°)` 误按折叠外屏初始化，再被 `179°` 强切内屏，导致左半屏 Today 小组件未触发首绘直到手滑；④ 蓝牙本轮未拨动开关，未触发 `bluetooth:` 日志 |
-| **v26** | *(待填)* | *(待填)* | **根治内屏双屏帧同步脱轨 + 开机左半屏小组件空白 + 放大镜预览黑屏双因**：① `kernel/iokit.cpp` 将 `g_frame_info` 彻底重构为**双屏独立 `g_frame_info[2]`** + `g_swap_display[64]` 按 `swap_id` 精准路由，外屏关屏不再杀掉内屏 VSync/FramePace/FramePhase；② `MotionSensors.java` + `PanelLink.java` 在建连握手即补发真实折叠角 `seedHinge()`（未出传感器前按展开屏物理宽度兜底 `180°`），消除开机 `0°→179°` 误切换；③ `reims-vgpu` (`buffer.rs`) 在宿主侧将 `SurfaceMatrix::Other`/`Smpte240M1995` 兜底映射 `BT.601`（对齐上游 M5 实测并兼容预编译 Bundle），并在 `Unbuilt::IosurfaceTexture` 加前 8 次精确格式日志；④ `kernel/iosurface.cpp` 兼容非平面表面传入 `offset + 像素数据大小` 的 `alloc_size`（放行放大镜 `122880×1 L008 off=0x78000 size=0x1e000`）并补单测 | **`尚未验证`**（待真机验收：① 刚进桌面左半边小组件是否直接显示无需先滑；② 放大镜常态预览是否出实时画面；③ 双屏独立 `FrameInfo` 生效后内屏流畅度变化，以及分别在 `Auto` 与重启生效后的 `60 Hz` 下的体感；④ 顺手拨一次设置→蓝牙开关以采集 `bluetooth:` HCI 诊断日志） |
+| **v26** | `0ddd9fc` | `51905323037` | **根治内屏双屏帧同步脱轨 + 开机左半屏小组件空白 + 放大镜预览黑屏双因**：① `kernel/iokit.cpp` 将 `g_frame_info` 彻底重构为**双屏独立 `g_frame_info[2]`** + `g_swap_display[64]` 按 `swap_id` 精准路由，外屏关屏不再杀掉内屏 VSync/FramePace/FramePhase；② `MotionSensors.java` + `PanelLink.java` 在建连握手即补发真实折叠角 `seedHinge()`（未出传感器前按展开屏物理宽度兜底 `180°`），消除开机 `0°→179°` 误切换；③ `reims-vgpu` (`buffer.rs`) 在宿主侧将 `SurfaceMatrix::Other`/`Smpte240M1995` 兜底映射 `BT.601`（对齐上游 M5 实测并兼容预编译 Bundle），并在 `Unbuilt::IosurfaceTexture` 加前 8 次精确格式日志；④ `kernel/iosurface.cpp` 兼容非平面表面传入 `offset + 像素数据大小` 的 `alloc_size`（放行放大镜 `122880×1 L008 off=0x78000 size=0x1e000`）并补单测 | **`尚未验证`**（待真机验收：① 刚进桌面左半边小组件是否直接显示无需先滑；② 放大镜常态预览是否出实时画面；③ 双屏独立 `FrameInfo` 生效后内屏流畅度变化，以及分别在 `Auto` 与重启生效后的 `60 Hz` 下的体感；④ 顺手拨一次设置→蓝牙开关以采集 `bluetooth:` HCI 诊断日志） |
 
 ---
 
@@ -90,7 +90,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v25`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v26`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（本仓 `ios` job 已改为 Linux 直接解包预编译件，改 `reims-vgpu` 也仅需 ~5 分钟）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。
