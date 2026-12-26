@@ -475,3 +475,47 @@ jobs:
             gh release create "$TAG" beta/iDroid-beta.apk beta/iDroid-beta.apk.sha256 --verify-tag \
               --prerelease --latest=false --title "iDroid beta $VERSION" --notes-file notes.md
           fi
+
+  xring-release:
+    if: >-
+      !cancelled() && needs.build.result == 'success'
+      && github.ref == 'refs/heads/iphone-duo-xring'
+      && needs.build.outputs.signed == 'true'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: XRING_VERSION
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: iDroid-*
+          path: out
+          merge-multiple: true
+      - name: Publish direct APK pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VER=$(tr -d ' \t\r\n' < XRING_VERSION)
+          TAG="xring-${VER}"
+          APK=$(find out -name "*.apk" | head -n 1)
+          [ -n "$APK" ]
+          SHORT=${GITHUB_SHA:0:8}
+          if gh api "repos/$GH_REPO/git/ref/tags/$TAG" >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/$TAG" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
+          fi
+          NOTES="iPhone Duo × 小米 18 Fold（玄戒 O3）${VER} (${SHORT}) 直接安装包，无需解压，保留签名可直接覆盖安装。"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+            gh release edit "$TAG" --prerelease --latest=false --title "iDroid XRING ${VER} (${SHORT})" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$APK" --verify-tag --prerelease --latest=false \
+              --title "iDroid XRING ${VER} (${SHORT})" --notes "$NOTES"
+          fi
+
