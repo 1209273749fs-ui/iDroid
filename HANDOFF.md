@@ -61,22 +61,23 @@
 | **v25** | `010e057` | `51900963279` | **放大镜广色域映射 + 内屏触控抢核 + Duo 硬解视频 + 蓝牙 HCI 透视**：① `reims-vgpu` 映射 `P3_D65`/`DCI_P3`→`BT.709`；② Duo 开启 `--home-cores`；③ Duo 放行 `VideoDecoderLink`；④ 蓝牙增加有界 HCI 日志 | **已实机验证（精准暴露三大深层根因）**：① 放大镜常态预览仍黑屏、点拍摄能出真实静态照片，日志实锤 `rt-unbuilt-iosurface-texture: 23`（预编译 `v0.12.0` Guest Bundle 仍发 `SurfaceMatrix::Other`）+ `Magnifier: IOSurface create refused (no layout): 122880x1 'L008' off 0x78000 size 0x1e000`；② **查出内屏长期卡顿的双屏核心 Bug**：`kernel/iokit.cpp` 的 `g_frame_info` 是单屏全局单例，展开后 `disp0` 关屏时把 `dispsec`（内屏）的垂直同步/帧时队列一并关停，导致内屏计时器完全脱轨且日志里仍停在 `120 Hz (budget 6.25 ms)` 与 60 fps 上限硬打架；③ **查出刚进桌面左半边小组件空白根因**：`PanelLink` 建连后未补发折叠角 `HINGE`，`backboardd` 启动先读到 `hinge_default(0.0°)` 误按折叠外屏初始化，再被 `179°` 强切内屏，导致左半屏 Today 小组件未触发首绘直到手滑；④ 蓝牙本轮未拨动开关，未触发 `bluetooth:` 日志 |
 | **v26** | `0ddd9fc` | `51905323037` | **根治内屏双屏帧同步脱轨 + 开机左半屏小组件空白 + 放大镜预览黑屏双因**：① `kernel/iokit.cpp` 将 `g_frame_info` 彻底重构为**双屏独立 `g_frame_info[2]`** + `g_swap_display[64]` 按 `swap_id` 精准路由，外屏关屏不再杀掉内屏 VSync/FramePace/FramePhase；② `MotionSensors.java` + `PanelLink.java` 在建连握手即补发真实折叠角 `seedHinge()`（未出传感器前按展开屏物理宽度兜底 `180°`），消除开机 `0°→179°` 误切换；③ `reims-vgpu` (`buffer.rs`) 在宿主侧将 `SurfaceMatrix::Other`/`Smpte240M1995` 兜底映射 `BT.601`（对齐上游 M5 实测并兼容预编译 Bundle），并在 `Unbuilt::IosurfaceTexture` 加前 8 次精确格式日志；④ `kernel/iosurface.cpp` 兼容非平面表面传入 `offset + 像素数据大小` 的 `alloc_size`（放行放大镜 `122880×1 L008 off=0x78000 size=0x1e000`）并补单测 | **`尚未验证`**（已被 `v27` 完整包含并进一步升级） |
 | **v27** | `fef0d4c` | `51916871285` | **精准合体版（吸收上游 PR `#4928`/`#5020`/`#4927` 与 `zygame/iDroid_o3` Duo 蓝牙/预热发现，完整保留本支相机/墙纸/BGRA/corecrypto 成果）**：① `metal2vulkan` 移植上游 **PR `#4928`**（MMMHT/weishu）：Mali-G2 无 `feedback_loop` 时启用片上直读 **`VK_EXT_shader_tile_image`** 动态渲染（`RUNTIME_VERSION` 2661→2662）；② `metal2vulkan` 移植上游 **PR `#5020`**（Arlia Étoile）：Arm 私有驱动每 64 次动态渲染自动释放命令池视图缓存；③ 移植上游 **PR `#4927`**（MMMHT）：`MainActivity`/`PanelView`/`display.c`/`DisplayRefreshFilter`/`FrameHint::notify_resume`/`home_cores` 抬手续期；④ `kernel/bluetooth.cpp` + `main.cpp` 接入 Duo `24B91034` 专属 3 条 H4 初始化指令（`0xfc06→0xff0b→0xfe44`）+ `logf()` 诊断；⑤ `tools/fwprep/cache.go`（`duo-6`）跳过 `FigCapturePreloadShaders`（`0x1B074E658` NOP）+ `launchd.go`（`p1-2-v39`）禁用 `com.apple.ap.promotedcontentd` | **已实机验证（`/tmp/idroid-logs-v27`）**：① **温控功耗大幅胜利**：`#4928` 成功激活（`rt-attachment-in-place-reads=185,991`、`VK_ERROR_DEVICE_LOST=0`），电池温度从 `v25` 的 `40.8°C` 骤降至 **`33.9→36.6°C`**，CPU8 `49°C` / GPU `47–49°C`，活跃功耗 **`3.1–4.6W`**；② `v26` `seedHinge()` 生效（`hinge #1 deg=178.0`，零误切）且放大镜 `122880×1 L008` 拒绝归零；③ **精准锁定三大剩余根因**：(a) **放大镜黑屏残余**：`reims-vgpu` 诊断抓到 `ostype="|8f0" (0x7c386630)`（苹果有损压缩 420f，未在 `compress_normalize` 归一化）致 `rt-unbuilt-iosurface-texture=9` / `251` 次命令缓冲拒绝；(b) **Duo 蓝牙 13 次重启循环**：`0xfc06→0xff0b→0xfe44→0x0c03→0x1001..0x1004` 全部成功，但随后 18 条厂商指令（`0xfff8..0xfd10..0xfd73(0)`）返回 `status=1`，紧接 `0xfd73(0)` 后 `bluetoothd` 立即关闭并重启 13 次（切忌盲目全回 `status=0` 0 字节，见 `FAILED_ATTEMPTS.md` #11）；(c) **内屏流畅度**：本局因 `RUNTIME_VERSION` 2661→2662 首次启动清缓存重编 `2,394` 条管线（耗时 `28.0s` 转译 + `12.0s` 建管线），稳态下 GPU 中位帧时仅 `2.8–4.6 ms` 但最高止步 `52–59 fps`（仍有 `42,809` 次 `9.72 GB` 任意 UV 模糊影子拷贝），左半屏小组件刚开机仍需滑屏才显出主体 |
+| **v28** | `待CI回填` | `待CI回填` | **放大镜 `\|8f0` 根治 + 后台冻结/ZRAM 减压/前台回温/冷启动加速全家桶 + Duo 蓝牙 128 步全链路追踪（不改 `RUNTIME_VERSION`，完整保留 `v27` 226.5 MiB 热着色器缓存）**：① `kernel/iosurface.cpp` 归一化苹果有损压缩 `\|8f0`/`\|8v0` → `420f`/`420v` + 单测，根治放大镜 `rt-unbuilt-iosurface-texture`；② 移植上游 9 项核心效率补丁：`#4539` 守护进程脏态追踪、`#4655` 真正挂起后台 App 并在无客户端时关闭运动传感器（杜绝切后台/关相机后持续耗电发热）、`#4820` 进程退出归还 IOSurface 引用防止内存泄露、`#5129` 启动/回前台缓存与 Swap 回温及 Swap 压力下清理陈旧后台、`#5145` 回前台预热 SpringBoard 与活跃 IOSurface memfd（治滑出安卓控制中心/弹通知回来卡顿）、`#5150`/`#5158`/`#5168` 实现 XNU `memorystatus_control` 并主动回收空闲 `kIdleExit` 守护进程与挂起的 `.appex` 扩展（直降 6.6–8.1 GB ZRAM 与 `kswapd0` 抖动）、`#5179` 路径/dyld 缓存与 `ulock` 快速路径加速冷启动；③ `kernel/bluetooth.cpp` 扩展 Duo 前 2 次会话的 128 步全指令（含标准与私有）及退出点日志，精确定位 `0xfd73` 后致 `bluetoothd` 退出的最后一条指令 | **`尚未验证`**（待真机验收：① 放大镜实时取景是否恢复动态画面；② 复用 `v27` 热缓存 + `#4655`/`#5129`–`#5179` 后的内屏流畅度、滑出控制中心返回卡顿与 ZRAM 占用；③ 收集 `v28` `ikernel.log` 中 `bt Duo setup seq=` 与 `bt Duo session ended` 精准锁死蓝牙退出点） |
 
 ---
 
-## 4. 当前功能与性能状态快照（截至 `v27`）
+## 4. 当前功能与性能状态快照（截至 `v27` 实测 / `v28` 待验）
 
 - **已验证能力**：开机进桌面（~30s）、内外屏自由切换、桌面折叠无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**开相机折叠/展开自动摆正方向**、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` 生效（`185,991` 次片上直读）+ `#5020` 64 帧释放** → 电池稳在 **`33.9–36.6°C`**、活跃功耗 **`3.1–4.6W`**、外屏 **`59.8–60.4 fps`**。
 - **已知限制与可行性边界**：
-  1. Mali-G2-Ultra-NX 驱动无 `VK_EXT_attachment_feedback_loop_layout`，`#4928` 已把同像素读取（`185,991` 次）走上 `shader_tile_image`，但液态玻璃任意 UV 模糊采样仍产生 `42,809` 次（`9.72 GB`）影子拷贝；此外 `v27` 首启清缓存重编管线耗时 ~40s，需区分冷/热缓存表现并核查为何 `120 Hz` 档最高止步 `58–60 fps`；
-  2. iDroid 设置中切换刷新率（`Auto` ↔ `60 Hz`）**仅在下次重启 iOS 后生效**（`Gpu.java`）；
+  1. Mali-G2-Ultra-NX 驱动无 `VK_EXT_attachment_feedback_loop_layout`，`#4928` 已把同像素读取（`185,991` 次）走上 `shader_tile_image`，但液态玻璃任意 UV 模糊采样仍产生 `42,809` 次（`9.72 GB`）影子拷贝；`v28` 保留 `v27` 226.5 MiB 热着色器缓存，配合 `#4655`/`#5129`–`#5179` 验真机热缓存与 ZRAM 减压收益；
+  2. iDroid 设置中切换刷新率（`Auto` ↔ `60 Hz`）**仅在下次重启 iOS 后生效**（`Gpu.java`）；`probe_v68_bt_opcodes.py` 已证实 V68 `QuartzCore` 含 `CA_HEARTBEAT_RATE` / `IOMFBDisplayRefresh` / `displayMinRefreshInterval`；
   3. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”无法同时点亮背面外屏（安卓普通 App 权限限制）；
   4. 苹果自带动态默认墙纸（`StyleEngine::Apply` / `MercuryPosterExtension`）受限于 `metal2vulkan` 翻译器未实现特性（见 `FAILED_ATTEMPTS.md` #6；`zygame/iDroid_o3` 已有 `ProgramScopeResource` 补丁可供后续评估）；
   5. **Apple 账号 / iCloud / App Store 登录（参考 [`GIT-LINCC/nx789j-hakios-ios26`](https://github.com/GIT-LINCC/nx789j-hakios-ios26)）**：标准非 ADP Apple ID 登录可通过用户态 `redwood_anisetted` + `inject_store26` 推进（首次 NAC / FairPlay / 推送证书需一次性 macOS 虚拟机），列为 P3。
-- **当前优先队列（`v27` → `v28+` 目标）**：
-  1. **P0（2 秒 Termux 只读探针 + `v27` 热缓存复测）**：运行 `probe_v68_bt_opcodes.py` 反汇编定位 V68 `bluetoothd` 中 `0xfd73` 及 18 条厂商指令期望的精确返回值、检查 CrashReporter、以及确认 `QuartzCore` 是否读取 `CA_HEARTBEAT_RATE`；同时请用户重启一次 `v27` 验收热缓存体感。
-  2. **P1（`v28` 实装）**：① `kernel/iosurface.cpp` 归一化 `'|8f0'`→`'420f'` / `'|8v0'`→`'420v'` 根治放大镜黑屏；② 按探针实证精准回复 Duo 蓝牙关键厂商指令（零 `BRK` 崩溃、稳定长开与扫描）；③ 针对内屏 60 fps 天花板/尖峰与刚开机左半屏小组件刷新的定向修复。
-  3. **P2（后续深度优化）**：评估 `#4820`（进程退出归还 IOSurface）、`zygame/iDroid_o3` 的 `ProgramScopeResource`（动态壁纸）补丁、以及 Apple ID Stage 1 移植。
+- **当前优先队列（`v28` → `v29+` 目标）**：
+  1. **P0（`v28` 真机验收）**：① 放大镜动态取景（`|8f0` 修复）；② 热缓存 + `#4655`/`#5129`–`#5179` 后的内屏流畅度、滑出控制中心返回卡顿、ZRAM 与 `kswapd0` 变化；③ 通过 `v28` `ikernel.log` 的 `bt Duo setup seq=1..128` 锁定 `0xfd73` 后致 `bluetoothd` 退出的精确指令。
+  2. **P1（`v29` 蓝牙根治 + 左半屏小组件首绘）**：依据 `v28` 全量 HCI 序列精准修复 Duo 蓝牙退出点（零 `BRK` 崩溃、控制中心/设置稳定长开与扫描）；排查展开开机左半屏 Today View 小组件首帧不绘原因。
+  3. **P2（后续深度优化）**：评估 `zygame/iDroid_o3` 的 `ProgramScopeResource`（动态壁纸）补丁、以及 Apple ID Stage 1 移植。
 
 ---
 
@@ -90,7 +91,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v27`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v28`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（本仓 `ios` job 已改为 Linux 直接解包预编译件，改 `reims-vgpu` 也仅需 ~5 分钟）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

@@ -4679,6 +4679,25 @@ static void wake_after_kill(int32_t gpid, pid_t hpid) {
   if (victim && victim->host_pid == hpid) wake_parent(*victim);
 }
 
+// Whether this process, sending as `from`, may send Darwin signal `dsig` to `target`, as XNU
+// decides it for a user process (from upstream #4421). Table lock held.
+static bool may_signal_locked(const Proc& target, const Cred& from, int dsig) {
+  const Proc& me = self();
+  if (target.pid == me.pid) return true;
+  const Cred& to = target.cred;
+  if (target.pid != 1) {  // nobody else signals pid 1, root included
+    if (from.euid == 0) return true;
+    if (darwin_signal_to_linux(dsig) == SIGCONT &&
+        (target.sid ? target.sid : kProcessGroup) == (me.sid ? me.sid : kProcessGroup))
+      return true;
+    if (from.ruid == to.ruid || from.ruid == to.svuid || from.euid == to.ruid || from.euid == to.svuid)
+      return true;
+  }
+  ILOG(kMissing, "kill refused: pid %d (%s, uid %u/%u) to pid %d (%s, uid %u/%u) signal %d", me.pid,
+       me.comm, from.ruid, from.euid, target.pid, target.comm, to.ruid, to.svuid, dsig);
+  return false;
+}
+
 // The action of XNU's proc_terminate(pid, &sig): it sends the chosen signal and its caller
 // (launchd) then waits for the process to exit; libproc takes the signal from proc_info's
 // return value. XNU sends SIGTERM to a process that is dirty or not tracked; here every one
