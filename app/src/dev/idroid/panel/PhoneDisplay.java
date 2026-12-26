@@ -5,13 +5,7 @@ package dev.idroid.panel;
 final class PhoneDisplay {
     static final String PREFS = "phone-display", WIDTH = "points", SCALE = "scale";
     static final String PIXEL_PERFECT = "pixel-perfect";
-    static final String DUO_SCALE = "duo-scale";
     static final int AUTO = -1, IPHONE_14 = -2;
-
-    static int duoScale(android.content.Context c) {
-        int s = c.getSharedPreferences(PREFS, android.content.Context.MODE_PRIVATE).getInt(DUO_SCALE, 3);
-        return s == 2 ? 2 : 3;
-    }
     // 360 pt at 3x is 1080 pixels wide: on the many 1080 x 2340 (19.5:9) phones, such as the
     // Galaxy A56, the tall-screen height below makes it exactly the panel's resolution, so iOS
     // draws no more pixels than the screen has. kernel/identity.cpp accepts the same widths.

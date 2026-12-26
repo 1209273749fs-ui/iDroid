@@ -24,7 +24,6 @@ struct Identity {
 
 // Optional phone display for this boot. The dimensions are backing pixels.
 bool configure_display(const char* spec);
-bool configure_duo_scale(unsigned scale);
 unsigned display_scale();
 
 // Read once a process, from the root set at start.

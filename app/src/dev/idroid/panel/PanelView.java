@@ -833,11 +833,11 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 hostSize = 0;
             }
         }
-        // iPhone Duo's inner display (2007x2853 @3x, or 1338x1902 @2x) is scanned on its side:
-        // iOS draws its book-open wide layout rotated 90 deg CCW inside the portrait buffer while
-        // MotionSensors stays at Portrait (0). Outer display is 1398x2034 (@3x) or 932x1356 (@2x).
-        boolean duoInner = duo && (panelWidth > 1600 || (panelWidth >= 1200 && panelWidth < 1390)
-                || (panelWidth == 0 && width >= height));
+        // iPhone Duo's inner display (2007x2853) is scanned on its side: iOS draws its book-open
+        // wide layout rotated 90 deg CCW inside the portrait buffer while MotionSensors stays at
+        // Portrait (0). Rotate the layer 90 deg CW (q = 3) in landscape so it fills the unfolded
+        // screen upright, without reporting landscape to iOS.
+        boolean duoInner = duo && (panelWidth > 1600 || (panelWidth == 0 && width >= height));
         int q, iosQ;
         if (duoInner) {
             // While folding to the portrait cover screen (min(w,h) < 1500) before iOS sends the
