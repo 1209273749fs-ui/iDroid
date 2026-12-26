@@ -955,6 +955,18 @@ var duoCodePatches = []codePatch{
 	// (0x1E5B02AE0, used by PFFigJPEGDataFromImage): add x8, x8, #0xae0 (0x912B8108).
 	{addr: 0x1B39E6C9C, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
 	{addr: 0x1B39E6ABC, expect: []uint32{0x912D0108}, words: []uint32{0x912B8108}},
+	// QuartzCore (V68AP / 24B91034): select 1-plane 8-bit BGRA ('BGRA', zero-copy importable
+	// on Mali-G2) instead of 2-plane 10-bit 'b3a8' WITHOUT spoofing arm-io/soc-generation=H10
+	// (which broke CMCapture Front Camera).
+	// - 0x1842D85B4: leaf boolean helper CA_use_cif10() -> mov w0, #0; ret.
+	// - 0x1842D809C: tbnz w8, #3, 0x1842d80e4 ('b3a8' branch on display->flags bit 3) -> nop,
+	//   falling straight into movz/movk w21, #'BGRA' (0x42475241) on both displays.
+	{addr: 0x1842D85B4,
+		expect: []uint32{0xD034F1A8, 0xF9429D08},
+		words:  []uint32{0x52800000, 0xD65F03C0}},
+	{addr: 0x1842D809C,
+		expect: []uint32{0x37180248},
+		words:  []uint32{0xD503201F}},
 	// QuartzCore (V68AP / 24B91034): keep bit 3 ("extended colours" / P3 gamut) set on the
 	// CADisplay flags copied to apps while backboardd composites into an 8-bit BGRA framebuffer,
 	// so P3-only UIKit asset catalogs keep working (exact equivalent of D27 0x1843DA054):
@@ -962,6 +974,19 @@ var duoCodePatches = []codePatch{
 	{addr: 0x184363F0C,
 		expect: []uint32{0xB942B109, 0xB9229A89, 0xB942B509, 0xB9229E89},
 		words:  []uint32{0xF9415909, 0xB27D0129, 0xF9114E89, 0xD503201F}},
+	// PosterBoardServices PRSCodableImage (V68AP / 24B91034, subcache .17): use UTTypePNG
+	// (0x1E0BD01F8) instead of UTTypeHEIC (0x1E0BD0320) so photo wallpapers & poster snapshots
+	// do not fail HEVC encode (-12782) ("Unable to Save Wallpaper" + PosterBoard retry loop).
+	// adrp/add x8, 0x1E0BD01F8 right before the existing ldr x2, [x8].
+	{addr: 0x1C5546904,
+		expect: []uint32{0xD00D5E68, 0xF947C508},
+		words:  []uint32{0xD00DB448, 0x9107E108}},
+	// PhotosFormats +[PFParallaxAssetResource saveImage:toURL:error:] (V68AP / 24B91034, .13):
+	// archive photo poster proxy as UTTypePNG (0x1E0BD01F8) instead of UTTypeHEIC (-12782).
+	// adrp/add x8, 0x1E0BD01F8 right before the existing ldr x0, [x8].
+	{addr: 0x1B39DD7A8,
+		expect: []uint32{0xF01639A8, 0xF947C508},
+		words:  []uint32{0xF0168F88, 0x9107E108}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1631,7 +1656,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-4\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer
+	duoCachePatchVersion   = "duo-5\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG
 )
 
 func refreshCachePatches(root string) error {

@@ -438,16 +438,9 @@ var duoFills = map[string][]byte{
 	"board-id": u32(14),
 }
 
-// Report an H10 SoC generation in IODeviceTree:/arm-io on iPhone Duo (matching macos.go)
-// so MobileGestalt marks buffer-compression unsupported and QuartzCore composites into
-// 1-plane 8-bit BGRA (zero-copy importable on Mali-G2) instead of 2-plane 10-bit 'b3a8'.
-// Paired with the V68 QuartzCore P3 gamut bit patch (0x184363F0C) so P3 UIKit assets stay intact.
-func duoAdded() map[string][]kv {
-	return map[string][]kv{
-		"chosen": append([]kv{}, phoneAdded["chosen"]...),
-		"arm-io": {{"soc-generation", vData("H10\x00")}},
-	}
-}
+// iPhone Duo keeps its native arm-io/soc-generation ("H19\0") so CMCapture stays on
+// H16ISPServices and Front Camera (stream=7) keeps working; 8-bit BGRA selection is
+// patched surgically inside V68 QuartzCore (cache.go) instead.
 
 func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *regNode {
 	id := &ids{0x100000100}
@@ -459,7 +452,7 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		deviceFills, deviceAdded = watchFills, watchAdded
 	}
 	if duo {
-		deviceFills, deviceAdded = duoFills, duoAdded()
+		deviceFills, deviceAdded = duoFills, phoneAdded
 	}
 	if strings.HasPrefix(cstr(m), "iPad") {
 		deviceFills, deviceAdded = padFills, doubleScaleAdded()
@@ -1172,7 +1165,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-6\n"
+const duoRegistryVersion = "duo-7\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
