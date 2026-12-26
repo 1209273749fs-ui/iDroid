@@ -95,3 +95,12 @@
   - **禁止**只改 `identity.go` 的 `panels2[duoDevice]` 而不联动修改 V68AP `dispsec` / `MobileGestalt` 内屏画布尺寸；`v24` 立即恢复 `{2007, 2853}`（`duo-9`）。
 
 
+
+---
+
+## 11. 对 iPhone Duo (`24B91034`) `bluetoothd` 的 18 条厂商 HCI 指令盲目统一回复 `status=0`（0 字节负载）
+- **背景与来源**：`v27` 实机日志证实 `0xfc06 (6B) → 0xff0b (16B) → 0xfe44 (24B) → 0x0c03 → 0x1001..0x1004` 全部通过后，`bluetoothd` 继续发送 18 条厂商指令（`0xfff8, 0xfdf3, 0xfe01, 0xfe85, 0xffa3, 0xff71, 0xfda3, 0xff69, 0xffea, 0xff4a, 0xff4b, 0xff4c, 0xfeec, 0xfe8a, 0xfdad, 0xfd10(9), 0xfd10(2), 0xfd73(0)`），在最后一条 `0xfd73(0)` 返回 `status=1` 后触发关闭并重启（13 次循环）。
+- **外部实证教训（`zygame/iDroid_o3` `O3 1518/1519` 提交 `1f9b301`）**：若不区分查询类/设置类指令、盲目对全部 18 条厂商指令统一返回 `status=0` 且 `0` 字节返回负载，`bluetoothd` 在解析期望的返回结构体字节长度时会触发断言 `BRK` 陷阱连续崩溃（实测 15 次崩溃）。
+- **结论 / 禁令**：
+  - **禁止**对未知 Duo 厂商 HCI 指令一刀切回复 `status=0` + `0` 字节；
+  - 正确路线：先通过 `tools/xring-ksu-module/probe_v68_bt_opcodes.py` 反汇编真机 `/usr/sbin/bluetoothd` 查清 `0xfd73` 及相关查询指令的精确期望返回长度，只对实证必需的指令按准确字节数回复。
