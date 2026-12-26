@@ -223,6 +223,7 @@
 - **改动**：`.github/workflows/apk.yml` 的 `ios` 作业恢复源码编译，并检查成品是否缺件。Metal bundle 不变，避免混入图形变量。
 - **已做检查**：fwprep 全包测试通过；真实缓存应用补丁后四处指令回读一致，重复运行无误；`signals.cpp` 交叉语法检查通过。
 - **编译机器**：ARM 苹果机器分不到，改用 `macos-26-intel` + Xcode 26.6。小组件源码编译、CarPlay 编码器和相机变焦单测在 [51980785602](https://github.com/1209273749fs-ui/iDroid/actions/runs/51980785602) 通过。
+- **构建**：[51981079902](https://github.com/1209273749fs-ui/iDroid/actions/runs/51981079902) 成功，APK 内容与签名核对通过。
 - **未做**：真机测试。帧率与功耗影响未知。
 
 ---
