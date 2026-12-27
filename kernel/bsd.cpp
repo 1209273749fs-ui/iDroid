@@ -404,6 +404,7 @@ Sys open_microphone(int dflags, bool demand) {
     close(fd);
     return Sys::fail(d::EACCES_);
   }
+  if (demand) logf("ikernel: microphone: iOS has an audio input");
   return host(fd);
 }
 

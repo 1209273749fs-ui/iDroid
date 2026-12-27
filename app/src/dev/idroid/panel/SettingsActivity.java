@@ -173,7 +173,7 @@ public final class SettingsActivity extends Activity {
         }
         if (rebuildIcons != null && rebuildIcons.isChecked() != panelPrefs.getBoolean(
                 IconCache.REBUILD + Device.current(this).model, false)) render();
-        if (resumedOnce && page == Page.HARDWARE && Device.current(this) == Device.PHONE
+        if (resumedOnce && page == Page.HARDWARE && Device.current(this).phone()
                 && micEnabled != MicLink.enabled(this)) render();
         // The preference listener is unregistered on stop: a routing changed from the panel
         // while this task was away is not replayed, so re-read it here.
@@ -1229,9 +1229,13 @@ public final class SettingsActivity extends Activity {
                             "wide angle lens ultrawide 广角 超广角 镜头", Page.HARDWARE,
                             R.drawable.ic_ui_home_hardware, blue);
                 }
+            }
+            if (current.phone()) {
                 indexSetting(R.string.mic_input,
                         "microphone audio input 麦克风 录音 语音", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
+            }
+            if (phone) {
                 indexSetting(R.string.settings_audio_effects,
                         "audio effects sound equalizer 音效 声音 均衡器", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
@@ -1805,6 +1809,8 @@ public final class SettingsActivity extends Activity {
                 ui.switchRow(g, getString(R.string.camera_wide), getString(R.string.camera_wide_detail),
                         prefs.getBoolean(CameraLink.PREFER_WIDE, false),
                         (button, checked) -> prefs.edit().putBoolean(CameraLink.PREFER_WIDE, checked).apply());
+        }
+        if (current.phone()) {  // the iPhone Duo too: MicLink serves both
             boolean optedIn = MicLink.optedIn(this);
             micEnabled = MicLink.enabled(this);
             ui.switchRow(g, getString(R.string.mic_input),
@@ -1814,6 +1820,8 @@ public final class SettingsActivity extends Activity {
                         MicLink.toggle(this, checked);
                         button.post(this::render);
                     });
+        }
+        if (current == Device.PHONE) {
             boolean on = prefs.getBoolean(MainActivity.AUDIO_EFFECTS, false);
             ui.switchRow(g, getString(R.string.settings_audio_effects),
                     getString(on ? R.string.settings_audio_effects_on
