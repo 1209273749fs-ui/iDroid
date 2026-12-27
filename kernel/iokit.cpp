@@ -2045,6 +2045,7 @@ bool matches(int i, const Value& m) {
   // A program kept from the GPU finds no accelerator, and Metal gives it no device.
   if (n.cls == "RgfxAccelerator" && gpu::kept_from_here()) return false;
   if (!published(n)) return false;
+  if (n.cls == "AppleARMBacklight" && proc::backlight_withdrawn()) return false;
   if (const Value* v = m.get("IOProviderClass"))
     if (!conforms(n, v->s)) return false;
   if (const Value* v = m.get("IOClass"))
@@ -4556,6 +4557,42 @@ const MotionSensor* motion_sensor_of(int node) {
   return motion_sensor_of(static_cast<uint32_t>(page->num), static_cast<uint32_t>(usage->num));
 }
 
+// Whether CoreBrightness, in this process, gives the backlight driver the slider's position.
+std::atomic<bool> g_slider_known{false};
+
+// The brightness that goes with a swap (IOMobileFramebufferSwapSetBrightness), in nits: a flag at
+// 0x354 and a double at 0x35e of the 0x6e0-byte swap state. Where the driver is not given the
+// slider's position, this stands for it, by the levels fwprep spaced evenly to the eye between
+// the driver's two (duoBacklightRange). The first is where the compositor starts from, not
+// something the user chose, so the panel keeps its own until the level moves.
+void swap_brightness(double nits) {
+  static std::mutex lock;
+  static double said = -1, least = 0, most = 0;
+  static int lines = 0;
+  if (!std::isfinite(nits) || nits <= 0) return;
+  std::lock_guard<std::mutex> hold(lock);
+  if (said > 0 && std::fabs(nits - said) <= said * 0.01) return;
+  const bool first = said < 0;
+  said = nits;
+  if (first)
+    for (const Node& n : g_nodes) {
+      if (n.cls != "AppleARMBacklight") continue;
+      const Value* params = n.props.get("IODisplayParameters");
+      const Value* range = params ? params->get("BrightnessMilliNits") : nullptr;
+      const Value* lo = range ? range->get("min") : nullptr;
+      const Value* hi = range ? range->get("max") : nullptr;
+      if (lo && hi) least = static_cast<double>(lo->num) / 1000, most = static_cast<double>(hi->num) / 1000;
+    }
+  if (lines < 40) {
+    ++lines;
+    logf("ikernel: swap brightness %.2f nits (%s)", nits,
+         g_slider_known.load(std::memory_order_relaxed) ? "slider known" : "no slider position");
+  }
+  if (first || g_slider_known.load(std::memory_order_relaxed) || least <= 0 || most <= least) return;
+  const double at = std::log(nits / least) / std::log(most / least);
+  hostlink::brightness(static_cast<uint32_t>(std::clamp(at, 0.0, 1.0) * 65536));
+}
+
 // Properties set on a HID or backlight service (io_registry_entry_set_properties or
 // io_connect_set_properties: one OOL descriptor, serialized properties). On a motion sensor
 // its ReportInterval, in microseconds, is how often its clients want samples, together (the
@@ -4619,8 +4656,8 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
     return;
   }
   if (g_nodes[node].cls == "IOMobileFramebufferShim") {
-    // iPhone Duo has no AppleARMBacklight, and CoreBrightness may send its level here instead
-    // (IOMFBBrightnessLevel, in nits). Say what comes, a bounded number of lines a process.
+    // CoreBrightness may send iPhone Duo's level here (IOMFBBrightnessLevel, in nits). Say what
+    // comes, a bounded number of lines a process.
     if (!identity::get().panel2_width) return;
     static std::atomic<int> lines{0}, levels{0};
     for (const auto& kv : v.dict) {
@@ -4634,8 +4671,17 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
   if (g_nodes[node].cls == "AppleARMBacklight") {
     // CoreBrightness writes a 16.16 slider position independently of physical nits.
     const Value* level = v.get("DisplayBrightnessSliderPosition");
-    if (level && level->t == Value::kNumber && !level->is_float() && level->num <= 65536)
+    if (level && level->t == Value::kNumber && !level->is_float() && level->num <= 65536) {
+      g_slider_known.store(true, std::memory_order_relaxed);
       hostlink::brightness(static_cast<uint32_t>(level->num));
+    }
+    if (identity::get().panel2_width) {
+      static std::atomic<int> lines{0};
+      for (const auto& kv : v.dict)
+        if (lines.fetch_add(1, std::memory_order_relaxed) < 40)
+          logf("ikernel: backlight property %s = %s", kv.first.c_str(),
+               kv.second.t == Value::kNumber ? describe(kv.second).c_str() : "(not a number)");
+    }
     return;
   }
   const Value* interval = v.get("ReportInterval");
@@ -6895,6 +6941,11 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             }
             line[n] = 0;
             logf("frame info: swap %u given with timestamps (us from now):%s", ids[0], line);
+          }
+          if (inband.size() == 0x6e0 && inband[0x354] == 1 && display == 0 && identity::get().panel2_width) {
+            double nits;
+            memcpy(&nits, inband.data() + 0x35e, sizeof nits);
+            swap_brightness(nits);
           }
           const bool mac = identity::mac();
           constexpr uint32_t kCursorLayer = 1u << 1;

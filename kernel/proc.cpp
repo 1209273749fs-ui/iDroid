@@ -262,6 +262,7 @@ struct Table {
   std::atomic<pid_t> panel_resume_skip_pid;    // host PID already warming locally (avoid double warm)
   std::atomic<uint32_t> sb_tweak_crashes;  // consecutive startup crashes of tweak-injected SpringBoard
   std::atomic<int64_t> sb_last_exec_ns;    // steady_clock ns of last SpringBoard exec
+  std::atomic<uint32_t> backboardd_crashes;  // 1 once backboardd has crashed in this boot
   bool sb_culprit_exact;                   // true if sb_culprit came directly from a crash backtrace
   char sb_culprit[256];                    // culprit tweak .dylib name(s) recorded before safe mode
   // The daemons tweaks ask to be loaded into (load_tweak_daemons), each with the times it
@@ -513,6 +514,17 @@ Proc* by_pid(int32_t pid) {
 // Proc::killed_by for a process this kernel's jetsam shed: it says so as it sheds it.
 constexpr int32_t kKilledByJetsam = -1;
 
+// A crash of iPhone Duo's backboardd withdraws the synthetic backlight driver for the rest of
+// the boot (backlight_withdrawn). Not an end that was asked for: SIGTERM, or jetsam's.
+void note_backboardd_end(const Proc& p, int status) {
+  const int sig = status & 0x7f;
+  if (!sig || sig == 15 || p.killed_by == kKilledByJetsam || !identity::get().panel2_width ||
+      strcmp(p.path, "/usr/libexec/backboardd"))
+    return;
+  if (g->backboardd_crashes.exchange(1) == 0)
+    logf("ikernel: backboardd ended by signal %d: the backlight driver is withdrawn", sig);
+}
+
 // Sends SIGKILL to guest `gpid` (host `hpid`) for `sender`, a guest pid (jetsam: shed_picked),
 // and records the sender first, so the parent that finds the process dead (poll_children)
 // names who ended it instead of an unknown host signal: launchd's proc_terminate and
@@ -595,6 +607,16 @@ void exec_affinity(const char* path) {
   if (active && !sched_setaffinity(0, sizeof original, &original)) active = nullptr;
 }
 
+// The daemons an Apple Account sign-in goes through, on iPhone Duo.
+bool account_daemon(const char* gpath) {
+  if (!identity::get().panel2_width) return false;
+  const char* name = strrchr(gpath, '/');
+  name = name ? name + 1 : gpath;
+  for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd"})
+    if (!strcmp(name, daemon)) return true;
+  return false;
+}
+
 // The strings added to a program's environment, into `out` (room for 19): the --system-env
 // ones, the --guest-env ones unless --only names other programs (some daemons do not survive
 // a changed environment), and the panel's, which every program gets. Returns how many.
@@ -657,6 +679,9 @@ int guest_env(const char* gpath, const char** out) {
   // a _JAVA_OPTIONS of the program's own comes first and is the one used.
   if (vm::guest_hi() < (uint64_t{1} << 43))
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
+  // iPhone Duo: the account daemons' messages to stderr too, for the codes of their errors
+  // (note_account_errors); the text itself is never logged.
+  if (account_daemon(gpath) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -1775,6 +1800,7 @@ void on_exit(int status) {
       shm::Hold h(g->lock);
       Proc& p = self();
       p.status = status;
+      note_backboardd_end(p, status);
       p.exit_reported = true;
       if (g_self != 0) wake_parent(p);
     }
@@ -2116,6 +2142,82 @@ void hold_daemons_on_screen(SwapPressurePolicy& p, bool duo_headroom, int64_t hi
   if (!duo_headroom || hidden_for_ns >= 30 * 1000000000LL) return;
   p.shed_idle_daemons = false;
   p.elevated_pressure = false;
+}
+
+HotWatch::Step HotWatch::step(int cpu_pct, int64_t uptime_s) {
+  if (cpu_pct < 130) {
+    hot_s = 0;
+    return kNone;
+  }
+  if (uptime_s < quiet_until_s || events >= 2) return kNone;
+  switch (++hot_s) {
+    case 12: return kSample;
+    case 13: return kDump;
+    case 16:
+      ++events;
+      hot_s = 0;
+      quiet_until_s = uptime_s + 180;
+      return kDumpAgain;
+    default: return kNone;
+  }
+}
+
+int error_codes(const char* text, size_t len, char (*out)[96], int cap) {
+  const std::string_view s(text, len);
+  int n = 0;
+  for (size_t at = 0; n < cap && (at = s.find("Domain=", at)) != s.npos;) {
+    at += 7;
+    size_t end = at;
+    // A domain is an identifier: nothing with an @ or a space in it is taken for one.
+    while (end < s.size() && end - at < 64 &&
+           (isalnum(static_cast<unsigned char>(s[end])) || s[end] == '.' || s[end] == '_' || s[end] == '-'))
+      ++end;
+    if (end == at || s.substr(end, 6) != " Code=") continue;
+    size_t digit = end + 6;
+    long code = 0;
+    const bool negative = digit < s.size() && s[digit] == '-';
+    if (negative) ++digit;
+    const size_t first = digit;
+    for (; digit < s.size() && digit - first < 12 && isdigit(static_cast<unsigned char>(s[digit])); ++digit)
+      code = code * 10 + (s[digit] - '0');
+    if (digit == first) continue;
+    snprintf(out[n++], 96, "%.*s %ld", static_cast<int>(end - at), s.data() + at, negative ? -code : code);
+    at = digit;
+  }
+  return n;
+}
+
+bool logs_account_errors() {
+  // The path is set by exec, and a forked child execs before it writes.
+  static thread_local int32_t of_pid = 0;
+  static thread_local bool logs = false;
+  if (of_pid != self_pid()) {
+    of_pid = self_pid();
+    logs = account_daemon(self().path);
+  }
+  return logs;
+}
+
+void note_account_errors(const char* text, size_t len) {
+  static shm::Lock lock;
+  static uint32_t said[40];
+  static int count = 0;
+  char pairs[8][96];
+  const int n = error_codes(text, len, pairs, 8);
+  for (int i = 0; i < n; ++i) {
+    uint32_t hash = 2166136261u;
+    for (const char* c = pairs[i]; *c; ++c) hash = (hash ^ static_cast<uint8_t>(*c)) * 16777619u;
+    {
+      shm::Hold h(lock);
+      if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
+      said[count++] = hash;
+    }
+    logf("ikernel: account error in %s: %s", self().comm, pairs[i]);
+  }
+}
+
+bool backlight_withdrawn() {
+  return identity::get().panel2_width && g->backboardd_crashes.load(std::memory_order_relaxed) != 0;
 }
 
 bool is_early_shed_idle_daemon(const char* path, const DirtyState& dirty, int64_t now_ns,
@@ -2472,6 +2574,112 @@ bool reap_picked_idle_exit(int32_t pid, pid_t host, int64_t now, int64_t min_idl
   if (::kill(host, SIGKILL) == 0) return true;
   p->killed_by = before;
   return false;
+}
+
+// The CPU time (clock ticks) of a host process or thread, from its stat file; -1 without one.
+// `name`, where given, gets its comm.
+long stat_ticks(const char* path, char* name, size_t cap) {
+  int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return -1;
+  char buf[512];
+  const ssize_t n = read(fd, buf, sizeof buf - 1);
+  close(fd);
+  if (n <= 0) return -1;
+  buf[n] = 0;
+  char* open_paren = strchr(buf, '(');
+  char* close_paren = strrchr(buf, ')');
+  if (!open_paren || !close_paren) return -1;
+  unsigned long user = 0, sys = 0;
+  if (sscanf(close_paren + 1, " %*c %*d %*d %*d %*d %*d %*u %*u %*u %*u %*u %lu %lu", &user, &sys) != 2) return -1;
+  if (name) {
+    *close_paren = 0;
+    snprintf(name, cap, "%s", open_paren + 1);
+  }
+  return static_cast<long>(user + sys);
+}
+
+// iPhone Duo: launchd has been seen at two cores for minutes beside Translate, with nothing in
+// the log to say why. Once it is (HotWatch), says which threads and which other process run, and
+// has both write their guest stacks (kDumpSignal). Called about once a second, in pid 1 alone.
+void watch_busy_launchd() {
+  if (!identity::get().panel2_width) return;
+  static std::atomic<bool> busy{false};
+  if (busy.exchange(true, std::memory_order_acquire)) return;
+  static int64_t first_ns = 0, last_ns = 0, last_cpu_ns = 0;
+  static HotWatch watch;
+  struct Ticks { int32_t pid; pid_t host; long ticks; };
+  static Ticks procs[kMaxProcs], threads[64];
+  static int nprocs = 0, nthreads = 0;
+  static pid_t other = 0;
+  timespec wall{}, cpu{};
+  clock_gettime(CLOCK_MONOTONIC, &wall);
+  clock_gettime(CLOCK_PROCESS_CPUTIME_ID, &cpu);
+  const int64_t now = wall.tv_sec * 1000000000LL + wall.tv_nsec;
+  const int64_t used = cpu.tv_sec * 1000000000LL + cpu.tv_nsec;
+  if (!first_ns) first_ns = last_ns = now, last_cpu_ns = used;
+  if (now - last_ns < 1000000000LL) {
+    busy.store(false, std::memory_order_release);
+    return;
+  }
+  const int pct = static_cast<int>((used - last_cpu_ns) * 100 / (now - last_ns));
+  last_ns = now;
+  last_cpu_ns = used;
+  const HotWatch::Step step = watch.step(pct, (now - first_ns) / 1000000000LL);
+  char path[64], name[32];
+  if (step == HotWatch::kSample) {
+    nprocs = nthreads = 0;
+    other = 0;
+    {
+      shm::Hold h(g->lock);
+      for (const auto& p : g->procs)
+        if (p.used && !p.exited && p.host_pid > 0 && p.pid != 1) procs[nprocs++] = {p.pid, p.host_pid, 0};
+    }
+    for (int i = 0; i < nprocs; ++i) {
+      snprintf(path, sizeof path, "/proc/%d/stat", procs[i].host);
+      procs[i].ticks = stat_ticks(path, nullptr, 0);
+    }
+    if (DIR* dir = opendir("/proc/self/task")) {
+      while (const dirent* e = readdir(dir)) {
+        const pid_t tid = atoi(e->d_name);
+        if (tid <= 0 || nthreads == 64) continue;
+        snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+        threads[nthreads++] = {0, tid, stat_ticks(path, nullptr, 0)};
+      }
+      closedir(dir);
+    }
+  } else if (step == HotWatch::kDump) {
+    logf("ikernel: launchd busy: %d%% of a core for %d s", pct, watch.hot_s);
+    for (int i = 0; i < nthreads; ++i) {
+      snprintf(path, sizeof path, "/proc/self/task/%d/stat", threads[i].host);
+      const long ticks = stat_ticks(path, name, sizeof name);
+      if (threads[i].ticks >= 0 && ticks - threads[i].ticks >= 5)
+        logf("ikernel: launchd busy: thread %d (%s) %ld ticks", threads[i].host, name, ticks - threads[i].ticks);
+    }
+    long most = 19;  // a fifth of a core and up
+    for (int i = 0; i < nprocs; ++i) {
+      snprintf(path, sizeof path, "/proc/%d/stat", procs[i].host);
+      const long ticks = stat_ticks(path, name, sizeof name);
+      if (ticks < 0 || procs[i].ticks < 0) continue;
+      const bool settled = ticks >= 300;  // not one just started, which has no handler yet
+      procs[i].ticks = ticks - procs[i].ticks;
+      if (procs[i].ticks < 10) continue;
+      logf("ikernel: launchd busy: beside it pid %d (%s) %ld ticks", procs[i].pid, name, procs[i].ticks);
+      // The display's processes are not stopped for this: a frame is not worth it.
+      if (settled && procs[i].ticks > most && strcmp(name, "backboardd") && strcmp(name, "SpringBoard"))
+        most = procs[i].ticks, other = procs[i].host;
+    }
+  }
+  if (step == HotWatch::kDump || step == HotWatch::kDumpAgain) {
+    bool ours = false;
+    if (other) {
+      // Only a process still in the table: its host pid may name another program by now.
+      shm::Hold h(g->lock);
+      for (const auto& p : g->procs) ours |= p.used && !p.exited && p.host_pid == other;
+    }
+    if (ours) ::kill(other, kDumpSignal);
+    ::kill(getpid(), kDumpSignal);
+  }
+  busy.store(false, std::memory_order_release);
 }
 
 void shed_under_pressure() {
@@ -3074,6 +3282,7 @@ static bool poll_children(bool* exiting = nullptr) {
         else if (!p.exit_reported)
           p.status = (si.si_status & 0xff) << 8;
         p.exited = true;
+        note_backboardd_end(p, p.status);
         if (!p.auto_collect) __atomic_store_n(&self().child_exited, 1, __ATOMIC_RELEASE);
         newly_exited = true;
       }
@@ -3105,7 +3314,10 @@ static bool poll_children(bool* exiting = nullptr) {
       w.send();
     }
   }
-  if (self().pid == 1) shed_under_pressure();
+  if (self().pid == 1) {
+    shed_under_pressure();
+    watch_busy_launchd();
+  }
   return running;
 }
 
@@ -4629,6 +4841,7 @@ trap::Sys wait_child(int32_t selector, int options, int& st, ThreadHost* thread,
           p.readers_stopped = true;
           p.exited = true;
           p.status = st;
+          note_backboardd_end(p, st);
           posted = !p.sigchld_posted;
           slot = static_cast<int>(&p - g->procs);
           retire(p);

@@ -680,6 +680,28 @@ int main() {
         printf("hold_daemons_on_screen: FAILED\n");
         failures++;
       }
+      // A busy launchd is looked into twice a boot, after 12 s without a break, not while booting.
+      proc::HotWatch hot;
+      int steps[4] = {};
+      for (int s = 0; s < 1000; ++s) steps[hot.step(s == 125 ? 100 : 200, s)]++;
+      proc::HotWatch booting, idle;
+      bool quiet = true;
+      for (int s = 0; s < 119; ++s) quiet &= booting.step(200, s) == proc::HotWatch::kNone;
+      for (int s = 0; s < 1000; ++s) quiet &= idle.step(s % 10 ? 200 : 20, s) == proc::HotWatch::kNone;
+      if (steps[1] != 2 || steps[2] != 2 || steps[3] != 2 || !quiet) {
+        printf("HotWatch: FAILED\n");
+        failures++;
+      }
+      char codes[8][96];
+      const char errors[] = "x@y.z failed: Error Domain=AKAuthenticationError Code=-7003 \"a@b.c\" UserInfo={"
+                            "NSUnderlyingError=0x1 {Error Domain=NSURLErrorDomain Code=-1009 \"no\"}} "
+                            "Domain=a@b.c Code=1 Domain=Cut Code=";
+      if (proc::error_codes(errors, sizeof errors - 1, codes, 8) != 2 ||
+          strcmp(codes[0], "AKAuthenticationError -7003") || strcmp(codes[1], "NSURLErrorDomain -1009") ||
+          proc::error_codes(errors, sizeof errors - 1, codes, 1) != 1) {
+        printf("error_codes: FAILED\n");
+        failures++;
+      }
       // Clean boot with system-wide swap used by other Android apps (26% avail, only 105 procs):
       // do not shed idle daemons yet.
       const auto boot_fg = proc::swap_pressure_policy(11274928, 2900000, 12582908, 5754272, 0, false, 105);

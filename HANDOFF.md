@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v39`）
+## 3. 全版本迭代总表（`v1` → `v40`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -74,11 +74,12 @@
 | **v36** | `5bd7ec3e` | [51981079902](https://github.com/1209273749fs-ui/iDroid/actions/runs/51981079902) | ① `ios` 作业恢复从本分支源码编译 iOS 小组件（此前全部 XRING 包用的是 v0.12.0 旧件），Metal bundle 暂留 v0.12.0 并按 SHA-256 固定；② `duo-7` 缓存补丁：Duo 应用实际走的共享内存显示信息通道补 P3 位（`0x1844FEC48`），启动快照保持标准色域（`0x1A7C6C770`） | **`尚未验证`**。fwprep 全包测试通过，补丁已在真实 24B91034 缓存上应用并逐字回读，CI 成功，`iDroid-v36-5bd7ec3e.apk`（SHA-256 `b85595ceec9e2a6c9dfb1976cf2bd74cff576bcbe232c6010b8241da26c2215e`）已发布到 `xring-v36`，签名证书同 v35，缺失的 camera-zoom、status-bar、Install.app 均已进包。**真机（2026-12-27 07:41–07:49，背夹）：手记可以打开，根因坐实；墙纸、定位正常**。卡顿和发热仍严重，相机倍率仍未下传，声音未测 |
 | **v37** | `b2104a7f` | [52021535036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52021535036) | 单变量性能修复：`launchd` 也在自己进程内把加密库里玄戒不支持的 `PAuth_LR/CPA` 指令改成普通指令（v12 当时跳过了它）；子程序 exec 时重新映射原始页，仍走快速启动。陷阱计数日志增加 100 万、1000 万两档 | **真机已测（带背夹）：`launchd` 陷阱告警消失，10 条功耗采样的高占用名单里也没有它，用户体感没 v36 烫，但耗电差不多，桌面帧率仍低**。ARM64 模拟器单测 `keptpagestest: ok`。CI 成功，`iDroid-v37-b2104a7f.apk`（SHA-256 `6b90fc227be2468d0aba0d4516e09fd0e8f31463743da7532b6d0a9602310c37`）已发布，签名同 v35，与 v36 相比功能文件只有 `libikernel.so` 不同 |
 | **v38** | `bd592eea` | [52024667238](https://github.com/1209273749fs-ui/iDroid/actions/runs/52024667238) | 单变量帧率修复：Duo 的 `CA_HEARTBEAT_RATE` 改为刷新率的 2 倍（`kernel/heartbeat.h`），解除“永远只跑一半帧率”。原生 3x、GPU、缓存均未动 | **真机已测（带背夹）：流畅度提升十分明显，发热与耗电也有改善，方向坐实**。中位 48.5 帧、最高 120 帧。真固件反汇编与 v31/v32 两组实测吻合，`displayrefreshtest` 与刷新率字典测试通过。CI 成功，`iDroid-v38-bd592eea.apk`（SHA-256 `e82af649048bba48398b62d941083b3690f7602e2e6bf1f3844fbe598bc20e57`）已发布，签名同 v37，功能文件只有 `libikernel.so` 不同 |
-| **v39** | `15188cc0` | [52028901728](https://github.com/1209273749fs-ui/iDroid/actions/runs/52028901728) | 单变量性能修复：Duo 在屏幕上且可用内存 ≥900 MB 时，不再因安卓 swap 占用高而清理空闲后台服务（`hold_daemons_on_screen`）。另加只读诊断：记录 iOS 写给显示服务的属性名与数值，用来接通亮度滑块 | **`尚未验证`**。`locktest` 在 ARM64 模拟器通过。CI 成功，`iDroid-v39-15188cc0.apk`（SHA-256 `91fbb2f293f631db381a8d4dea7b48d9a7cf4d1dc60d060d51a10e5750a737ff`）已发布，签名同 v38，功能文件只有 `libikernel.so` 不同 |
+| **v39** | `15188cc0` | [52028901728](https://github.com/1209273749fs-ui/iDroid/actions/runs/52028901728) | 单变量性能修复：Duo 在屏幕上且可用内存 ≥900 MB 时，不再因安卓 swap 占用高而清理空闲后台服务（`hold_daemons_on_screen`）。另加只读诊断：记录 iOS 写给显示服务的属性名与数值，用来接通亮度滑块 | **真机已测：清理次数 167→0，但没治好 `launchd` 空转与语言包卡住**。`locktest` 在 ARM64 模拟器通过。CI 成功，`iDroid-v39-15188cc0.apk`（SHA-256 `91fbb2f293f631db381a8d4dea7b48d9a7cf4d1dc60d060d51a10e5750a737ff`）已发布，签名同 v38，功能文件只有 `libikernel.so` 不同 |
+| **v40** | 待填 | 待填 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码 `v39` 尚未真机验证，真机基线为 `v38`）
+## 4. 当前功能与性能状态快照（代码 `v40` 尚未真机验证，真机基线为 `v39`）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -106,18 +107,22 @@
 - **v38 实测**（2026-12-27 08:43–08:53，背夹，AUTO，bd592eea）：日志确认 `display beat 240`。396 个活跃窗口，100 个低于 30，p10/25/50/75/90/max 为 23.8/29.1/48.5/64.0/79.4/120.0（v37 中位 34.7、最高 61.4），交换到显示中位 4.7 ms。功耗采样 3.6–12.4 W。仍有几分钟中位只有 33–36 帧，其中一分钟影子拷贝约 29 GB。
 - **后台服务误杀（v39 主攻）**：清理空闲服务的次数 v36 为 2、v37 为 136、v38 为 167，当时可用内存仍有 2–3 GB。原因是安卓 swap 占用 ≥45% 就触发，`duo_headroom` 没管住这条路径。被清理的有 `MobileAsset.DownloadService`、`STExtractionService`、`translationd`、`appstored`，以及苹果账号相关的 `akd`、`appleaccountd`、`cdpd`。它们会马上被 `launchd` 重新拉起，v38 有一次 `launchd` 184%、整机 12.4 W。**它导致翻译下载卡住只是推断**，由 v39 验证。`SequoiaTranslator` 持续约 100% CPU 的原因未知。
 - **v39 判读**：前台时日志里 `shed at memory level` 应接近 0（离开屏幕 30 秒后仍会清理）；看 `launchd` 占用、翻译下载进度、可用内存最低值。若可用内存明显变低或卡顿变多，回退 `hold_daemons_on_screen` 即可。
-- **iOS 亮度滑块（已排除旧猜测）**：
-  - Duo 不建 `AppleARMBacklight`（f26f48ea），滑块值传不出来。`backlight-calibration-parameters` 各键用 integerValue/floatValue 读数字，类型没错。
-  - f26f48ea 之后 19 分钟又有 42b1079a 去掉 `als` 来止住同名的 floatValue 崩溃，所以**真正的元凶很可能是 `als`，不是背光**（只有提交记录为证，未复测）。
-  - 直接去掉 `!duo` 仍不够：V68 的 `backlight` 节点没有 LmaxProduct 等亮度范围（在 `exbright` 一节），CoreBrightness 建显示对象还要亮度换算表 `backlight-marketing-table`，设备树里没有。
-  - V68 可能走另一条路：`useSyncBrightnessTransactionForDisplay:` 为真时由 QuartzCore 提交亮度，不需要背光服务。`_SetIOMFBBrightness` 会给显示服务写 `IOMFBBrightnessLevel`，此前 ikernel 直接丢弃。
-  - v39 日志看 `framebuffer property ...rightness... =`：拖滑块时有数值，就把它换算后接 `hostlink::brightness`；没有，就查 QuartzCore 提交的内容。目前可用 iDroid 自己的亮度滑块。
+- **v39 实测**（2026-12-27 09:08–09:19，AUTO，15188cc0）：`shed at memory level` 为 0 次（v38 为 167）。251 个活跃窗口，p10/25/50/75/90/max 为 13.7/24.0/40.8/68.3/88.1/118.0，场景混合，不能直接与 v38 比。可用内存 2.12–3.27 GB。功耗最高 12.4 W。
+- **`launchd` 空转（未解决，P0）**：09:15–09:17 几乎没有画面时仍有 7.3–7.7 W，`launchd` 204–210%、`SequoiaTranslator` 100%、`logd` 13%。v36、v38 开翻译时也有。**v39 证明它不是误杀后台服务造成的**，也没有进程反复重启（最后的进程号只到约 304）。原因未知。
+- **v40 判读（空转）**：日志搜 `launchd busy`，会列出最忙的线程和旁边的进程；紧跟着的 `ikernel: thread ... pc ...` 与 `frame N` 用云端 `ipsw dyld a2s` 反查。开机 2 分钟后才触发，每次开机最多 2 组，间隔 3 分钟。抓栈时 `launchd` 会短暂停顿。
+- **iOS 亮度滑块（v40 接通，`尚未验证`）**：
+  - v39 拖滑块时显示服务**没有收到任何属性**，这条路排除。`IOMFBBrightnessLevel` 不必再等。
+  - CoreBrightness 要有背光设备和 `backlight-marketing-table`（16.16 尼特数组）才会建亮度对象，V68 设备树两样都没有。v40 补 21 级等比表，10–1060 尼特。
+  - 亮度有两条出口，v40 都接了：背光设备属性 `DisplayBrightnessSliderPosition`；`SwapEnd` 状态（0x6e0 字节）里 0x354 的标志与 0x35e 的双精度尼特值。前者出现就不用后者。
+  - App 设置里跟随 iOS 亮度的开关（`windowBrightnessGuest`）**默认关闭**，不打开的话屏幕亮度不会变，但日志仍有记录。
+  - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
+  - `als` 仍不建，它很可能才是当初 floatValue 崩溃的元凶。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **苹果账号登录（用户的短期大目标，优先级升为 P1）**：尚未诊断卡在哪一步。先看 v39 不再误杀 `akd` 等服务后的登录提示与日志。不得索取用户密码或验证码，不得提交苹果密钥证书或绕过保护的代码。
+- **苹果账号登录（用户的短期大目标，P1）**：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
 - **用户的硬性前提（v38 反馈）**：不接受用降帧换省电，帧率和功耗要一起优化。不要再建议手选 60 Hz 省电。
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **下一步待办**：
-  - **v39 首要**：按「v39 判读」看真机日志。之后依次是苹果账号登录、亮度接通、相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
+  - **v40 首要**：按「v40 判读」反查 `launchd` 与翻译的调用栈并修复；确认亮度；看账号错误码。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
   - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，v36 起 guest/camera 源码改动会进包，可以动手接变焦倍率。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
@@ -168,7 +173,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v39`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v40`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

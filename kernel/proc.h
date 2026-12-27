@@ -377,6 +377,25 @@ SwapPressurePolicy swap_pressure_policy(long total_kb, long avail_kb, long swap_
 // download or an account daemon between two requests looks idle. Away from the screen for 30 s,
 // or without headroom, the policy stays as it is.
 void hold_daemons_on_screen(SwapPressurePolicy& p, bool duo_headroom, int64_t hidden_for_ns);
+// When to say what launchd is busy with: it has used more than 1.3 cores for 12 seconds in a
+// row, two minutes or more after boot. Asks for a sample of who runs, a second later for the
+// stacks, and 3 seconds later for them again (what differs between the two is what loops).
+// Twice a boot at the most, 3 minutes apart: a dump stops the process for a moment.
+struct HotWatch {
+  enum Step { kNone, kSample, kDump, kDumpAgain };
+  int hot_s = 0, events = 0;
+  int64_t quiet_until_s = 120;
+  Step step(int cpu_pct, int64_t uptime_s);
+};
+// The "Domain=NAME Code=N" pairs of the NSErrors in a program's text, as "NAME N", and nothing
+// else of it (the text may name an account). Returns how many it put in `out`.
+int error_codes(const char* text, size_t len, char (*out)[96], int cap);
+// Logs the pairs in what an account daemon writes to stderr, each once a process.
+void note_account_errors(const char* text, size_t len);
+bool logs_account_errors();
+// Whether backboardd has crashed in this boot of an iPhone Duo, whose synthetic backlight
+// driver is then no longer found: it starts again without the display's brightness module.
+bool backlight_withdrawn();
 // True when a process is a user-facing .app suspended in the background via pid_suspend long
 // enough to be safely jetsam'd (never foreground/active apps, never /System/Library/*, never
 // PosterBoard/InputUI/Spotlight/SpringBoard/Carousel, and never non-user UI helper .apps).

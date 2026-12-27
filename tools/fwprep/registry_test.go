@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/binary"
 	"os"
 	"path/filepath"
 	"slices"
@@ -509,6 +510,45 @@ func TestBacklightControl(t *testing.T) {
 	cal, _ := d.props.get("backlight-calibration-parameters")
 	if v, _ := cal.(vDict).get("lMaxPanel"); v != vNum(500<<16) {
 		t.Errorf("lMaxPanel = %v, want 500 nits in 16.16", v)
+	}
+}
+
+// The Duo's range comes from exbright, and its headroom is clamped in core-brightness.
+func TestDuoBacklightControl(t *testing.T) {
+	named := func(name string, props ...dtProp) *dtNode {
+		return &dtNode{props: append([]dtProp{{name: "name", value: []byte(name + "\x00")}}, props...)}
+	}
+	bright := named("core-brightness")
+	bright.children = []*dtNode{named("brightness-primary", dtProp{name: "device_type", value: []byte("brightness-control\x00")}, dtProp{name: "edr-potential-headroom", value: u32(0x41000000)})}
+	reg := buildRegistry(&dtNode{props: []dtProp{{name: "model", value: []byte(duoDevice + "\x00")}},
+		children: []*dtNode{named("backlight"), bright,
+			named("exbright", dtProp{name: "LminProduct", value: u32(10 << 16)},
+				dtProp{name: "user-accessible-max-nits", value: u32(1060 << 16)})}}, false)
+	light := findRegNode(reg, "backlight")
+	if light == nil || len(light.children) != 1 || light.children[0].class != "AppleARMBacklight" {
+		t.Fatal("no backlight driver")
+	}
+	params, _ := light.children[0].props.get("IODisplayParameters")
+	nits, _ := params.(vDict).get("BrightnessMilliNits")
+	for k, want := range map[string]uint64{"min": 10000, "max": 1060000, "value": 102956} {
+		if v, _ := nits.(vDict).get(k); v != vNum(want) {
+			t.Errorf("BrightnessMilliNits %s = %v, want %d", k, v, want)
+		}
+	}
+	for _, name := range []string{"backlight", "brightness-primary"} {
+		v, _ := findRegNode(reg, name).props.get(marketingTable)
+		table, _ := v.(vData)
+		if len(table) != 84 || !bytes.Equal(table[:4], u32(10<<16)) || !bytes.Equal(table[80:], u32(1060<<16)) {
+			t.Fatalf("%s: slider levels %x", name, table)
+		}
+		for i := 4; i < len(table); i += 4 {
+			if binary.LittleEndian.Uint32(table[i:]) <= binary.LittleEndian.Uint32(table[i-4:]) {
+				t.Errorf("%s: level %d does not rise", name, i/4)
+			}
+		}
+	}
+	if v, _ := findRegNode(reg, "brightness-primary").props.get("edr-potential-headroom"); !bytes.Equal(v.(vData), u32(0x3f800000)) {
+		t.Errorf("edr-potential-headroom = %x, want 1.0", v)
 	}
 }
 

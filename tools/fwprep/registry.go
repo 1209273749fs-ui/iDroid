@@ -9,6 +9,7 @@ import (
 	"flag"
 	"fmt"
 	"hash/fnv"
+	"math"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -696,7 +697,11 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		clampBacklightEDRHeadroom(&node.props)
 		// On the OLED phone the same interface is a virtual control, not a claim
 		// about the physical panel. Without it CoreBrightness ignores slider changes.
-		if lcd(dt) || (strings.HasPrefix(cstr(m), "iPhone") && !duo) {
+		if duo {
+			duoBacklightRange(node, find(tree, "exbright"))
+			duoBrightnessDisplays(find(tree, "core-brightness"), node)
+		}
+		if lcd(dt) || strings.HasPrefix(cstr(m), "iPhone") {
 			node.children = append(node.children, backlightService(node, id))
 		}
 	}
@@ -817,6 +822,74 @@ func clampBacklightEDRHeadroom(props *vDict) {
 		if binary.LittleEndian.Uint32(d) > oneFixed {
 			props.set(key, vData(u32(oneFixed)))
 		}
+	}
+}
+
+// iPhone Duo's tree has its product's brightness range (16.16 fixed-point nits) in exbright,
+// where other phones have it in backlight, and no level in the middle. backlightService reads
+// it there. Nor has it the levels of the slider (backlight-marketing-table), without which
+// CoreBrightness makes no display to dim: here evenly spaced to the eye, a constant factor from
+// each to the next, which the kernel's swap_brightness undoes.
+func duoBacklightRange(light, exbright *regNode) {
+	least, most := uint32(2<<16), uint32(1000<<16)
+	if exbright != nil {
+		for key, to := range map[string]*uint32{"LminProduct": &least, "user-accessible-max-nits": &most} {
+			if v, _ := exbright.props.get(key); v != nil {
+				if d, ok := v.(vData); ok && len(d) == 4 && binary.LittleEndian.Uint32(d) != 0 {
+					*to = binary.LittleEndian.Uint32(d)
+				}
+			}
+		}
+	}
+	if least >= most {
+		least, most = 2<<16, 1000<<16
+	}
+	for _, e := range []struct {
+		key  string
+		nits uint32
+	}{{"LmaxProduct", most}, {"LmidProduct", brightnessLevel(least, most, 0.5)}, {"LminProduct", least}} {
+		if v, _ := light.props.get(e.key); v == nil {
+			light.props.set(e.key, vData(u32(e.nits)))
+		}
+	}
+	if v, _ := light.props.get(marketingTable); v == nil {
+		var table []byte
+		for i := 0; i <= 20; i++ {
+			table = append(table, u32(brightnessLevel(least, most, float64(i)/20))...)
+		}
+		light.props.set(marketingTable, vData(table))
+	}
+}
+
+const marketingTable = "backlight-marketing-table"
+
+// brightnessLevel is the level at a slider position, 0 to 1.
+func brightnessLevel(least, most uint32, at float64) uint32 {
+	return uint32(math.Round(float64(least) * math.Pow(float64(most)/float64(least), at)))
+}
+
+// duoBrightnessDisplays gives the displays of core-brightness the slider's levels that `light`
+// has, and clamps their headroom, which they say as a float, as clampBacklightEDRHeadroom does
+// the backlight's: the panel here shows none.
+func duoBrightnessDisplays(n, light *regNode) {
+	if n == nil {
+		return
+	}
+	if v, _ := n.props.get("device_type"); v != nil {
+		if d, ok := v.(vData); ok && cstr(d) == "brightness-control" {
+			if have, _ := n.props.get(marketingTable); have == nil {
+				table, _ := light.props.get(marketingTable)
+				n.props.set(marketingTable, table)
+			}
+		}
+	}
+	if v, _ := n.props.get("edr-potential-headroom"); v != nil {
+		if d, ok := v.(vData); ok && len(d) == 4 && math.Float32frombits(binary.LittleEndian.Uint32(d)) > 1 {
+			n.props.set("edr-potential-headroom", vData(u32(math.Float32bits(1))))
+		}
+	}
+	for _, child := range n.children {
+		duoBrightnessDisplays(child, light)
 	}
 }
 
@@ -1177,7 +1250,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-10\n"
+const duoRegistryVersion = "duo-11\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

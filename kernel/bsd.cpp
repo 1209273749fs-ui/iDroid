@@ -3097,6 +3097,8 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         t[m] = 0;
         logf("  write fd %d: %s", fd, t);
       }
+      if (!guarded && fd == 2 && proc::logs_account_errors() && len && vm::range_in_guest(args[0], len))
+        proc::note_account_errors(static_cast<const char*>(buf), std::min<size_t>(len, 16384));
       if (dgram) {
         iovec iov{buf, len};
         return net_dgram_write(fd, &iov, 1);
@@ -3177,6 +3179,11 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
           logf("  writev fd %d: %s", fd, t);
         }
       }
+      if (!guarded && fd == 2 && proc::logs_account_errors())
+        for (int k = 0; k < count && k < 16; ++k)
+          if (v[k].iov_len && vm::range_in_guest(reinterpret_cast<uint64_t>(v[k].iov_base), v[k].iov_len))
+            proc::note_account_errors(static_cast<const char*>(v[k].iov_base),
+                                      std::min<size_t>(v[k].iov_len, 16384));
       if (dgram) return net_dgram_write(fd, v, count);
       auto short_write = [&](size_t written) {
         // Only consulted on a pending SIGPIPE. The guest may have unmapped the
