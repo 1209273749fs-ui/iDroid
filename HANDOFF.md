@@ -127,6 +127,10 @@
   - **已打开**：麦克风、相机总开关、系统音效、剪贴板互传、快捷操作和悬浮按钮、画中画、右缘返回、屏幕固定、划掉任务时停止 iOS、启动卡住时的帮助按钮。除相机与右缘回主屏外，默认都是关的。
   - **故意没开**：界面大小、画质与像素对齐（会破坏原生 3x）；灵动岛（iPhone 14 专用改造）；状态栏、底部留白和导航栏（会缩小画面，未评估 Duo 几何）；安全模式（用 CPU 绘制）；广角镜头（Duo 相机走自己的倍率逻辑）；CarPlay、Sileo（未在 Duo 上评估）。
   - **精简方式**：iPad、Mac、Watch、TV、HomeView 未安装时收进“其他系统”一行，**不删代码**：它们没安装就不运行，不占性能；删掉会让合并上游 `tiann/iDroid` 时大量冲突。
+- **整屏重画的来源（v49 第二次检测，2026-12-27 13:29，最新）**：同一份状态里，iDroid 两层、`NavigationBar0` 和另外 4 个图层**都**是 `forceClientComposition=true`；停用叠加层的开关为 0（没有停用）。所以来源在 iDroid 之外。按 AOSP `Output::findLayerRequestingBackgroundComposition`，一个带背景模糊的可见图层会强制**它下面所有图层**走 GPU。**首要怀疑：有带模糊的系统或模块图层盖在 iDroid 上**（用户装有 `DUOAllStyle`，截图里有玻璃状状态栏胶囊），`尚未验证`。
+  - 附近还记到 142 像素圆角 `roundedCorner{CornerRadius(…142…)}`，归属图层不明。圆角图层自身也会走 GPU，可能是第二个原因。
+  - **下一步**：`tools/xring-ksu-module/probe_v68_layers.py`（只读，约 15 秒）按前后顺序列图层并点名带模糊、圆角的图层。拿到名字再决定：能关的让用户关，不能关的再研究 iDroid 侧。**不用为此构建新包。**
+  - 滑动时多数 407–451 帧/5 秒，最后一段 531 帧/5 秒（约 106 fps）：硬件能接近满帧，但不稳定。
 - **v49 实测（最新，先看这里）**：排查过程见 [开发日志 5.25](./DEVELOPMENT_LOG.md)。
   - **朗读**：点喇叭时翻译 App 报 `Failed to change audio category … 561145203 "Session activation failed"`（四字码 `!res`，资源不可用）。iOS 里没有录音设备：麦克风默认关闭，而 **Duo 的设置页根本不显示这个开关**（`SettingsActivity` 只给 `Device.PHONE`，用户截图证实）。**怀疑**翻译按“边录边放”申请音频，缺录音设备而失败，`尚未验证`。需要 v51：打开“设置 → 硬件与权限 → 麦克风”，重启 iOS 后再试；日志应有 `microphone: iOS has an audio input`。
   - **流畅度**：全场 `colour plain`，内屏层仍为 `forceClientComposition=true`，所以强制者**不是**我们的调色圆角。滑动较好时 405–447 帧/5 秒（约 81–89 fps），后段 268–304 帧/5 秒（约 54–61 fps），与 v47 同一水平。不要再改颜色矩阵来求流畅。
