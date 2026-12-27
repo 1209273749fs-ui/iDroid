@@ -240,6 +240,7 @@ bool g_trace_pipelines = false;  // Correlate device-loss records even when a co
 bool g_batch = true;  // --no-batch: the bundle's messages one a call, as before SubmitBatch
 bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)
 bool g_guest_work_hint = true;  // account for app work before the host's display copy
+bool g_gpu_work_hint = true;  // --no-gpu-work-hint: leave the GPU's own time out of the hint
 
 std::string format_log(const char* fmt, ...) {
   va_list ap;
@@ -417,6 +418,8 @@ class Host {
   }
   // Sets how long a present waits for its picture before the frame is left to the caller.
   void set_present_drawn_ms(int ms) { present_drawn_ms_ = ms; }
+  // Tells the frame hint the GPU's own time a frame.
+  void hint_gpu_work() { frame_hint_.watch_gpu(&gpu_work_); }
 
   bool start(DisplayOut* display, uint64_t surface_ram_bytes) {
     display_out_ = display;
@@ -2959,8 +2962,11 @@ class Host {
           moved = true;
         }
         RgfxCbComplete done;
-        if (g_verbose && words[1] >= sizeof done) {
+        if ((g_verbose || g_gpu_work_hint) && words[1] >= sizeof done) {
           memcpy(&done, const_cast<uint8_t*>(complete + RGFX_RING_HEADER_SIZE + at % data), sizeof done);
+          if (g_gpu_work_hint) gpu_work_.ran(done.gpu_start_ns, done.gpu_end_ns);
+        }
+        if (g_verbose && words[1] >= sizeof done) {
           note_delivery(c, done.gpu_start_ns, done.gpu_end_ns, deferred_logs);
           note_gpu_time(c, done.gpu_start_ns, done.gpu_end_ns, deferred_logs);
           if (g_trace) {
@@ -4294,6 +4300,7 @@ class Host {
   static constexpr int kHiddenPresentWaitMs = 100;  // paces backgrounded-app presents to ~10 Hz while bounding evented iOS surface bursts well below 1024 MiB surface RAM
   int present_drawn_ms_ = kPresentDrawnMs;  // how long a present waits for its picture
   std::atomic<uint64_t> presents_not_drawn_{0};
+  GpuWork gpu_work_;  // what the GPU does for the frames, told to the hint
   FrameHint frame_hint_{say, g_guest_work_hint};
   enum class CopyState : uint8_t { kPending, kDrawn, kRefused };
   std::atomic<uint64_t> hide_epoch_{0};  // advanced under present_lock_, sampled before waiting
@@ -4491,6 +4498,8 @@ int main(int argc, char** argv) {
       g_frame_hint = false;
     } else if (!strcmp(argv[arg], "--no-guest-work-hint")) {
       g_guest_work_hint = false;
+    } else if (!strcmp(argv[arg], "--no-gpu-work-hint")) {
+      g_gpu_work_hint = false;
     } else {
       break;
     }
@@ -4499,6 +4508,7 @@ int main(int argc, char** argv) {
     fprintf(stderr,
             "usage: gpu-host [-v] [--trace|--trace-draws] [--display RELAY [--mode WxH]] [--surface-ram MiB] [--no-batch]\n"
             "                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--no-guest-work-hint]\n"
+            "                [--no-gpu-work-hint]\n"
             "                [--driver DIR] [--adapt] [--present-wait-ms MS] SOCKET\n"
             "  SOCKET           \"@name\" is a socket in the abstract namespace\n"
             "  --surface-ram N  the IOSurfaces' memory, which the GPU uses in place: N MiB (1024; 0: none,\n"
@@ -4515,6 +4525,7 @@ int main(int argc, char** argv) {
             "  --no-frame-hint  no performance hint session of this process's threads, which each frame's\n"
             "                   time from its swap to the window's picture is reported to (frame_hint.hpp)\n"
             "  --no-guest-work-hint  use the host's work duration for both frame hint sessions\n"
+            "  --no-gpu-work-hint  leave the GPU's own time a frame out of the frame hint\n"
             "  --driver DIR     Vulkan through the driver in DIR (libvulkan_freedreno.so) in place of the\n"
             "                   device's own, by libidroid_vulkan.so beside this program\n"
             "  --adapt          show Vulkan 1.1 and 1.2 drivers to the runtime as 1.3\n"
@@ -4570,6 +4581,7 @@ int main(int argc, char** argv) {
   static Host host;
   static DisplayOut display(say);
   host.set_present_drawn_ms(present_wait_ms);
+  if (g_gpu_work_hint) host.hint_gpu_work();
   if (relay && !display.start(mode_width, mode_height, relay)) relay = nullptr;
   if (!host.start(relay ? &display : nullptr, surface_ram_mib << 20)) return 1;
   started.store(true);

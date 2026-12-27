@@ -464,7 +464,10 @@ leave the host's duration in use.
 To compare, pass `--no-guest-work-hint` to the GPU host. This keeps both
 sessions and targets and restores the host's duration for both. The
 `guest work:` log line, when sampled, counts measurements, how many
-exceeded the host's duration, mean CPU time and report errors. Check
+exceeded the host's duration, mean CPU time and report errors. The GPU's own time a frame bounds the host's report in the same way
+(`gpu/host/gpu_work.hpp`) and is reported apart from the CPU's where Android
+takes it so (API 35); `--no-gpu-work-hint` leaves it out, and the `gpu work:`
+log line tells its mean. Check
 presentation intervals and power use at the same refresh rate. Android
 chooses how to respond to the hints, which can increase power consumption.
 

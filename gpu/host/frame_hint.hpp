@@ -85,6 +85,12 @@
 // keeps the old session without retrying that reporter each scan. API 34 can update a live
 // session with setThreads. API 33 needs a new session.
 //
+// The GPU's own time a frame (gpu_work.hpp) bounds this process's report from below, and is
+// given apart where Android takes it so (API 35), as that is what a power HAL can speed the GPU
+// up by. On a Xiaomi 18 Fold (Mali-G2-Ultra) swiping to the App Library, the GPU worked 9.9 ms a
+// frame at a median of 576 of its 1594 MHz while 4 ms were reported against 6.25 (**measured**
+// 2026-12-27). --no-gpu-work-hint leaves it out.
+//
 // Some phones' power HALs have no hint sessions at all. Their service reports a preferred
 // update rate of -1 and refuses every session from every process, the foreground app's
 // included (a Galaxy S21 Ultra, SM-G998B, Android 15: `dumpsys performance_hint` shows
@@ -112,6 +118,7 @@
 #include <utility>
 #include <vector>
 
+#include "gpu_work.hpp"
 #include "guest_work.hpp"
 
 class FrameHint {
@@ -256,6 +263,9 @@ class FrameHint {
     CreateSession create = nullptr;
     UpdateTarget update_target = nullptr;
     ReportActual report = nullptr;
+    // The same with the CPU's and the GPU's part apart (API 35).
+    int (*report_parts)(void* session, int64_t start_ns, int64_t total_ns, int64_t cpu_ns,
+                        int64_t gpu_ns) = nullptr;
     CloseSession close = nullptr;
     SetThreads set_threads = nullptr;
     MaxThreads max_threads = nullptr;
@@ -275,6 +285,9 @@ class FrameHint {
     defaults();
     loaded_ = true;
   }
+
+  // The GPU's work, which this reads at each report. Set before the first one.
+  void watch_gpu(GpuWork* work) { gpu_work_ = work; }
 
   // The placement scan has already read every comm. Pass its result to the
   // reporting thread, which owns the session and knows its own priority in it.
@@ -396,7 +409,21 @@ class FrameHint {
         guest_ns = std::max(guest_ns, effective_target * 2);
       }
     }
-    send(session_, reported_ns);
+    const int64_t gpu = gpu_work_ ? gpu_work_->frame(now) : 0;
+    if (gpu > 0) {
+      ++gpu_samples_;
+      gpu_ns_ += gpu;
+      if (gpu > reported_ns) ++gpu_bounds_;
+    }
+    const int64_t whole = std::max(reported_ns, gpu);
+    // A refusal is of this way to report, not of one frame: the plain one takes over.
+    if (gpu > 0 && !resume && session_ && seams_.report_parts &&
+        !seams_.report_parts(session_, now - whole, whole, reported_ns, gpu)) {
+      ++gpu_parts_;
+    } else {
+      if (gpu > 0 && !resume && session_) seams_.report_parts = nullptr;
+      send(session_, whole);
+    }
     if (send(guest_session_, guest_ns) && seams_.guest_runtime) ++guest_errors_;
     note(now, actual_ns, drawn);
   }
@@ -594,6 +621,7 @@ class FrameHint {
         reinterpret_cast<MaxThreads>(dlsym(lib, "APerformanceHint_getMaxGraphicsPipelineThreadsCount"));
     seams_.notify_workload_increase = reinterpret_cast<NotifyWorkloadIncrease>(
         dlsym(lib, "APerformanceHint_notifyWorkloadIncrease"));
+    if (load_work_duration(lib)) seams_.report_parts = &FrameHint::report_parts;
     if (!get_manager || !seams_.create || !seams_.update_target || !seams_.report || !seams_.close) {
       say_("the frame hint: this Android has no performance hints");
       return false;
@@ -604,6 +632,44 @@ class FrameHint {
       return false;
     }
     return true;
+  }
+
+  // AWorkDuration and its report (API 35), one object that each report fills anew: reports come
+  // one at a time, under the lock.
+  struct WorkDuration {
+    void* object = nullptr;
+    void (*start)(void*, int64_t) = nullptr;
+    void (*total)(void*, int64_t) = nullptr;
+    void (*cpu)(void*, int64_t) = nullptr;
+    void (*gpu)(void*, int64_t) = nullptr;
+    int (*report)(void* session, void* work) = nullptr;
+  };
+  static WorkDuration& work_duration() {
+    static WorkDuration work;
+    return work;
+  }
+
+  static bool load_work_duration(void* lib) {
+    WorkDuration& w = work_duration();
+    auto create = reinterpret_cast<void* (*)()>(dlsym(lib, "AWorkDuration_create"));
+    auto setter = [lib](const char* name) { return reinterpret_cast<void (*)(void*, int64_t)>(dlsym(lib, name)); };
+    w.start = setter("AWorkDuration_setWorkPeriodStartTimestampNanos");
+    w.total = setter("AWorkDuration_setActualTotalDurationNanos");
+    w.cpu = setter("AWorkDuration_setActualCpuDurationNanos");
+    w.gpu = setter("AWorkDuration_setActualGpuDurationNanos");
+    w.report = reinterpret_cast<int (*)(void*, void*)>(dlsym(lib, "APerformanceHint_reportActualWorkDuration2"));
+    if (!create || !w.start || !w.total || !w.cpu || !w.gpu || !w.report) return false;
+    if (!w.object) w.object = create();
+    return w.object != nullptr;
+  }
+
+  static int report_parts(void* session, int64_t start_ns, int64_t total_ns, int64_t cpu_ns, int64_t gpu_ns) {
+    const WorkDuration& w = work_duration();
+    w.start(w.object, start_ns);
+    w.total(w.object, total_ns);
+    w.cpu(w.object, cpu_ns);
+    w.gpu(w.object, gpu_ns);
+    return w.report(session, w.object);
   }
 
   // An optional fallback size for a refused session.
@@ -1130,6 +1196,11 @@ class FrameHint {
            static_cast<long long>(guest_samples_ ? guest_cpu_ns_ / guest_samples_ / 1000 : 0), guest_errors_);
       guest_cpu_ns_ = guest_samples_ = guest_bounds_ = guest_errors_ = 0;
     }
+    if (gpu_samples_) {
+      say_("gpu work: %u frames, %.1f ms of the GPU's a frame, %u above copy, %u reported apart",
+           gpu_samples_, gpu_ns_ / 1e6 / gpu_samples_, gpu_bounds_, gpu_parts_);
+      gpu_ns_ = gpu_samples_ = gpu_bounds_ = gpu_parts_ = 0;
+    }
     times_.clear();
     timed_out_ = 0;
     since_ = now;
@@ -1159,6 +1230,9 @@ class FrameHint {
   GuestWork guest_work_;
   int64_t guest_cpu_ns_ = 0;
   unsigned guest_samples_ = 0, guest_bounds_ = 0, guest_errors_ = 0;
+  GpuWork* gpu_work_ = nullptr;
+  int64_t gpu_ns_ = 0;
+  unsigned gpu_samples_ = 0, gpu_bounds_ = 0, gpu_parts_ = 0;
   int64_t last_launch_boost_at_ = -1;
   int64_t launch_floor_until_ = 0;
   int32_t launch_tid_ = 0;

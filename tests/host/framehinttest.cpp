@@ -175,6 +175,79 @@ void second(FrameHint& hint) {
   hint.report(5000000, 8333333);
 }
 
+struct Parts {
+  int64_t start, total, cpu, gpu;
+  bool operator==(const Parts& o) const {
+    return start == o.start && total == o.total && cpu == o.cpu && gpu == o.gpu;
+  }
+};
+std::vector<Parts> parts;
+int parts_result = 0;
+int seam_report_parts(void*, int64_t start, int64_t total, int64_t cpu, int64_t gpu) {
+  parts.push_back({start, total, cpu, gpu});
+  return parts_result;
+}
+
+void test_gpu_work() {
+  constexpr uint64_t kMs = 1000000;
+  {
+    GpuWork work;
+    check(work.frame(1000 * kMs) == 0, "no GPU time a frame at the first report");
+    for (int i = 0; i < 3; ++i) {
+      const uint64_t at = (1000 + 10 * i) * kMs;
+      work.ran(at + 1 * kMs, at + 6 * kMs);
+      work.ran(at + 3 * kMs, at + 9 * kMs);  // overlaps: 8 ms in all
+      work.ran(at + 4 * kMs, at + 5 * kMs);  // inside the others
+      check(work.frame(at + 10 * kMs) == 0, "nor before four frames");
+    }
+    work.ran(1031 * kMs, 1035 * kMs);
+    check(work.frame(1040 * kMs) == 7 * int64_t(kMs), "overlapping buffers count once, over four frames");
+    work.ran(0, 5 * kMs);
+    work.ran(1036 * kMs, 1036 * kMs);
+    work.ran(1036 * kMs, 3036 * kMs);
+    check(work.frame(1050 * kMs) == 5 * int64_t(kMs), "a buffer of no time or of seconds is left out");
+    work.ran(1100 * kMs, 1140 * kMs);
+    check(work.frame(1200 * kMs) == 0 && work.frame(1210 * kMs) == 0, "a rest starts it again");
+  }
+  Fake fake;
+  g = &fake;
+  parts.clear();
+  parts_result = 0;
+  fake.threads = {101};
+  FrameHint::Seams seams = test_seams();
+  seams.report_parts = seam_report_parts;
+  FrameHint hint(seam_say, seams, &fake);
+  GpuWork work;
+  hint.watch_gpu(&work);
+  fake.now = 1000 * int64_t(kMs);
+  auto frame = [&](uint64_t gpu) {
+    work.ran(fake.now, fake.now + gpu);
+    fake.now += 10 * int64_t(kMs);
+    hint.report(4 * int64_t(kMs), 8 * int64_t(kMs));
+  };
+  for (int i = 0; i < 4; ++i) frame(9 * kMs);
+  check(parts.empty() && fake.reports.size() == 4 && fake.reports.back() == 4 * int64_t(kMs),
+        "the plain report until the GPU's time is known");
+  frame(9 * kMs);
+  check(parts.size() == 1 && parts[0] == Parts{fake.now - 9 * int64_t(kMs), 9 * int64_t(kMs), 4 * int64_t(kMs), 9 * int64_t(kMs)},
+        "a frame whose GPU time is the longer is reported as long as that, with both parts");
+  for (int i = 0; i < 4; ++i) frame(2 * kMs);
+  check(parts.back().total == 4 * int64_t(kMs) && parts.back().gpu == 2 * int64_t(kMs),
+        "a light one stays as long as the copy");
+  const size_t plain = fake.reports.size();
+  parts_result = 22;
+  frame(9 * kMs);
+  const size_t tried = parts.size();
+  frame(9 * kMs);
+  check(parts.size() == tried && fake.reports.size() == plain + 2, "a refusal goes back to the plain report");
+  for (int i = 0; i < 3; ++i) frame(9 * kMs);
+  check(fake.reports.back() == 9 * int64_t(kMs), "which then carries the GPU's time as the whole");
+  fake.now += 1000 * int64_t(kMs);
+  hint.report(4 * int64_t(kMs), 8 * int64_t(kMs));
+  check(fake.reports.back() == 12 * int64_t(kMs) && logged("gpu work: ") == 1,
+        "the first frame after a rest keeps its boost, and the log tells the GPU's work");
+}
+
 void test_frame_policy() {
   Fake fake;
   g = &fake;
@@ -2374,6 +2447,7 @@ void test_guest_cold_launch_boost() {
 
 int main() {
   test_frame_policy();
+  test_gpu_work();
   test_timeout_samples();
   test_thread_cap();
   test_reporter_moves();
