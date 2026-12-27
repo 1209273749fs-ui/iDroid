@@ -55,6 +55,13 @@ class SwapTiming {
     return parse(text);
   }
 
+  // Whether a gap too long to be one frame's was a stall and not a rest: Home's main thread ran
+  // for half of it. To be asked before swap(), which takes the clock.
+  bool stalled(uint64_t gap, Clock home) const {
+    return gap <= 1000000000ull && home_.ok && home.ok && home.ran >= home_.ran &&
+           (home.ran - home_.ran) * 2 >= gap;
+  }
+
   // A swap `gap` ns after the one before it. One not `counted` (the first after a rest) only
   // sets where the next starts.
   void swap(uint64_t gap, bool counted, bool late, Clock swapper, Clock home) {

@@ -257,6 +257,10 @@ int main() {
     t.swap(8 * kMs, true, false, at(4, 0), at(40, 4));
     check(t.in_time().swapper.ran == 3 * kMs && !t.in_time().home.n && !t.late().frames,
           "a new window starts from the last swap");
+    check(t.stalled(150 * kMs, at(130, 4)) && !t.stalled(150 * kMs, at(60, 4)),
+          "a long gap is a stall where Home worked through it, and a rest where it did not");
+    check(!t.stalled(3000 * kMs, at(3000, 4)) && !t.stalled(150 * kMs, {}) && !t.stalled(150 * kMs, at(1, 0)),
+          "nor is it one over a second, or with Home's clock missing or another's");
 #ifdef __linux__
     const auto mine = SwapTiming::read(getpid());
     printf("this thread: known %d, ran %llu ns\n", mine.ok, static_cast<unsigned long long>(mine.ran));

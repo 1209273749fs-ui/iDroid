@@ -4832,6 +4832,7 @@ void note_swap_rhythm() {
   static uint64_t last_ns, moving_ns;
   static uint32_t count, by_beats[5], halfway, lines;
   static uint32_t worst_us;
+  static uint32_t stalls, stall_us;  // longer than a frame can count for, Home at work in them
   static bool tinted;
   static SwapTiming timing;
   static int32_t home;  // the host's id of Home's main thread, which is its process's
@@ -4843,9 +4844,9 @@ void note_swap_rhythm() {
   last_ns = now;
   if (count && (tint != tinted || moving_ns >= 5000000000ull)) {
     if (count >= 60 && lines++ < 300)
-      logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; %u of them one and a half; longest %.1f ms",
+      logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; %u of them one and a half; longest %.1f ms; %u stalls over 100 ms, longest %.1f ms",
            count, moving_ns / 1e9, tinted ? "changed" : "plain", by_beats[0], by_beats[1], by_beats[2],
-           by_beats[3], by_beats[4], halfway, worst_us / 1e3);
+           by_beats[3], by_beats[4], halfway, worst_us / 1e3, stalls, stall_us / 1e3);
     if (count >= 60 && lines <= 300)
       for (const bool late : {true, false}) {
         const SwapTiming::Kind& k = late ? timing.late() : timing.in_time();
@@ -4856,7 +4857,7 @@ void note_swap_rhythm() {
              ms(k.home.ready, k.home.n), k.home.n);
       }
     timing.clear();
-    count = halfway = worst_us = 0;
+    count = halfway = worst_us = stalls = stall_us = 0;
     moving_ns = 0;
     memset(by_beats, 0, sizeof by_beats);
   }
@@ -4866,8 +4867,13 @@ void note_swap_rhythm() {
     home = proc::host_pid_of("SpringBoard");
   }
   const bool counted = gap && gap <= 100000000ull;
+  const SwapTiming::Clock home_now = SwapTiming::read(home);
+  if (!counted && gap && timing.stalled(gap, home_now)) {
+    ++stalls;
+    stall_us = std::max(stall_us, static_cast<uint32_t>(gap / 1000));
+  }
   timing.swap(gap, counted, (gap + 4166666) / 8333333 > 1,
-              SwapTiming::read(static_cast<int32_t>(syscall(SYS_gettid))), SwapTiming::read(home));
+              SwapTiming::read(static_cast<int32_t>(syscall(SYS_gettid))), home_now);
   if (!counted) return;
   ++count;
   moving_ns += gap;

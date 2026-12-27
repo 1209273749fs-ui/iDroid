@@ -1041,6 +1041,19 @@ var duoCodePatches = []codePatch{
 	// kernel refuses with ENOTSUP, and the asset fails: Translate's voices. Always take the way
 	// of a file without the bit: b for tbz w23, #2.
 	{addr: 0x2C4693330, expect: []uint32{0x36100117}, words: []uint32{0x14000008}},
+	// SpringBoardHome -[SBFolderView additionalScrollWidthToKeepVisibleInBothDirections]
+	// (V68AP / 24B91034): how far beyond the screen Home keeps the icons and widgets of its
+	// pages. It is 0 (a setting of the view, which nothing sets, times a page's width), so the
+	// widget page and the App Library lose all of theirs once out of sight, and the main thread
+	// makes them anew within one frame as they come back: 40-60 ms of a swipe, each time. Keep a
+	// screen's width on both sides, two pages of the inner display, where the view has pages
+	// before its icons': Home alone, and not a folder. bl totalLeadingCustomPageCount;
+	// scvtf d8, x0; mov x0, x19; bl bounds; fmul d0, d8, d2 for
+	// bl additionalPartialPagesToKeepVisible; mov v8.16b, v0.16b; mov x0, x19;
+	// bl _pageWidthOrHeight; fmul d0, d8, d0.
+	{addr: 0x1C4E26E34,
+		expect: []uint32{0x94CA03FF, 0x4EA01C08, 0xAA1303E0, 0x94C9F200, 0x1E600900},
+		words:  []uint32{0x94CA84A3, 0x9E620008, 0xAA1303E0, 0x94C7D6C4, 0x1E620900}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1710,7 +1723,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-11\n"   // 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-12\n"   // 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {
