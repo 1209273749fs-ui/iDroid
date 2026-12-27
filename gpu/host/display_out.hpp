@@ -53,10 +53,13 @@ class DisplayOut {
   // `say` writes a line of the host's log.
   explicit DisplayOut(void (*say)(const char* fmt, ...)) : say_(say) {}
 
+  static inline bool linear_asked = false;  // --display-linear, before the display is made
+
   bool start(uint32_t width, uint32_t height, const std::string& relay) {
     width_ = width, height_ = height, relay_ = relay;
     const char* drv = getenv("IDROID_VULKAN_DRIVER_NAME");
     panvk_ = drv && strcmp(drv, "libvulkan_panfrost.so") == 0;
+    linear_ = panvk_ || linear_asked;
     reader_ = make_reader(&window_);
     if (!reader_) return false;
     const pid_t parent = display_socket::direct_parent(getenv("IDROID_DISPLAY_DIRECT"), relay.c_str());
@@ -199,10 +202,16 @@ class DisplayOut {
   const GetId get_id_ = reinterpret_cast<GetId>(dlsym(RTLD_DEFAULT, "AHardwareBuffer_getId"));
 
   AImageReader* make_reader(ANativeWindow** window) {
-    // Avoid COMPOSER_OVERLAY so Mali/XRING SurfaceFlinger does not show AFBC/tiled buffers black.
-    (void)panvk_;
-    const uint64_t usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
-                           AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN;
+    // On ARM Mali with PanVK over mali_kbase, COMPOSER_OVERLAY selects vendor AFBC/tiled
+    // layouts that SurfaceFlinger shows black; linear uncompressed buffers stay zero-copy.
+    // Without it the hardware composer cannot take the panel's layer, and SurfaceFlinger draws
+    // the whole screen again with the GPU for every frame: only where it is needed
+    // (--display-linear asks for it on another driver).
+    const uint64_t usage = linear_
+        ? (AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
+           AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN)
+        : (AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE | AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY);
+    say_("the display: %s buffers", linear_ ? "linear, CPU-readable" : "composer overlay");
     AImageReader* reader = nullptr;
     media_status_t result = AImageReader_newWithUsage(static_cast<int32_t>(width_), static_cast<int32_t>(height_),
                                                       AIMAGE_FORMAT_RGBA_8888, usage, kImages, &reader);
@@ -431,7 +440,7 @@ class DisplayOut {
       if (ok) sent_.insert(id);
     }
     const uint32_t seq = ++seq_;
-    if (seq == 1 || seq == 20 || seq == 200 || seq == 1000) {
+    if (linear_ && (seq == 1 || seq == 20 || seq == 200 || seq == 1000)) {
       AHardwareBuffer_Desc d = {};
       AHardwareBuffer_describe(buffer, &d);
       void* vaddr = nullptr;
@@ -749,6 +758,7 @@ class DisplayOut {
   uint32_t width_ = 0, height_ = 0;
   std::string relay_;
   bool panvk_ = false;
+  bool linear_ = false;  // buffers the CPU can read, and no composer takes
   ANativeWindow* window_ = nullptr;  // initial window, for graphics device creation only
   DisplayGate gate_;
   DisplayPace pace_;

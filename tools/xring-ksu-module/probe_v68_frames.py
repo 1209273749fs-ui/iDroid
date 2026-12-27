@@ -88,18 +88,24 @@ def composition():
     out = []
     for word in ("CLIENT", "DEVICE", "SOLID_COLOR"):
         out.append(f"{word}: {sum(1 for l in lines if re.search(rf'{chr(92)}b{word}{chr(92)}b', l))} lines")
+    # Why each layer goes its way: SurfaceFlinger's own state of it.
+    for i, line in enumerate(lines):
+        if "Output Layer" in line and "idroid" in line.lower():
+            out.append(line.strip()[:160])
+            out += ["    " + x.strip()[:260] for x in lines[i + 1:i + 14]
+                    if re.search(r"omposition|sourceCrop|displayFrame|dataspace|hwc", x)]
     for i, line in enumerate(lines):
         if "dev.idroid.panel" not in line and "iDroid" not in line:
             continue
         near = " / ".join(x.strip() for x in lines[i:i + 3])
         if re.search(r"\b(CLIENT|DEVICE)\b", near):
             out.append(near[:330])
-        if len(out) >= 14:
+        if len(out) >= 40:
             break
     for line in lines:
         if re.search(r"(usesClientComposition|usesDeviceComposition|flipClientTarget|refresh.?rate:)", line):
             out.append(line.strip()[:200])
-        if len(out) >= 24:
+        if len(out) >= 52:
             break
     return out
 

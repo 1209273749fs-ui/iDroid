@@ -635,7 +635,12 @@ bool speech_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  return !strcmp(name, "sirittsd") || !strcmp(name, "modelcatalogd");
+  return !strcmp(name, "sirittsd") || !strcmp(name, "SequoiaTranslate");
+}
+
+// CoreBrightness runs in backboardd, on iPhone Duo: what it decides of True Tone.
+bool colour_daemon(const char* gpath) {
+  return identity::get().panel2_width && !strcmp(gpath, "/usr/libexec/backboardd");
 }
 
 // The strings added to a program's environment, into `out` (room for 19): the --system-env
@@ -702,7 +707,9 @@ int guest_env(const char* gpath, const char** out) {
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
   // iPhone Duo: the account and asset daemons' messages to stderr too, for the codes of their
   // errors (note_account_errors); an account daemon's text itself is never logged.
-  if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath)) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+  if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
+       colour_daemon(gpath)) &&
+      n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2214,7 +2221,8 @@ bool logs_account_errors() {
   static thread_local bool logs = false;
   if (of_pid != self_pid()) {
     of_pid = self_pid();
-    logs = account_daemon(self().path) || asset_daemon(self().path) || speech_daemon(self().path);
+    logs = account_daemon(self().path) || asset_daemon(self().path) || speech_daemon(self().path) ||
+           colour_daemon(self().path);
   }
   return logs;
 }
@@ -2241,7 +2249,53 @@ bool speech_failure_line(const char* text, size_t len) {
   return false;
 }
 
+bool colour_line(const char* text, size_t len) {
+  const std::string_view s(text, len);
+  for (const char* word : {"armony", "hitepoint", "hitePoint", "hite point", "olorAdapt", "olorRamp", "olor sample", "irst sample",
+                           "ampling policy", "olor ALS", "True Tone", "rueTone"})
+    if (s.find(word) != s.npos) return true;
+  return false;
+}
+
+// Whether a line that differs from others in its numbers alone was said `most` times before.
+bool said_enough(const char* text, size_t len, int most) {
+  static shm::Lock lock;
+  static uint32_t seen[128];
+  static uint8_t times[128];
+  uint32_t hash = 2166136261u;
+  for (size_t i = 0; i < len; ++i)
+    if (text[i] < '0' || text[i] > '9') hash = (hash ^ static_cast<uint8_t>(text[i])) * 16777619u;
+  shm::Hold h(lock);
+  for (int i = 0; i < 128; ++i) {
+    if (seen[i] == hash && times[i]) return times[i] >= most || (++times[i], false);
+    if (!times[i]) {
+      seen[i] = hash;
+      times[i] = 1;
+      return false;
+    }
+  }
+  return true;
+}
+
+void log_line(const char* what, const char* text, size_t len) {
+  char t[320];
+  size_t m = std::min(len, sizeof t - 1);
+  while (m && (text[m - 1] == '\n' || text[m - 1] == '\r')) --m;
+  for (size_t i = 0; i < m; ++i) t[i] = text[i] < 0x20 || text[i] > 0x7e ? '.' : text[i];
+  t[m] = 0;
+  logf("ikernel: %s %s: %s", what, self().comm, t);
+}
+
 void note_account_errors(const char* text, size_t len) {
+  if (colour_daemon(self().path)) {
+    // The line starts with a time and thread that differ each time: compare what follows.
+    const size_t head = std::min<size_t>(len, 60);
+    static std::atomic<int> lines{0};
+    if (colour_line(text, len) && !said_enough(text + head, len - head, 12) &&
+        lines.fetch_add(1, std::memory_order_relaxed) < 300)
+      log_line("colour", text, len);
+    return;
+  }
   static shm::Lock lock;
   static uint32_t said[40];
   static int count = 0;
@@ -2259,6 +2313,7 @@ void note_account_errors(const char* text, size_t len) {
   }
   const bool speech = speech_daemon(self().path);
   if (speech ? !speech_failure_line(text, len) : !asset_daemon(self().path) || !asset_progress_line(text, len)) return;
+  if (said_enough(text, len, 6)) return;
   // The first lines, and then one a second at the most: what it says last is what it waits on.
   static std::atomic<int> lines{0};
   static std::atomic<int64_t> last_s{0};
@@ -2272,12 +2327,7 @@ void note_account_errors(const char* text, size_t len) {
   if (line >= 200 || (!voice && (line >= 160 || (line >= 40 && now.tv_sec == before)))) return;
   if (!last_s.compare_exchange_strong(before, now.tv_sec, std::memory_order_relaxed) && !voice) return;
   lines.fetch_add(1, std::memory_order_relaxed);
-  char t[320];
-  size_t m = std::min(len, sizeof t - 1);
-  while (m && (text[m - 1] == '\n' || text[m - 1] == '\r')) --m;
-  for (size_t i = 0; i < m; ++i) t[i] = text[i] < 0x20 || text[i] > 0x7e ? '.' : text[i];
-  t[m] = 0;
-  logf("ikernel: %s %s: %s", speech ? "speech" : "asset", self().comm, t);
+  log_line(speech ? "speech" : "asset", text, len);
 }
 
 bool light_withdrawn() {
