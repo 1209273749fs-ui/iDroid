@@ -444,7 +444,7 @@ class XmlParser {
 
  private:
   void skip() { while (p_ < s_.size() && (s_[p_] == ' ' || s_[p_] == '\n' || s_[p_] == '\t' || s_[p_] == '\r')) ++p_; }
-  bool tag(std::string* name, bool* close, bool* empty) {
+  bool tag(std::string* name, bool* close, bool* empty, std::string* attributes = nullptr) {
     skip();
     if (p_ >= s_.size() || s_[p_] != '<') return false;
     size_t e = s_.find('>', p_);
@@ -457,8 +457,26 @@ class XmlParser {
     if (*empty) t.pop_back();
     size_t sp = t.find_first_of(" \t");
     *name = sp == std::string::npos ? t : t.substr(0, sp);
+    if (attributes) *attributes = sp == std::string::npos ? std::string() : t.substr(sp);
     return true;
   }
+  // The value of ` name="…"` in a tag's attributes; empty where there is none.
+  static std::string attribute(const std::string& attributes, const char* name) {
+    const std::string start = std::string(" ") + name + "=\"";
+    const size_t at = attributes.find(start);
+    if (at == std::string::npos) return {};
+    const size_t from = at + start.size(), end = attributes.find('"', from);
+    return end == std::string::npos ? std::string() : attributes.substr(from, end - from);
+  }
+  static size_t weight(const Value& v) {
+    size_t n = 1;
+    for (const auto& kv : v.dict) n += weight(kv.second);
+    for (const auto& item : v.arr) n += weight(item);
+    return n;
+  }
+  // An object IOCFSerialize meets again is an empty tag with the ID of its first writing
+  // (`<integer IDREF="3"/>`). AssistiveTouch's virtual Home button is described so: one number
+  // under two keys.
   std::string text() {
     size_t e = s_.find('<', p_);
     if (e == std::string::npos) {
@@ -483,9 +501,22 @@ class XmlParser {
   }
   bool value(Value* v, int depth = 0) {
     if (depth > 64) return false;
-    std::string name;
+    std::string name, attributes;
     bool close, empty;
-    if (!tag(&name, &close, &empty) || close) return false;
+    if (!tag(&name, &close, &empty, &attributes) || close) return false;
+    if (const std::string same = attribute(attributes, "IDREF"); !same.empty()) {
+      const auto first = ids_.find(same);
+      if (!empty || first == ids_.end()) return false;
+      // Copies of copies would grow without end.
+      if ((copied_ += weight(first->second)) > kMaxCopied) return false;
+      *v = first->second;
+      return true;
+    }
+    if (!contents(v, name, empty, depth)) return false;
+    if (const std::string id = attribute(attributes, "ID"); !id.empty()) ids_[id] = *v;
+    return true;
+  }
+  bool contents(Value* v, const std::string& name, bool empty, int depth) {
     if (name == "true" || name == "false") {
       if (!empty) {
         std::string n2;
@@ -566,9 +597,12 @@ class XmlParser {
     v->s = t;
     return true;
   }
+  static constexpr size_t kMaxCopied = 65536;
   const std::string& s_;
   const bool surface_;
   size_t p_ = 0;
+  std::map<std::string, Value> ids_;
+  size_t copied_ = 0;
 };
 
 // ---- registry ---------------------------------------------------------------------------------
@@ -6461,7 +6495,10 @@ int32_t button_method(Connection& cn, uint32_t selector, const std::vector<uint6
         0x01, 0x95, 0x01, 0x81, 0x02, 0x75, 0x07, 0x95, 0x01, 0x81, 0x01, 0xc0,
       };
       Value props;
-      if (!parse_matching(input, &props)) return kIOReturnBadArgument;
+      if (!parse_matching(input, &props)) {
+        logf("hid: %s: the properties of its virtual device are not understood (%zu bytes)", g_exe_path, input.size());
+        return kIOReturnBadArgument;
+      }
       const Value* d = props.get("ReportDescriptor");
       if (!d || d->t != Value::kData) return kIOReturnUnsupported;
       if (cn.car_touch || cn.car_buttons) return kIOReturnExclusiveAccess;
@@ -6481,6 +6518,7 @@ int32_t button_method(Connection& cn, uint32_t selector, const std::vector<uint6
         return final_ret;
       }
       cn.home_button = true;
+      logf("hid: virtual Home button made by %s", g_exe_path);
       return 0;
     }
     case 1: close_user_device(cn); return 0;  // Terminate
