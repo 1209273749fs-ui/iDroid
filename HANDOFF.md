@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v64`）
+## 3. 全版本迭代总表（`v1` → `v65`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -99,7 +99,8 @@
 | **v61** | `3fddffc1` | [52103834406](https://github.com/1209273749fs-ui/iDroid/actions/runs/52103834406)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v61/iDroid-v61-3fddffc1.apk)，SHA-256 `1abd4459…bc6a44c9`，签名同 v60 | 移植 [#4767](https://github.com/tiann/iDroid/pull/4767)，补 iCloud 文件服务间传递当前用户信息和按条件查找用户。面板可对比同一次启动中首次检查后新见的账号错误码。无外部插件。真机第二次检查未见新增错误种类。登录、同步及真机稳定性**尚未验证** |
 | **v62** | `14bec0d5`（内核 `570cae5`） | [52106182349](https://github.com/1209273749fs-ui/iDroid/actions/runs/52106182349)，SHA-256 `d2a17f2e…a4186481`，签名同 v59 | [#4815](https://github.com/tiann/iDroid/pull/4815) 补齐接收方线程使用当前用户信息的逻辑，线程复用时清理。真机启动、登录、iCloud 同步**尚未验证** |
 | **v63** | `beb59d70` | [52108114442](https://github.com/1209273749fs-ui/iDroid/actions/runs/52108114442)，SHA-256 `e62f11b7…bef2988b`，签名同 v62，相对 v62 功能变化只在 `libikernel.so`，已发给用户 | 含 v59–v62 全部内容。① 移植上游 [#5079](https://github.com/tiann/iDroid/pull/5079)：文件的 ACL 能存能读，供 iCloud 文件服务 `bird` 建立同步域；② v62 每个工作线程干完一件活都要抢一次全局 IPC 锁来清用户信息，改为真的带有信息时才抢。登录、iCloud、流畅度均**尚未验证** **真机结果**：折叠切换正常，外屏没有再持续白画（全程只画 9 帧）；2↔3 约 87–100 帧，3↔4 约 86–97 帧，但 3↔4 迟到帧约多一倍，用户仍感觉 3↔4 前半段很卡（见日志 5.46）。 |
-| **v64** | 见发布页 | 构建中 | **为下一步定位 3↔4 屏的显卡瓶颈，本版不预期更流畅，`尚未验证`**。① 安装包新增独立测速程序 `libidroidblurbench.so`（源码 `gpu/perf/blur-bench/`）：同样的模糊换七种画法、四种图片存法各测一遍，同时读出驱动有没有压缩图片；平时不会运行，要用 Termux 手动启动。② `m2v-costs` 日志加上每类绘制实际覆盖目标的百分比（100% 不写）。只改诊断，不改画面、分辨率或共享缓存。 |
+| **v64** | `48c86d73` | 52111276169，未发给用户，直接用 v65 | **为下一步定位 3↔4 屏的显卡瓶颈，本版不预期更流畅，`尚未验证`**。① 安装包新增独立测速程序 `libidroidblurbench.so`（源码 `gpu/perf/blur-bench/`）：同样的模糊换七种画法、四种图片存法各测一遍，同时读出驱动有没有压缩图片；平时不会运行，要用 Termux 手动启动。② `m2v-costs` 日志加上每类绘制实际覆盖目标的百分比（100% 不写）。只改诊断，不改画面、分辨率或共享缓存。 |
+| **v65** | 见发布页 | 构建中 | 含 v64 全部内容。功能修复一项：缓存补丁 `duo-14`，把询问屏幕的重试时间从 5 秒放宽到 40 秒，避免小组件后台服务 `chronod` 每次开机崩溃一次（移植普通 iPhone 版已有的上游 #1847，Duo 清单一直漏着）。针对开机左半屏空白，`尚未验证`。 |
 
 ---
 
@@ -315,6 +316,10 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
+- **开机左半屏小组件空白（v65 新线索，先看 [开发日志 5.47](./DEVELOPMENT_LOG.md)）**：
+  - v63 仍空白（用户截图，21:33，刚开机约一分钟）。`chronod` 每次开机都在 `query_displays` 里 abort，v65 已补上修复，`尚未验证`。
+  - **看结果的办法**：新日志里没有 `chronod` 的 `guest breakpoint`，左半屏也正常 → 修好；不再崩溃但仍空白 → 这个崩溃不是原因，记入失败记录，再给桌面加小组件日志；仍崩溃 → 先查 `backboardd` 为什么超过 40 秒才准备好。
+  - **Duo 清单还漏了一项**：`ChronoServices` 图标存储改用 PNG（普通版 0x18BFF7CAC、0x18C07A738）。它只影响小组件的图标缓存，和这次“内容整块空白”对不上，没有混进 v65。以后移植上游时，要专门核对只加进 `codePatches`、没加进 `duoCodePatches` 的修复。
 - **v64 接手结论（最新，先看这里）**：过程见 [开发日志 5.46](./DEVELOPMENT_LOG.md)。
   - **v63 已实测**：外屏白画问题没有再出现，折叠切换正常。3↔4 仍卡，**瓶颈是显卡每帧的工作量**：2↔3 每帧约 5.3 ms，3↔4 约 8.0 ms，而 120 Hz 一帧只有 8.33 ms，稍一波动就迟到。
   - **主要的贵项**：整屏复制进 2048×2880 半精度浮点图（每次约 1–2 ms），再缩小 8 倍（每次约 3–4 ms，只在部分帧出现）。
@@ -408,7 +413,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v64`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v65`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

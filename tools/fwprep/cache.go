@@ -943,6 +943,10 @@ const duoCacheUUID = "fc6d6d5139133c879f9daff2afe3e936"
 
 var duoCodePatches = []codePatch{
 	{addr: 0x204098AD8, expect: []uint32{0x52800060}, words: []uint32{0x52800120}},
+	// QuartzCore query_displays (V68AP / 24B91034): 40 s for its retries, not 5, as the iPhone's
+	// cache has (0x1843D6800, #1847). Every boot of the Duo ended chronod here: it asks for the
+	// displays before backboardd has them. add x21, x19, x0, lsl #3 for add x21, x0, x19.
+	{addr: 0x184360738, expect: []uint32{0x8B130015}, words: []uint32{0x8B000E75}},
 	// CMCapture (V68AP / 24B91034): dyld_shared_cache_arm64e_x1 bundles Apple's stock
 	// /System/Library/MediaCapture/ISP.mediacapture (img[1962]), so dyld ignores iDroid's
 	// on-disk Camera2 provider at that path. Rewrite the AppleCamera dlopen path in place
@@ -1735,7 +1739,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-13\n"   // 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-14\n"   // 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {
