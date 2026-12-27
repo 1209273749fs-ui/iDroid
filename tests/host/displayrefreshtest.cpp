@@ -27,8 +27,12 @@ void check(bool ok, const char* what) {
 
 void test_heartbeat_rate() {
   check(idroid::heartbeat_rate("iPhone14,7", 120) == 120, "a fixed-rate phone beats once a refresh");
-  check(idroid::heartbeat_rate("iPhone19,4", 120) == 240, "iPhone Duo beats twice a 120 Hz refresh");
-  check(idroid::heartbeat_rate("iPhone19,4", 60) == 120, "iPhone Duo beats twice a 60 Hz refresh");
+  check(idroid::heartbeat_rate("iPhone19,4", 120) == 120, "iPhone Duo beats once a refresh, told it has a fixed panel");
+  check(idroid::heartbeat_rate("iPhone19,4", 120, true) == 240, "with half refreshes iPhone Duo beats twice a 120 Hz one");
+  check(idroid::heartbeat_rate("iPhone19,4", 60, true) == 120, "with half refreshes iPhone Duo beats twice a 60 Hz one");
+  check(idroid::heartbeat_rate("iPhone14,7", 120, true) == 120, "a fixed-rate phone has no half refreshes");
+  check(idroid::adaptive_panel("iPhone19,4") && !idroid::adaptive_panel("iPhone14,7") && !idroid::adaptive_panel(nullptr),
+        "only iPhone Duo is taken for a phone with an adaptive panel");
   check(idroid::heartbeat_rate(nullptr, 60) == 60, "an unknown machine beats once a refresh");
 }
 

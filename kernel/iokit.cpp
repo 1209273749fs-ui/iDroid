@@ -4830,7 +4830,7 @@ void show_colour() {
 void note_swap_rhythm() {
   static std::mutex lock;
   static uint64_t last_ns, moving_ns;
-  static uint32_t count, by_beats[5], lines;
+  static uint32_t count, by_beats[5], halfway, lines;
   static uint32_t worst_us;
   static bool tinted;
   static SwapTiming timing;
@@ -4843,9 +4843,9 @@ void note_swap_rhythm() {
   last_ns = now;
   if (count && (tint != tinted || moving_ns >= 5000000000ull)) {
     if (count >= 60 && lines++ < 300)
-      logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; longest %.1f ms",
+      logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; %u of them one and a half; longest %.1f ms",
            count, moving_ns / 1e9, tinted ? "changed" : "plain", by_beats[0], by_beats[1], by_beats[2],
-           by_beats[3], by_beats[4], worst_us / 1e3);
+           by_beats[3], by_beats[4], halfway, worst_us / 1e3);
     if (count >= 60 && lines <= 300)
       for (const bool late : {true, false}) {
         const SwapTiming::Kind& k = late ? timing.late() : timing.in_time();
@@ -4856,7 +4856,7 @@ void note_swap_rhythm() {
              ms(k.home.ready, k.home.n), k.home.n);
       }
     timing.clear();
-    count = worst_us = 0;
+    count = halfway = worst_us = 0;
     moving_ns = 0;
     memset(by_beats, 0, sizeof by_beats);
   }
@@ -4874,6 +4874,8 @@ void note_swap_rhythm() {
   worst_us = std::max(worst_us, static_cast<uint32_t>(gap / 1000));
   const uint64_t beats = (gap + 4166666) / 8333333;  // of 120 Hz
   ++by_beats[beats <= 1 ? 0 : beats >= 5 ? 4 : beats - 1];
+  // 80 frames a second, which iOS picks of its own on a panel of 240ths of a second.
+  halfway += gap > 11500000 && gap < 13500000;
 }
 
 bool motion_sensor_is_fastpath(int node) {

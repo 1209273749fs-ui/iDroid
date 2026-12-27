@@ -122,6 +122,7 @@ int main(int argc, char** argv) {
   bool sileo_enabled = false;
   bool home_placement = false;
   bool refresh_given = false;
+  bool half_refreshes = false;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -226,6 +227,7 @@ int main(int argc, char** argv) {
         refresh_given = true;
       }
     }
+    else if (!strcmp(argv[i], "--half-refreshes")) half_refreshes = true;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -273,9 +275,14 @@ int main(int argc, char** argv) {
   path::set_root(root);
   if (refresh_given) {
     static char beat[40];
-    const int rate = heartbeat_rate(identity::get().machine, hostlink::g_refresh_hz);
+    const char* machine = identity::get().machine;
+    const int rate = heartbeat_rate(machine, hostlink::g_refresh_hz, half_refreshes);
     snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", rate);
     proc::g_panel_env = beat;
+    if (adaptive_panel(machine) && !half_refreshes) {
+      proc::g_refresh_env = kWholeRefreshes;
+      logf("ikernel: display counts in whole refreshes, %d a second", rate);
+    }
     if (rate != hostlink::g_refresh_hz)
       logf("ikernel: display beat %d a second for a %d Hz screen", rate, hostlink::g_refresh_hz);
   }

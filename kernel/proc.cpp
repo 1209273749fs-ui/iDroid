@@ -81,6 +81,7 @@ const char* g_e_core_programs = nullptr;
 bool g_sileo_enabled = false;
 bool g_tweaks_enabled = false;
 const char* g_panel_env = nullptr;
+const char* g_refresh_env = nullptr;
 namespace {
 
 namespace d = idroid::darwin;
@@ -643,9 +644,10 @@ bool colour_daemon(const char* gpath) {
   return identity::get().panel2_width && !strcmp(gpath, "/usr/libexec/backboardd");
 }
 
-// The strings added to a program's environment, into `out` (room for 19): the --system-env
+// The strings added to a program's environment, into `out` (room for kGuestEnvMost): the --system-env
 // ones, the --guest-env ones unless --only names other programs (some daemons do not survive
 // a changed environment), and the panel's, which every program gets. Returns how many.
+constexpr int kGuestEnvMost = 24;
 int guest_env(const char* gpath, const char** out) {
   int n = 0;
   const bool traced = only_matches(gpath);
@@ -661,6 +663,7 @@ int guest_env(const char* gpath, const char** out) {
     if (!replaced) out[n++] = g_guest_env[i];
   }
   if (g_panel_env) out[n++] = g_panel_env;
+  if (g_refresh_env) out[n++] = g_refresh_env;
   if (bluetooth::socket_path && bluetooth::daemon(gpath)) {
     out[n++] = bluetooth::kTransport;
     return n;
@@ -709,7 +712,7 @@ int guest_env(const char* gpath, const char** out) {
   // errors (note_account_errors); an account daemon's text itself is never logged.
   if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
        colour_daemon(gpath)) &&
-      n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+      n < kGuestEnvMost - 1) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -3697,7 +3700,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   StringList argv;
   if (int e = copy_in_strings(a[3], &argv.data)) return trap::Sys::fail(e);
   const char* spawn_path = canonical;
-  const char* added[20];
+  const char* added[kGuestEnvMost];
   const int nadded = guest_env(spawn_path, added);
   StringList envp;
   if (int e = copy_in_strings(a[4], &envp.data, added, nadded)) return trap::Sys::fail(e);
@@ -4152,7 +4155,7 @@ trap::Sys execve(trap::Ctx& c, const uint64_t* a) {
   if (int e = validate_exec_image(canonical)) return trap::Sys::fail(e);
   StringList argv;
   if (int e = copy_in_strings(a[1], &argv.data)) return trap::Sys::fail(e);
-  const char* added[20];
+  const char* added[kGuestEnvMost];
   const int nadded = guest_env(canonical, added);
   StringList envp;
   if (int e = copy_in_strings(a[2], &envp.data, added, nadded)) return trap::Sys::fail(e);
@@ -4164,7 +4167,7 @@ trap::Sys execve(trap::Ctx& c, const uint64_t* a) {
 void exec_replace(const char* gpath_in, const char* const* argv) {
   char hpath[path::kMax], canonical[path::kMax];
   if (path::resolve(gpath_in, true, hpath, canonical) != 0) snprintf(canonical, sizeof canonical, "%s", gpath_in);
-  const char* env[22];
+  const char* env[kGuestEnvMost + 2];
   int n = 0;
   env[n++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
   n += guest_env(canonical, env + n);
