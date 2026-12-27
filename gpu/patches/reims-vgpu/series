@@ -58,3 +58,4 @@ pool-support-mapping-Shared-pool-pieces-via-exported.patch
 Keep-two-plane-XR10-IOSurfaces-in-surface_shapes-wit.patch
 reims-vgpu-map-Display-P3-P3_D65-DCI_P3-YCbCr-IOSurf.patch
 reims-vgpu-map-unknown-YCbCr-matrices-to-BT.601-and-.patch
+Android-a-replaced-window-gives-the-direct-AHB-ring-.patch

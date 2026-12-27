@@ -117,7 +117,7 @@ func prepareData(root, ikernel string, lockscreen bool, islandFill string) error
 	if err := os.MkdirAll(managed, 0o755); err != nil {
 		return err
 	}
-	disableHomeDoublePress := !isWatch(root) && !isTV(root)
+	disableHomeDoublePress := !isWatch(root) && !isTV(root) && !isDuo(root)
 	if islandFill == "keep" {
 		if _, err := os.Lstat(filepath.Join(root, springBoardManagedRelPath)); !os.IsNotExist(err) {
 			if err != nil {
@@ -789,7 +789,8 @@ func boolPtr(b bool) *bool { return &b }
 // by an earlier build so existing app roots do not stay on the Lock Screen.
 // When disableHomeDoublePress is true, SBDisableHomeButtonDoublePress is enabled so
 // SpringBoard triggers single Home presses immediately instead of waiting 300 ms for a
-// second press.
+// second press. Not on iPhone Duo: the app goes Home with a swipe there, so nothing is
+// gained, while AssistiveTouch's Home button needs the second press for the app switcher.
 // Corrupt, symlinked, or non-dictionary files are left untouched and reported.
 // A nil fill leaves the Dynamic Island key as it is, so changing only the
 // lock-screen preference does not clear it.
@@ -894,6 +895,10 @@ func syncSpringBoardManagedPrefs(root string, setLockscreen, lockscreen bool, fi
 			doc[disableHomeDoublePressKey] = true
 			changed = true
 		}
+	} else if _, ok := doc[disableHomeDoublePressKey]; ok && isDuo(root) {
+		// v68 set it here, and preferences outlive an update.
+		delete(doc, disableHomeDoublePressKey)
+		changed = true
 	}
 	if !changed {
 		return nil

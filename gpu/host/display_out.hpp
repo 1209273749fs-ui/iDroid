@@ -76,7 +76,7 @@ class DisplayOut {
     sink.ctx = this;
     sink.width = width_;
     sink.height = height_;
-    sink.usage = panvk_
+    sink.usage = linear_
         ? (AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |
            AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN)
         : (AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE |

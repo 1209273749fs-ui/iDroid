@@ -904,6 +904,33 @@ func TestJobCmdIslandFill(t *testing.T) {
 	}
 }
 
+// AssistiveTouch's Home button takes a double press for the app switcher on iPhone Duo, and
+// the key an earlier build wrote there goes while the others stay.
+func TestJobCmdRestoresDuoHomeDoublePress(t *testing.T) {
+	root := t.TempDir()
+	identity := filepath.Join(root, "System/Library/Caches/idroid/identity")
+	if err := os.MkdirAll(filepath.Dir(identity), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(identity, []byte("machine=iPhone19,4\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(root, springBoardManagedRelPath)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := writePlist(path, map[string]any{disableHomeDoublePressKey: true, "SBDontLockEver": true}); err != nil {
+		t.Fatal(err)
+	}
+	if err := jobCmd([]string{"-root", root}); err != nil {
+		t.Fatalf("jobCmd: %v", err)
+	}
+	doc, _ := readSpringBoardPlist(t, path)
+	if _, ok := doc[disableHomeDoublePressKey]; ok || doc["SBDontLockEver"] != true {
+		t.Errorf("Duo's managed preferences: %#v", doc)
+	}
+}
+
 func TestJobCmdHomeDoublePressSkipsWatchAndTV(t *testing.T) {
 	for _, product := range []string{"Watch OS", "Apple TVOS"} {
 		root := t.TempDir()

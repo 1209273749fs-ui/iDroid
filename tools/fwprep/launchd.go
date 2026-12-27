@@ -1205,12 +1205,12 @@ func jobCmd(args []string) (result error) {
 		// (SBDontLockEver restored where an earlier build left the plist without it);
 		// an empty -island-fill leaves the Dynamic Island key as it is. Always ensure
 		// SBDisableHomeButtonDoublePress so virtual Home presses do not wait 300 ms
-		// for a double-press timeout.
+		// for a double-press timeout (not on iPhone Duo: syncSpringBoardManagedPrefs).
 		var fill *bool
 		if *islandFill != "" {
 			fill = boolPtr(*islandFill == "yes")
 		}
-		if err := syncSpringBoardManagedPrefs(*root, *lockscreen != "", *lockscreen == "yes", fill, true); err != nil {
+		if err := syncSpringBoardManagedPrefs(*root, *lockscreen != "", *lockscreen == "yes", fill, !isDuo(*root)); err != nil {
 			fmt.Fprintf(os.Stderr, "fwprep: cannot set SpringBoard preferences: %v\n", err)
 		}
 	}

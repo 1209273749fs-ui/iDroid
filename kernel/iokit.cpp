@@ -6290,6 +6290,8 @@ void* deliver_buttons(void*) {
       submit_car_touch(source, frame);
     } else if (auto* d = hid_service_for(kUsagePageConsumer, kUsageConsumerControl)) {
       enqueue_key(*d, kUsagePageConsumer, 0x40, report.down, report.timestamp);
+    } else {
+      logf("hid: virtual Home button: %s has no consumer service to take it", g_exe_path);
     }
   }
 }
@@ -6533,6 +6535,8 @@ int32_t button_method(Connection& cn, uint32_t selector, const std::vector<uint6
       }
       if (!cn.home_button) return kIOReturnNoDevice;
       if (input.size() != 1 || scalars.size() != 1) return kIOReturnBadArgument;
+      if (static std::atomic<int> told{0}; told.fetch_add(1) < 12)
+        logf("hid: virtual Home button: %s from %s", input[0] & 1 ? "down" : "up", g_exe_path);
       return submit_button({scalars[0], (input[0] & 1) != 0});
     case 4: {  // RegisterService
       if (cn.home_button) return 0;
