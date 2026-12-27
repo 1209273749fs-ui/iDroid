@@ -4479,7 +4479,7 @@ int main(int argc, char** argv) {
     } else if (!strcmp(argv[arg], "--adapt")) {
       adapt = true;
     } else if (!strcmp(argv[arg], "--display-linear")) {
-      idroid::DisplayOut::linear_asked = true;
+      DisplayOut::linear_asked = true;
     } else if (!strcmp(argv[arg], "--present-wait-ms")) {
       if (arg + 1 >= argc || !parse_wait_ms(argv[++arg], &present_wait_ms)) {
         fprintf(stderr, "gpu-host: --present-wait-ms takes a positive number of milliseconds\n");
