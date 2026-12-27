@@ -83,6 +83,10 @@ int exception_ports_swap(ExcTarget target, uint64_t target_id, int32_t expected_
 // Per-thread adopted Mach voucher (bsdthread_ctl SET_SELF, workqueue return,
 // thread_{get,set}_mach_voucher, and persona GET/INFO).
 int thread_set_voucher_by_key(uint64_t thread_key, uint32_t voucher_name);
+// Whether the calling thread, whose key this is, has one: without the lock every process shares,
+// which a worker would otherwise take at the end of each item of work. Only the thread itself
+// changes its voucher once it runs.
+bool own_thread_has_voucher(uint64_t thread_key);
 bool thread_voucher_persona_by_key(uint64_t thread_key, uint32_t* out_persona);
 int thread_get_voucher(uint32_t thread_name, uint32_t* out_voucher_name);
 int thread_set_voucher(uint64_t thread_key, uint32_t voucher_name, uint32_t disposition,

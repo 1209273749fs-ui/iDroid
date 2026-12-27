@@ -2833,6 +2833,11 @@ int exception_ports_swap(ExcTarget target, uint64_t target_id, int32_t expected_
   return 0;
 }
 
+bool own_thread_has_voucher(uint64_t thread_key) {
+  const uint32_t id = port_for_key(thread_key);
+  return id && __atomic_load_n(&g->ports[id].thread_voucher, __ATOMIC_RELAXED);
+}
+
 int thread_set_voucher_by_key(uint64_t thread_key, uint32_t voucher_name) {
   if (!thread_key) return 4;  // KERN_INVALID_ARGUMENT
   IpcHold h;

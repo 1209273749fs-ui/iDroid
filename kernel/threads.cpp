@@ -637,7 +637,7 @@ bool park_worker(trap::Ctx& c, uint64_t changes, int nchanges, bool kevent_threa
   sync_worker_port(c.th, w);
   // XNU clears the adopted thread voucher on every workqueue return/park so a
   // persona voucher adopted for one work item never leaks onto the next recycled item.
-  ipc::thread_set_voucher_by_key(w->port_key, 0);
+  if (ipc::own_thread_has_voucher(w->port_key)) ipc::thread_set_voucher_by_key(w->port_key, 0);
   GuestRegs r;
   if (workloop) {
     // Same workloop again if it still has work (its changes applied first).
