@@ -17,11 +17,12 @@ final class GpuCacheKey {
 
     /**
      * Native libraries that never take part in drawing: the kernel, the panel's JNI, the
-     * display relay and the firmware tool. An update that changes only these keeps the
+     * display relay, the firmware tool and the blur benchmark. An update that changes only these keeps the
      * compiled shaders. Everything else counts, so a GPU library added later is never missed.
      */
     private static final Set<String> NOT_GPU = new HashSet<>(Arrays.asList(
-            "libikernel.so", "libidroidpanel.so", "libidroidrelay.so", "libfwprep.so"));
+            "libikernel.so", "libidroidpanel.so", "libidroidrelay.so", "libfwprep.so",
+            "libidroidblurbench.so"));
 
     static String content(File host, File bundle, String system) throws IOException {
         // Include optional drivers, their helpers and the compiler, even if their names

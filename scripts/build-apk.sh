@@ -88,7 +88,18 @@ CC="$NDK/toolchains/llvm/prebuilt/$(ls "$NDK/toolchains/llvm/prebuilt" | head -1
 "$CC" -O2 -Wall -Wextra -shared -fPIC -o "$O/lib/arm64-v8a/libidroidpanel.so" app/jni/display.c app/jni/video.c \
   -landroid -lnativewindow -llog -ldl
 "$CC" -O2 -Wall -Wextra -fPIE -pie -o "$O/lib/arm64-v8a/libidroidrelay.so" tools/display-relay.c
-(cd "$O" && zip -q base.apk lib/arm64-v8a/libikernel.so lib/arm64-v8a/libidroidpanel.so lib/arm64-v8a/libidroidrelay.so)
+# What a blur costs this GPU, run by hand (gpu/perf/blur-bench): it needs the device's own driver.
+mkdir -p "$O/blur-bench"
+: > "$O/blur-bench/shaders.h"
+for shader in gpu/perf/blur-bench/*.vert gpu/perf/blur-bench/*.frag; do
+  name="$(basename "$shader" | tr . _)"
+  "$(ls "$NDK"/shader-tools/*/glslc | head -1)" --target-env=vulkan1.3 -O -mfmt=c -o "$O/blur-bench/one" "$shader"
+  { echo "static const uint32_t $name[] ="; cat "$O/blur-bench/one"; echo ";"; } >> "$O/blur-bench/shaders.h"
+done
+"$CC" -O2 -Wall -Wextra -Wno-missing-field-initializers -fPIE -pie -I "$O/blur-bench" \
+  -o "$O/lib/arm64-v8a/libidroidblurbench.so" gpu/perf/blur-bench/blur-bench.c -ldl
+(cd "$O" && zip -q base.apk lib/arm64-v8a/libikernel.so lib/arm64-v8a/libidroidpanel.so \
+  lib/arm64-v8a/libidroidrelay.so lib/arm64-v8a/libidroidblurbench.so)
 # Hardware rendering, where it is built (scripts/build-gpu.sh; gpu/README.md): the GPU's
 # host, its library and the library's compile helper, programs named as libraries like
 # ikernel, without their debug information; and iOS's side, the Metal bundle, as assets

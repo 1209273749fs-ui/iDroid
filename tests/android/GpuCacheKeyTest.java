@@ -12,7 +12,8 @@ public class GpuCacheKeyTest {
     }
 
     private static final String[] NOT_GPU = {
-        "libikernel.so", "libidroidpanel.so", "libidroidrelay.so", "libfwprep.so"
+        "libikernel.so", "libidroidpanel.so", "libidroidrelay.so", "libfwprep.so",
+        "libidroidblurbench.so"
     };
 
     private static void same(String key, File host, File bundle, String system, String what)

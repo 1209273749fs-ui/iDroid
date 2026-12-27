@@ -19,7 +19,8 @@ For all that time, every screen opened for the first time hitched again.
 Two changes address this:
 
 1. **A narrower cache key.** `GpuCacheKey.content` hashed every `.so` in the native library
-   directory, `libikernel.so`, `libidroidpanel.so`, `libidroidrelay.so` and `libfwprep.so`
+   directory, `libikernel.so`, `libidroidpanel.so`, `libidroidrelay.so`, `libfwprep.so` and
+   `libidroidblurbench.so`
    included. So an update that changed only the kernel wiped the shaders. Those four are now
    left out.
 2. **Keep the inputs, not the outputs.** gpu-host keeps every pipeline create the guest makes,

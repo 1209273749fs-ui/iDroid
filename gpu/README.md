@@ -38,7 +38,7 @@ same thing as adb's shell user, for development.
 | `gpu/bundle/compat/` | what the iOS SDK lacks for the bundle's build: a few headers, and the link stub of the private IOGPU framework; `watch/`: two constants of Metal that watchOS's does not export, for the watch's bundle (the same objects linked once more and marked as watchOS's, `build/gpu/bundle-watch`, which `build-apk.sh` packs as `assets/gpu-watch`) |
 | `gpu/record/` | `record-device.c` writes what a driver reads of a device before it opens a context; `adreno840.igdv` is that record of an Adreno 840 (ikernel `--gpu-record FILE` answers the bundle from it with no host: a device object and nothing drawn) |
 | `gpu/tests/` | tests run on the device |
-| `gpu/perf/` | frame rate measurement |
+| `gpu/perf/` | frame rate measurement; `blur-bench/`: what a large blur costs the GPU drawn several ways, in the APK as `libidroidblurbench.so` and run by hand |
 | `gpu/env.sh` | paths and the NDK's compilers, sourced by all of these |
 | `docs/gpu/` | GPU engineering notes, root-cause investigations, and driver workaround references |
 | `scripts/gpu-sources.sh`, `build-gpu.sh`, `boot-gpu.sh`, `test-gpu.sh`, `panel.sh` | below |
