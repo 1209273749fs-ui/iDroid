@@ -262,6 +262,12 @@
 - **改动**：`SettingsActivity` 该行条件由 `current == Device.PHONE` 改为 `current.phone()`。
 - **教训**：让用户操作某个设置前，先核对它在 Duo 上是否显示。
 
+### 5.17 `v42`（`尚未验证`：拖亮度变暗、翻译空转）
+- **v41 真机**：拖亮度整屏变暗；停在翻译时 5.6–10.2 W，离开后 2.6–5.2 W。
+- **亮度**：`DisplayCreateWithCapabilitiesAndID`（`0x22B0E6834`）把倍率 `+0x174` 初值设为 1.0。原位置有一条给已清零内存再写 0 的多余指令，腾出来用。`___DisplayCommitReport` 对空报告有保护。
+- **空转**：`_activateXPC:reactivate:`（`0x25736BB24`）不再建连接，直接以“无错误”走完成回调，等同于没有配对耳机；连接失效处理（`0x257384AA8`）不再调用 `_invalidated`，避免客户端再次激活。影响所有使用该框架的进程，iDroid 无蓝牙耳机支持，预期无功能损失。
+- **核对**：真固件缓存副本上 `fwprep cache -patch-only` 成功，反汇编逐条正确；`with-apfs.sh test ./...` 通过。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）

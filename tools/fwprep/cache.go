@@ -1007,6 +1007,25 @@ var duoCodePatches = []codePatch{
 	{addr: 0x1B074E658,
 		sum:   "0c5825e6a2d28ff5a0950f788d54e955d6352bf5541c68fdc7a337a6100639c0",
 		words: []uint32{0xD503201F}},
+	// CoreBrightness DisplayCreateWithCapabilitiesAndID (V68AP / 24B91034): a display starts with
+	// a brightness factor of 0 (off) until a display mode turns it on, and here none does, so each
+	// move of the slider came out as 0 nits. The panel is on from the start: begin with 1. The
+	// words are those there moved up one, over a store of 0 into the object, which is all zeros,
+	// and then str w8 (1.0f), [x19, #0x174].
+	{addr: 0x22B0E6834,
+		expect: []uint32{0xF900727F, 0x52A8F008, 0xF80EC268, 0x52A7F008, 0xB9321A68},
+		words:  []uint32{0x52A8F008, 0xF80EC268, 0x52A7F008, 0xB9321A68, 0xB9017668}},
+	// AudioAccessoryServices AADeviceManager (V68AP / 24B91034): its daemon, audioaccessoryd
+	// (com.apple.cloudpaird), is pruned (launchd.go), and Translate activates a manager again
+	// as soon as one fails, without a pause: three cores busy, two of them launchd's. Activate
+	// without the connection, as with no accessory paired: _activateXPC:reactivate: takes
+	// _ensureXPCStarted's result as an error, so give it none and go on to the completion.
+	{addr: 0x25736BB24,
+		expect: []uint32{0xAA1303E0, 0x9432F316, 0x94351479, 0xAA0003F5, 0xB40000E0},
+		words:  []uint32{0xD2800000, 0xD503201F, 0xD503201F, 0xAA0003F5, 0xD503201F}},
+	// The connection that a later request makes fails with that request alone: its invalidation
+	// handler ends without [self _invalidated], which would have the client activate again.
+	{addr: 0x257384AA8, expect: []uint32{0x143241A2}, words: []uint32{0xD65F03C0}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1676,7 +1695,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-7\n"    // 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-8\n"    // 8: CoreBrightness starts with the display on; AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {
