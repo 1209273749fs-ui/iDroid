@@ -2046,6 +2046,7 @@ bool matches(int i, const Value& m) {
   if (n.cls == "RgfxAccelerator" && gpu::kept_from_here()) return false;
   if (!published(n)) return false;
   if (n.cls == "AppleARMBacklight" && proc::backlight_withdrawn()) return false;
+  if (n.name == "als" && proc::light_withdrawn()) return false;
   if (const Value* v = m.get("IOProviderClass"))
     if (!conforms(n, v->s)) return false;
   if (const Value* v = m.get("IOClass"))
@@ -4299,6 +4300,14 @@ static_assert(sizeof(HidAmbientLightEventData) == 80);
 // the light's XYZ when the event's colour space is 1 (and divides them by π for luminance),
 // works out the chromaticity from them, and True Tone follows it.
 void ambient_light_from_host(HidService& d, double x, double y, double z, uint64_t time_ns) {
+  // iPhone Duo: the first samples, and then one in a hundred (True Tone follows their colour).
+  static std::atomic<uint32_t> samples{0};
+  if (identity::get().panel2_width) {
+    const uint32_t n = samples.fetch_add(1, std::memory_order_relaxed);
+    const double all = x + y + z;
+    if ((n < 3 || n % 100 == 0) && n < 3000)
+      logf("ikernel: ambient light #%u: %.1f lux, x %.4f y %.4f", n, y, all > 0 ? x / all : 0, all > 0 ? y / all : 0);
+  }
   struct {
     HidEventHeader h;
     HidAmbientLightEventData e;
@@ -6858,6 +6867,14 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             int64_t v;
             memcpy(&v, inband.data() + 8 * i, 8);
             m[i] = static_cast<float>(static_cast<double>(v) / 4294967296.0);
+          }
+          // iPhone Duo: where a ramp of True Tone's or Night Shift's has come to.
+          if (identity::get().panel2_width) {
+            static std::atomic<int64_t> last_s{0};
+            static std::atomic<int> lines{0};
+            const int64_t s = static_cast<int64_t>(now_ns() / 1000000000);
+            if (last_s.exchange(s) != s && lines.fetch_add(1) < 60)
+              logf("ikernel: display colour matrix: red %.3f green %.3f blue %.3f", m[0], m[4], m[8]);
           }
           hostlink::color_matrix(m);
         } else if (selector == 18 && scalar_out >= 1) {  // IsMainDisplay

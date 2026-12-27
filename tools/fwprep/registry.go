@@ -597,9 +597,9 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 			services = append(services, hingeServices(id)...)
 		}
 		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id))
-		if !duo {
-			services = append(services, lightService(id))
-		}
+		// An iPhone Duo's as well: the kernel withdraws it if backboardd crashes (proc.cpp,
+		// light_withdrawn).
+		services = append(services, lightService(id))
 	}
 
 	services = append(services, batteryService(id))
@@ -1250,7 +1250,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-11\n"
+const duoRegistryVersion = "duo-12\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

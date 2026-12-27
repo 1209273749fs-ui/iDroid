@@ -46,9 +46,33 @@ final class AmbientLight implements SensorEventListener {
             }
             if (colour != null) break;
         }
+        // Another name for one, by a phone newer than these: its first value is checked as it comes.
+        if (colour == null) {
+            for (Sensor s : manager.getSensorList(Sensor.TYPE_ALL)) {
+                String type = String.valueOf(s.getStringType()).toLowerCase(java.util.Locale.ROOT);
+                if (type.contains("cct") && !type.contains("rear") && !type.contains("back") && !s.isWakeUpSensor()) {
+                    colour = s;
+                    break;
+                }
+            }
+        }
         cct = colour;
         Log.i(TAG, "light " + (lux != null ? lux.getName() : "none") + ", colour "
                 + (cct != null ? cct.getName() + " (" + cct.getStringType() + ")" : "none"));
+    }
+
+    /** The phone's light and colour sensors, for the logs. */
+    static String describe(SensorManager manager) {
+        StringBuilder out = new StringBuilder();
+        for (Sensor s : manager.getSensorList(Sensor.TYPE_ALL)) {
+            String words = (s.getStringType() + " " + s.getName()).toLowerCase(java.util.Locale.ROOT);
+            if (s.getType() != Sensor.TYPE_LIGHT && !words.contains("cct") && !words.contains("color")
+                    && !words.contains("rgb") && !words.contains("light") && !words.contains("als")) continue;
+            out.append(s.getName()).append(" (").append(s.getStringType()).append(", type ").append(s.getType())
+                    .append(", mode ").append(s.getReportingMode()).append(", max ").append(s.getMaximumRange())
+                    .append(s.isWakeUpSensor() ? ", wakes" : "").append(")\n");
+        }
+        return out.length() == 0 ? "none\n" : out.toString();
     }
 
     /** iOS wants a sample every `us` microseconds; 0: none. */

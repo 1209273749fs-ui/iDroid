@@ -396,8 +396,10 @@ bool logs_account_errors();
 // Whether a line an asset daemon writes to stderr is about a download's course (a language of
 // Translate's that stays half way): one of a few words, and no @, which an account would have.
 bool asset_progress_line(const char* text, size_t len);
-// Whether backboardd has crashed in this boot of an iPhone Duo, whose synthetic backlight
-// driver is then no longer found: it starts again without the display's brightness module.
+// What a crash of backboardd takes away for the rest of an iPhone Duo's boot, so that it starts
+// again without it: the ambient light sensor at the first, and at the second the synthetic
+// backlight driver, and with it the display's brightness module.
+bool light_withdrawn();
 bool backlight_withdrawn();
 // True when a process is a user-facing .app suspended in the background via pid_suspend long
 // enough to be safely jetsam'd (never foreground/active apps, never /System/Library/*, never

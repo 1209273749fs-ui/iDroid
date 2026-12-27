@@ -705,6 +705,7 @@ int main() {
       }
       const auto progress = [](std::string_view line) { return proc::asset_progress_line(line.data(), line.size()); };
       if (!progress("[Translation] download progress 0.5") || !progress("MobileAsset install failed") ||
+          !progress("AEA unarchiver encountered an error") ||
           progress("[Translation] a@b.c download failed") || progress("[Translation] idle") || progress("download 5")) {
         printf("asset_progress_line: FAILED\n");
         failures++;

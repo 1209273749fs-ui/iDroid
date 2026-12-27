@@ -1029,6 +1029,11 @@ var duoCodePatches = []codePatch{
 	// The connection that a later request makes fails with that request alone: its invalidation
 	// handler ends without [self _invalidated], which would have the client activate again.
 	{addr: 0x257384AA8, expect: []uint32{0x143241A2}, words: []uint32{0xD65F03C0}},
+	// AppleArchive aaArchiveFileOutputStreamOpenAt (V68AP / 24B91034): bit 2 of its flags has a
+	// file of an asset extracted into HFS+-style compression (com.apple.decmpfs), which the
+	// kernel refuses with ENOTSUP, and the asset fails: Translate's voices. Always take the way
+	// of a file without the bit: b for tbz w23, #2.
+	{addr: 0x2C4693330, expect: []uint32{0x36100117}, words: []uint32{0x14000008}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1698,7 +1703,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-9\n"    // 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-10\n"   // 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

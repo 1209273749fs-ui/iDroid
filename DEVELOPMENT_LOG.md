@@ -275,6 +275,12 @@
 - **日志**：`translationd`、`mobileassetd`、`nsurlsessiond`、`com.apple.MobileAsset.*` 的错误码与下载进度。
 - **核对**：补丁在真固件缓存副本上成功打入；模拟执行结果见 `HANDOFF.md`；fwprep 测试通过；`proc.cpp`、`locktest.cpp` 语法检查通过，锁测试本身未运行（需设备）。
 
+### 5.19 `v44`（`尚未验证`：语言包解压、原彩）
+- **v43 真机**：亮度可以调节。待机到轻用 1.1–1.9 W，亮屏操作一次采样 6.8 W（`backboardd` 75%、`SpringBoard` 42%）。
+- **语言包**：失败点是朗读语音包解压，不是下载。`STAEAExtractionPlugin` → `AAAssetExtractorWrite` → `aaArchiveFileOutputStreamOpenAt`；其标志第 2 位选择 decmpfs 压缩写法，内核拒绝该属性。补丁把 `tbz w23, #2` 改为无条件跳转，走固件自带的普通写法；代价是占用空间略大。
+- **原彩**：注册表对 Duo 去掉了 `als`，CoreBrightness 收不到光线。接回并加分级保险。安卓侧若没有色温传感器，会按日光 6504 K 上报，原彩就几乎没有变化。
+- **核对**：两处补丁在真固件缓存副本上反汇编正确；fwprep 测试通过；内核改动语法检查通过，未在设备上运行。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）

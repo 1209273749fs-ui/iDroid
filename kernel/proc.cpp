@@ -262,7 +262,7 @@ struct Table {
   std::atomic<pid_t> panel_resume_skip_pid;    // host PID already warming locally (avoid double warm)
   std::atomic<uint32_t> sb_tweak_crashes;  // consecutive startup crashes of tweak-injected SpringBoard
   std::atomic<int64_t> sb_last_exec_ns;    // steady_clock ns of last SpringBoard exec
-  std::atomic<uint32_t> backboardd_crashes;  // 1 once backboardd has crashed in this boot
+  std::atomic<uint32_t> backboardd_crashes;  // how often backboardd has crashed in this boot
   bool sb_culprit_exact;                   // true if sb_culprit came directly from a crash backtrace
   char sb_culprit[256];                    // culprit tweak .dylib name(s) recorded before safe mode
   // The daemons tweaks ask to be loaded into (load_tweak_daemons), each with the times it
@@ -514,15 +514,17 @@ Proc* by_pid(int32_t pid) {
 // Proc::killed_by for a process this kernel's jetsam shed: it says so as it sheds it.
 constexpr int32_t kKilledByJetsam = -1;
 
-// A crash of iPhone Duo's backboardd withdraws the synthetic backlight driver for the rest of
-// the boot (backlight_withdrawn). Not an end that was asked for: SIGTERM, or jetsam's.
+// A crash of iPhone Duo's backboardd withdraws the light sensor for the rest of the boot, and a
+// second one the synthetic backlight driver (light_withdrawn, backlight_withdrawn). Not an end that was asked for: SIGTERM, or jetsam's.
 void note_backboardd_end(const Proc& p, int status) {
   const int sig = status & 0x7f;
   if (!sig || sig == 15 || p.killed_by == kKilledByJetsam || !identity::get().panel2_width ||
       strcmp(p.path, "/usr/libexec/backboardd"))
     return;
-  if (g->backboardd_crashes.exchange(1) == 0)
-    logf("ikernel: backboardd ended by signal %d: the backlight driver is withdrawn", sig);
+  const uint32_t before = g->backboardd_crashes.fetch_add(1);
+  if (before < 2)
+    logf("ikernel: backboardd ended by signal %d: the %s is withdrawn", sig,
+         before ? "backlight driver" : "light sensor");
 }
 
 // Sends SIGKILL to guest `gpid` (host `hpid`) for `sender`, a guest pid (jetsam: shed_picked),
@@ -622,7 +624,7 @@ bool asset_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  for (const char* daemon : {"translationd", "mobileassetd", "nsurlsessiond"})
+  for (const char* daemon : {"translationd", "mobileassetd", "nsurlsessiond", "STExtractionService", "STExtractionService.privileged"})
     if (!strcmp(name, daemon)) return true;
   return !strncmp(name, "com.apple.MobileAsset.", 22);
 }
@@ -2212,7 +2214,7 @@ bool asset_progress_line(const char* text, size_t len) {
   const std::string_view s(text, len);
   if (s.find('@') != s.npos) return false;
   bool subject = false, course = false;
-  for (const char* word : {"ranslat", "obileAsset", "peech", "inguistic"}) subject |= s.find(word) != s.npos;
+  for (const char* word : {"ranslat", "obileAsset", "peech", "inguistic", "xtract", "archiver"}) subject |= s.find(word) != s.npos;
   for (const char* word : {"ail", "rror", "ownload", "nstall", "rogress", "talled", "aiting", "enied"})
     course |= s.find(word) != s.npos;
   return subject && course;
@@ -2253,8 +2255,12 @@ void note_account_errors(const char* text, size_t len) {
   logf("ikernel: asset %s: %s", self().comm, t);
 }
 
-bool backlight_withdrawn() {
+bool light_withdrawn() {
   return identity::get().panel2_width && g->backboardd_crashes.load(std::memory_order_relaxed) != 0;
+}
+
+bool backlight_withdrawn() {
+  return identity::get().panel2_width && g->backboardd_crashes.load(std::memory_order_relaxed) > 1;
 }
 
 bool is_early_shed_idle_daemon(const char* path, const DirtyState& dirty, int64_t now_ns,

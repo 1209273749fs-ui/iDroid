@@ -55,6 +55,8 @@ final class LogShare {
                 text(out, "duo-vision.txt", DuoVisionReport.describe(new File(home, "root")));
                 text(out, "duo-camera.txt", "refreshSetting=" + Gpu.RefreshMode.current(c)
                         + "\n" + CameraLink.diagnostics());
+                text(out, "duo-light.txt", AmbientLight.describe(
+                        (android.hardware.SensorManager) c.getSystemService(Context.SENSOR_SERVICE)));
             }
             for (String name : LOGS) tail(out, name, new File(home, name), LOG_TAIL);
             for (String name : SETTINGS) tail(out, name, new File(home, name), LOG_TAIL);
