@@ -12,6 +12,7 @@ import glob
 import gzip
 import os
 import re
+import subprocess
 import time
 
 HOME = "/data/user/0/dev.idroid.panel/files/duo"
@@ -32,6 +33,15 @@ def read(path):
         return ""
 
 
+def system(name, *args):
+    """What one of Android's own tools says, without Termux's libraries in its way."""
+    try:
+        return subprocess.run(["/system/bin/" + name, *args], env={"PATH": "/system/bin"}, timeout=10,
+                              stdout=subprocess.PIPE, stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.SubprocessError):
+        return ""
+
+
 def write_as_app(path, text):
     """A file of the app's: its owner and its label, which the app must have to read it."""
     with open(path, "w") as f:
@@ -39,20 +49,22 @@ def write_as_app(path, text):
     home = os.stat(HOME)
     os.chown(path, home.st_uid, home.st_gid)
     os.chmod(path, 0o600)
-    try:
-        os.setxattr(path, "security.selinux", os.getxattr(HOME, "security.selinux"))
-    except OSError as e:
-        print(f"（文件标签没有设好：{e}，先继续）")
+    # Termux's Python has no os.setxattr. A file made here has a label the app can read anyway.
+    label = system("ls", "-Zd", HOME).split()
+    if label and label[0].count(":") >= 3:
+        system("chcon", label[0], path)
 
 
 def switch_on():
+    """Adds the options, also where an earlier run stopped halfway; what was there is kept first."""
     if not os.path.exists(KEPT) and not os.path.exists(NEW):
         if os.path.exists(ARGS):
             write_as_app(KEPT, read(ARGS))
         else:
             write_as_app(NEW, "")
-        before = read(ARGS)
-        write_as_app(ARGS, before + ("\n" if before and not before.endswith("\n") else "") + "\n".join(FLAGS) + "\n")
+    before = read(KEPT)
+    write_as_app(ARGS, before + ("\n" if before and not before.endswith("\n") else "") + "\n".join(FLAGS) + "\n")
+    return read(ARGS).endswith("\n".join(FLAGS) + "\n")
 
 
 def switch_off():
@@ -63,6 +75,15 @@ def switch_off():
         if os.path.exists(ARGS):
             os.remove(ARGS)
         os.remove(NEW)
+
+
+def host_logs_frames():
+    """Whether the GPU host that runs now was started with the options."""
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        words = read(f"/proc/{pid}/cmdline").split("\0")
+        if "libgpuhost" in words[0] and FLAGS[0] in words:
+            return True
+    return False
 
 
 def carriers():
@@ -153,11 +174,17 @@ def main():
         print("需要 root：请用给你的整条命令运行。")
     elif not os.path.isdir(HOME):
         print("没有找到 iDroid 的 Duo 文件夹，请截图发给我。")
-    elif "\ngpu-host: frame: " in read(LOG):
+    elif host_logs_frames():
         record()
+    elif read(ARGS).endswith("\n".join(FLAGS) + "\n"):
+        print("记录开关是开着的，但 iDroid 还没有真正重启。请这样做：\n"
+              "  1. 打开小米的 设置 → 应用设置 → 应用管理 → iDroid → 结束运行（强行停止）\n"
+              "  2. 重新打开 iDroid，进桌面后等 2 分钟，先随便滑两下\n"
+              "  3. 回到这里，把同一条命令再运行一次")
+    elif not switch_on():
+        print("记录开关没有写进去，请截图发给我。")
     else:
-        switch_on()
-        print("记录开关已打开。请这样做：\n"
+        print("记录开关已打开（已核对）。请这样做：\n"
               "  1. 把 iDroid 完全关掉，再打开，进桌面后等 2 分钟，先随便滑两下\n"
               "  2. 回到这里，把同一条命令再运行一次")
 
