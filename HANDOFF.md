@@ -129,7 +129,12 @@
   - **已打开**：麦克风、相机总开关、系统音效、剪贴板互传、快捷操作和悬浮按钮、画中画、右缘返回、屏幕固定、划掉任务时停止 iOS、启动卡住时的帮助按钮。除相机与右缘回主屏外，默认都是关的。
   - **故意没开**：界面大小、画质与像素对齐（会破坏原生 3x）；灵动岛（iPhone 14 专用改造）；状态栏、底部留白和导航栏（会缩小画面，未评估 Duo 几何）；安全模式（用 CPU 绘制）；广角镜头（Duo 相机走自己的倍率逻辑）；CarPlay、Sileo（未在 Duo 上评估）。
   - **精简方式**：iPad、Mac、Watch、TV、HomeView 未安装时收进“其他系统”一行，**不删代码**：它们没安装就不运行，不占性能；删掉会让合并上游 `tiann/iDroid` 时大量冲突。
-- **顶层时钟的对比结果（v53，`idroid-gpuclock.txt`，最新，先看这里）**：过程见 [开发日志 5.32](./DEVELOPMENT_LOG.md)。
+- **抬高顶层时钟无效；下一个怀疑是合成程序一帧做得太久（v53，最新，先看这里）**：过程见 [开发日志 5.33](./DEVELOPMENT_LOG.md)，证伪记录见 [#25](./FAILED_ATTEMPTS.md)。
+  - 四段交替对照：71/71/72/73 帧，每帧 GPU 不变，耗电约 +19%，用户体感没有变化。**这条线结束。**
+  - 3↔4 每帧 GPU 约 9.2 ms，若一直不停应有约 108 帧，实际 72 帧，GPU 约三分之一时间空闲。
+  - 重新对齐时间线：3↔4 的主绘制从提交到交换画面中位 9.1–9.6 ms（1↔2 为 6.2–7.3，2↔3 为 6.6–7.0），**超过一拍 8.33 ms**；合成线程（`backboardd` 里交画面的那条）每帧实际只运行约 5.5 ms，几乎不排队等处理器，因此中途在睡眠等待。等什么**未知**。桌面主线程每个迟到帧也要运行约 8 ms。
+  - **下一步**：`probe_v68_wait.py` 用手机自带的 `simpleperf` 记录这三个程序在算什么、睡在哪里，3↔4 与 2↔3 各 10 秒。只读，不换安装包。结果 `idroid-wait.xz` 里是说明文字加原始 `perf.data`，按 `file 名称 字节数` 分段。
+- **顶层时钟的对比结果（v53，`idroid-gpuclock.txt`，“是瓶颈”的推断已被上一条证伪）**：过程见 [开发日志 5.32](./DEVELOPMENT_LOG.md)。
   - 同一次记录里，显卡忙时：iDroid 核心中位 652、**顶层 238（98% 的时间）**；滑小米桌面时核心固定 518、**顶层固定 748**。
   - 差别来自**下限**：小米桌面时 `gpufreq_top/min_freq` 被抬到 748.8 MHz，iDroid 时是 238.74；两者的核心下限都是 518.4。上限和 GPU 热限制都没有动作（`0/16`、`0/18`），不是降温造成的。
   - 控制者是玄戒自家的系统服务（进程名 `vendor.xring.ha…`）：一个进程持有两个时钟的 `min_freq/max_freq`，另一个持有 `userspace/set_freq` 与 `linked_freq_disable`。系统里有 `vendor.xring.hardware.perfflinger`、`vendor.xiaomi.hardware.uniperf`。
@@ -238,7 +243,7 @@
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
 - **下一步待办**：
-  - **首要：看 `probe_v68_topclock.py` 的交替对照结果，决定是请求提升顶层时钟，还是减少资源库的绘制（全屏 RGBA16F 与八分之一缩小两步）。产品代码不锁频。**
+  - **首要：看 `probe_v68_wait.py` 的结果，查清合成程序一帧中途在等什么、桌面主线程在算什么，再定唯一的性能改动。不要再改频率。**
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
   - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，v36 起 guest/camera 源码改动会进包，可以动手接变焦倍率。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
