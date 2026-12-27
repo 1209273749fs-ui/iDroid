@@ -513,6 +513,7 @@ final class CameraLink implements Closeable {
                     if (client.sentDuoInner == null) client.sentDuoInner = duoInner;
                 }
                 final int altSoftwareRotation = altDegrees;
+                final int openedDegrees = degrees;
                 Integer rotation = duo ? null : scalerRotation(info, degrees);
                 int softwareRotation = rotation != null && rotation != CaptureRequest.SCALER_ROTATE_AND_CROP_NONE
                         ? 0 : degrees;
@@ -531,7 +532,7 @@ final class CameraLink implements Closeable {
                             return;
                         }
                         camera = device;
-                        client.rotation = degrees;
+                        client.rotation = openedDegrees;
                         cameraInfo = info;
                         activeSource = source;
                         Float minFocus = info.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE);
