@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v40`）
+## 3. 全版本迭代总表（`v1` → `v41`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -76,10 +76,11 @@
 | **v38** | `bd592eea` | [52024667238](https://github.com/1209273749fs-ui/iDroid/actions/runs/52024667238) | 单变量帧率修复：Duo 的 `CA_HEARTBEAT_RATE` 改为刷新率的 2 倍（`kernel/heartbeat.h`），解除“永远只跑一半帧率”。原生 3x、GPU、缓存均未动 | **真机已测（带背夹）：流畅度提升十分明显，发热与耗电也有改善，方向坐实**。中位 48.5 帧、最高 120 帧。真固件反汇编与 v31/v32 两组实测吻合，`displayrefreshtest` 与刷新率字典测试通过。CI 成功，`iDroid-v38-bd592eea.apk`（SHA-256 `e82af649048bba48398b62d941083b3690f7602e2e6bf1f3844fbe598bc20e57`）已发布，签名同 v37，功能文件只有 `libikernel.so` 不同 |
 | **v39** | `15188cc0` | [52028901728](https://github.com/1209273749fs-ui/iDroid/actions/runs/52028901728) | 单变量性能修复：Duo 在屏幕上且可用内存 ≥900 MB 时，不再因安卓 swap 占用高而清理空闲后台服务（`hold_daemons_on_screen`）。另加只读诊断：记录 iOS 写给显示服务的属性名与数值，用来接通亮度滑块 | **真机已测：清理次数 167→0，但没治好 `launchd` 空转与语言包卡住**。`locktest` 在 ARM64 模拟器通过。CI 成功，`iDroid-v39-15188cc0.apk`（SHA-256 `91fbb2f293f631db381a8d4dea7b48d9a7cf4d1dc60d060d51a10e5750a737ff`）已发布，签名同 v38，功能文件只有 `libikernel.so` 不同 |
 | **v40** | `03c0ea3e`（代码 `d6e7574a`） | [52032893455](https://github.com/1209273749fs-ui/iDroid/actions/runs/52032893455)，APK SHA-256 `c647ea14…66ccefd`，签名同 v39，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
+| **v41** | 待填 | 待填 | 只改一处：设置里的“使用客体系统亮度”开关原来只对 `Device.PHONE` 显示，Duo 看不到，v40 的亮度因此无法打开；改用 `current.phone()`。内核与 v40 相同 | **`尚未验证`** |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码 `v40` 尚未真机验证，真机基线为 `v39`）
+## 4. 当前功能与性能状态快照（代码 `v41` 尚未真机验证，真机基线为 `v39`）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -174,7 +175,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v40`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v41`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

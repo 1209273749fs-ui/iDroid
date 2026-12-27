@@ -1592,7 +1592,7 @@ public final class SettingsActivity extends Activity {
         bar.bottomMargin = dp(12);
         brightnessBlock.addView(brightness, bar);
         ui.addGroupItem(g, brightnessBlock);
-        if (current == Device.PHONE) {
+        if (current.phone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             ui.switchRow(g, getString(R.string.panel_guest), getString(R.string.panel_guest_detail),
                     prefs.getBoolean(WindowBrightness.GUEST, false),

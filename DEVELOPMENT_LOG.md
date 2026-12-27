@@ -257,6 +257,11 @@
 - **风险**：背光设备若让 `backboardd` 卡住而不是崩溃，保险要等看门狗结束它才生效，开机会变慢。
 - **检查**：`locktest`（ARM64 模拟器）和 `tools/fwprep` 全部测试通过，三个改动的内核文件编译无警告。
 
+### 5.16 `v41`（`尚未验证`：Duo 显示“使用客体系统亮度”开关）
+- **问题**：v40 接通了亮度，但 App 里的开关在 Duo 上被隐藏，用户无法打开。`WindowBrightness.apply` 本身已支持 Duo。
+- **改动**：`SettingsActivity` 该行条件由 `current == Device.PHONE` 改为 `current.phone()`。
+- **教训**：让用户操作某个设置前，先核对它在 Duo 上是否显示。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
