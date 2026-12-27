@@ -76,6 +76,63 @@ def clocks():
     return now
 
 
+SYSTEM = re.compile(r"StatusBar|NavigationBar|Gesture|ScreenDecor|RoundedCorner|Wallpaper|InputMethod|Dim|Blur|"
+                    r"Display|Background|com\.android\.|com\.miui\.|com\.xiaomi\.|miui\.|idroid", re.I)
+
+
+def layer_name(line):
+    """A layer's name, where it is iDroid's or the system's; another app's stays out of the report."""
+    m = re.search(r"0x[0-9a-f]+\s*\((.*)\)\s*$", line)
+    name = m.group(1) if m else ""
+    return name[:110] if SYSTEM.search(name) else "(another app's layer)"
+
+
+def forced(lines):
+    """Who has the GPU compose the panel: each layer that is forced to or blurs, and iDroid's in full."""
+    out = ["-- layers that are forced, blur or have corners"]
+    ours = []
+    starts = [i for i, l in enumerate(lines) if re.search(r"(Output Layer|LayerFE) 0x", l)]
+    for n, i in enumerate(starts):
+        block = lines[i:min(starts[n + 1] if n + 1 < len(starts) else i + 45, i + 45)]
+        text = " ".join(block[1:])
+        name, kind = layer_name(block[0]), "out" if "Output Layer" in block[0] else "app"
+        why = []
+        if "forceClientComposition=true" in text:
+            why.append("forced")
+        blur = re.search(r"backgroundBlurRadius=([1-9]\d*)", text)
+        if blur:
+            why.append("blur " + blur.group(1))
+        if re.search(r"blurRegions?=\[?[^\]\s]", text):
+            why.append("blur regions")
+        if why and len(out) < 40:
+            out.append(f"{kind} {name}: {', '.join(why)}")
+        if "idroid" in name.lower() and len(ours) < 90:
+            ours += ["", kind + " " + name] + ["    " + x.strip()[:240] for x in block[1:] if x.strip()][:30]
+    out += ["-- iDroid's layers in full"] + ours + ["-- other places that may say why"]
+    word = re.compile(r"cornerRadius|roundedCorner|shadowRadius|colorTransform|disableHWC|DisableHWC|"
+                      r"clientCompositionForced|forceClient|h/w composer|GPU.?composition", re.I)
+    more = 0
+    for i, line in enumerate(lines):
+        near = " ".join(lines[max(0, i - 6):i + 1])
+        if word.search(line) and ("idroid" in near.lower() or re.search(r"disableHWC|h/w composer", line, re.I)):
+            out.append(line.strip()[:240])
+            more += 1
+            if more >= 30:
+                break
+    return out
+
+
+def overlays_off():
+    """SurfaceFlinger's own answer whether the developer option turned hardware overlays off (it only reads)."""
+    try:
+        said = subprocess.run(["/system/bin/service", "call", "SurfaceFlinger", "1010"], timeout=5,
+                              env={"PATH": "/system/bin"}, stdout=subprocess.PIPE,
+                              stderr=subprocess.DEVNULL).stdout.decode("utf-8", "replace")
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return [f"overlay switch: {e}"]
+    return ["overlay switch (the fifth number is 1 where overlays are off): " + " ".join(said.split())[:200]]
+
+
 def composition():
     """The composer's lines for iDroid's layers alone, and how many layers go each way."""
     env = {"PATH": "/system/bin:/system/xbin"}
@@ -107,7 +164,7 @@ def composition():
             out.append(line.strip()[:200])
         if len(out) >= 52:
             break
-    return out
+    return out + overlays_off() + forced(lines)
 
 
 def main():

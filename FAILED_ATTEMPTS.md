@@ -156,4 +156,8 @@
 
 ## 22. 只换画面缓冲来取消整屏重画（v47 不够）
 
-- `COMPOSER_OVERLAY` 已生效，内屏仍为 `forceClientComposition=true`。很可能是外屏残留的颜色矩阵触发了 `ColorTransform.java` 的 1 像素圆角（v48 验证中）。缓冲改动保留，不要因此退回线性缓冲。
+- `COMPOSER_OVERLAY` 已生效，内屏仍为 `forceClientComposition=true`。曾怀疑外屏残留的颜色矩阵触发了 `ColorTransform.java` 的圆角，已由 v49 证伪（见 #23）。缓冲改动保留，不要因此退回线性缓冲。
+
+## 23. 把两块屏的颜色矩阵分开来取消整屏重画（v49 证伪）
+
+- 内屏颜色全场为 `plain`，仍为 `forceClientComposition=true`，用户感觉同样卡。改动本身正确，保留；强制者另有其人，先用加强后的 `probe_v68_frames.py` 找出图层，不要再猜。

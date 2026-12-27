@@ -2291,8 +2291,9 @@ void log_line(const char* what, const char* text, size_t len) {
 
 void note_account_errors(const char* text, size_t len) {
   if (colour_daemon(self().path)) {
-    // The line starts with a time and thread that differ each time: compare what follows.
-    const size_t head = std::min<size_t>(len, 60);
+    // A line that starts with a time and thread differs each time: compare what follows. A bare
+    // one is compared whole, or every short line would count as the same.
+    const size_t head = len > 60 && text[0] == '2' && text[1] == '0' ? 60 : 0;
     static std::atomic<int> lines{0};
     if (colour_line(text, len) && !said_enough(text + head, len - head, 12) &&
         lines.fetch_add(1, std::memory_order_relaxed) < 300)
