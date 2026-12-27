@@ -103,7 +103,7 @@
 - **外部实证教训（`zygame/iDroid_o3` `O3 1518/1519` 提交 `1f9b301`）**：若不区分查询类/设置类指令、盲目对全部 18 条厂商指令统一返回 `status=0` 且 `0` 字节返回负载，`bluetoothd` 在解析期望的返回结构体字节长度时会触发断言 `BRK` 陷阱连续崩溃（实测 15 次崩溃）。
 - **结论 / 禁令**：
   - **禁止**对未知 Duo 厂商 HCI 指令一刀切回复 `status=0` + `0` 字节；
-  - 正确路线：先通过 `tools/xring-ksu-module/probe_v68_bt_opcodes.py` 反汇编真机 `/usr/sbin/bluetoothd` 查清 `0xfd73` 及相关查询指令的精确期望返回长度，只对实证必需的指令按准确字节数回复。
+  - 正确路线：先通过 `tools/xring-ksu-module/archive/probe_v68_bt_opcodes.py` 反汇编真机 `/usr/sbin/bluetoothd` 查清 `0xfd73` 及相关查询指令的精确期望返回长度，只对实证必需的指令按准确字节数回复。
 
 ---
 
