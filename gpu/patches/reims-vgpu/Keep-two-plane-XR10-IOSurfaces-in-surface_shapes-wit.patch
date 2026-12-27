@@ -11,8 +11,8 @@ Subject: [PATCH] Keep two-plane XR10 IOSurfaces in surface_shapes with
  .../src/graphics/decode/surface_cache.rs      |  45 +-
  .../graphics/decode/surface_cache/exported.rs |   3 +
  .../graphics/decode/surface_cache/shapes.rs   | 446 ++++++++++++++++--
- .../src/graphics/decode/surface_shapes.rs     |  25 +-
- 7 files changed, 543 insertions(+), 79 deletions(-)
+ .../src/graphics/decode/surface_shapes.rs     |  27 +-
+ 7 files changed, 545 insertions(+), 79 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
 index 14fa73d77bccbba15968d7d73bf55dd7746d2e71..16463bc9e45b3c65569496e7b3201c722ab22090 100644
@@ -966,7 +966,7 @@ index b5bdb04fc55247ad2fdd1f9ff30268b00f259153..97bdca4e3fa1204364ad4ca6e1115883
              let image = platform
                  .own_texture(
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
-index 7a9565aff331767c9e440cd4f955e1024b6a7468..769083b05c578e8b701bfddcfc263dc7e9b0b61f 100644
+index 7a9565aff331767c9e440cd4f955e1024b6a7468..ea96619b84ab613d6542e6f9c9ccd89e7442f4ab 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
 @@ -298,7 +298,7 @@ impl<P: Platform> GraphicsDecoder<P> {
@@ -1043,3 +1043,19 @@ index 7a9565aff331767c9e440cd4f955e1024b6a7468..769083b05c578e8b701bfddcfc263dc7
                  };
                  let image = shape_image_desc(80, &key);
                  let ask = InPlaceAsk {
+@@ -9272,6 +9289,7 @@ mod tests {
+                     height: 8,
+                     texel_bytes: 4,
+                     storage: true,
++                    second_plane: None,
+                 };
+                 let image = shape_image_desc(80, &key);
+                 let ask = InPlaceAsk {
+@@ -9360,6 +9378,7 @@ mod tests {
+             height: 8,
+             texel_bytes: 4,
+             storage: true,
++            second_plane: None,
+         };
+         let ask = InPlaceAsk {
+             usage: 0x2,
