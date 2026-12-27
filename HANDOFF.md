@@ -76,7 +76,7 @@
 | **v38** | `bd592eea` | [52024667238](https://github.com/1209273749fs-ui/iDroid/actions/runs/52024667238) | 单变量帧率修复：Duo 的 `CA_HEARTBEAT_RATE` 改为刷新率的 2 倍（`kernel/heartbeat.h`），解除“永远只跑一半帧率”。原生 3x、GPU、缓存均未动 | **真机已测（带背夹）：流畅度提升十分明显，发热与耗电也有改善，方向坐实**。中位 48.5 帧、最高 120 帧。真固件反汇编与 v31/v32 两组实测吻合，`displayrefreshtest` 与刷新率字典测试通过。CI 成功，`iDroid-v38-bd592eea.apk`（SHA-256 `e82af649048bba48398b62d941083b3690f7602e2e6bf1f3844fbe598bc20e57`）已发布，签名同 v37，功能文件只有 `libikernel.so` 不同 |
 | **v39** | `15188cc0` | [52028901728](https://github.com/1209273749fs-ui/iDroid/actions/runs/52028901728) | 单变量性能修复：Duo 在屏幕上且可用内存 ≥900 MB 时，不再因安卓 swap 占用高而清理空闲后台服务（`hold_daemons_on_screen`）。另加只读诊断：记录 iOS 写给显示服务的属性名与数值，用来接通亮度滑块 | **真机已测：清理次数 167→0，但没治好 `launchd` 空转与语言包卡住**。`locktest` 在 ARM64 模拟器通过。CI 成功，`iDroid-v39-15188cc0.apk`（SHA-256 `91fbb2f293f631db381a8d4dea7b48d9a7cf4d1dc60d060d51a10e5750a737ff`）已发布，签名同 v38，功能文件只有 `libikernel.so` 不同 |
 | **v40** | `03c0ea3e`（代码 `d6e7574a`） | [52032893455](https://github.com/1209273749fs-ui/iDroid/actions/runs/52032893455)，APK SHA-256 `c647ea14…66ccefd`，签名同 v39，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
-| **v41** | 待填 | 待填 | 只改一处：设置里的“使用客体系统亮度”开关原来只对 `Device.PHONE` 显示，Duo 看不到，v40 的亮度因此无法打开；改用 `current.phone()`。内核与 v40 相同 | **`尚未验证`** |
+| **v41** | `21592619` | [52033688281](https://github.com/1209273749fs-ui/iDroid/actions/runs/52033688281)，APK SHA-256 `812da970…4de9da4`，签名同 v40，与 v40 相比只有 `classes.dex` 有功能变化 | 只改一处：设置里的“使用客体系统亮度”开关原来只对 `Device.PHONE` 显示，Duo 看不到，v40 的亮度因此无法打开；改用 `current.phone()`。内核与 v40 相同 | **`尚未验证`** |
 
 ---
 
