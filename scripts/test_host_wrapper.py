@@ -62,6 +62,7 @@ EXPECTED_HOST_ORDER = [
     "gpulocktest",
     "frametracetest",
     "framepacetest",
+    "hingetest",
     "swapimagestest",
     "peerwatchtest",
     "keventidletest",

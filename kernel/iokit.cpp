@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "hinge.h"
 #include "identity.h"
 #include "iokit.h"
 
@@ -4513,9 +4514,20 @@ static void device_state_from_hinge(double degrees, uint64_t time_ns) {
   send_device_state(time_ns);
 }
 
-static void hinge_from_host(HidService& d, double degrees, uint64_t time_ns) {
-  static double last_degrees = 0.0;
-  static uint64_t last_ns = 0;
+static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns) {
+  static Hinge hinge;
+  const auto [degrees, velocity] = hinge.read(host_degrees, time_ns);
+  // What the host's sensor says, where it changed, once in five seconds at the most.
+  static double least = 360, most = -1;
+  static uint64_t said_ns = 0;
+  static int ranges = 0;
+  least = std::min(least, host_degrees), most = std::max(most, host_degrees);
+  if (const uint64_t now = now_ns(); now - said_ns >= 5000000000ull && most - least >= 1 && ranges < 60) {
+    ++ranges;
+    said_ns = now;
+    logf("hid: the host's hinge ran from %.1f to %.1f deg; iOS is told %.1f", least, most, degrees);
+    least = most = host_degrees;
+  }
   decltype(LatestHinge::q) q{};
   q.h.timestamp = mach_time_of(d.input_time, time_ns);
   q.h.sender = g_nodes[d.node].id;
@@ -4534,9 +4546,7 @@ static void hinge_from_host(HidService& d, double degrees, uint64_t time_ns) {
   q.usage = 0x80;
   q.length = sizeof q.unknown + sizeof q.progress + sizeof q.flags;
   q.progress = static_cast<float>(std::clamp(degrees / 180.0, 0.0, 1.0));
-  if (last_ns && time_ns > last_ns) q.e.velocity = (degrees - last_degrees) * 1e9 / (time_ns - last_ns);
-  last_degrees = degrees;
-  last_ns = time_ns;
+  q.e.velocity = velocity;
   if (g_latest_hinge) {
     shm::Hold hold(g_latest_hinge->lock);
     g_latest_hinge->q = q;
@@ -4827,6 +4837,8 @@ void show_colour() {
   hostlink::color_matrix(m);
 }
 
+std::atomic<unsigned> g_outer_swaps{0};  // of the outer display while the inner one is shown
+
 void note_swap_rhythm() {
   static std::mutex lock;
   static uint64_t last_ns, moving_ns;
@@ -4856,6 +4868,11 @@ void note_swap_rhythm() {
              ms(k.swapper.ready, k.swapper.n), k.swapper.n, ms(k.home.ran, k.home.n),
              ms(k.home.ready, k.home.n), k.home.n);
       }
+    static unsigned outer_before = 0;
+    const unsigned outer = g_outer_swaps.load(std::memory_order_relaxed);
+    if (outer != outer_before && lines <= 300)
+      logf("ikernel: the outer display drew %u frames meanwhile, which nothing shows", outer - outer_before);
+    outer_before = outer;
     timing.clear();
     count = halfway = worst_us = stalls = stall_us = 0;
     moving_ns = 0;
@@ -6997,7 +7014,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         } else if (selector == 12 && !scalars.empty()) {  // RequestPowerChange(on)
           const bool on = scalars[0] != 0;
           static std::atomic<int> pwr_logs{0};
-          if (pwr_logs.fetch_add(1, std::memory_order_relaxed) < 20) {
+          if (pwr_logs.fetch_add(1, std::memory_order_relaxed) < 120) {
             const Value* uuid = g_nodes[cn.node].props.get("IOMFBUUID");
             logf("iokit: RequestPowerChange display=%d on=%d shown=%d hinged=%d uuid=%s",
                  display, on ? 1 : 0,
@@ -7185,8 +7202,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           // while unfolded, without changing the active display or touch routing.
           if (display == 0 && g_displays && g_displays->shown.load(std::memory_order_acquire) == 1 &&
               g_displays->on[0].load(std::memory_order_acquire)) {
-            static std::atomic<unsigned> outer_swaps{0};
-            unsigned n = outer_swaps.fetch_add(1, std::memory_order_relaxed) + 1;
+            unsigned n = g_outer_swaps.fetch_add(1, std::memory_order_relaxed) + 1;
             if (n <= 4 || (n <= 65536 && (n & (n - 1)) == 0))
               logf("iokit: outer SwapEnd while inner shown count=%u surface=%u layers=%zu",
                    n, swap.surface, swap.layers.size());
