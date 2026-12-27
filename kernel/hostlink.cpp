@@ -1305,6 +1305,8 @@ void* audio_main(void* arg) {
   if (g_port > 0) start_tcp();
   uint32_t format[4] = {};      // the driver's first record; format[0] == 0: not seen yet
   size_t may_lag = 0;           // bytes a client may be behind before it loses cycles (200 ms)
+  uint64_t sounded_at = 0;  // now_ms of the last record that was not silence
+  int sounds = 0;
   int client = -1;
   std::vector<uint8_t> out;     // what the client's socket has not taken yet
   std::vector<uint8_t> record(1 << 16);
@@ -1383,8 +1385,18 @@ void* audio_main(void* arg) {
         queue_format();
         may_lag = static_cast<size_t>(f[1]) * f[2] * (f[3] / 8) / 5;
         logf("ikernel: speaker: %u Hz, %u channels, %u bits", f[1], f[2], f[3]);
-      } else if (client >= 0 && out.size() <= may_lag) {
-        out.insert(out.end(), record.data(), record.data() + r);
+      } else {
+        // iPhone Duo, for the log: when sound, not silence, comes from iOS after a pause.
+        if (identity::get().panel2_width &&
+            std::any_of(record.data(), record.data() + r, [](uint8_t b) { return b != 0; })) {
+          const uint64_t now = now_ms();
+          if (now - sounded_at > 2000 && sounds < 60) {
+            ++sounds;
+            logf("ikernel: speaker: sound begins (the app %s)", client >= 0 ? "listens" : "is not connected");
+          }
+          sounded_at = now;
+        }
+        if (client >= 0 && out.size() <= may_lag) out.insert(out.end(), record.data(), record.data() + r);
       }
     }
   }

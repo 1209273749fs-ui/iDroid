@@ -635,7 +635,7 @@ bool speech_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  return !strcmp(name, "sirittsd") || !strcmp(name, "SequoiaTranslate");
+  return !strcmp(name, "sirittsd") || !strcmp(name, "SequoiaTranslator");
 }
 
 // CoreBrightness runs in backboardd, on iPhone Duo: what it decides of True Tone.
