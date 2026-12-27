@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v61`）
+## 3. 全版本迭代总表（`v1` → `v62`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -96,11 +96,12 @@
 | **v58** | `1e775b84` | [52095158224](https://github.com/1209273749fs-ui/iDroid/actions/runs/52095158224)，APK SHA-256 `d153b1ad…e66a0fe2`，签名同 v57，变化只在两个 `libreims_vgpu*.so` | **只加显卡记录**：`m2v-shadows`、`m2v-costs`。**没有发给用户**，内容全部并入 v59，直接测 v59 |
 | **v59** | `61deb967` | [52096237996](https://github.com/1209273749fs-ui/iDroid/actions/runs/52096237996)，APK SHA-256 `020f217b…b1b4b153`，签名同 v57、v58，相对 v58 功能变化只在 `libikernel.so`，已发给用户 | 性能单变量：**铰链角度修正**（`kernel/hinge.h`）。平放的 177 度报成 180 度，转动速度按 100 毫秒平均，避免 iOS 误以为正在折叠而点亮看不见的外屏。含 v58 的显卡记录。`尚未验证` |
 | **v60** | `8f277d5d` | [52101205405](https://github.com/1209273749fs-ui/iDroid/actions/runs/52101205405)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v60/iDroid-v60-8f277d5d.apk)，SHA-256 `7966a2a0…a3642b32`，签名同 v59 | 苹果账号网络前置修复 [#4766](https://github.com/tiann/iDroid/pull/4766)，增加 iOS 路径 DNS 实测和本地账号错误码摘要。包含 v59，未变动 GPU、铰链或运行时缓存版本。真机网络四项通过，未点登录时已有账号服务错误。登录、退出**尚未验证** |
-| **v61** | `3fddffc1` | [52103834406](https://github.com/1209273749fs-ui/iDroid/actions/runs/52103834406)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v61/iDroid-v61-3fddffc1.apk)，SHA-256 `1abd4459…bc6a44c9`，签名同 v60 | 移植 [#4767](https://github.com/tiann/iDroid/pull/4767)，补 iCloud 文件服务间传递当前用户信息和按条件查找用户。面板可对比同一次启动中首次检查后新见的账号错误码。无外部插件。登录、同步及真机稳定性**尚未验证** |
+| **v61** | `3fddffc1` | [52103834406](https://github.com/1209273749fs-ui/iDroid/actions/runs/52103834406)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v61/iDroid-v61-3fddffc1.apk)，SHA-256 `1abd4459…bc6a44c9`，签名同 v60 | 移植 [#4767](https://github.com/tiann/iDroid/pull/4767)，补 iCloud 文件服务间传递当前用户信息和按条件查找用户。面板可对比同一次启动中首次检查后新见的账号错误码。无外部插件。真机第二次检查未见新增错误种类。登录、同步及真机稳定性**尚未验证** |
+| **v62** | 内核 `570cae5` | 待构建 | [#4815](https://github.com/tiann/iDroid/pull/4815) 补齐接收方线程使用当前用户信息的逻辑，线程复用时清理。真机启动、登录、iCloud 同步**尚未验证** |
 
 ---
 
-## 4. 当前功能与性能状态快照（v61 待真机验证，v60 已测网络及铰链）
+## 4. 当前功能与性能状态快照（v62 待真机验证，v61 已测诊断对比，v60 已测网络及铰链）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -312,18 +313,22 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v61 苹果账号，当前优先**。用户确认没装过 iAuth。2026-12-27 10:01 的截图是更早的尝试，显示“验证失败 / 发生未知错误”，版本未确认。当天 20:34 导出的两段日志没有能对应 10:01 的记录。晚上的 v60 只测网络，未点登录。不能以晚间的后台错误解释早上的弹窗，也不能把未安装插件判为原因。
+- **v62 苹果账号，当前优先**。基于 v61 的进程间传递修复，移植 [#4815](https://github.com/tiann/iDroid/pull/4815)（`4757d06ea538d9f2e3ac541f6b9130d6340f5bc0`，本分支 `570cae5`）。v61 已能传递 Mach voucher，但收到后设置当前线程时仍会忽略它。v62 在查询本线程当前用户时优先使用该线程已采用的上下文。明确按进程查询时仍按进程返回。工作线程接下一项工作前清除旧上下文，退出时释放引用。沿用本分支的 CPU 和锁处理，保留既有测试。只改本地系统语义，不改变 Apple 设备身份，不引入登录插件，不停用定位。
+  - **本地检查**。ARM64 QEMU 中新增的 13 项线程 voucher 消息检查、16 项线程接口检查通过。直接单跑线程复用、线程退出两项通过。完整 threadinfotest 直接运行 290 过、两项虚拟内存拷贝失败，沿用 v60 的临时本进程拷贝替身后 292 项通过。临时集成测试通过实际系统调用检查 GET、INFO(0)、指定用户、进程用户不变、无效请求和清除后回退。完整 workqtest 在早于新增用例的文件锁测试失败，QEMU 对 clone(CLONE_PARENT_SETTID) 返回 EINVAL，脱离项目的最小程序也复现。替身和临时程序均不入包。未运行 iOS 内 tests/guest/persona.c。
+  - **下一步**。确认全新启动后桌面、文件和设置能正常打开和切换。无需反复提交密码。v61 后台错误没有证据指向线程问题，不能把线程兼容性修复当成已解决“验证失败”。若后续恰好遇到失败，先看同一轮已记录首次检查的诊断页有无新增种类，尤其留意有无 AuthKit -22410。当前工具会去重，缺少新码不能证明无错误。不要收集账号、密码、验证码或登录后的整包日志。
+- **v61 苹果账号**。用户确认没装过 iAuth。2026-12-27 10:01 的截图是更早的尝试，显示“验证失败 / 发生未知错误”，版本未确认。当天 20:34 导出的两段日志没有能对应 10:01 的记录。晚上的 v60 只测网络，未点登录。不能以晚间的后台错误解释早上的弹窗，也不能把未安装插件判为原因。
   - 参考 [iAuth 兼容性说明](https://github.com/tiann/iauth/blob/main/docs/compatibility.md)，内核提交 `b2e9b56` 在 #4766 基础上移植上游 [#4767](https://github.com/tiann/iDroid/pull/4767)（`ee2d488b6a27ff6a79f3c9e020d213ca6d696ba5`）。接收方要求时，Mach 消息携带已有的用户上下文，验证来源并在异常路径释放引用。按名、ID、类型过滤 persona 查询。适配本分支旧消息结构，保留原有回复端口和通知处理。上游修复的是 bird 与 fileproviderd 对当前用户判断不一致，可能拖住账号通知。v60 未复现这种卡死，不能宣称解决了登录验证。
   - **本地检查**。ARM64 QEMU 完整 msgtest 870 项（含新增 16 项）、psettest 59 项通过。临时 ARM64 双任务测试 7 项通过（复制、转移、不接收、退出后引用），临时主机环境单独检查用户查询过滤 12 项通过，未运行真机 tests/guest/persona.c。Java 测试通过。用 v60 20:34 日志离线重放，新增识别 AuthKit -7097、CryptoTokenKit -2 和 NSOSStatus -26276，共 12 种，重复读取无新增。测试和用户日志不入包。
   - **已下载核验 v61**。CI、发布均成功。APK 完整性与签名校验通过，包名 dev.idroid.panel，versionCode 1762 → 1766，assets/revision.txt 与构建提交一致。可覆盖升级，Android 版本名沿用 0.0-unknown，以安装包文件名和提交为准。原生库仅 libikernel.so 变化，GPU 文件与 v60 一致。classes.dex 已包含 AccountReport$Comparison。
-  - **下一步**。覆盖安装后完整启动 iOS，打开 Android 面板“反馈与诊断 → 苹果账号诊断”记下首次检查。保持同一次启动，在 iOS 打开“文件”及设置的 Apple 账户页面，不用输入密码。回面板看顶部新增项。仅在内存保留首次检查的已知码，换启动或应用进程会重置。读取上限为最新日志末尾 2 MB。新增可能来自后台，重复码会去重，不得当作登录结果。只需诊断页截图，无需提供凭证、验证码或登录后的原始日志。若遇回归，使用更高 versionCode 构建回退包，旧 APK 可能被 Android 拒绝降级。不要卸载或清数据。
+  - **真机 2026-12-27 20:58**。用户提供诊断截图。面板显示“与首次检查相比，未看到新增错误码”，当前 10 种均在 v60 未登录测试中出现过。与 v60 离线重放的 12 种相比，此图没看到 CryptoTokenKit -2 和 NSOSStatus -26276。窗口和时机不同，不能据此说修复了两种错误。没有 AuthKit -22410。截图本身无法确认操作顺序、登录结果或文件同步。内核按进程对同一错误去重，面板再按种类去重，且只读末尾 2 MB。
+  - **诊断方法**。覆盖安装后完整启动 iOS，打开 Android 面板“反馈与诊断 → 苹果账号诊断”记下首次检查。保持同一次启动，在 iOS 打开“文件”及设置的 Apple 账户页面，不用输入密码。回面板看顶部新增项。仅在内存保留首次检查的已知码，换启动或应用进程会重置。读取上限为最新日志末尾 2 MB。新增可能来自后台，重复码会去重，不得当作登录结果。只需诊断页截图，无需提供凭证、验证码或登录后的原始日志。若遇回归，使用更高 versionCode 构建回退包，旧 APK 可能被 Android 拒绝降级。不要卸载或清数据。
 - **v60 苹果账号网络**：v59 已有按需账号服务和错误码记录，缺上游 #4766。移植 `ca2915208c09509a937cadf853dd00339ddb4754`，让有路由的 en0 发布 SystemConfig/DNSAgent，断网时不发布。实际解析仍经 idroid-dns。解决 AuthKit 可能误报离线的问题，不等同于登录成功，也不证明 v41 的报错由 DNS 引起。
   - **本轮测试**：Android 网络发布测试 12 项、Java 5 项、fwprep 两组 16 项通过。ARM64 交叉编译通过。云端 QEMU 缺 process_vm_readv/writev，以临时测试替身模拟同进程拷贝，ARM64 专项 56 条 NECP 检查通过。另在 x86 主机用临时时钟、同进程拷贝替身对比 v59/v60，两版完整 socktest 均有 CarPlay scoped ephemeral bind 失败，跟踪见 SO_ATTACH_FILTER 被环境拒绝 EPERM。替身只在 /tmp，未打包。CI、APK 完整性和签名通过。真机网络结果见下文。见开发日志 5.42。
   - **v60 真机 2026-12-27 20:34:47（GMT+9，8f277d5d）**：用户截图 Android 互联网已验证、VPN 和私人 DNS 关闭；iOS en0 IPv4、example.com DNS、HTTPS、网络路径 DNS 四项通过。早先提示“未测试”不表示失败。当前 ikernel.log 首次 RequestPowerChange 前已有 AKAuthenticationError -7097、Anisette -8025、ADI -45059、MobileActivation -1 等，后续还有 Anisette -8004/-8007、ADI -43004。未见 v41 的 -22410。以本版 AccountReport 离线重放可得 9 种已知码，未显示 -7097 等未列入清单的码。用户已确认此次未尝试登录，勿推断密码错误、服务器拒绝或登录成功。appleaccountd 被回收一次，bird 正常空闲退出，未见 fmflocatord 风暴。
   - **下一步**：保留本次后台错误作为基线。先区分启动即有的错误与交互后新增的错误。同次启动同进程重复码会去重，单凭缺少新码不能判断成功。不收账号、验证码、凭证或登录后的完整日志，不要求重复提交密码。尚无依据因本次结果停用后台定位。
   - **v60 其他观察**：平放 177–179° 均报 180°，外屏开/关各 1 次，未显示的外屏绘制两次记录共 6 帧，没复现 v57 的大量重绘。未确认折叠切换。chronod 断点 1 次，vkCreateGraphicsPipelines signal 11 共 6 次，无 VK_ERROR_DEVICE_LOST。25 个活跃窗口峰值 98.02 fps，第二段 62 秒呈现计数未增加，不能据此评估持续滑动表现。
   - **官网复核**：[iAuth 中文站](https://iauth.cc/zh/) 指向 tiann/iauth，页面版本 0.6.0，提示依赖三项修复。[故障说明](https://iauth.cc/zh/troubleshooting/#sign-out) 明确指向 #4766。另据 [兼容性文档](https://github.com/tiann/iauth/blob/main/docs/compatibility.md) 可查 #4767、#4768。官网列出的 iOS 27.2.1 不能当作 iPhone19,4 / 24B91034 实测，第三方宣称的登录效果及隐私未经本项目独立验证。
-  - **后续依赖**：v61 已移植 #4767。#4815 涉及线程上下文和信号处理，与分支有冲突，待单独评估。#4768 针对登录后 fmflocatord 频繁续期，未复现前不禁用定位服务。本版未引入第三方登录插件，不修改激活或设备身份。
+  - **后续依赖**：v61 已移植 #4767，v62 已移植 #4815。#4768 针对登录后 fmflocatord 频繁续期，未复现前不禁用定位服务。本版未引入第三方登录插件，不修改激活或设备身份。
 - **苹果账号登录（v41 有设备身份相关错误，根因未确认，本仓库内不做绕过；外部独立插件见下一条）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。错误域提示设备激活或身份服务异常，不能据此单独定因，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
 - **苹果账号外部参考（用户 2026-12-27 提供，请 Astra、反重力独立判断）**：
   - 用户原意：这两个项目不是被禁止的，希望参考；用户的目标仍是能登录苹果账号。
@@ -392,7 +397,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v61`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v62`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。
