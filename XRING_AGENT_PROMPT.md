@@ -11,4 +11,5 @@
 3. 保留原生 3x（内 2007×2853，外 1398×2034）、H19、自动刷新和用户显式设置。禁止 2x、固定 60 Hz、单改 panels2、关闭温控、锁频、uclamp.min、运行期 drop_caches、PanVK、盲回蓝牙成功、发布 KernelSU 模块 ZIP。不要无故清缓存或改 RUNTIME_VERSION。
 4. 先查实际打包路径，尤其是预编译的 iOS 相机组件，不能只改 guest 源码就声称生效。Go 测试在 tools/fwprep 用 ./with-apfs.sh test。GPU 修改按交接档案导出补丁并核对 matches。诊断脚本须先 py_compile，通过后提供完整提交 SHA 的 raw 链接，Termux 普通用户下载，再用 su -mm -c 执行。未经我要求不要读取私人内容。
 5. 每轮同步交接档案的版本表、现状和待办，失败方案写入 FAILED_ATTEMPTS.md。新 APK 才递增 XRING_VERSION。按仓库规范 git commit -s 并推送工作分支，用 gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring 触发。核对构建 SHA，用单次 gh run view 查状态，禁用 gh run watch。检查签名、发布资产和直链后再给我下载地址。
-6. 结束时写清改动、证据、测试结果、尚未验证项、最少真机步骤。额度快用完时优先保存交接记录，列清未提交工作、构建编号和下一步，便于下一位助手继续。不要把构建成功当作真机通过。
+6. 排查时按 DEVELOPMENT_LOG.md 的 2.1 做，并把过程照 5.23 的格式记下来：为什么这样怀疑、还有哪些可能、为什么选这个测试、看到什么算对或算错。证实、推断和未知要分开写，猜错也要保留并更正。判断新版本只用本次开机的 ikernel.log。
+7. 结束时写清改动、证据、测试结果、尚未验证项、最少真机步骤。额度快用完时优先保存交接记录，列清未提交工作、构建编号和下一步，便于下一位助手继续。不要把构建成功当作真机通过。
