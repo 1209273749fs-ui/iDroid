@@ -79,7 +79,7 @@
 | **v41** | `21592619` | [52033688281](https://github.com/1209273749fs-ui/iDroid/actions/runs/52033688281)，APK SHA-256 `812da970…4de9da4`，签名同 v40，与 v40 相比只有 `classes.dex` 有功能变化 | 只改一处：设置里的“使用客体系统亮度”开关原来只对 `Device.PHONE` 显示，Duo 看不到，v40 的亮度因此无法打开；改用 `current.phone()`。内核与 v40 相同 | 真机：开关可见，亮度通路接通，但一拖就全暗（算出的尼特恒为 0）；翻译空转根因已抓到；语言包卡在一半；苹果账号仍失败 |
 | **v42** | `92938848` | [52036189842](https://github.com/1209273749fs-ui/iDroid/actions/runs/52036189842)，APK SHA-256 `5fb7154b…9ae95d9f`，签名同 v41，只有 `libfwprep.so` 有功能变化 | `duo-8` 缓存补丁：① CoreBrightness 亮度倍率初值 0→1；② `AADeviceManager` 不再连接已裁掉的 `audioaccessoryd`，消除翻译与 `launchd` 空转 | 真机：翻译空转消除，停在翻译时 1.0–1.7 W（v41 为 5.6–10.2 W），日志无 `launchd busy`；亮度仍一拖就全暗（补丁位置会被后面的代码覆盖）；语言包仍不动 |
 | **v43** | `62c69c7c` | [52039908949](https://github.com/1209273749fs-ui/iDroid/actions/runs/52039908949)，APK SHA-256 `6e5a309c…81ec3df9`，签名同 v42，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | `duo-9`：① 亮度倍率改在唯一的设置入口 `__DisplaySetBrightnessFactor` 固定为 1，两处创建初值也改；② 语言包相关后台服务的错误码与下载进度写入日志 | 真机：**亮度可以调节了**；原彩开关看不出变化（Duo 没有环境光传感器节点）；语言包仍不动，但日志给出原因：朗读语音包解压失败（`STExtractorError` 6，内层 45） |
-| **v44** | 待填 | 待填 | `duo-10` / 注册表 `duo-12`：① AppleArchive 解压一律写普通文件，不写 decmpfs 压缩；② 接回 `als`，`backboardd` 首次崩溃先撤它，第二次才撤背光；③ 光线、色彩矩阵、解压错误日志 | **`尚未验证`** |
+| **v44** | `85499f19` | [52041881618](https://github.com/1209273749fs-ui/iDroid/actions/runs/52041881618)，APK SHA-256 `f2c50406…0f26a88`，签名同 v43 | `duo-10` / 注册表 `duo-12`：① AppleArchive 解压一律写普通文件，不写 decmpfs 压缩；② 接回 `als`，`backboardd` 首次崩溃先撤它，第二次才撤背光；③ 光线、色彩矩阵、解压错误日志 | **`尚未验证`** |
 
 ---
 
