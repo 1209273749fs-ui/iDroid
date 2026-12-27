@@ -84,7 +84,7 @@
 | **v46** | `19defc86` | [52046550918](https://github.com/1209273749fs-ui/iDroid/actions/runs/52046550918)，APK SHA-256 `61d7b861…451034f1`，签名同 v45 | 补丁 `duo-11` / 裁剪 `p1-2-v40`：① 色温取 TCS3760 的第二个数；② 外屏熄灭时光线与原彩模块不再停；③ 恢复 `modelcatalogd`（按需启动）；④ 朗读查找日志。**没有性能改动**，另附帧耗时脚本 | 色温已读对（灯下 x≈0.46）、传感器不再停，但 iOS 仍没发出新的颜色矩阵；朗读：用户用中文译日语点了喇叭，**没有声音**；10 个滑动窗口为每秒 24–77 帧，**查到安卓每帧多做一次整屏 GPU 合成** |
 | **v47** | `3a80be7e` | [52048297649](https://github.com/1209273749fs-ui/iDroid/actions/runs/52048297649)，APK SHA-256 `44b1fa77…c480c272` | **唯一性能变量**：`gpu/host/display_out.hpp` 恢复上游的 `GPU_SAMPLED + COMPOSER_OVERLAY` 画面缓冲（PanVK 仍用线性），`--display-linear` 可退回；另加原彩判断日志、`Translate` 朗读日志、合成原因探针 | 真机：画面正常、无黑屏；新缓冲已生效，但内屏仍由 GPU 重画（`forceClientComposition=true`），**流畅度目标未达到**；首次收到原彩渐变，但只来自外屏；用户：流畅度没有区别、仍很卡，朗读中译日/中译英都无声 |
 | **v48** | `122e6cfe` | [52051989845](https://github.com/1209273749fs-ui/iDroid/actions/runs/52051989845)，APK SHA-256 `f4b675b0…4ccafb`，签名同 v47，只有 `libikernel.so` 有功能变化 | **唯一性能变量**：两块屏的颜色矩阵分开保存，只用当前显示那块屏的，外屏残留淡色不再触发内屏圆角强制合成；另放宽 `CoreBrightness` 建屏日志。`guest/`、`gpu/`、`fwprep` 未改 | **未在真机安装，直接由 v49 取代**（用户要求只测一个包） |
-| **v49** | `@SHA@` | @RUN@ | v48 的全部改动，唯一性能变量不变（两块屏颜色分开）；另修正翻译 App 程序名使朗读日志生效，新增 `speaker: sound begins` | **`尚未验证`** |
+| **v49** | `66f9f3ec` | [52052875911](https://github.com/1209273749fs-ui/iDroid/actions/runs/52052875911)，APK SHA-256 `60414b0d…fce1ae2c`，签名同 v47，只有 `libikernel.so` 有功能变化 | v48 的全部改动，唯一性能变量不变（两块屏颜色分开）；另修正翻译 App 程序名使朗读日志生效，新增 `speaker: sound begins` | **`尚未验证`** |
 
 ---
 
