@@ -85,7 +85,8 @@ def main():
     if os.geteuid() != 0:
         print("需要 root：请用给你的整条命令运行。")
         return
-    print("准备好：5 秒后开始，请切回 iDroid 桌面，慢慢左右滑 10 秒。", flush=True)
+    print("准备好：5 秒后开始，请切回 iDroid 桌面左右滑。这里只需约 10 秒，"
+          "想测流畅度就继续滑满 30 秒，帧数由 iDroid 自己记在日志里。", flush=True)
     time.sleep(5)
     report = ["iDroid layers probe"]
     for sample in range(2):

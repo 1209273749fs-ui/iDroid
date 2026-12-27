@@ -131,6 +131,8 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a);
 // keeps from the process before it, as XNU keeps a task's. XNU starts such a process's main
 // thread at user-interactive QoS; a daemon's at the legacy class.
 bool spawned_as_app();
+// The host's id of the running guest process whose executable is named `comm`, or 0.
+int32_t host_pid_of(const char* comm);
 // True once exec_image_impl has already registered the launching app's main thread with gpu-host.
 bool frame_thread_sent();
 trap::Sys execve(trap::Ctx& c, const uint64_t* a);

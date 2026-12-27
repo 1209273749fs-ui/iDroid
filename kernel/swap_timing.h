@@ -1,0 +1,91 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <fcntl.h>
+#include <unistd.h>
+
+#include <cstdint>
+#include <cstdio>
+#include <cstdlib>
+
+namespace idroid {
+
+// Where the time of a late frame goes, for the log. The kernel counts for each thread how long it
+// ran and how long it stood ready with no CPU to run on (/proc/TID/schedstat). What neither counts
+// it slept: it waited for the GPU, for another thread, or for the next refresh. Taken at each swap
+// for the thread that gives the swaps and for Home's main thread, that tells work which is too
+// much for the CPU from a CPU that was not given and from a wait for something else.
+class SwapTiming {
+ public:
+  struct Clock {
+    uint64_t ran = 0, ready = 0;  // ns since the thread began
+    bool ok = false;
+  };
+  struct Sum {
+    uint32_t n = 0;  // frames both clocks of the thread are known of
+    uint64_t ran = 0, ready = 0;
+  };
+  struct Kind {  // frames in time, or late ones
+    uint32_t frames = 0;
+    uint64_t gap = 0;
+    Sum swapper, home;
+  };
+
+  static Clock parse(const char* text) {
+    Clock c;
+    char* end = nullptr;
+    c.ran = strtoull(text, &end, 10);
+    if (end == text || *end != ' ') return {};
+    const char* second = end + 1;
+    c.ready = strtoull(second, &end, 10);
+    c.ok = end != second && (*end == ' ' || *end == '\n');
+    return c.ok ? c : Clock{};
+  }
+
+  static Clock read(int32_t tid) {
+    if (tid <= 0) return {};
+    char path[48], text[96];
+    snprintf(path, sizeof path, "/proc/%d/schedstat", tid);
+    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) return {};
+    const ssize_t n = ::read(fd, text, sizeof text - 1);
+    ::close(fd);
+    if (n <= 0) return {};
+    text[n] = 0;
+    return parse(text);
+  }
+
+  // A swap `gap` ns after the one before it. One not `counted` (the first after a rest) only
+  // sets where the next starts.
+  void swap(uint64_t gap, bool counted, bool late, Clock swapper, Clock home) {
+    if (counted) {
+      Kind& k = late ? late_ : in_time_;
+      ++k.frames;
+      k.gap += gap;
+      add(&k.swapper, swapper_, swapper);
+      add(&k.home, home_, home);
+    }
+    swapper_ = swapper;
+    home_ = home;
+  }
+
+  const Kind& late() const { return late_; }
+  const Kind& in_time() const { return in_time_; }
+  void clear() { late_ = in_time_ = {}; }
+
+  static double mean_ms(uint64_t ns, uint32_t n) { return n ? static_cast<double>(ns) / n / 1e6 : 0; }
+
+ private:
+  // A count that went back is another thread's, which took the place of the one before.
+  static void add(Sum* s, const Clock& was, const Clock& is) {
+    if (!was.ok || !is.ok || is.ran < was.ran || is.ready < was.ready) return;
+    ++s->n;
+    s->ran += is.ran - was.ran;
+    s->ready += is.ready - was.ready;
+  }
+
+  Clock swapper_, home_;
+  Kind late_, in_time_;
+};
+
+}  // namespace idroid

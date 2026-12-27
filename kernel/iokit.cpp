@@ -45,6 +45,7 @@
 #include "gen/island_phones.inc"
 #include "gpu.h"
 #include "home_cores.h"
+#include "swap_timing.h"
 #include "hostlink.h"
 #include "iokit_package.h"
 #include "iosurface.h"
@@ -4832,6 +4833,9 @@ void note_swap_rhythm() {
   static uint32_t count, by_beats[5], lines;
   static uint32_t worst_us;
   static bool tinted;
+  static SwapTiming timing;
+  static int32_t home;  // the host's id of Home's main thread, which is its process's
+  static uint64_t home_at;
   const uint64_t now = now_ns();
   const bool tint = g_colour_changed.load(std::memory_order_relaxed);
   std::lock_guard<std::mutex> hold(lock);
@@ -4842,12 +4846,29 @@ void note_swap_rhythm() {
       logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; longest %.1f ms",
            count, moving_ns / 1e9, tinted ? "changed" : "plain", by_beats[0], by_beats[1], by_beats[2],
            by_beats[3], by_beats[4], worst_us / 1e3);
+    if (count >= 60 && lines <= 300)
+      for (const bool late : {true, false}) {
+        const SwapTiming::Kind& k = late ? timing.late() : timing.in_time();
+        const auto ms = SwapTiming::mean_ms;
+        logf("ikernel: swap timing: %u frames %s, %.1f ms each: the compositor ran %.1f ms and stood ready %.1f (%u known), Home ran %.1f ms and stood ready %.1f (%u known)",
+             k.frames, late ? "late" : "in time", ms(k.gap, k.frames), ms(k.swapper.ran, k.swapper.n),
+             ms(k.swapper.ready, k.swapper.n), k.swapper.n, ms(k.home.ran, k.home.n),
+             ms(k.home.ready, k.home.n), k.home.n);
+      }
+    timing.clear();
     count = worst_us = 0;
     moving_ns = 0;
     memset(by_beats, 0, sizeof by_beats);
   }
   tinted = tint;
-  if (!gap || gap > 100000000ull) return;
+  if (!home_at || now - home_at >= 5000000000ull) {
+    home_at = now;
+    home = proc::host_pid_of("SpringBoard");
+  }
+  const bool counted = gap && gap <= 100000000ull;
+  timing.swap(gap, counted, (gap + 4166666) / 8333333 > 1,
+              SwapTiming::read(static_cast<int32_t>(syscall(SYS_gettid))), SwapTiming::read(home));
+  if (!counted) return;
   ++count;
   moving_ns += gap;
   worst_us = std::max(worst_us, static_cast<uint32_t>(gap / 1000));

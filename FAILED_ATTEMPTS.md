@@ -165,3 +165,4 @@
 ## 24. 在 iDroid 自己的图层里找整屏重画的原因（v47 至 v49 方向错误）
 
 - 改缓冲、分开颜色都没有用，因为强制来自盖在上面的第三方悬浮窗（XGesture 的模糊侧边条）。以后遇到 `forceClientComposition=true`，先跑 `probe_v68_layers.py` 看**全部**图层；别的图层也被强制时，不要再改 iDroid。
+- **后续**：在 XGesture 里禁用 iDroid 后已改为硬件合成，但平稳滑动仍约 83–89 fps。不要再把“整屏重画”当作卡顿主因。

@@ -1761,6 +1761,14 @@ bool spawned_as_app() { return g_proc_type == 0x100 || g_proc_type == 0x200; }
 
 bool frame_thread_sent() { return g_frame_thread_sent; }
 
+int32_t host_pid_of(const char* comm) {
+  if (!g) return 0;
+  shm::Hold h(g->lock);
+  for (const Proc& p : g->procs)
+    if (p.used && !p.exited && !strcmp(p.comm, comm)) return p.host_pid;
+  return 0;
+}
+
 bool ending() { return g_ending.load(std::memory_order_acquire) != 0; }
 
 void stay_if_ending() {

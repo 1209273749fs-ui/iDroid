@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v51`）
+## 3. 全版本迭代总表（`v1` → `v52`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -87,10 +87,11 @@
 | **v49** | `66f9f3ec` | [52052875911](https://github.com/1209273749fs-ui/iDroid/actions/runs/52052875911)，APK SHA-256 `60414b0d…fce1ae2c`，签名同 v47，只有 `libikernel.so` 有功能变化 | v48 的全部改动，唯一性能变量不变（两块屏颜色分开）；另修正翻译 App 程序名使朗读日志生效，新增 `speaker: sound begins` | **真机（2026-12-27 12:54–13:00）**：亮度可调；流畅度**没有改善**，内屏仍被强制 GPU 合成，“残留调色”猜测**证伪**；朗读无声，但抓到确切报错 `561145203`；原彩仍无断点 |
 | **v50** | `787348b2` | [52056148193](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056148193)，构建成功 | Duo 的“硬件与权限”页补上麦克风开关（此前只有普通 iPhone 显示）；麦克风接通时记 `microphone: iOS has an audio input`；修正原彩日志丢短句。**没有性能改动** | **未在真机安装，由 v51 取代** |
 | **v51** | `04568a7d` | [52056495739](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056495739)，APK SHA-256 `dda5831a…4cb52f10`，签名同 v49 | v50 全部内容，加“Duo 专用整理”：打开被写死成“仅普通 iPhone”的功能入口，折叠未安装的其他系统（见「Duo 设置整理」）。**没有性能改动** | **真机（2026-12-27 13:49–13:52）**：**翻译朗读出声**（用户确认，麦克风已打开）；流畅度与 v49 同一水平；其他补回的入口未收到反馈 |
+| **v52** | 见发布页 | 构建中 | **只加诊断，没有性能改动**：每 5 秒滑动多记两行 `swap timing`，分别统计准时帧与迟到帧里，iOS 合成线程和桌面主线程“在算 / 等处理器”的时间 | **`尚未验证`** |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码与真机基线均为 `v51`）
+## 4. 当前功能与性能状态快照（代码 `v52` 尚未真机验证，真机基线为 `v51`）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -127,6 +128,11 @@
   - **已打开**：麦克风、相机总开关、系统音效、剪贴板互传、快捷操作和悬浮按钮、画中画、右缘返回、屏幕固定、划掉任务时停止 iOS、启动卡住时的帮助按钮。除相机与右缘回主屏外，默认都是关的。
   - **故意没开**：界面大小、画质与像素对齐（会破坏原生 3x）；灵动岛（iPhone 14 专用改造）；状态栏、底部留白和导航栏（会缩小画面，未评估 Duo 几何）；安全模式（用 CPU 绘制）；广角镜头（Duo 相机走自己的倍率逻辑）；CarPlay、Sileo（未在 Duo 上评估）。
   - **精简方式**：iPad、Mac、Watch、TV、HomeView 未安装时收进“其他系统”一行，**不删代码**：它们没安装就不运行，不占性能；删掉会让合并上游 `tiann/iDroid` 时大量冲突。
+- **禁用 XGesture 后的实测（v51，2026-12-27 13:58–14:01，最新，先看这里）**：过程见 [开发日志 5.28](./DEVELOPMENT_LOG.md)。
+  - **整屏重画：已证实并去掉。** 用户在 XGesture“按应用禁用”加入 iDroid 后，两次采样里 iDroid 两层和导航栏全部由 `FORCED CLIENT` 变 `free DEVICE`，`XG:side` 两层消失。142 像素圆角没有妨碍硬件合成，这条不用再查。
+  - **帧数基本没变。** 平稳滑动的 7 段为 417–447 帧/5 秒（约 83–89 fps）；禁用前 v51 为 390–414，更早的 v49 为 407–451。所以重画**不是卡顿主因**，与 5.27 的预期管理一致。
+  - **剩下的差距**：120 Hz 下每 5 秒约有 65–80 帧迟到一拍、15–25 帧迟到两拍，最长停顿 65–99 ms；开头三段只有 123–273 帧。`libgpuhost` 从收到画面到显示中位约 4–8 ms，没有明显堵在安卓侧。
+  - **下一步：v52 的 `swap timing`**。判读：迟到帧的合成线程或桌面“ran”接近整帧时长 = 计算量太大；“stood ready”大 = 抢不到处理器，查调度和后台负载；两者都小 = 在等 GPU 或别的线程，查 `gpu-host`。`known` 为 0 表示读不到数据，不能下结论。
 - **v51 实测与整屏重画的元凶（最新，先看这里）**：过程见 [开发日志 5.27](./DEVELOPMENT_LOG.md)。
   - **朗读：已解决，条件是打开 iDroid 麦克风。** 日志有 `microphone: iOS has an audio input` 和 `speaker: sound begins (the app listens)`，`561145203` 不再出现。麦克风关闭时仍会无声，**不要**回头去查语音包或 `modelcatalogd`。
   - **整屏重画：已找到带模糊的图层**，是 `XG:side-LEFT-FrameLayout` 与 `XG:side-RIGHT-FrameLayout`（各有 2 块模糊区）。它们属于用户装的侧边手势 App **XGesture**（`com.slideindex.app`），窗口名与其公开源码 `SideOverlayWindowManager.kt` 一致。两次采样里 iDroid、导航栏等 7 层全部被强制。用户怀疑的 `miDuo_Next` 模块（`dev.dualpanel.tools`）里没有找到这个窗口名，不是这两层的来源。
@@ -194,7 +200,7 @@
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
 - **下一步待办**：
-  - **首要：按「v51 实测」确认在 XGesture 里禁用 iDroid 后的合成方式与帧数，再定 v52。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
+  - **首要：用 v52 的 `swap timing` 判断迟到帧卡在计算、调度还是等待，再定唯一的性能改动。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
   - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，v36 起 guest/camera 源码改动会进包，可以动手接变焦倍率。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
@@ -245,7 +251,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v51`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v52`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

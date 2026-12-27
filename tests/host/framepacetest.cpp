@@ -9,6 +9,7 @@
 #include "../../kernel/frame_pace.h"
 #include "../../kernel/frame_phase.h"
 #include "../../kernel/gpu_link.h"
+#include "../../kernel/swap_timing.h"
 
 namespace {
 
@@ -233,6 +234,33 @@ int main() {
     for (int i = 0; i < 80; ++i) frame(period / 5);
     phase.observe(now + period, period / 2, measured / 2, 0, true);
     check(phase.lead(measured / 2) == measured / 2, "refresh change discards the old phase");
+  }
+
+  {
+    using idroid::SwapTiming;
+    check(!SwapTiming::parse("").ok && !SwapTiming::parse("12").ok && !SwapTiming::parse("12 x").ok,
+          "a schedstat cut short is not taken");
+    const auto c = SwapTiming::parse("5000000 2000000 31\n");
+    check(c.ok && c.ran == 5 * kMs && c.ready == 2 * kMs, "a thread's run and ready times are read");
+    SwapTiming t;
+    const auto at = [](uint64_t ran, uint64_t ready) { return SwapTiming::Clock{ran * kMs, ready * kMs, true}; };
+    t.swap(500 * kMs, false, true, at(10, 1), at(20, 2));
+    t.swap(8 * kMs, true, false, at(13, 1), at(24, 2));
+    t.swap(16 * kMs, true, true, at(15, 7), at(36, 3));
+    t.swap(16 * kMs, true, true, at(1, 0), {});
+    check(t.in_time().frames == 1 && t.in_time().swapper.ran == 3 * kMs && t.in_time().home.ran == 4 * kMs,
+          "the swap after a rest only starts the count");
+    check(t.late().frames == 2 && t.late().gap == 32 * kMs && t.late().swapper.n == 1 &&
+              t.late().swapper.ready == 6 * kMs && t.late().home.ran == 12 * kMs,
+          "another thread's count or a missing one is left out");
+    t.clear();
+    t.swap(8 * kMs, true, false, at(4, 0), at(40, 4));
+    check(t.in_time().swapper.ran == 3 * kMs && !t.in_time().home.n && !t.late().frames,
+          "a new window starts from the last swap");
+#ifdef __linux__
+    const auto mine = SwapTiming::read(getpid());
+    printf("this thread: known %d, ran %llu ns\n", mine.ok, static_cast<unsigned long long>(mine.ran));
+#endif
   }
 
   printf("%s\n", failures ? "FAILED" : "done");
