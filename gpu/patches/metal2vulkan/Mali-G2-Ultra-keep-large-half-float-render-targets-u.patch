@@ -1,0 +1,151 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 13:25:10 +0000
+Subject: [PATCH] Mali-G2-Ultra: keep large half-float render targets
+ uncompressed
+
+iDroid's gpu/perf/blur-bench on the XRing O3 (r56p0), the best of 20 rounds: a
+screen copied into a 2048x2880 RGBA16Float image takes 0.20 ms without the
+driver's lossless compression and 0.33 with it, shrinking that 8 times with 16
+samples 0.43 and 0.82. The image is as large either way, and so is the picture.
+---
+ crates/metal2vulkan-runtime/src/device.rs  | 32 ++++++++++++++--
+ crates/metal2vulkan-runtime/src/texture.rs | 44 +++++++++++++++++++++-
+ 2 files changed, 71 insertions(+), 5 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96015b7858 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -380,6 +380,9 @@ pub(crate) struct Core {
+     /// allowing `VK_IMAGE_COMPRESSION_DISABLED_EXT` without adding `MUTABLE_FORMAT | STORAGE`
+     /// (which would also disable Mali Transaction Elimination / CRC on PanVK).
+     pub(crate) avoid_optimal_color_afbc_via_ext: bool,
++    /// Large `RGBA16Float` render targets are kept uncompressed, where the GPU is one that was
++    /// measured to draw and sample them faster so ([`plain_halves`]).
++    pub(crate) plain_halves: bool,
+     /// `DriverBug::DeclaredSharedHeapCoherence` applies to this device's driver: keep full cache
+     /// maintenance for runtime-allocated Shared heaps declared via `use_heap`.
+     pub(crate) keep_declared_shared_heap_coherence: bool,
+@@ -1072,7 +1075,11 @@ impl Device {
+         let mut image_compression_control =
+             vk::PhysicalDeviceImageCompressionControlFeaturesEXT::default();
+         let mut avoid_optimal_color_afbc_via_ext = false;
+-        if avoid_optimal_color_afbc
++        // SAFETY: `raw` is a physical device of `vk_instance`.
++        let named = unsafe { vk_instance.get_physical_device_properties(raw) };
++        let wants_plain_halves = plain_halves(named.device_name_as_c_str().ok());
++        let mut compression_control = false;
++        if (avoid_optimal_color_afbc || wants_plain_halves)
+             && listed.iter().any(|ext| {
+                 ext.extension_name_as_c_str().ok()
+                     == Some(ash::ext::image_compression_control::NAME)
+@@ -1086,15 +1093,16 @@ impl Device {
+             unsafe { vk_instance.get_physical_device_features2(raw, &mut queried_features) };
+             if queried.image_compression_control == vk::TRUE {
+                 image_compression_control.image_compression_control = vk::TRUE;
+-                avoid_optimal_color_afbc_via_ext = true;
++                avoid_optimal_color_afbc_via_ext = avoid_optimal_color_afbc;
++                compression_control = true;
+             }
+         }
+-        if avoid_optimal_color_afbc_via_ext {
++        if compression_control {
+             features = features.push_next(&mut image_compression_control);
+         }
+         let mut pointers: Vec<*const c_char> =
+             extensions.iter().map(|name| name.as_ptr()).collect();
+-        if avoid_optimal_color_afbc_via_ext
++        if compression_control
+             && !extensions
+                 .iter()
+                 .any(|name| name.as_c_str() == ash::ext::image_compression_control::NAME)
+@@ -1450,6 +1458,7 @@ impl Device {
+                 .contains(&crate::floor::DriverBug::LinearPlanePitch),
+             avoid_optimal_color_afbc,
+             avoid_optimal_color_afbc_via_ext,
++            plain_halves: wants_plain_halves && compression_control,
+             keep_declared_shared_heap_coherence: capabilities
+                 .driver_bugs
+                 .contains(&floor::DriverBug::DeclaredSharedHeapCoherence),
+@@ -2866,3 +2875,18 @@ impl Drop for Core {
+         self.counters.fall_by(Gauge::RingBlocks, ring_blocks as u64);
+     }
+ }
++
++/// Whether the GPU of this name draws and samples large `RGBA16Float` images faster without its
++/// lossless compression. Measured by iDroid's gpu/perf/blur-bench on the XRing O3's: a screen
++/// copied into a 2048x2880 one in 0.20 ms and not 0.33, shrunk 8 times in 0.43 ms and not 0.82.
++/// Other GPUs were not measured, and keep their drivers' choice.
++fn plain_halves(name: Option<&std::ffi::CStr>) -> bool {
++    name.is_some_and(|name| name.to_bytes().starts_with(b"Mali-G2-Ultra"))
++}
++
++#[test]
++fn only_the_measured_gpu_keeps_halves_plain() {
++    assert!(plain_halves(Some(c"Mali-G2-Ultra-NX MC16")));
++    assert!(!plain_halves(Some(c"Mali-G925-Immortalis MC16")));
++    assert!(!plain_halves(None));
++}
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index 0b964e2c10cab286784143015e68fde8d287f5b6..0890242e903e5979002f9536d868cd020dc649e8 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -7024,6 +7024,42 @@ fn heap_place(
+     }
+ }
+ 
++/// Whether the image is a large half-float render target, as the canvas of a blur is: one that
++/// `Core::plain_halves` keeps uncompressed. Smaller ones were not measured to gain.
++fn plain_half(info: &vk::ImageCreateInfo<'_>) -> bool {
++    info.format == vk::Format::R16G16B16A16_SFLOAT
++        && info.usage.contains(vk::ImageUsageFlags::COLOR_ATTACHMENT)
++        && info.tiling == vk::ImageTiling::OPTIMAL
++        && info.image_type == vk::ImageType::TYPE_2D
++        && info.samples == vk::SampleCountFlags::TYPE_1
++        && u64::from(info.extent.width) * u64::from(info.extent.height) >= 1 << 22
++}
++
++#[test]
++fn only_a_large_half_float_target_is_kept_plain() {
++    let info = |format, width, height, usage| {
++        vk::ImageCreateInfo::default()
++            .image_type(vk::ImageType::TYPE_2D)
++            .format(format)
++            .extent(vk::Extent3D {
++                width,
++                height,
++                depth: 1,
++            })
++            .samples(vk::SampleCountFlags::TYPE_1)
++            .tiling(vk::ImageTiling::OPTIMAL)
++            .usage(usage)
++    };
++    let half = vk::Format::R16G16B16A16_SFLOAT;
++    let target = vk::ImageUsageFlags::COLOR_ATTACHMENT | vk::ImageUsageFlags::SAMPLED;
++    assert!(plain_half(&info(half, 2048, 2880, target)));
++    assert!(!plain_half(&info(half, 544, 736, target)));
++    let sampled = vk::ImageUsageFlags::SAMPLED;
++    assert!(!plain_half(&info(half, 2048, 2880, sampled)));
++    let byte = vk::Format::B8G8R8A8_UNORM;
++    assert!(!plain_half(&info(byte, 2048, 2880, target)));
++}
++
+ /// What [`make`] has made so far.
+ #[derive(Default)]
+ struct Made {
+@@ -7049,7 +7085,13 @@ impl Made {
+         let mut compression =
+             vk::ImageCompressionControlEXT::default().flags(vk::ImageCompressionFlagsEXT::DISABLED);
+         let mut info = image_info(d, shape, plan, &mut list);
+-        if core.avoid_optimal_color_afbc
++        if core.plain_halves
++            && !core.avoid_optimal_color_afbc
++            && matches!(bind, Bind::Pooled)
++            && plain_half(&info)
++        {
++            info = info.push_next(&mut compression);
++        } else if core.avoid_optimal_color_afbc
+             && matches!(bind, Bind::Pooled | Bind::Heap { .. })
+             && info.tiling == vk::ImageTiling::OPTIMAL
+             && info.image_type == vk::ImageType::TYPE_2D

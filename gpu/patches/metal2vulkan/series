@@ -102,3 +102,4 @@ Skip-Keep-Restore-on-aarch64-Android-ARM-Mali-linear.patch
 Mali-G2-defer-host-import-frees-until-in-flight-GPU-.patch
 Mali-G2-coherent-shader_tile_image-without-feedback_.patch
 Runtime-name-the-largest-shadow-copies-and-the-most-.patch
+Mali-G2-Ultra-keep-large-half-float-render-targets-u.patch

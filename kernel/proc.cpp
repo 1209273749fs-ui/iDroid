@@ -647,6 +647,14 @@ bool colour_daemon(const char* gpath) {
   return identity::get().panel2_width && !strcmp(gpath, "/usr/libexec/backboardd");
 }
 
+// With --home-log, on iPhone Duo: Home and the daemon that fills its widgets, for what they say
+// of the widgets. Off by default, for Home then writes each message it would only have kept.
+bool widget_program(const char* gpath) {
+  return g_home_log && identity::get().panel2_width &&
+         (!strcmp(gpath, "/System/Library/CoreServices/SpringBoard.app/SpringBoard") ||
+          std::string_view(gpath).ends_with("/chronod"));
+}
+
 // The strings added to a program's environment, into `out` (room for kGuestEnvMost): the --system-env
 // ones, the --guest-env ones unless --only names other programs (some daemons do not survive
 // a changed environment), and the panel's, which every program gets. Returns how many.
@@ -714,7 +722,7 @@ int guest_env(const char* gpath, const char** out) {
   // iPhone Duo: the account and asset daemons' messages to stderr too, for the codes of their
   // errors (note_account_errors); an account daemon's text itself is never logged.
   if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
-       colour_daemon(gpath)) &&
+       colour_daemon(gpath) || widget_program(gpath)) &&
       n < kGuestEnvMost - 1) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
@@ -2244,7 +2252,7 @@ bool logs_account_errors() {
   if (of_pid != self_pid()) {
     of_pid = self_pid();
     logs = account_daemon(self().path) || asset_daemon(self().path) || speech_daemon(self().path) ||
-           colour_daemon(self().path);
+           colour_daemon(self().path) || widget_program(self().path);
   }
   return logs;
 }
@@ -2282,6 +2290,15 @@ bool colour_line(const char* text, size_t len) {
   return false;
 }
 
+// What Home and chronod say of a widget's being shown. Nothing with an @ (an account) in it.
+bool widget_line(const char* text, size_t len) {
+  const std::string_view s(text, len);
+  if (s.find('@') != s.npos) return false;
+  for (const char* word : {"idget", "hrono", "CHUIS", "appearance transition", "oday view", "TodayView", "isibility", "ettled", "ageSlots"})
+    if (s.find(word) != s.npos) return true;
+  return false;
+}
+
 // Whether a line that differs from others in its numbers alone was said `most` times before.
 bool said_enough(const char* text, size_t len, int most) {
   static shm::Lock lock;
@@ -2312,6 +2329,14 @@ void log_line(const char* what, const char* text, size_t len) {
 }
 
 void note_account_errors(const char* text, size_t len) {
+  if (widget_program(self().path)) {
+    // Each process has its own count, so that neither uses up the other's. What matters is said
+    // before the first touch, so the first lines are kept, repeated or not.
+    static std::atomic<int> lines{0};
+    if (widget_line(text, len) && lines.fetch_add(1, std::memory_order_relaxed) < 800)
+      log_line("widgets", text, len);
+    return;
+  }
   if (colour_daemon(self().path)) {
     // A line that starts with a time and thread differs each time: compare what follows. A bare
     // one is compared whole, or every short line would count as the same.

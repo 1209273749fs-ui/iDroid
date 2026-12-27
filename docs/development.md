@@ -127,6 +127,7 @@ Options accepted by `ikernel` (via `scripts/boot.sh [options]`, `scripts/run.sh`
 | `--system-env K=V` | Add an environment variable to every program, whatever `--only` names (the app passes the GPU's settings this way, so tracing a few programs leaves rendering alone) |
 | `--direct-lookup` | On macOS, check ordinary absolute paths in writable trees with one Linux `openat2` lookup refusing symlink traversal. The normal walker handles contention or a returned error. Only enable this when the launching process allows `openat2`. A successful `adb shell` test does not establish APK support. The app's syscall filter can kill the process before it can fall back. Set `IDROID_TEST_DIRECT_LOOKUP=1` to exercise this mode in pathtest on a supported host. |
 | `--probe ADDR[:HITS[:REG:OFF[:OFF2]]]` | Log registers (and optional memory dereference) when execution hits a guest address |
+| `--home-log` | On iPhone Duo, log what SpringBoard and `chronod` say of the Home Screen's widgets (the first 800 lines each). For one boot: it makes Home write every message it logs |
 | `--probe-after N` | Delay `--probe` activation until `N` traps have elapsed |
 | `--poke ADDR=INSN` | Patch a 32-bit instruction at a guest address |
 | `--panel-port N` | TCP port on `127.0.0.1` for the panel link, and `N + 1` for the audio link (default `27042`; `0` disables both; the app passes `0`) |

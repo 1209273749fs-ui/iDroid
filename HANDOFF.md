@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v65`）
+## 3. 全版本迭代总表（`v1` → `v66`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -100,7 +100,8 @@
 | **v62** | `14bec0d5`（内核 `570cae5`） | [52106182349](https://github.com/1209273749fs-ui/iDroid/actions/runs/52106182349)，SHA-256 `d2a17f2e…a4186481`，签名同 v59 | [#4815](https://github.com/tiann/iDroid/pull/4815) 补齐接收方线程使用当前用户信息的逻辑，线程复用时清理。真机启动、登录、iCloud 同步**尚未验证** |
 | **v63** | `beb59d70` | [52108114442](https://github.com/1209273749fs-ui/iDroid/actions/runs/52108114442)，SHA-256 `e62f11b7…bef2988b`，签名同 v62，相对 v62 功能变化只在 `libikernel.so`，已发给用户 | 含 v59–v62 全部内容。① 移植上游 [#5079](https://github.com/tiann/iDroid/pull/5079)：文件的 ACL 能存能读，供 iCloud 文件服务 `bird` 建立同步域；② v62 每个工作线程干完一件活都要抢一次全局 IPC 锁来清用户信息，改为真的带有信息时才抢。登录、iCloud、流畅度均**尚未验证** **真机结果**：折叠切换正常，外屏没有再持续白画（全程只画 9 帧）；2↔3 约 87–100 帧，3↔4 约 86–97 帧，但 3↔4 迟到帧约多一倍，用户仍感觉 3↔4 前半段很卡（见日志 5.46）。 |
 | **v64** | `48c86d73` | 52111276169，未发给用户，直接用 v65 | **为下一步定位 3↔4 屏的显卡瓶颈，本版不预期更流畅，`尚未验证`**。① 安装包新增独立测速程序 `libidroidblurbench.so`（源码 `gpu/perf/blur-bench/`）：同样的模糊换七种画法、四种图片存法各测一遍，同时读出驱动有没有压缩图片；平时不会运行，要用 Termux 手动启动。② `m2v-costs` 日志加上每类绘制实际覆盖目标的百分比（100% 不写）。只改诊断，不改画面、分辨率或共享缓存。 |
-| **v65** | `18db2b03` | [52112034570](https://github.com/1209273749fs-ui/iDroid/actions/runs/52112034570)，APK SHA-256 `6537c1de…7d0e3b0b`，签名同 v63，已发给用户 | 含 v64 全部内容。功能修复一项：缓存补丁 `duo-14`，把询问屏幕的重试时间从 5 秒放宽到 40 秒，避免小组件后台服务 `chronod` 每次开机崩溃一次（移植普通 iPhone 版已有的上游 #1847，Duo 清单一直漏着）。针对开机左半屏空白，`尚未验证`。 |
+| **v65** | `18db2b03` | [52112034570](https://github.com/1209273749fs-ui/iDroid/actions/runs/52112034570)，APK SHA-256 `6537c1de…7d0e3b0b`，签名同 v63，已发给用户 | 含 v64 全部内容。功能修复一项：缓存补丁 `duo-14`，把询问屏幕的重试时间从 5 秒放宽到 40 秒，避免小组件后台服务 `chronod` 每次开机崩溃一次（移植普通 iPhone 版已有的上游 #1847，Duo 清单一直漏着）。**真机结果**：`chronod` 不再崩溃，但左半屏仍空白，两者无关（失败记录 29）。测速完成，见日志 5.48。 |
+| **v66** | 见发布页 | 构建中 | 性能单变量：在 Mali-G2-Ultra 上，400 万像素以上的半精度浮点绘制目标关闭显卡无损压缩，画面和尺寸不变，依据是 v65 测速。另加默认关闭的 `--home-log`，记录桌面和 `chronod` 关于小组件的话。`尚未验证`。 |
 
 ---
 
@@ -316,12 +317,15 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
+- **v66 接手结论（最新，先看这里）**：过程见 [开发日志 5.48](./DEVELOPMENT_LOG.md)。
+  - **性能**：看 `m2v-costs` 里 `R2048x2880 RGBA16Float Load` 和 `R288x384 RGBA16Float Clear` 的**每次平均耗时**（v65 约 1.1 ms 和 3.2 ms），以及 3↔4 的 `gpu work`（v65 约 8 ms/帧）。估计每帧省约 1 ms 以上，没降就撤掉补丁 `Mali-G2-Ultra-keep-large-half-float-…`。
+  - **左半屏**：让用户用 `files/duo/ikernel.args` 里的 `--home-log` 单独开机一次，不碰屏幕 2 分钟，再滑一下，导出后看 `ikernel: widgets …`，比较滑动前后多了哪几句。**看清楚之前不要再改补丁。** 测完要删掉这个选项，它会拖慢桌面。
 - **v65 请用户做的测试**：① 开机后 2 分钟不碰屏幕，截图看左半屏；② 3↔4 滑 40 秒后导出日志，看 `m2v-costs` 的覆盖百分比；③ 完全关掉 iDroid 后，用 root 运行安装目录 `lib/arm64/libidroidblurbench.so`，结果存到 `Download/idroid-blur.txt`。
-- **开机左半屏小组件空白（v65 新线索，先看 [开发日志 5.47](./DEVELOPMENT_LOG.md)）**：
+- **开机左半屏小组件空白（v65 已否定，见 [开发日志 5.47](./DEVELOPMENT_LOG.md)）**：
   - v63 仍空白（用户截图，21:33，刚开机约一分钟）。`chronod` 每次开机都在 `query_displays` 里 abort，v65 已补上修复，`尚未验证`。
   - **看结果的办法**：新日志里没有 `chronod` 的 `guest breakpoint`，左半屏也正常 → 修好；不再崩溃但仍空白 → 这个崩溃不是原因，记入失败记录，再给桌面加小组件日志；仍崩溃 → 先查 `backboardd` 为什么超过 40 秒才准备好。
   - **Duo 清单还漏了一项**：`ChronoServices` 图标存储改用 PNG（普通版 0x18BFF7CAC、0x18C07A738）。它只影响小组件的图标缓存，和这次“内容整块空白”对不上，没有混进 v65。以后移植上游时，要专门核对只加进 `codePatches`、没加进 `duoCodePatches` 的修复。
-- **v64 接手结论（最新，先看这里）**：过程见 [开发日志 5.46](./DEVELOPMENT_LOG.md)。
+- **v64 接手结论**：过程见 [开发日志 5.46](./DEVELOPMENT_LOG.md)。
   - **v63 已实测**：外屏白画问题没有再出现，折叠切换正常。3↔4 仍卡，**瓶颈是显卡每帧的工作量**：2↔3 每帧约 5.3 ms，3↔4 约 8.0 ms，而 120 Hz 一帧只有 8.33 ms，稍一波动就迟到。
   - **主要的贵项**：整屏复制进 2048×2880 半精度浮点图（每次约 1–2 ms），再缩小 8 倍（每次约 3–4 ms，只在部分帧出现）。
   - **已否定**：“大图反复申请显存”。v63 滑动期间归还后一秒内重做的次数为 0，不要照搬上游 #5372 来修 3↔4（失败记录 28）。
@@ -414,7 +418,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v65`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v66`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

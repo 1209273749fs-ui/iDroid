@@ -703,6 +703,12 @@ int main() {
         printf("error_codes: FAILED\n");
         failures++;
       }
+      const auto widgets = [](std::string_view line) { return proc::widget_line(line.data(), line.size()); };
+      if (!widgets("Beginning appearance transition of 0x1 to YES") || !widgets("CHUISWidgetHostViewController: visibility") ||
+          widgets("touch down") || widgets("widget of someone@example.com")) {
+        printf("widget_line: FAILED\n");
+        failures++;
+      }
       const auto progress = [](std::string_view line) { return proc::asset_progress_line(line.data(), line.size()); };
       if (!progress("[Translation] download progress 0.5") || !progress("MobileAsset install failed") ||
           !progress("AEA unarchiver encountered an error") ||
