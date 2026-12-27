@@ -75,7 +75,7 @@
 | **v37** | `b2104a7f` | [52021535036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52021535036) | 单变量性能修复：`launchd` 也在自己进程内把加密库里玄戒不支持的 `PAuth_LR/CPA` 指令改成普通指令（v12 当时跳过了它）；子程序 exec 时重新映射原始页，仍走快速启动。陷阱计数日志增加 100 万、1000 万两档 | **真机已测（带背夹）：`launchd` 陷阱告警消失，10 条功耗采样的高占用名单里也没有它，用户体感没 v36 烫，但耗电差不多，桌面帧率仍低**。ARM64 模拟器单测 `keptpagestest: ok`。CI 成功，`iDroid-v37-b2104a7f.apk`（SHA-256 `6b90fc227be2468d0aba0d4516e09fd0e8f31463743da7532b6d0a9602310c37`）已发布，签名同 v35，与 v36 相比功能文件只有 `libikernel.so` 不同 |
 | **v38** | `bd592eea` | [52024667238](https://github.com/1209273749fs-ui/iDroid/actions/runs/52024667238) | 单变量帧率修复：Duo 的 `CA_HEARTBEAT_RATE` 改为刷新率的 2 倍（`kernel/heartbeat.h`），解除“永远只跑一半帧率”。原生 3x、GPU、缓存均未动 | **真机已测（带背夹）：流畅度提升十分明显，发热与耗电也有改善，方向坐实**。中位 48.5 帧、最高 120 帧。真固件反汇编与 v31/v32 两组实测吻合，`displayrefreshtest` 与刷新率字典测试通过。CI 成功，`iDroid-v38-bd592eea.apk`（SHA-256 `e82af649048bba48398b62d941083b3690f7602e2e6bf1f3844fbe598bc20e57`）已发布，签名同 v37，功能文件只有 `libikernel.so` 不同 |
 | **v39** | `15188cc0` | [52028901728](https://github.com/1209273749fs-ui/iDroid/actions/runs/52028901728) | 单变量性能修复：Duo 在屏幕上且可用内存 ≥900 MB 时，不再因安卓 swap 占用高而清理空闲后台服务（`hold_daemons_on_screen`）。另加只读诊断：记录 iOS 写给显示服务的属性名与数值，用来接通亮度滑块 | **真机已测：清理次数 167→0，但没治好 `launchd` 空转与语言包卡住**。`locktest` 在 ARM64 模拟器通过。CI 成功，`iDroid-v39-15188cc0.apk`（SHA-256 `91fbb2f293f631db381a8d4dea7b48d9a7cf4d1dc60d060d51a10e5750a737ff`）已发布，签名同 v38，功能文件只有 `libikernel.so` 不同 |
-| **v40** | `d6e7574a` | **未构建**：2026-12-27 派发 `apk.yml` 时 GitHub 返回 422 “Actions has been disabled for this repository”，等用户在仓库设置里重新开启后再派发 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
+| **v40** | `03c0ea3e`（代码 `d6e7574a`） | [52032893455](https://github.com/1209273749fs-ui/iDroid/actions/runs/52032893455)，APK SHA-256 `c647ea14…66ccefd`，签名同 v39，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
 
 ---
 
@@ -121,6 +121,7 @@
 - **苹果账号登录（用户的短期大目标，P1）**：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
 - **用户的硬性前提（v38 反馈）**：不接受用降帧换省电，帧率和功耗要一起优化。不要再建议手选 60 Hz 省电。
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
+- **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
 - **下一步待办**：
   - **v40 首要**：按「v40 判读」反查 `launchd` 与翻译的调用栈并修复；确认亮度；看账号错误码。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
