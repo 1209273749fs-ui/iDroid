@@ -98,7 +98,7 @@
 | **v60** | `8f277d5d` | [52101205405](https://github.com/1209273749fs-ui/iDroid/actions/runs/52101205405)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v60/iDroid-v60-8f277d5d.apk)，SHA-256 `7966a2a0…a3642b32`，签名同 v59 | 苹果账号网络前置修复 [#4766](https://github.com/tiann/iDroid/pull/4766)，增加 iOS 路径 DNS 实测和本地账号错误码摘要。包含 v59，未变动 GPU、铰链或运行时缓存版本。真机网络四项通过，未点登录时已有账号服务错误。登录、退出**尚未验证** |
 | **v61** | `3fddffc1` | [52103834406](https://github.com/1209273749fs-ui/iDroid/actions/runs/52103834406)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v61/iDroid-v61-3fddffc1.apk)，SHA-256 `1abd4459…bc6a44c9`，签名同 v60 | 移植 [#4767](https://github.com/tiann/iDroid/pull/4767)，补 iCloud 文件服务间传递当前用户信息和按条件查找用户。面板可对比同一次启动中首次检查后新见的账号错误码。无外部插件。真机第二次检查未见新增错误种类。登录、同步及真机稳定性**尚未验证** |
 | **v62** | `14bec0d5`（内核 `570cae5`） | [52106182349](https://github.com/1209273749fs-ui/iDroid/actions/runs/52106182349)，SHA-256 `d2a17f2e…a4186481`，签名同 v59 | [#4815](https://github.com/tiann/iDroid/pull/4815) 补齐接收方线程使用当前用户信息的逻辑，线程复用时清理。真机启动、登录、iCloud 同步**尚未验证** |
-| **v63** | 见发布页 | 构建中 | 含 v59–v62 全部内容。① 移植上游 [#5079](https://github.com/tiann/iDroid/pull/5079)：文件的 ACL 能存能读，供 iCloud 文件服务 `bird` 建立同步域；② v62 每个工作线程干完一件活都要抢一次全局 IPC 锁来清用户信息，改为真的带有信息时才抢。登录、iCloud、流畅度均**尚未验证** |
+| **v63** | `beb59d70` | [52108114442](https://github.com/1209273749fs-ui/iDroid/actions/runs/52108114442)，SHA-256 `e62f11b7…bef2988b`，签名同 v62，相对 v62 功能变化只在 `libikernel.so`，已发给用户 | 含 v59–v62 全部内容。① 移植上游 [#5079](https://github.com/tiann/iDroid/pull/5079)：文件的 ACL 能存能读，供 iCloud 文件服务 `bird` 建立同步域；② v62 每个工作线程干完一件活都要抢一次全局 IPC 锁来清用户信息，改为真的带有信息时才抢。登录、iCloud、流畅度均**尚未验证** |
 
 ---
 
