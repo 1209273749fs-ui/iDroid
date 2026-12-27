@@ -91,7 +91,7 @@
 | **v53** | `9ba75f70` | [52064531115](https://github.com/1209273749fs-ui/iDroid/actions/runs/52064531115)，APK SHA-256 `11cab371…c69e78770e`，签名同 v52，只有 `libgpuhost.so` 有功能变化 | **唯一性能变量**：`gpu-host` 把每帧 GPU 实际工作时间如实报给安卓性能提示接口（ADPF，API 35 的 `reportActualWorkDuration2`），让系统自己决定是否提高 GPU 频率。**不锁频**，可用 `--no-gpu-work-hint` 关闭 | **已实机验证，不够**：`gpu work` 每帧都成功分开上报；3↔4 核心频率中位 576→653 MHz，但迟到帧仍 49%、每帧 GPU 仍约 10 ms。用户体感：“123 屏顺畅了一点点，但该卡的还是卡，远没有到可以使用的地步” |
 | **v54** | `6b24bec7` | [52069888216](https://github.com/1209273749fs-ui/iDroid/actions/runs/52069888216)，APK SHA-256 `da83c1dd…5f238834b`，签名同 v53，只有 `libikernel.so` 有功能变化 | 单变量：Duo 按整拍计数（`CA_DISABLE_APT=1` 加心跳 120），去掉 80 帧这一档；`swap rhythm` 增加一拍半计数 | **真机有效**：3↔4 约 71→102 帧；2↔3 仍有长停顿 |
 | **v55** | `cec39b68` | [52072322941](https://github.com/1209273749fs-ui/iDroid/actions/runs/52072322941)，APK SHA-256 `8a719bc0…b4d4dba674`，签名同 v54，只有 `libikernel.so` 有功能变化 | 单变量：共享内存块的回收移到后台线程，不再停住滑动中的桌面 | **已真机验证：回收确实移到了后台（`collection … beside the programs`），但用户“依旧十分卡顿”，2↔3 最长一帧仍 75–99 ms**。改动保留 |
-| **v56** | 见发布页 | 构建中 | 单变量：补丁 `duo-12`，桌面保留屏幕两侧各一屏宽以内页面的图标和小组件，不再每次滑出就拆、滑回就重建；另修日志不记录超过 100 ms 停顿的漏洞 | `尚未验证` |
+| **v56** | `0b3c3b78` | [52075901334](https://github.com/1209273749fs-ui/iDroid/actions/runs/52075901334)，APK SHA-256 `de6b0499…6286f4f`，签名同 v55，功能变化只在 `libfwprep.so`（补丁）和 `libikernel.so`（日志） | 单变量：补丁 `duo-12`，桌面保留屏幕两侧各一屏宽以内页面的图标和小组件，不再每次滑出就拆、滑回就重建；另修日志不记录超过 100 ms 停顿的漏洞 | `尚未验证` |
 
 ---
 
