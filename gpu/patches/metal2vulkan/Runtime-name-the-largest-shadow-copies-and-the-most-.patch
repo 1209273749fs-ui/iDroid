@@ -1,0 +1,461 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sun, 27 Dec 2026 10:29:39 +0000
+Subject: [PATCH] Runtime: name the largest shadow copies and the most costly
+ passes
+
+The process's counters say how much a minute copied into shadows, not
+which image, which kind of read or which pass. A diagnosis of a slow
+frame needed a traced boot. Write a line each five seconds in which the
+copies pass 256 MiB, naming the largest by image, level and reader, and
+one of the GPU time of one command buffer in 16 by what its passes
+render. Quiet spans write nothing. M2V_TRACE_PASSES keeps its meaning,
+and 0 turns the sampling off.
+
+Upstream-Status: Inappropriate [device diagnosis]
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/lib.rs        |   1 +
+ crates/metal2vulkan-runtime/src/pass_trace.rs | 144 +++++++++++++--
+ .../src/render_encoder.rs                     |  26 +++
+ .../metal2vulkan-runtime/src/shadow_trace.rs  | 164 ++++++++++++++++++
+ 4 files changed, 324 insertions(+), 11 deletions(-)
+ create mode 100644 crates/metal2vulkan-runtime/src/shadow_trace.rs
+
+diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
+index 10b00ebb35bffdf15a7dd03686549a03904fed8b..51f49a850a3e82f158417841a23bad7b9ac69060 100644
+--- a/crates/metal2vulkan-runtime/src/lib.rs
++++ b/crates/metal2vulkan-runtime/src/lib.rs
+@@ -70,6 +70,7 @@ mod render_pass;
+ mod ring;
+ mod sampler;
+ mod shadow;
++mod shadow_trace;
+ mod stage;
+ mod staging;
+ mod submit;
+diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
+index 62b419300ff0bccd345dcf3c130eb4768b725715..22205036edc25f6a6c83c41c61ef266fdbf2167f 100644
+--- a/crates/metal2vulkan-runtime/src/pass_trace.rs
++++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
+@@ -9,7 +9,8 @@ use ash::vk;
+ use std::fmt::Write;
+ use std::io::Write as _;
+ use std::sync::atomic::{AtomicUsize, Ordering};
+-use std::sync::OnceLock;
++use std::sync::{Mutex, OnceLock};
++use std::time::{Duration, Instant};
+ 
+ const MAX_SPANS: u32 = 256;
+ 
+@@ -29,18 +30,102 @@ pub(crate) struct Trace {
+     truncated: bool,
+ }
+ 
++/// Without `M2V_TRACE_PASSES`, one command buffer in this many is sampled for the costs' line
++/// ([`Costs`]) alone.
++const COSTS_STEP: usize = 16;
++
++/// How many command buffers go to one sample, and whether each sample writes its own line.
++fn step() -> (usize, bool) {
++    static STEP: OnceLock<(usize, bool)> = OnceLock::new();
++    *STEP.get_or_init(
++        || match std::env::var("M2V_TRACE_PASSES").map(|v| v.parse().unwrap_or(0)) {
++            Ok(step) => (step, true),
++            Err(_) => (COSTS_STEP, false),
++        },
++    )
++}
++
+ fn sampled() -> bool {
+-    static STEP: OnceLock<usize> = OnceLock::new();
+     static NEXT: AtomicUsize = AtomicUsize::new(0);
+-    let step = *STEP.get_or_init(|| {
+-        std::env::var("M2V_TRACE_PASSES")
+-            .ok()
+-            .and_then(|v| v.parse().ok())
+-            .unwrap_or(0)
+-    });
++    let (step, _) = step();
+     step != 0 && NEXT.fetch_add(1, Ordering::Relaxed).is_multiple_of(step)
+ }
+ 
++/// Writes a line of the runtime's account on stderr.
++pub(crate) fn say(line: &str) {
++    let _ = writeln!(std::io::stderr().lock(), "{line}");
++}
++
++/// The GPU time of the sampled passes by what they render, a line of the most costly for each
++/// [`COSTS_SPAN`] with at least [`COSTS_FLOOR`] of it.
++struct Costs {
++    since: Instant,
++    buffers: u64,
++    kinds: Vec<(String, u64, u64)>,
++}
++
++const COSTS_SPAN: Duration = Duration::from_secs(5);
++const COSTS_FLOOR: u64 = 20_000_000;
++const COSTS_KINDS: usize = 256;
++const COSTS_NAMED: usize = 8;
++
++impl Costs {
++    fn add(&mut self, kind: &str, nanos: u64) {
++        if let Some(k) = self.kinds.iter_mut().find(|k| k.0 == kind) {
++            (k.1, k.2) = (k.1 + 1, k.2 + nanos);
++        } else if self.kinds.len() < COSTS_KINDS {
++            self.kinds.push((kind.into(), 1, nanos));
++        }
++    }
++
++    fn end(&mut self, now: Instant) -> Option<String> {
++        let seconds = now.duration_since(self.since).as_secs_f64();
++        let mut kinds = std::mem::take(&mut self.kinds);
++        let buffers = std::mem::take(&mut self.buffers);
++        self.since = now;
++        let total: u64 = kinds.iter().map(|k| k.2).sum();
++        if total < COSTS_FLOOR {
++            return None;
++        }
++        kinds.sort_unstable_by_key(|k| std::cmp::Reverse(k.2));
++        let ms = |nanos: u64| nanos as f64 / 1e6;
++        let mut line = format!(
++            "m2v-costs over {seconds:.1} s: {buffers} command buffers sampled, {:.1} ms:",
++            ms(total)
++        );
++        for (kind, count, nanos) in kinds.iter().take(COSTS_NAMED) {
++            let _ = write!(line, " [{kind}: {count}, {:.1} ms]", ms(*nanos));
++        }
++        Some(line)
++    }
++}
++
++fn cost(spans: impl Iterator<Item = (String, u64)>) {
++    static OPEN: Mutex<Option<Costs>> = Mutex::new(None);
++    let now = Instant::now();
++    let line = {
++        let mut open = OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        let costs = open.get_or_insert_with(|| Costs {
++            since: now,
++            buffers: 0,
++            kinds: Vec::new(),
++        });
++        let line = match now.duration_since(costs.since) >= COSTS_SPAN {
++            true => costs.end(now),
++            false => None,
++        };
++        costs.buffers += 1;
++        for (kind, nanos) in spans {
++            // What its end discarded parts no kind.
++            costs.add(kind.split('~').next().unwrap_or(&kind), nanos);
++        }
++        line
++    };
++    if let Some(line) = line {
++        say(&line);
++    }
++}
++
+ impl Trace {
+     pub(crate) fn sample(device: &ash::Device) -> Option<Box<Self>> {
+         if !sampled() {
+@@ -101,6 +186,17 @@ impl Trace {
+         self.start(device, command, || {
+             let [w, h] = pass.reach;
+             let mut label = format!("R{w}x{h}");
++            if !step().1 {
++                // The costs' kind: no resource index, which would part one kind into many.
++                if let Some((t, a)) = (pass.colors.first())
++                    .and_then(Option::as_ref)
++                    .zip(desc.color_attachments.first())
++                {
++                    let format = t.texture.descriptor().pixel_format;
++                    let _ = write!(label, " {format:?} {:?}", a.load_action);
++                }
++                return label;
++            }
+             for (i, target) in pass.colors.iter().enumerate() {
+                 let Some(t) = target else { continue };
+                 let a = &desc.color_attachments[i];
+@@ -207,18 +303,44 @@ impl Trace {
+         gpu_times: Option<(u64, u64)>,
+         retiring: u64,
+     ) {
+-        if let Some(line) = self.line(scheduled, gpu_times, retiring, |first| {
++        let duration = |first| {
+             // SAFETY: both queries belong to this sample, now complete. The read never waits.
+             let pair = unsafe { readback::timestamps(&core.device, self.pool, first) };
+             pair.map(|(a, b)| core.ticks.span(a, b))
+-        }) {
+-            let _ = writeln!(std::io::stderr().lock(), "{line}");
++        };
++        if !step().1 {
++            if scheduled.is_some() && !self.spans.is_empty() && !self.open {
++                cost(self.spans.iter().enumerate().filter_map(|(i, s)| {
++                    duration(i as u32 * 2).map(|nanos| (s.label.clone(), nanos))
++                }));
++            }
++        } else if let Some(line) = self.line(scheduled, gpu_times, retiring, duration) {
++            say(&line);
+         }
+         // SAFETY: only this recording used the pool. It has retired, or was never submitted.
+         unsafe { core.device.destroy_query_pool(self.pool, None) };
+     }
+ }
+ 
++#[test]
++fn costs_name_the_most_costly_kinds_and_begin_again() {
++    let start = Instant::now();
++    let mut costs = Costs {
++        since: start,
++        buffers: 2,
++        kinds: Vec::new(),
++    };
++    costs.add("small", 1_000_000);
++    costs.add("large", 30_000_000);
++    costs.add("small", 2_000_000);
++    assert_eq!(
++        costs.end(start + COSTS_SPAN).unwrap(),
++        "m2v-costs over 5.0 s: 2 command buffers sampled, 33.0 ms: [large: 1, 30.0 ms] [small: 2, 3.0 ms]"
++    );
++    costs.add("small", COSTS_FLOOR - 1);
++    assert_eq!(costs.end(start + COSTS_SPAN * 2), None);
++}
++
+ #[test]
+ fn completed_passes_do_not_need_calibration() {
+     let trace = Trace {
+diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
+index 3c9df90dec49ee9a23ad0aed86a6bb75fb3bd66d..59c7795b088a9bfdc2ce03dc46449b3382717406 100644
+--- a/crates/metal2vulkan-runtime/src/render_encoder.rs
++++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
+@@ -168,6 +168,7 @@ use crate::render::{
+ use crate::ring::Placed;
+ use crate::sampler::SamplerState;
+ use crate::shadow::{self, Area, Copied, Held, Planned};
++use crate::shadow_trace::Reader;
+ use crate::texture::{DeclaredHeaps, StorageGap, Texture, TextureInner, TextureObject};
+ use crate::visibility::Results;
+ use ash::vk;
+@@ -609,6 +610,8 @@ struct ShadowRead {
+     /// there, or a colour attachment it fetches; else of every level and layer the texture
+     /// reaches.
+     own_pixel: bool,
++    /// What reads, for the copies' account (`crate::shadow_trace`).
++    by: Reader,
+ }
+ 
+ impl ShadowRead {
+@@ -3948,6 +3951,17 @@ impl RenderCommandEncoder {
+             for copy in plan.iter().filter(left) {
+                 copied_bytes.add(copy.area.texels() * s.texel, copy.own_pixel, copy.moment);
+             }
++            if let Some(read) = (reads.iter()).find(|read| read.texture.hazard_id() == s.hazard) {
++                crate::shadow_trace::copied(crate::shadow_trace::Copy {
++                    size: s.base_extent,
++                    format: read.texture.format(),
++                    levels: read.areas.len(),
++                    rendered: s.rendered.0,
++                    by: read.by,
++                    count: copied.len() as u64,
++                    bytes: copied.iter().map(|area| area.texels() * s.texel).sum(),
++                });
++            }
+             copies.push((s.image, s.shadow, regions));
+         }
+         self.interrupt(loaded, |building, core| {
+@@ -6232,6 +6246,17 @@ impl RenderCommandEncoder {
+                     texture: texture.clone(),
+                     areas: texture.read_areas(own),
+                     own_pixel: own.is_some(),
++                    by: match own {
++                        None => Reader::Whole,
++                        Some(_)
++                            if self
++                                .in_place_color_match(draws, (table, slot, access), texture)
++                                .is_some() =>
++                        {
++                            Reader::OwnPixelInput
++                        }
++                        Some(_) => Reader::OwnPixel,
++                    },
+                 });
+                 found.shadow_slots.push((table, slot));
+                 continue;
+@@ -6353,6 +6378,7 @@ impl RenderCommandEncoder {
+                     texture: TextureObject::object(texture).clone(),
+                     areas: texture.read_areas(Some(*drawn)),
+                     own_pixel: true,
++                    by: Reader::Fetched,
+                 });
+                 continue;
+             }
+diff --git a/crates/metal2vulkan-runtime/src/shadow_trace.rs b/crates/metal2vulkan-runtime/src/shadow_trace.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..e771ca5191d69bf69ee7ec7d8b5ae1c07016474f
+--- /dev/null
++++ b/crates/metal2vulkan-runtime/src/shadow_trace.rs
+@@ -0,0 +1,164 @@
++// SPDX-License-Identifier: GPL-2.0-or-later OR LGPL-3.0-or-later
++//! What the copies into shadows (`crate::shadow`) are of. The process's counters say how much is
++//! copied; this names the images and the reads behind it, a few in a line on stderr for each
++//! [`SPAN`] that copied at least [`FLOOR`] bytes. A quiet span writes nothing.
++use ash::vk;
++use std::fmt::Write;
++use std::sync::Mutex;
++use std::time::{Duration, Instant};
++
++const SPAN: Duration = Duration::from_secs(5);
++const FLOOR: u64 = 256 << 20;
++/// The kinds a span keeps apart, and those a line names.
++const KINDS: usize = 64;
++const NAMED: usize = 5;
++
++/// What a draw reads its pass's attachment through.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) enum Reader {
++    /// A texture slot, all the texture reaches.
++    Whole,
++    /// A texture slot, at the fragment's own pixel.
++    OwnPixel,
++    /// The same, of a texture and a function that an input attachment would serve with no copy.
++    OwnPixelInput,
++    /// A colour the function fetches.
++    Fetched,
++}
++
++impl Reader {
++    fn name(self) -> &'static str {
++        match self {
++            Self::Whole => "whole texture",
++            Self::OwnPixel => "own pixel",
++            Self::OwnPixelInput => "own pixel, input would do",
++            Self::Fetched => "fetched colour",
++        }
++    }
++}
++
++/// The copies one draw made into one shadow.
++#[derive(Clone, Copy)]
++pub(crate) struct Copy {
++    /// The image's first level.
++    pub(crate) size: [u32; 2],
++    pub(crate) format: vk::Format,
++    /// The areas read, one a level.
++    pub(crate) levels: usize,
++    /// The level the pass renders.
++    pub(crate) rendered: u32,
++    pub(crate) by: Reader,
++    pub(crate) count: u64,
++    pub(crate) bytes: u64,
++}
++
++struct Span {
++    since: Instant,
++    kinds: Vec<Copy>,
++    /// Bytes of kinds past [`KINDS`].
++    other: u64,
++}
++
++impl Span {
++    fn add(&mut self, copy: Copy) {
++        let same = |k: &&mut Copy| {
++            (k.size, k.format, k.levels, k.rendered, k.by)
++                == (copy.size, copy.format, copy.levels, copy.rendered, copy.by)
++        };
++        if let Some(kind) = self.kinds.iter_mut().find(same) {
++            kind.count += copy.count;
++            kind.bytes += copy.bytes;
++        } else if self.kinds.len() < KINDS {
++            self.kinds.push(copy);
++        } else {
++            self.other += copy.bytes;
++        }
++    }
++
++    /// The span's line, where it copied enough, most bytes first; the span begins again.
++    fn end(&mut self, now: Instant) -> Option<String> {
++        let seconds = now.duration_since(self.since).as_secs_f64();
++        let mut kinds = std::mem::take(&mut self.kinds);
++        let total = kinds.iter().map(|k| k.bytes).sum::<u64>() + std::mem::take(&mut self.other);
++        self.since = now;
++        if total < FLOOR {
++            return None;
++        }
++        kinds.sort_unstable_by_key(|k| std::cmp::Reverse(k.bytes));
++        let mib = |bytes: u64| bytes >> 20;
++        let mut line = format!("m2v-shadows over {seconds:.1} s: {} MiB:", mib(total));
++        for k in kinds.iter().take(NAMED) {
++            let _ = write!(
++                line,
++                " [{}x{} format {}, {} level(s), renders {}, {}: {} copies, {} MiB]",
++                k.size[0],
++                k.size[1],
++                k.format.as_raw(),
++                k.levels,
++                k.rendered,
++                k.by.name(),
++                k.count,
++                mib(k.bytes)
++            );
++        }
++        Some(line)
++    }
++}
++
++pub(crate) fn copied(copy: Copy) {
++    static OPEN: Mutex<Option<Span>> = Mutex::new(None);
++    let now = Instant::now();
++    let line = {
++        let mut open = OPEN.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
++        let span = open.get_or_insert_with(|| Span {
++            since: now,
++            kinds: Vec::new(),
++            other: 0,
++        });
++        let line = match now.duration_since(span.since) >= SPAN {
++            true => span.end(now),
++            false => None,
++        };
++        span.add(copy);
++        line
++    };
++    if let Some(line) = line {
++        crate::pass_trace::say(&line);
++    }
++}
++
++#[test]
++fn a_span_names_its_largest_copies_and_begins_again() {
++    let start = Instant::now();
++    let mut span = Span {
++        since: start,
++        kinds: Vec::new(),
++        other: 0,
++    };
++    let copy = |width, by, bytes| Copy {
++        size: [width, 8],
++        format: vk::Format::B8G8R8A8_UNORM,
++        levels: 1,
++        rendered: 0,
++        by,
++        count: 1,
++        bytes,
++    };
++    span.add(copy(1, Reader::Whole, 1 << 20));
++    assert_eq!(span.end(start + SPAN), None);
++    for _ in 0..2 {
++        span.add(copy(1, Reader::Whole, 100 << 20));
++        span.add(copy(2, Reader::OwnPixel, 200 << 20));
++    }
++    assert_eq!(
++        span.end(start + SPAN * 2).unwrap(),
++        "m2v-shadows over 5.0 s: 600 MiB: \
++         [2x8 format 44, 1 level(s), renders 0, own pixel: 2 copies, 400 MiB] \
++         [1x8 format 44, 1 level(s), renders 0, whole texture: 2 copies, 200 MiB]"
++    );
++    assert!(span.kinds.is_empty());
++    for width in 0..KINDS as u32 + 2 {
++        span.add(copy(width, Reader::Fetched, FLOOR));
++    }
++    assert_eq!((span.kinds.len(), span.other), (KINDS, FLOOR * 2));
++}

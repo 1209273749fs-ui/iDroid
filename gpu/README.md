@@ -471,6 +471,9 @@ log line tells its mean. Check
 presentation intervals and power use at the same refresh rate. Android
 chooses how to respond to the hints, which can increase power consumption.
 
+Without that variable, `gpu-host` still times one command buffer in 16 and writes only a
+`m2v-costs` line of the most costly kinds of pass each five seconds, and an `m2v-shadows` line
+where copies into shadows passed 256 MiB; `M2V_TRACE_PASSES=0` turns the timing off.
 `gpu-host --env M2V_TRACE_PASSES=16` samples one in 16 Metal command buffers. The
 `m2v-passes` line on retirement gives CPU recording, commit, scheduling and retirement
 times, GPU start and duration, then render encoders (`R`) and compute dispatches (`C`).
