@@ -123,7 +123,16 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 仍不建，它很可能才是当初 floatValue 崩溃的元凶。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **苹果账号登录（v41 日志结论：卡在设备身份，按规则不做绕过）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。含义是拿不到苹果激活过的真机身份，不是网络或密码问题；含义由错误域推断，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
+- **苹果账号登录（v41 日志结论：卡在设备身份，本仓库内不做绕过；外部独立插件见下一条）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。含义是拿不到苹果激活过的真机身份，不是网络或密码问题；含义由错误域推断，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
+- **苹果账号外部参考（用户 2026-12-27 提供，请 Astra、反重力独立判断）**：
+  - 用户原意：这两个项目不是被禁止的，希望参考；用户的目标仍是能登录苹果账号。
+  - [`tiann/iauth`](https://github.com/tiann/iauth)（看到的提交 `81cda95892`，GPL-3.0，教程 <https://iauth.cc/zh/>）：上游 iDroid 作者仓库下的独立 Sileo 插件包 `dev.idroid.ext.appleauth`，不在 iDroid 主仓库。README 称支持设置内登录苹果账号与 iCloud（含双重认证）、App Store 浏览下载；不自带苹果程序，首次登录从苹果 CDN 下载约 55 MB。README 要求 `iPhone14,7` / `24B156`，并打开“Sileo 与 rootless”和“插件注入”两个开关（默认关闭），建议用比 0.12.0 新的 iDroid（退出登录依赖 [tiann/iDroid#4766](https://github.com/tiann/iDroid/pull/4766)）。
+  - [`zygame/iauth`](https://github.com/zygame/iauth)（分支仓库，`88c16e9be6`）：发布页有 `v0.4.5-duo1`，从名字看是 Duo 版，**内容与效果未核实**。它的 README 正文仍写 `iPhone14,7`。
+  - [`GIT-LINCC/nx789j-hakios-ios26`](https://github.com/GIT-LINCC/nx789j-hakios-ios26)（`ddd2fa240e`，多种许可证，见其 `NOTICE`）：红魔 10 Pro（骁龙 8 Elite / Adreno 830）刷机双系统跑 iOS 26.6.2，不是 iDroid 应用。账号说明在 `docs/icloud_apns_guide.md`、`docs/fairplay_appstore_guide.md`；另有图形、存储、相机文档。它自己注明文档由 AI 协助、表述可能偏乐观。
+  - 已核实：Duo 的 `Device.phone()` 为真，所以设置里有 Sileo 一项。**未核实**：插件能否在 Duo 的 `24B91034` 上运行；#4766 是否已在本分支；账号是否有被苹果限制的风险（只是担心，没有证据）。
+  - 待判断：① `CONTRIBUTING.md`「Nothing of Apple's」禁止**提交**绕过保护（含激活）的内容；用户自行安装独立插件是否受此限制，规则没有写明。② 若可行，是只保证 Sileo 与插件注入在 Duo 上可用，还是另做适配。③ 图形、存储经验哪些可借鉴，需逐项看，芯片不同不等于都没用。
+  - Claude Code 的立场：没有移植或编写设备身份、激活相关代码，也没有合并这些仓库的任何内容；未在真机试过插件。这是它的选择，不是技术上做不到的证明。
+  - 任何助手都不得索取用户的苹果密码、验证码或凭证文件。
 - **用户的硬性前提（v38 反馈）**：不接受用降帧换省电，帧率和功耗要一起优化。不要再建议手选 60 Hz 省电。
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
