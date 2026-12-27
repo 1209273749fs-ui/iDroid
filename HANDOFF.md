@@ -95,7 +95,7 @@
 | **v57** | `e4e251c9` | [52089239547](https://github.com/1209273749fs-ui/iDroid/actions/runs/52089239547)，APK SHA-256 `2d205192…fca3db976`，签名同 v56，变化只在 `libikernel.so` 和 `libfwprep.so` | 性能单变量：空闲工作线程只让最后睡下的那个盯新活，其余立即睡。另修功能问题：补丁 `duo-13`，桌面可见页数变化后立刻通知小组件页“已出现”，针对开机左半屏空白（用户未反馈，`尚未验证`）。撤销脚本 `undo_v57_widgets.py`。**真机结果**：只在 2↔3 内滑动约 97–102 帧/秒，高于 v56 的 81–97，空转改动没有降帧；一露出 4 屏就掉到约 54–79 帧/秒，GPU 每帧 8–15 ms；发热仍在 |
 | **v58** | `1e775b84` | [52095158224](https://github.com/1209273749fs-ui/iDroid/actions/runs/52095158224)，APK SHA-256 `d153b1ad…e66a0fe2`，签名同 v57，变化只在两个 `libreims_vgpu*.so` | **只加显卡记录**：`m2v-shadows`、`m2v-costs`。**没有发给用户**，内容全部并入 v59，直接测 v59 |
 | **v59** | `61deb967` | [52096237996](https://github.com/1209273749fs-ui/iDroid/actions/runs/52096237996)，APK SHA-256 `020f217b…b1b4b153`，签名同 v57、v58，相对 v58 功能变化只在 `libikernel.so`，已发给用户 | 性能单变量：**铰链角度修正**（`kernel/hinge.h`）。平放的 177 度报成 180 度，转动速度按 100 毫秒平均，避免 iOS 误以为正在折叠而点亮看不见的外屏。含 v58 的显卡记录。`尚未验证` |
-| **v60** | 待构建 | 待构建 | 苹果账号网络前置修复 [#4766](https://github.com/tiann/iDroid/pull/4766)，增加 iOS 路径 DNS 实测和本地账号错误码摘要。包含 v59，未变动 GPU、铰链或运行时缓存版本。账号登录、退出及真机网络均**尚未验证** |
+| **v60** | `8f277d5d` | [52101205405](https://github.com/1209273749fs-ui/iDroid/actions/runs/52101205405)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v60/iDroid-v60-8f277d5d.apk)，SHA-256 `7966a2a0…a3642b32`，签名同 v59 | 苹果账号网络前置修复 [#4766](https://github.com/tiann/iDroid/pull/4766)，增加 iOS 路径 DNS 实测和本地账号错误码摘要。包含 v59，未变动 GPU、铰链或运行时缓存版本。账号登录、退出及真机网络均**尚未验证** |
 
 ---
 
@@ -312,8 +312,9 @@
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
 - **v60 苹果账号，当前优先**：v59 已有按需账号服务和错误码记录，缺上游 #4766。移植 `ca2915208c09509a937cadf853dd00339ddb4754`，让有路由的 en0 发布 SystemConfig/DNSAgent，断网时不发布。实际解析仍经 idroid-dns。解决 AuthKit 可能误报离线的问题，不等同于登录成功，也不证明 v41 的报错由 DNS 引起。
-  - **本轮测试**：Android 网络发布测试 12 项通过，NetworkReportTest、AccountReportTest 通过。ARM64 交叉编译通过。云端 QEMU 缺 process_vm_readv/writev；使用临时测试替身模拟同进程拷贝，另在 x86 主机以临时时钟替身对比 v59/v60，DNSAgent 用例通过，两版均有 CarPlay scoped ephemeral bind 失败。替身只在 /tmp，未打包。iOS guest 测试需设备。
+  - **本轮测试**：Android 网络发布测试 12 项、Java 5 项、fwprep 两组 16 项通过。ARM64 交叉编译通过。云端 QEMU 缺 process_vm_readv/writev，以临时测试替身模拟同进程拷贝，ARM64 专项 56 条 NECP 检查通过。另在 x86 主机用临时时钟、同进程拷贝替身对比 v59/v60，两版完整 socktest 均有 CarPlay scoped ephemeral bind 失败，跟踪见 SO_ATTACH_FILTER 被环境拒绝 EPERM。替身只在 /tmp，未打包。CI、APK 完整性和签名通过。实测 iOS 网络路径需设备。见开发日志 5.42。
   - **下一步**：完整重启 iOS，iDroid 设置→反馈与诊断→网络诊断，查看 en0、DNS、HTTPS、iOS 网络路径 DNS。此处只向 example.com 做原有测试，无需登录。另有“苹果账号诊断”仅本地筛最近一次启动 ikernel.log 最后 2 MB 的已知错误码。日志无时间戳，可能包含后台错误。只回报项目与错误码，不收原始日志、账号、验证码或凭证。若出现激活类错误不要反复尝试。v59 铰链、GPU 的测试仍待进行。
+  - **官网复核**：[iAuth 中文站](https://iauth.cc/zh/) 指向 tiann/iauth，页面版本 0.6.0，提示依赖三项修复。[故障说明](https://iauth.cc/zh/troubleshooting/#sign-out) 明确指向 #4766。另据 [兼容性文档](https://github.com/tiann/iauth/blob/main/docs/compatibility.md) 可查 #4767、#4768。官网列出的 iOS 27.2.1 不能当作 iPhone19,4 / 24B91034 实测，第三方宣称的登录效果及隐私未经本项目独立验证。
   - **后续依赖**：上游 #4767 和 #4815 为 iCloud 进程间用户上下文传递，分别与本分支 IPC、信号等代码有冲突，未移植；#4768 针对登录后 fmflocatord 频繁续期，未复现前不禁用定位服务。本版未引入第三方登录插件，不修改激活或设备身份。
 - **苹果账号登录（v41 日志结论：卡在设备身份，本仓库内不做绕过；外部独立插件见下一条）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。错误域提示设备激活或身份服务异常，不能据此单独定因，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
 - **苹果账号外部参考（用户 2026-12-27 提供，请 Astra、反重力独立判断）**：
