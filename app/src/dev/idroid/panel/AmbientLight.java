@@ -24,6 +24,10 @@ final class AmbientLight implements SensorEventListener {
     // reports every 100 ms; its on-change twin can stay silent for minutes while the light moves.
     private static final String[] CCT_TYPES = {"xiaomi.sensor.front_cct_strm", "xiaomi.sensor.front_cct"};
 
+    // The colour sensor's latest values as they came, for the logs.
+    private static volatile String colourSample = "no colour sample yet";
+    private static volatile int colourSamples;
+
     private final SensorManager manager;
     private final PanelLink link;
     private final Handler handler;
@@ -72,7 +76,9 @@ final class AmbientLight implements SensorEventListener {
                     .append(", mode ").append(s.getReportingMode()).append(", max ").append(s.getMaximumRange())
                     .append(s.isWakeUpSensor() ? ", wakes" : "").append(")\n");
         }
-        return out.length() == 0 ? "none\n" : out.toString();
+        if (out.length() == 0) out.append("none\n");
+        return out.append("colour samples ").append(colourSamples).append(", latest ").append(colourSample)
+                .append('\n').toString();
     }
 
     /** iOS wants a sample every `us` microseconds; 0: none. */
@@ -95,6 +101,9 @@ final class AmbientLight implements SensorEventListener {
     public void onSensorChanged(SensorEvent e) {
         if (e.sensor == cct) {
             // Xiaomi's front sensor: the temperature in kelvin first (then its raw channels).
+            if (++colourSamples % 20 == 1) {
+                colourSample = java.util.Arrays.toString(e.values);
+            }
             if (e.values[0] >= 1000 && e.values[0] <= 25000) lastKelvin = e.values[0];
             if (lastLux < 0) return;
         } else {

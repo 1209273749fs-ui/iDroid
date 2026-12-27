@@ -552,6 +552,27 @@ func TestDuoBacklightControl(t *testing.T) {
 	}
 }
 
+// Each of the Duo's light sensors names the panel it is beside, and measures colour: without
+// these CoreBrightness never turns them on (duoLightServices).
+func TestDuoLightSensors(t *testing.T) {
+	reg := buildRegistry(&dtNode{props: []dtProp{{name: "model", value: []byte(duoDevice + "\x00")}}}, false)
+	for name, place := range map[string]uint64{"als": 1, "als-inner": 2} {
+		node := findRegNode(reg, name)
+		if node == nil {
+			t.Fatalf("no %s", name)
+		}
+		for k, want := range map[string]uint64{"crgb": 1, "Placement": place, "Orientation": place, "ALSSensorType": 9, "PrimaryUsage": 4} {
+			if v, _ := node.props.get(k); v != vNum(want) {
+				t.Errorf("%s %s = %v, want %d", name, k, v, want)
+			}
+		}
+	}
+	phone := buildRegistry(&dtNode{props: []dtProp{{name: "model", value: []byte("iPhone14,7\x00")}}}, false)
+	if findRegNode(phone, "als") == nil || findRegNode(phone, "als-inner") != nil {
+		t.Error("a phone with one panel has one light sensor")
+	}
+}
+
 // buildMacRegistry seeds housing-color and an empty syscfg-v2-data header on /chosen so
 // libMobileGestalt does not wait 5 seconds per AppKit launch for AppleDiagnosticDataAccessReadOnly.
 func TestMacChosenSysCfgAndHousingColor(t *testing.T) {

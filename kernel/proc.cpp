@@ -629,6 +629,14 @@ bool asset_daemon(const char* gpath) {
   return !strncmp(name, "com.apple.MobileAsset.", 22);
 }
 
+// What speaks for Translate and the other apps, on iPhone Duo. Only its failures are logged:
+// its other lines could hold what it was asked to say.
+bool speech_daemon(const char* gpath) {
+  if (!identity::get().panel2_width) return false;
+  const char* name = strrchr(gpath, '/');
+  return !strcmp(name ? name + 1 : gpath, "sirittsd");
+}
+
 // The strings added to a program's environment, into `out` (room for 19): the --system-env
 // ones, the --guest-env ones unless --only names other programs (some daemons do not survive
 // a changed environment), and the panel's, which every program gets. Returns how many.
@@ -693,7 +701,7 @@ int guest_env(const char* gpath, const char** out) {
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
   // iPhone Duo: the account and asset daemons' messages to stderr too, for the codes of their
   // errors (note_account_errors); an account daemon's text itself is never logged.
-  if ((account_daemon(gpath) || asset_daemon(gpath)) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+  if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath)) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2205,7 +2213,7 @@ bool logs_account_errors() {
   static thread_local bool logs = false;
   if (of_pid != self_pid()) {
     of_pid = self_pid();
-    logs = account_daemon(self().path) || asset_daemon(self().path);
+    logs = account_daemon(self().path) || asset_daemon(self().path) || speech_daemon(self().path);
   }
   return logs;
 }
@@ -2218,6 +2226,18 @@ bool asset_progress_line(const char* text, size_t len) {
   for (const char* word : {"ail", "rror", "ownload", "nstall", "rogress", "talled", "aiting", "enied"})
     course |= s.find(word) != s.npos;
   return subject && course;
+}
+
+// A failure sirittsd reports, without the lines that name a request's text.
+bool speech_failure_line(const char* text, size_t len) {
+  const std::string_view s(text, len);
+  for (const char* word : {"ext:", "ext=", "tterance", "ssml", "SSML"})
+    if (s.find(word) != s.npos) return false;
+  for (const char* c = text; c != text + len; ++c)
+    if (static_cast<unsigned char>(*c) > 0x7e) return false;
+  for (const char* word : {"rror", "ailed", "ailure", "nable to", "ot found", "issing", "nvalid", "enied"})
+    if (s.find(word) != s.npos) return true;
+  return false;
 }
 
 void note_account_errors(const char* text, size_t len) {
@@ -2234,9 +2254,10 @@ void note_account_errors(const char* text, size_t len) {
       if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
       said[count++] = hash;
     }
-    logf("ikernel: %s error in %s: %s", asset_daemon(self().path) ? "asset" : "account", self().comm, pairs[i]);
+    logf("ikernel: %s error in %s: %s", asset_daemon(self().path) ? "asset" : speech_daemon(self().path) ? "speech" : "account", self().comm, pairs[i]);
   }
-  if (!asset_daemon(self().path) || !asset_progress_line(text, len)) return;
+  const bool speech = speech_daemon(self().path);
+  if (speech ? !speech_failure_line(text, len) : !asset_daemon(self().path) || !asset_progress_line(text, len)) return;
   // The first lines, and then one a second at the most: what it says last is what it waits on.
   static std::atomic<int> lines{0};
   static std::atomic<int64_t> last_s{0};
@@ -2252,7 +2273,7 @@ void note_account_errors(const char* text, size_t len) {
   while (m && (text[m - 1] == '\n' || text[m - 1] == '\r')) --m;
   for (size_t i = 0; i < m; ++i) t[i] = text[i] < 0x20 || text[i] > 0x7e ? '.' : text[i];
   t[m] = 0;
-  logf("ikernel: asset %s: %s", self().comm, t);
+  logf("ikernel: %s %s: %s", speech ? "speech" : "asset", self().comm, t);
 }
 
 bool light_withdrawn() {

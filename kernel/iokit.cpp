@@ -2046,7 +2046,7 @@ bool matches(int i, const Value& m) {
   if (n.cls == "RgfxAccelerator" && gpu::kept_from_here()) return false;
   if (!published(n)) return false;
   if (n.cls == "AppleARMBacklight" && proc::backlight_withdrawn()) return false;
-  if (n.name == "als" && proc::light_withdrawn()) return false;
+  if ((n.name == "als" || n.name == "als-inner") && proc::light_withdrawn()) return false;
   if (const Value* v = m.get("IOProviderClass"))
     if (!conforms(n, v->s)) return false;
   if (const Value* v = m.get("IOClass"))
@@ -4256,6 +4256,15 @@ struct LatestCompassMotion {
   bool rate_configured[2];  // true once guest configured ReportInterval on that usage
   HidCompassMotionEvent event;
 };
+// The ambient light: iPhone Duo has a sensor beside each panel, two services that the host's one
+// reading feeds. Each has its own rate, and the host's sensor runs at the faster of them.
+struct LatestLight {
+  shm::Lock lock;
+  uint32_t rate_us[2];  // [0]: als, [1]: als-inner
+  bool have;
+  double xyz[3];
+};
+LatestLight* g_latest_light;
 LatestMotion* g_latest_motion;
 LatestCompassMotion* g_latest_compass_motion;
 
@@ -4299,21 +4308,15 @@ static_assert(sizeof(HidAmbientLightEventData) == 80);
 // A sample of the ambient light: its CIE XYZ, Y in lux. CoreBrightness takes the components as
 // the light's XYZ when the event's colour space is 1 (and divides them by π for luminance),
 // works out the chromaticity from them, and True Tone follows it.
-void ambient_light_from_host(HidService& d, double x, double y, double z, uint64_t time_ns) {
-  // iPhone Duo: the first samples, and then one in a hundred (True Tone follows their colour).
-  static std::atomic<uint32_t> samples{0};
-  if (identity::get().panel2_width) {
-    const uint32_t n = samples.fetch_add(1, std::memory_order_relaxed);
-    const double all = x + y + z;
-    if ((n < 3 || n % 100 == 0) && n < 3000)
-      logf("ikernel: ambient light #%u: %.1f lux, x %.4f y %.4f", n, y, all > 0 ? x / all : 0, all > 0 ? y / all : 0);
-  }
-  struct {
-    HidEventHeader h;
-    HidAmbientLightEventData e;
-  } __attribute__((packed)) q{};
-  q.h.timestamp = mach_time_of(d.input_time, time_ns);
-  q.h.sender = g_nodes[d.node].id;
+struct AmbientLightEvent {
+  HidEventHeader h;
+  HidAmbientLightEventData e;
+} __attribute__((packed));
+
+AmbientLightEvent ambient_light_event(int node, double x, double y, double z, uint64_t timestamp) {
+  AmbientLightEvent q{};
+  q.h.timestamp = timestamp;
+  q.h.sender = g_nodes[node].id;
   q.h.options = kHidOptAbsolute;
   q.h.event_count = 1;
   q.e.size = sizeof q.e;
@@ -4331,7 +4334,31 @@ void ambient_light_from_host(HidService& d, double x, double y, double z, uint64
     const double n = (x / sum - 0.3320) / (0.1858 - y / sum);
     q.e.color_temperature = ((449 * n + 3525) * n + 6823.3) * n + 5520.33;
   }
-  hid_enqueue(d, &q, sizeof q);
+  return q;
+}
+
+// To each of the light sensors that is open here.
+void ambient_light_from_host(double x, double y, double z, uint64_t time_ns) {
+  // iPhone Duo: the first samples, and then one in a hundred (True Tone follows their colour).
+  static std::atomic<uint32_t> samples{0};
+  if (identity::get().panel2_width) {
+    const uint32_t n = samples.fetch_add(1, std::memory_order_relaxed);
+    const double all = x + y + z;
+    if ((n < 3 || n % 100 == 0) && n < 3000)
+      logf("ikernel: ambient light #%u: %.1f lux, x %.4f y %.4f", n, y, all > 0 ? x / all : 0, all > 0 ? y / all : 0);
+  }
+  if (g_latest_light) {
+    shm::Hold hold(g_latest_light->lock);
+    g_latest_light->have = true;
+    g_latest_light->xyz[0] = x;
+    g_latest_light->xyz[1] = y;
+    g_latest_light->xyz[2] = z;
+  }
+  for (auto& d : g_hid) {
+    if (d.usage_page != kUsagePageAppleVendor || d.usage != kUsageAmbientLight) continue;
+    const AmbientLightEvent q = ambient_light_event(d.node, x, y, z, mach_time_of(d.input_time, time_ns));
+    hid_enqueue(d, &q, sizeof q);
+  }
 }
 
 // Dual fan-out to both 0xFF0C/0x04 (compassmotion) and 0xFF0C/0x08 (compassmotionaccessory,
@@ -4710,6 +4737,17 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
     // Publish sensor_interval under the same shared lock so a concurrent stop on one usage
     // can never overwrite a newer start on the other usage with a stale 0.
     hostlink::sensor_interval(m->sensor, effective_us);
+  } else if (m->sensor == hostlink::kAmbientLight && g_latest_light) {
+    const int idx = g_nodes[node].name == "als-inner" ? 1 : 0;
+    shm::Hold hold(g_latest_light->lock);
+    const bool changed = g_latest_light->rate_us[idx] != requested_us;
+    g_latest_light->rate_us[idx] = requested_us;
+    const uint32_t r0 = g_latest_light->rate_us[0], r1 = g_latest_light->rate_us[1];
+    effective_us = r0 && r1 ? std::min(r0, r1) : r0 | r1;
+    hostlink::sensor_interval(m->sensor, effective_us);
+    static std::atomic<int> lines{0};
+    if (changed && identity::get().panel2_width && lines.fetch_add(1, std::memory_order_relaxed) < 40)
+      logf("ikernel: light sensor %s: every %u us", g_nodes[node].name.c_str(), requested_us);
   } else {
     hostlink::sensor_interval(m->sensor, effective_us);
   }
@@ -4731,10 +4769,49 @@ bool motion_sensor_rate_override(int node, uint32_t* out_us) {
       *out_us = g_latest_compass_motion->rate_configured[idx] ? g_latest_compass_motion->rate_us[idx] : 0;
     return true;
   }
+  if (m->sensor == hostlink::kAmbientLight && g_latest_light) {
+    shm::Hold hold(g_latest_light->lock);
+    if (out_us) *out_us = g_latest_light->rate_us[g_nodes[node].name == "als-inner" ? 1 : 0];
+    return true;
+  }
   uint32_t us = 0;
   hostlink::sensor_interval_of(m->sensor, &us);
   if (out_us) *out_us = us;
   return true;
+}
+
+// iPhone Duo: how evenly the shown panel's swaps come while something moves, for the log. The
+// colour is told apart, as a changed one has Android compose the whole panel once more a frame
+// (app/, ColorTransform.java). A pause of over 100 ms is no late frame: nothing moved.
+std::atomic<bool> g_colour_changed{false};
+
+void note_swap_rhythm() {
+  static std::mutex lock;
+  static uint64_t last_ns, moving_ns;
+  static uint32_t count, by_beats[5], lines;
+  static uint32_t worst_us;
+  static bool tinted;
+  const uint64_t now = now_ns();
+  const bool tint = g_colour_changed.load(std::memory_order_relaxed);
+  std::lock_guard<std::mutex> hold(lock);
+  const uint64_t gap = last_ns ? now - last_ns : 0;
+  last_ns = now;
+  if (count && (tint != tinted || moving_ns >= 5000000000ull)) {
+    if (count >= 60 && lines++ < 300)
+      logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; longest %.1f ms",
+           count, moving_ns / 1e9, tinted ? "changed" : "plain", by_beats[0], by_beats[1], by_beats[2],
+           by_beats[3], by_beats[4], worst_us / 1e3);
+    count = worst_us = 0;
+    moving_ns = 0;
+    memset(by_beats, 0, sizeof by_beats);
+  }
+  tinted = tint;
+  if (!gap || gap > 100000000ull) return;
+  ++count;
+  moving_ns += gap;
+  worst_us = std::max(worst_us, static_cast<uint32_t>(gap / 1000));
+  const uint64_t beats = (gap + 4166666) / 8333333;  // of 120 Hz
+  ++by_beats[beats <= 1 ? 0 : beats >= 5 ? 4 : beats - 1];
 }
 
 bool motion_sensor_is_fastpath(int node) {
@@ -5446,12 +5523,12 @@ void input_from_host(const hostlink::Input& in) {
           hinge_from_host(*d, in.x, in.time_ns);
         return;
       }
-      HidService* d = hid_service_for(m.page, m.usage);
-      if (!d) return;
       if (m.sensor == hostlink::kAmbientLight) {
-        ambient_light_from_host(*d, in.x, in.y, in.z, in.time_ns);
+        ambient_light_from_host(in.x, in.y, in.z, in.time_ns);
         return;
       }
+      HidService* d = hid_service_for(m.page, m.usage);
+      if (!d) return;
       const double k = m.sensor == hostlink::kGyro ? 180 / M_PI : 1;
       motion_from_host(*d, m.event_type, in.x * k, in.y * k, in.z * k, in.time_ns);
     }
@@ -6876,6 +6953,9 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             if (last_s.exchange(s) != s && lines.fetch_add(1) < 60)
               logf("ikernel: display colour matrix: red %.3f green %.3f blue %.3f", m[0], m[4], m[8]);
           }
+          bool changed = false;
+          for (int i = 0; i < 9; ++i) changed |= std::fabs(m[i] - (i % 4 == 0 ? 1.f : 0.f)) >= 0.01f;
+          g_colour_changed.store(changed, std::memory_order_relaxed);
           hostlink::color_matrix(m);
         } else if (selector == 18 && scalar_out >= 1) {  // IsMainDisplay
           // disp0 is the main display; dispsec (iPhone Duo inner panel) is secondary.
@@ -7039,6 +7119,9 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
               logf("iokit: outer SwapEnd while inner shown count=%u surface=%u layers=%zu",
                    n, swap.surface, swap.layers.size());
           }
+          if (identity::get().panel2_width && g_displays &&
+              g_displays->shown.load(std::memory_order_acquire) == display)
+            note_swap_rhythm();
           static std::atomic<int> swap_logs{0};
           if (swap_logs.fetch_add(1, std::memory_order_relaxed) < 8) {
             uint32_t w = 0, h = 0, fmt = 0;
@@ -7248,6 +7331,31 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
               inband_out = sizeof oq;
               memcpy(obytes.data(), &oq, sizeof oq);
             }
+          } else if (page && page->num == kUsagePageAppleVendor && usage && usage->num == kUsageAmbientLight &&
+                     !scalars.empty() && scalars[0] == 12) {
+            // The latest sample, which CoreBrightness starts from when a panel comes on.
+            double xyz[3] = {};
+            bool have = false;
+            if (g_latest_light) {
+              shm::Hold hold(g_latest_light->lock);
+              have = g_latest_light->have;
+              memcpy(xyz, g_latest_light->xyz, sizeof xyz);
+            }
+            if (!have) { out.ret = kIOReturnNotFound; return true; }
+            const AmbientLightEvent lq =
+                ambient_light_event(cn.node, xyz[0], xyz[1], xyz[2], commpage::absolute_time());
+            if (ool_addr && ool_out) {
+              if (ool_out < sizeof lq || !trap::copy_out(ool_addr, &lq, sizeof lq)) {
+                out.ret = kIOReturnBadArgument;
+                return true;
+              }
+              ool_written = sizeof lq;
+              inband_out = 0;
+            } else {
+              if (inband_out < sizeof lq) { out.ret = kIOReturnBadArgument; return true; }
+              inband_out = sizeof lq;
+              memcpy(obytes.data(), &lq, sizeof lq);
+            }
           } else {
             struct {
               HidEventHeader h;
@@ -7443,6 +7551,7 @@ void set_serial(const char* serial) {
 
 void init() {
   g_latest_motion = shm::make<LatestMotion>();
+  g_latest_light = shm::make<LatestLight>();
   g_latest_compass_motion = shm::make<LatestCompassMotion>();
   g_displays = shm::make<Displays>();
   g_displays->on[0].store(true, std::memory_order_relaxed);

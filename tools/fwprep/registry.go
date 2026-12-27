@@ -599,7 +599,11 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		services = append(services, ringerService(id), keyboardService(id), gamepadService(id), mouseService(id))
 		// An iPhone Duo's as well: the kernel withdraws it if backboardd crashes (proc.cpp,
 		// light_withdrawn).
-		services = append(services, lightService(id))
+		if duo {
+			services = append(services, duoLightServices(id)...)
+		} else {
+			services = append(services, lightService(id))
+		}
 	}
 
 	services = append(services, batteryService(id))
@@ -1063,6 +1067,20 @@ func lightService(id *ids) *regNode {
 	return hidService(id, "als", "ALS", 0xFF00, 0x04, vDict{{"ALSSensorType", vNum(9)}})
 }
 
+// An iPhone Duo's light sensors, one beside each panel. CoreBrightness there asks a sensor for
+// samples only when its Placement is that of the panel that is on (1: outer, 2: inner), and
+// without the property the interval it asks for is 0, which is off. The inner panel's colour
+// takes Orientation 2 or 5 of its own sensors and 1 of the outer one's. crgb says that a sensor
+// measures colour: without it True Tone's switch has nothing to follow. The host has one
+// reading for both (kernel/iokit.cpp, LatestLight).
+func duoLightServices(id *ids) []*regNode {
+	sensor := func(name string, placement, orientation uint64) *regNode {
+		return hidService(id, name, "ALS", 0xFF00, 0x04, vDict{{"ALSSensorType", vNum(9)},
+			{"crgb", vNum(1)}, {"Placement", vNum(placement)}, {"Orientation", vNum(orientation)}})
+	}
+	return []*regNode{sensor("als", 1, 1), sensor("als-inner", 2, 2)}
+}
+
 // The ring/silent switch: a telephony device whose Ringer key (0x2E) is down at ring. At start
 // backboardd asks the built-in telephony device for the key, and without one it takes the
 // switch for at silent: the ringer's HUD showed silent mode, on every boot. The kernel
@@ -1250,7 +1268,7 @@ const macRegistryVersion = "mac-12\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-12\n"
+const duoRegistryVersion = "duo-13\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {
