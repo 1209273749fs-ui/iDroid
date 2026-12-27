@@ -139,6 +139,9 @@ Displays* g_displays;
 
 std::atomic<uint32_t> g_display_surface[kDisplays]{};
 
+// Has the host tint the panel link as the display it shows was told (selector 55 below).
+void show_colour();
+
 inline bool shows(int display) {
   if (!g_displays || display < 0 || display >= kDisplays) return true;
   const int cur = g_displays->shown.load(std::memory_order_acquire);
@@ -154,6 +157,7 @@ inline bool shows(int display) {
   logf("framebuffer: active display switched to %d (%ux%u, hinged=%d)",
        display, panel_width(display), panel_height(display), hinged);
   hostlink::power(true);
+  show_colour();
   return true;
 }
 
@@ -3258,6 +3262,7 @@ void display_power(int d, bool on) {
       logf("framebuffer: active display switched to %d (%ux%u, power)",
            want, panel_width(want), panel_height(want));
       hostlink::power(g_displays->on[want].load(std::memory_order_acquire));
+      show_colour();
     } else if (d == shown) {
       hostlink::power(on);
     }
@@ -4802,6 +4807,24 @@ bool motion_sensor_rate_override(int node, uint32_t* out_us) {
 // colour is told apart, as a changed one has Android compose the whole panel once more a frame
 // (app/, ColorTransform.java). A pause of over 100 ms is no late frame: nothing moved.
 std::atomic<bool> g_colour_changed{false};
+
+// Each display has a colour matrix of its own, as each real one has: a ramp that the outer
+// display was in when it went dark stops there, and is none of the inner one's.
+std::mutex g_colour_lock;
+float g_colour[kDisplays][9] = {{1, 0, 0, 0, 1, 0, 0, 0, 1}, {1, 0, 0, 0, 1, 0, 0, 0, 1}};
+bool g_colour_told;  // whether this process ever got one
+
+void show_colour() {
+  std::lock_guard<std::mutex> hold(g_colour_lock);
+  if (!g_colour_told) return;
+  const int shown = g_displays ? g_displays->shown.load(std::memory_order_acquire) : 0;
+  const float* m = g_colour[shown == 1 ? 1 : 0];
+  bool changed = false;
+  for (int i = 0; i < 9; ++i) changed |= std::fabs(m[i] - (i % 4 == 0 ? 1.f : 0.f)) >= 0.01f;
+  if (g_colour_changed.exchange(changed, std::memory_order_relaxed) != changed && g_displays)
+    logf("ikernel: display %d is shown with its colour %s", shown, changed ? "changed" : "plain");
+  hostlink::color_matrix(m);
+}
 
 void note_swap_rhythm() {
   static std::mutex lock;
@@ -6971,10 +6994,12 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             if (last_s.exchange(s) != s && lines.fetch_add(1) < 60)
               logf("ikernel: display colour matrix: red %.3f green %.3f blue %.3f (display %d)", m[0], m[4], m[8], display);
           }
-          bool changed = false;
-          for (int i = 0; i < 9; ++i) changed |= std::fabs(m[i] - (i % 4 == 0 ? 1.f : 0.f)) >= 0.01f;
-          g_colour_changed.store(changed, std::memory_order_relaxed);
-          hostlink::color_matrix(m);
+          {
+            std::lock_guard<std::mutex> hold(g_colour_lock);
+            memcpy(g_colour[display], m, sizeof m);
+            g_colour_told = true;
+          }
+          show_colour();
         } else if (selector == 18 && scalar_out >= 1) {  // IsMainDisplay
           // disp0 is the main display; dispsec (iPhone Duo inner panel) is secondary.
           oscal[0] = display == 0;

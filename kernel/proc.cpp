@@ -2252,7 +2252,10 @@ bool speech_failure_line(const char* text, size_t len) {
 bool colour_line(const char* text, size_t len) {
   const std::string_view s(text, len);
   for (const char* word : {"armony", "hitepoint", "hitePoint", "hite point", "olorAdapt", "olorRamp", "olor sample", "irst sample",
-                           "ampling policy", "olor ALS", "True Tone", "rueTone"})
+                           "ampling policy", "olor ALS", "True Tone", "rueTone",
+                           // How CoreBrightness sets up each display, where one gets no colour module.
+                           "displays: ", "Display ID: ", " is available", " is not available", "addContainer",
+                           "display service", "create display", "AARMBL", "odule", "handle CA notification"})
     if (s.find(word) != s.npos) return true;
   return false;
 }

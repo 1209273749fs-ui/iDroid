@@ -371,6 +371,32 @@
 #### 记录这些时发现的错误
 - 上一轮把 `ikernel.previous.log`（v45）的内容当成 v46，得出“4099 仍在”和偏高的帧数，已在 `HANDOFF.md` 更正。教训已写入 2.1 第 1 条。
 
+### 5.24 `v48`（`尚未验证`：两块屏的颜色分开）
+
+**一、流畅度**
+
+- **现象**：v47 换了能被屏幕硬件直接合成的缓冲，内屏却仍是 `forceClientComposition=true`。
+- **为什么怀疑是我们自己的调色**：系统字段说的是“被强制”，不是“硬件做不到”。仓库里唯一会强制它的是 `ColorTransform.java` 的 1 像素圆角，条件是颜色矩阵偏离 0.01 以上。v47 日志里矩阵停在 0.992/0.986/0.975，蓝色偏 0.025，正好触发；全场 `swap rhythm` 也都写着 `colour changed`。
+- **为什么是残留值**：矩阵全部标着 `display 0`，最后一条紧接着 `RequestPowerChange display=0 on=0`。外屏渐变到一半就熄灭了，而内核只存一份矩阵，内屏便沿用了它。
+- **改法**：`kernel/iokit.cpp` 每块屏各存一份，换屏时发当前屏的那份（`show_colour`）。
+- **为什么不直接删圆角**：它是给不会执行颜色变换的硬件准备的（SM8850 实测）。玄戒是否会执行，现在没有证据；直接删，原彩修好后可能反而看不见。
+- **为什么这样测**：同时看两份独立记录。`swap rhythm` 证明 iOS 侧的颜色已归零，SurfaceFlinger 字段证明安卓侧真的不再强制。只看体感无法区分是哪一步没生效。
+- **怎样算猜错**：颜色已是 `plain`，字段仍为 `true`。那就有别的强制条件。
+- **局限**：以后内屏有了原彩，圆角还会回来。届时要么证实玄戒会执行颜色变换，要么把矩阵乘进 `gpu-host` 最后一次绘制；后者会增加 GPU 工作，代价未测。
+
+**二、原彩**
+
+- **已知**：外屏能调色，内屏从不调色。所以取色、开关和传输通道都是通的，差别在“每块屏各自的模块”。
+- **静态分析**（CoreBrightness，未经真机证实）：`-[BLControl findDisplays]` 逐屏问 `useSyncBrightnessTransactionForDisplay:`（结果取自该屏的 `brightnessAvailable`）。是，则走 `handleCAWindowServerDisplay:`，要有 `brightnessCapabilities` 或收到 `Attached` 通知才建模块；否，则走 `handleCADisplay:`，用 `findBacklight` 找 `AppleARMBacklight` 后建模块。`Modules not ready: Caching …` 说明至少有一块屏的模块没建成。
+- **为什么怀疑背光设备**：真机设备树的 `core-brightness` 下有 `brightness-primary`（`display-id 0`、`DCP`）和 `brightness-secondary`（`display-id 1`、`DCPSEC`）两份，而注册表只造了一个 `AppleARMBacklight`。但 `findBacklight` 不按屏区分，两块屏可能都会拿到同一个，所以**这只是怀疑**。
+- **为什么这版不直接改**：再造一个背光设备会同时影响刚修好的亮度调节；断点没确认前改，失败了也分不清原因。v44–v46 已经三次“修了一个条件，后面还有条件”。
+- **为什么用日志**：上面每一步 iOS 自己都会写一行普通级日志。v47 没看到，是我们的过滤词没包含它们。v48 放宽后，一次开机就能看到内屏停在哪一步。
+- **取舍**：`backboardd` 日志最多 300 行、同类 12 行，不会明显影响性能。查清后连同 `colour_daemon` 一起删除。
+
+**三、朗读**
+
+- `sirittsd` 首次出现 `Task finished … error: success`，与 `UnifiedAssetFramework 5000` 同时存在。所以 **5000 未必是致命错误**，不能再单凭它判定朗读失败。先问用户有没有声音：有，则只差个别语言的语音；没有，则转查音频输出。
+
 ---
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）

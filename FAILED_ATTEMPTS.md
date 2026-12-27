@@ -153,3 +153,7 @@
 ## 21. 直接引用日志包里的任意一份内核日志（已造成误判）
 
 - `ikernel.previous.log` 是上一次开机，常是旧版本。判断新版本只看 `ikernel.log`，对比时写明文件名。
+
+## 22. 只换画面缓冲来取消整屏重画（v47 不够）
+
+- `COMPOSER_OVERLAY` 已生效，内屏仍为 `forceClientComposition=true`。很可能是外屏残留的颜色矩阵触发了 `ColorTransform.java` 的 1 像素圆角（v48 验证中）。缓冲改动保留，不要因此退回线性缓冲。
