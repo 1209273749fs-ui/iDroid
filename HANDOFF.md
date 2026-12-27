@@ -78,7 +78,7 @@
 | **v40** | `03c0ea3e`（代码 `d6e7574a`） | [52032893455](https://github.com/1209273749fs-ui/iDroid/actions/runs/52032893455)，APK SHA-256 `c647ea14…66ccefd`，签名同 v39，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | 接通 iOS 亮度：Duo 重新建 `AppleARMBacklight`，亮度范围取自 `exbright`，补滑块换算表，EDR 夹到 1.0；`backboardd` 一旦崩溃，本次开机自动撤掉该设备。另加两项只读诊断：`launchd` 持续空转时自动抓调用栈；账号服务只记录错误域与错误码 | **`尚未验证`** |
 | **v41** | `21592619` | [52033688281](https://github.com/1209273749fs-ui/iDroid/actions/runs/52033688281)，APK SHA-256 `812da970…4de9da4`，签名同 v40，与 v40 相比只有 `classes.dex` 有功能变化 | 只改一处：设置里的“使用客体系统亮度”开关原来只对 `Device.PHONE` 显示，Duo 看不到，v40 的亮度因此无法打开；改用 `current.phone()`。内核与 v40 相同 | 真机：开关可见，亮度通路接通，但一拖就全暗（算出的尼特恒为 0）；翻译空转根因已抓到；语言包卡在一半；苹果账号仍失败 |
 | **v42** | `92938848` | [52036189842](https://github.com/1209273749fs-ui/iDroid/actions/runs/52036189842)，APK SHA-256 `5fb7154b…9ae95d9f`，签名同 v41，只有 `libfwprep.so` 有功能变化 | `duo-8` 缓存补丁：① CoreBrightness 亮度倍率初值 0→1；② `AADeviceManager` 不再连接已裁掉的 `audioaccessoryd`，消除翻译与 `launchd` 空转 | 真机：翻译空转消除，停在翻译时 1.0–1.7 W（v41 为 5.6–10.2 W），日志无 `launchd busy`；亮度仍一拖就全暗（补丁位置会被后面的代码覆盖）；语言包仍不动 |
-| **v43** | 待填 | 待填 | `duo-9`：① 亮度倍率改在唯一的设置入口 `__DisplaySetBrightnessFactor` 固定为 1，两处创建初值也改；② 语言包相关后台服务的错误码与下载进度写入日志 | **`尚未验证`** |
+| **v43** | `62c69c7c` | [52039908949](https://github.com/1209273749fs-ui/iDroid/actions/runs/52039908949)，APK SHA-256 `6e5a309c…81ec3df9`，签名同 v42，只有 `libikernel.so`、`libfwprep.so` 有功能变化 | `duo-9`：① 亮度倍率改在唯一的设置入口 `__DisplaySetBrightnessFactor` 固定为 1，两处创建初值也改；② 语言包相关后台服务的错误码与下载进度写入日志 | **`尚未验证`** |
 
 ---
 
