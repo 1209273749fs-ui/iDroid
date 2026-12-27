@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <mutex>
 #include <new>
 #include <vector>
 
@@ -60,6 +61,8 @@ constexpr int kEntries = 4096;
 constexpr int32_t kCollectMin = 1024;
 constexpr int32_t kDeadCollectStep = 64;
 constexpr int64_t kDeadBytesCollectStep = 32ll << 20;
+// Left of the table when a program collects itself again, for all the collector is there.
+constexpr int32_t kCollectLate = 512;
 constexpr uint64_t kSizeSeqStep = uint64_t{1} << 32;
 constexpr int kRemoteMaps = 512;
 constexpr uint64_t kRemoteLo = 0x410000000ull;  // inside unused [kDefaultRangeEnd, kHeapRangeLo) gap
@@ -96,6 +99,8 @@ struct Table {
   std::atomic<int64_t> dead_bytes;             // backing bytes of backing == 0 entries with ports == 0
   std::atomic<int64_t> dead_bytes_collect_at;  // collect when `dead_bytes` reaches this
   int64_t collect_started_ns;
+  std::atomic<uint32_t> collector;             // the collector's thread is there (start_collector)
+  std::atomic<uint32_t> collect_asked;         // and has been asked to look
   uint64_t collect_token;
   uint64_t remote_cursor;
   int32_t remote_hint;
@@ -504,6 +509,10 @@ void finish_collect_locked(uint64_t claim_token, bool complete, const bool* exam
   *used_out = used;
 }
 
+// The collector's open /proc file, which a fork beside it must not take into the child.
+std::mutex g_collector_fd;
+thread_local bool t_collector = false;
+
 bool scan_mapped_entries(bool (&cand)[kEntries], size_t remaining) {
   int32_t pids[1024];
   int n = proc::host_pids(pids, 1024);
@@ -511,6 +520,8 @@ bool scan_mapped_entries(bool (&cand)[kEntries], size_t remaining) {
   for (int k = 0; k < n && complete && remaining; ++k) {
     char p[64];
     path::format_proc_pid(p, sizeof p, pids[k], "/maps");
+    std::unique_lock<std::mutex> no_fork(g_collector_fd, std::defer_lock);
+    if (t_collector) no_fork.lock();
     int fd = open(p, O_RDONLY | O_CLOEXEC);
     if (fd < 0) {
       // Gone is fine; a process that cannot be looked at may map anything.
@@ -627,6 +638,45 @@ void reclaim_dead_remote() {
       }
     }
   }
+}
+
+// Whether the collector's thread sees to the entries that are due. Reading every process's
+// maps takes 70 to 77 ms on a Xiaomi 18 Fold, and whichever program made the next entry stood
+// still for it: SpringBoard's main thread every two or three seconds of a Home Screen swipe
+// (**measured** 2026-12-27). Not where the table or the files could run full before it is done.
+bool ask_collector() {
+  if (!g->collector.load(std::memory_order_acquire)) return false;
+  if (g->used.load(std::memory_order_relaxed) >= kEntries - kCollectLate) return false;
+  const int64_t bytes_at = g->dead_bytes_collect_at.load(std::memory_order_relaxed);
+  if (bytes_at > 0 && g->dead_bytes.load(std::memory_order_relaxed) >= bytes_at + 4 * kDeadBytesCollectStep)
+    return false;
+  if (!g->collect_asked.exchange(1, std::memory_order_acq_rel)) shm::futex_wake_all(&g->collect_asked);
+  return true;
+}
+
+void* collector_main(void*) {
+  t_collector = true;
+  uint32_t runs = 0;
+  for (;;) {
+    if (!g->collect_asked.exchange(0, std::memory_order_acq_rel)) {
+      shm::wait_raw(&g->collect_asked, 0, -1);
+      continue;
+    }
+    if (!threshold_reached_unlocked()) continue;
+    reclaim_dead_remote();
+    const uint64_t tok = claim_threshold_collect();
+    if (!tok) continue;
+    timespec a{}, b{};
+    clock_gettime(CLOCK_MONOTONIC, &a);
+    const int32_t before = g->used.load(std::memory_order_relaxed);
+    collect_unlocked(tok);
+    clock_gettime(CLOCK_MONOTONIC, &b);
+    if (++runs <= 3 || runs % 50 == 0)
+      logf("ikernel: memory entries: collection %u beside the programs took %.1f ms, %d in use before, %d after", runs,
+           static_cast<double>(b.tv_sec - a.tv_sec) * 1e3 + static_cast<double>(b.tv_nsec - a.tv_nsec) / 1e6, before,
+           g->used.load(std::memory_order_relaxed));
+  }
+  return nullptr;
 }
 
 // Read and protect the complete snapshot before touching the destination.
@@ -755,7 +805,7 @@ bool publish_split_remote(int target_task, int32_t eid, int32_t prot, uint64_t a
 
 int new_backing(uint64_t len, int* index, bool immutable, Ledger ledger = Ledger::kNone,
                 bool reserved = false) {
-  if (threshold_reached_unlocked()) {
+  if (threshold_reached_unlocked() && !ask_collector()) {
     reclaim_dead_remote();
     if (uint64_t tok = claim_threshold_collect()) collect_unlocked(tok);
   }
@@ -1364,7 +1414,8 @@ bool copy_sparse_snapshot(void* dst, uint64_t src, uint64_t len, int idx, const 
 // Allocates a sub-range view (or retains the root entry directly when whole-object)
 // sharing the same backing file. imm_filter: -1 = any, 0 = mutable only, 1 = immutable only.
 int new_view(int backing_id, uint64_t base_off, uint64_t len, int imm_filter) {
-  if (threshold_reached_unlocked()) reclaim_dead_remote();
+  const bool due = threshold_reached_unlocked() && !ask_collector();
+  if (due) reclaim_dead_remote();
   int root_id = -1;
   uint64_t root_off = 0;
   bool root_immutable = false;
@@ -1390,7 +1441,7 @@ int new_view(int backing_id, uint64_t base_off, uint64_t len, int imm_filter) {
     root_ledger = root.ledger;
     need_collect = threshold_reached_locked();
   }
-  if (need_collect) {
+  if (need_collect && !ask_collector()) {
     if (uint64_t tok = claim_threshold_collect()) collect_unlocked(tok);
   }
   int idx = -1;
@@ -1427,6 +1478,21 @@ int new_view(int backing_id, uint64_t base_off, uint64_t len, int imm_filter) {
 }  // namespace
 
 void init() { ensure_table(); }
+
+bool start_collector() {
+  ensure_table();
+  pthread_t thread;
+  if (int err = create_host_thread(&thread, nullptr, collector_main, nullptr)) {
+    logf("ikernel: memory entries: no thread to collect them (error %d)", err);
+    return false;
+  }
+  pthread_detach(thread);
+  g->collector.store(1, std::memory_order_release);
+  return true;
+}
+
+void before_fork() { g_collector_fd.lock(); }
+void after_fork() { g_collector_fd.unlock(); }
 
 namespace {
 

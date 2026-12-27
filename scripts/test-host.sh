@@ -73,6 +73,7 @@ HOST_TESTS="
   memobjtest
   memobjsparsetest
   memobjsnapshotpintest
+  memobjcollectortest
   memobjsharedsnapshottest
   identitytest
   deviceidtest
@@ -250,6 +251,7 @@ if [ -x "$CXX" ]; then
   link_test memobjtest     -DIDROID_MEMOBJ_REAL_VM -Wl,--wrap=mmap,--wrap=fallocate tests/host/memobjtest.cpp "$OBJ/memobj.o" "$OBJ/vm.o" "$OBJ/shm.o" "$OBJ/counter.o"
   link_test memobjsparsetest tests/host/memobjsparsetest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
   link_test memobjsnapshotpintest tests/host/memobjsnapshotpintest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
+  link_test memobjcollectortest tests/host/memobjcollectortest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
   link_test memobjsharedsnapshottest tests/host/memobjsharedsnapshottest.cpp "$OBJ/shm.o" "$OBJ/counter.o"
   link_test identitytest   tests/host/identitytest.cpp "$OBJ/identity.o" "$OBJ/path.o" "$OBJ/darwin.o"
   link_test deviceidtest   tests/host/deviceidtest.cpp "$OBJ/device_id.o" "$OBJ/path.o" "$OBJ/darwin.o"
@@ -422,6 +424,11 @@ if [ "$TARGET" = local ] && [ ! -x build/host/memobjsnapshotpintest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
     tests/host/memobjsnapshotpintest.cpp kernel/shm.cpp kernel/counter.cpp -o build/host/memobjsnapshotpintest
+fi
+if [ "$TARGET" = local ] && [ ! -x build/host/memobjcollectortest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    tests/host/memobjcollectortest.cpp kernel/shm.cpp kernel/counter.cpp -o build/host/memobjcollectortest
 fi
 if [ "$TARGET" = local ] && [ ! -x build/host/memobjsharedsnapshottest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \

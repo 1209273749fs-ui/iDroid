@@ -123,6 +123,7 @@ int main(int argc, char** argv) {
   bool home_placement = false;
   bool refresh_given = false;
   bool half_refreshes = false;
+  bool collector = true;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -228,6 +229,7 @@ int main(int argc, char** argv) {
       }
     }
     else if (!strcmp(argv[i], "--half-refreshes")) half_refreshes = true;
+    else if (!strcmp(argv[i], "--no-collector")) collector = false;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -425,6 +427,7 @@ int main(int argc, char** argv) {
   fileport::init();
   if (darwin::g_macos_ssv) tcp_endpoints::init();
   memobj::init();
+  if (collector && first_pid == 1) memobj::start_collector();
   iosurface::init();
   iokit::init_input();
   // A GPU device recorded on a host: the accelerator Metal finds answers for it.

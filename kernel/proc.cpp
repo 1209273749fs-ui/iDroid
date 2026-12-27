@@ -53,6 +53,7 @@
 #include "loader.h"
 #include "log.h"
 #include "maps_reader.h"
+#include "memobj.h"
 #include "path.h"
 #include "sandbox.h"
 #include "shm.h"
@@ -101,6 +102,7 @@ pid_t fork_guest() {
   hostlink::wifi_before_fork();
   fileport::before_fork();
   trap::necp_before_fork();
+  memobj::before_fork();
   // IOSurface attach acquires its local lock before the GPU RAM lock.
   iosurface::before_fork();
   gpu::before_fork();
@@ -138,6 +140,7 @@ pid_t fork_guest() {
   }
   gpu::after_fork(child == 0);
   iosurface::after_fork(child == 0);
+  memobj::after_fork();
   trap::necp_after_fork();
   fileport::after_fork(child == 0);
   hostlink::wifi_after_fork(child == 0);

@@ -45,6 +45,7 @@ EXPECTED_HOST_ORDER = [
     "memobjtest",
     "memobjsparsetest",
     "memobjsnapshotpintest",
+    "memobjcollectortest",
     "memobjsharedsnapshottest",
     "identitytest",
     "deviceidtest",
