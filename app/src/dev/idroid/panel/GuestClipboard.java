@@ -44,7 +44,7 @@ final class GuestClipboard {
                 a.getString(R.string.share_install)};
         Dialogs.builder(a).setTitle(R.string.clip_title)
                 .setItems(items, (dialog, i) -> {
-                    if (i == 2) Installer.manageHelper(a, Device.PHONE);
+                    if (i == 2) Installer.manageHelper(a, Device.current(a));
                     else copy(a, i == 0);
                 }).show();
     }
@@ -84,13 +84,18 @@ final class GuestClipboard {
 
     static void copy(Activity a, boolean toGuest) {
         if (busy) return;
+        Device device = Device.current(a);
+        if (!device.phone()) return;
         busy = true;
         if (toGuest) {
-            transfer(a, true, Device.PHONE);
+            transfer(a, true, device);
             return;
         }
         // 设置快捷方式使用独立任务。先展示客体，让用户确认 iOS 粘贴提示。
-        whenFocused(panel -> transfer(panel, false, Device.PHONE));
+        whenFocused(panel -> {
+            if (Device.current(panel) != device) busy = false;
+            else transfer(panel, false, device);
+        });
         if (a instanceof MainActivity) {
             if (a.hasWindowFocus()) onPanelFocus((MainActivity) a);
         } else {
@@ -117,7 +122,7 @@ final class GuestClipboard {
         new Thread(() -> {
             byte[] reply = new byte[mac ? HEADER + MAC_LIMIT : LIMIT];
             int result;
-            try { result = mac ? exchangeMac(device.home(a), text, reply) : launch(a, text, reply); }
+            try { result = mac ? exchangeMac(device.home(a), text, reply) : launch(a, device, text, reply); }
             catch (IOException | ErrnoException ex) { result = 0; }
             final int count = result;
             ui.post(() -> {
@@ -167,9 +172,9 @@ final class GuestClipboard {
         }
     }
 
-    private static int launch(Activity a, String text, byte[] reply) throws IOException, ErrnoException {
+    private static int launch(Activity a, Device device, String text, byte[] reply) throws IOException, ErrnoException {
         if (text.getBytes(StandardCharsets.UTF_8).length > LIMIT - HEADER) return -1;
-        File home = Device.PHONE.home(a);
+        File home = device.home(a);
         File inbox = new InstallJobs(home).inbox;
         File selected = new File(inbox, ".clipboard-client");
         java.nio.file.Files.deleteIfExists(selected.toPath());

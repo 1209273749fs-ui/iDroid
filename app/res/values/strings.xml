@@ -233,6 +233,7 @@
     <string name="settings_download_connections_one">1 connection</string>
     <string name="settings_download_connections_many">%1$d connections</string>
     <string name="settings_device_current">running now</string>
+    <string name="settings_other_systems">Other systems</string>
     <string name="settings_device_switch">Switch to %1$s?</string>
     <string name="settings_device_switch_detail">%1$s is powered off; what is on it stays. A device without firmware yet downloads its own first.</string>
     <string name="settings_nav_bar">Android navigation bar</string>

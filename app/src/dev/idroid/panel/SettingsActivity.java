@@ -60,6 +60,7 @@ public final class SettingsActivity extends Activity {
     private Page page = Page.MAIN;
     private String homeQuery = "";
     private String focusSetting;
+    private boolean otherSystems;  // the DEVICE page shows the systems that are not installed too
     private TextView homeEmpty;
     private LinearLayout homeResults;
     private EditText homeSearchInput;
@@ -1136,7 +1137,7 @@ public final class SettingsActivity extends Activity {
 
         // CONTROLS
         if (available(Page.CONTROLS)) {
-            if (phone) {
+            if (current.phone()) {
                 indexSetting(R.string.nav_title,
                         "quick actions floating navigation 快捷操作 悬浮导航", Page.CONTROLS,
                         R.drawable.ic_ui_home_controls, purple);
@@ -1148,7 +1149,7 @@ public final class SettingsActivity extends Activity {
                             "picture in picture floating window 画中画 小窗 悬浮窗", Page.CONTROLS,
                             R.drawable.ic_ui_home_controls, purple);
                 }
-                if (Build.VERSION.SDK_INT >= 30) {
+                if (phone && Build.VERSION.SDK_INT >= 30) {
                     indexSetting(R.string.settings_nav_bar,
                             "navigation bar gesture 导航栏 手势 返回", Page.CONTROLS,
                             R.drawable.ic_ui_home_controls, purple);
@@ -1207,7 +1208,7 @@ public final class SettingsActivity extends Activity {
             indexSetting(R.string.share_install,
                     "helper share extension 助手 分享 安装", Page.APPS,
                     R.drawable.ic_ui_home_apps, green);
-            if (phone) {
+            if (current.phone()) {
                 indexSetting(R.string.clip_title,
                         "clipboard copy paste sync 剪贴板 复制 粘贴 同步", Page.APPS,
                         R.drawable.ic_ui_home_apps, green);
@@ -1219,23 +1220,19 @@ public final class SettingsActivity extends Activity {
 
         // HARDWARE
         if (available(Page.HARDWARE)) {
-            if (phone) {
+            if (current.phone()) {
                 indexSetting(R.string.settings_camera,
                         "camera gpu permission 相机 摄像头 权限", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
                 android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
-                if (prefs.getBoolean(CameraLink.HAS_WIDE, false)) {
+                if (phone && prefs.getBoolean(CameraLink.HAS_WIDE, false)) {
                     indexSetting(R.string.camera_wide,
                             "wide angle lens ultrawide 广角 超广角 镜头", Page.HARDWARE,
                             R.drawable.ic_ui_home_hardware, blue);
                 }
-            }
-            if (current.phone()) {
                 indexSetting(R.string.mic_input,
                         "microphone audio input 麦克风 录音 语音", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
-            }
-            if (phone) {
                 indexSetting(R.string.settings_audio_effects,
                         "audio effects sound equalizer 音效 声音 均衡器", Page.HARDWARE,
                         R.drawable.ic_ui_home_hardware, blue);
@@ -1396,11 +1393,24 @@ public final class SettingsActivity extends Activity {
         title.setText(R.string.settings_device);
         Device current = Device.current(this);
         LinearLayout g = group(null);
+        // On an iPhone Duo the systems that are not installed stay behind one row, unless the
+        // search came for one of them.
+        boolean all = current != Device.DUO || otherSystems || focusSetting != null;
+        StringBuilder others = new StringBuilder();
         for (Device d : Device.listed()) {
             boolean now = d == current;
+            if (!all && !now && !d.installed(this)) {
+                others.append(others.length() == 0 ? "" : " · ").append(d.name);
+                continue;
+            }
             String detail = d.system + " " + d.version + (now ? " · " + getString(R.string.settings_device_current) : "");
             row(g, d.name, detail, v -> { if (!now) switchTo(d); });
         }
+        if (others.length() != 0)
+            row(g, getString(R.string.settings_other_systems), others.toString(), v -> {
+                otherSystems = true;
+                render();
+            });
         if ((current == Device.PHONE && current.installed(this)) || current == Device.WATCH) g = group(null);
         if (current == Device.PHONE && current.installed(this))
             row(g, getString(R.string.safe_start), getString(R.string.safe_detail), v -> safeStart());
@@ -1672,7 +1682,7 @@ public final class SettingsActivity extends Activity {
         title.setText(R.string.settings_cat_controls);
         Device current = Device.current(this);
         LinearLayout g = current == Device.MAC ? null : group(null);
-        if (current == Device.PHONE) {
+        if (current.phone()) {
             row(g, getString(R.string.nav_title), getString(R.string.nav_detail), v -> {
                 startActivity(new android.content.Intent(this, MainActivity.class)
                         .setAction(GuestQuickActions.ACTION)
@@ -1685,7 +1695,7 @@ public final class SettingsActivity extends Activity {
                     prefs.getBoolean(QuickButton.ENABLED, false),
                     (button, checked) -> prefs.edit().putBoolean(QuickButton.ENABLED, checked).apply());
         }
-        if (current == Device.PHONE && MainActivity.hasPip(this)) {
+        if (current.phone() && MainActivity.hasPip(this)) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             boolean on = prefs.getBoolean(MainActivity.PIP, false);
             ui.switchRow(g, getString(R.string.settings_pip),
@@ -1721,7 +1731,7 @@ public final class SettingsActivity extends Activity {
                         });
             }
         }
-        if (current == Device.PHONE) {
+        if (current.phone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             boolean rightHome = prefs.getBoolean(MainActivity.RIGHT_EDGE_HOME, true);
             ui.switchRow(g, getString(R.string.settings_right_edge_home),
@@ -1738,7 +1748,7 @@ public final class SettingsActivity extends Activity {
                         button.post(this::render);
                     });
         }
-        if (current == Device.PHONE) {
+        if (current.phone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             ui.switchRow(g, getString(R.string.stop_on_remove), getString(R.string.stop_on_remove_detail),
                     prefs.getBoolean(BackgroundService.STOP_ON_REMOVE, false),
@@ -1790,7 +1800,7 @@ public final class SettingsActivity extends Activity {
                 v -> { Installer.recover(this); InstallHistory.show(this); });
         row(g, getString(R.string.share_install), getString(current == Device.PAD ? R.string.share_detail_pad : R.string.share_detail),
                 v -> Installer.manageHelper(this, current));
-        if (current == Device.PHONE)
+        if (current.phone())
             row(g, getString(R.string.clip_title), getString(R.string.clip_detail), v -> GuestClipboard.menu(this));
         row(g, getString(R.string.folder_title), getString(R.string.folder_detail),
                 v -> AndroidFolder.choose(this, current));
@@ -1801,16 +1811,14 @@ public final class SettingsActivity extends Activity {
         Device current = Device.current(this);
         android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
         LinearLayout g = current.ios() ? group(null) : null;
-        if (current == Device.PHONE) {
+        if (current.phone()) {
             ui.switchRow(g, getString(R.string.settings_camera), getString(R.string.settings_camera_detail),
                     prefs.getBoolean(CameraLink.ENABLED, true),
                     (button, checked) -> prefs.edit().putBoolean(CameraLink.ENABLED, checked).apply());
-            if (prefs.getBoolean(CameraLink.HAS_WIDE, false))
+            if (current == Device.PHONE && prefs.getBoolean(CameraLink.HAS_WIDE, false))
                 ui.switchRow(g, getString(R.string.camera_wide), getString(R.string.camera_wide_detail),
                         prefs.getBoolean(CameraLink.PREFER_WIDE, false),
                         (button, checked) -> prefs.edit().putBoolean(CameraLink.PREFER_WIDE, checked).apply());
-        }
-        if (current.phone()) {  // the iPhone Duo too: MicLink serves both
             boolean optedIn = MicLink.optedIn(this);
             micEnabled = MicLink.enabled(this);
             ui.switchRow(g, getString(R.string.mic_input),
@@ -1820,8 +1828,6 @@ public final class SettingsActivity extends Activity {
                         MicLink.toggle(this, checked);
                         button.post(this::render);
                     });
-        }
-        if (current == Device.PHONE) {
             boolean on = prefs.getBoolean(MainActivity.AUDIO_EFFECTS, false);
             ui.switchRow(g, getString(R.string.settings_audio_effects),
                     getString(on ? R.string.settings_audio_effects_on
