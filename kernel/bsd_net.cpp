@@ -54,6 +54,7 @@
 #include "wifi.h"
 #include "memobj.h"
 #include "network_route.h"
+#include "route_listeners.h"
 #include "path.h"
 #include "shm.h"
 #include "tcp_endpoints.h"
@@ -63,6 +64,7 @@
 namespace idroid { extern char g_exe_path[1024]; }
 
 namespace idroid::trap {
+__attribute__((weak)) void route_ifinfo(uint8_t*, NetworkRoute);  // absent in isolated socket tests
 bool net_route_fd(int fd);
 bool net_lo_reconnect(int fd);
 bool net_ctl_fd(int fd);
@@ -1108,6 +1110,8 @@ uint32_t host_ifindex_to_guest(uint32_t hif) {
 // follow the socket through dup and fork without another descriptor to close or inherit.
 std::atomic<bool> g_has_routes{false};
 
+void subscribe_route(int fd);
+
 Sys open_route_socket(int type) {
   if (type != SOCK_RAW) return Sys::fail(d::err(EPROTOTYPE));
   int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
@@ -1124,6 +1128,7 @@ Sys open_route_socket(int type) {
   set_local_dgram(fd, true);
   meta_install_fresh(fd, false);
   g_has_routes = true;
+  if (route_ifinfo) subscribe_route(fd);
   return Sys::ok(fd);
 }
 
@@ -4819,6 +4824,8 @@ struct NecpDescriptor {
 std::mutex g_necp_lock;
 std::vector<NecpDescriptor> g_necp;
 std::atomic<bool> g_has_necp{false};
+RouteListeners g_listeners;
+std::atomic<bool> g_has_listeners{false};
 int g_route_source = -1;
 bool g_retry_route_watch = false;  // optional: started without network-v4
 bool g_poll_route_reads = false;  // guarded by g_necp_lock
@@ -4951,7 +4958,15 @@ void start_route_watch() {
   }
 }
 
+void subscribe_route(int fd) {
+  std::lock_guard<std::mutex> lock(g_necp_lock);
+  g_listeners.opened(fd, network_route());
+  g_has_listeners = !g_listeners.empty();
+  if (g_has_listeners) start_route_watch();
+}
+
 bool have_clients() {
+  if (!g_listeners.empty()) return true;
   return std::any_of(g_necp.begin(), g_necp.end(), [](const auto& d) { return d.state->nclients != 0; });
 }
 
@@ -4993,6 +5008,11 @@ void refresh_route() {
       g_route_seen_up = false;
       g_route_last = {};
     }
+  }
+  if (!g_listeners.empty()) {
+    g_listeners.update(route, route_ifinfo);
+    g_has_listeners = !g_listeners.empty();
+    if (!g_has_listeners) stop_unused_route_watch();
   }
   // Preserve main's DNS-only changes, and notify same-address transport/cost changes too.
   const uint32_t dns_hash = route.routed() ? host_dns4_hash() : 0;
@@ -5613,12 +5633,12 @@ Sys net_dgram_write(int fd, iovec* iov, int count) {
 
 bool net_tcp_unconnected(int fd) { return check_tcp_unconnected(fd); }
 
-bool necp_has_route_watch() { return g_has_necp.load(std::memory_order_acquire); }
+bool necp_has_route_watch() { return g_has_necp || g_has_listeners; }
 
 // A network-v4 file can outlive its publisher, e.g. a standalone guest
 // running against the app root. Check even when inotify is available.
 void necp_route_tick() {
-  if (!g_has_necp) return;
+  if (!necp_has_route_watch()) return;
   std::lock_guard<std::mutex> lock(g_necp_lock);
   if (have_clients()) refresh_route();
   else stop_unused_route_watch();
@@ -5702,8 +5722,13 @@ void net_fd_closed(int fd) {
   ctl_close(fd);
   meta_close(fd);
   wifi::on_fd_closed(fd);
-  if (!g_has_necp) return;
+  if (!necp_has_route_watch()) return;
   std::lock_guard<std::mutex> lock(g_necp_lock);
+  if (!g_listeners.empty()) {
+    g_listeners.closed(fd);
+    g_has_listeners = !g_listeners.empty();
+    if (!g_has_listeners) stop_unused_route_watch();
+  }
   if (fd == g_route_source) {
     g_route_source = -1;
     start_route_watch();
@@ -5723,8 +5748,12 @@ void necp_duplicated(int from, int to, bool clofork, bool fileport) {
   clear_local_dgram(to);
   set_tcp_unconnected(to, is_tcp_unconnected_bit(from));
   meta_duplicate(from, to);
-  if (!g_has_necp || from == to) return;
+  if (!necp_has_route_watch() || from == to) return;
   std::lock_guard<std::mutex> lock(g_necp_lock);
+  if (!g_listeners.empty()) {
+    g_listeners.duplicated(from, to);
+    g_has_listeners = !g_listeners.empty();
+  }
   if (auto* desc = necp_descriptor(from)) desc->fds.push_back({to, clofork, fileport});
 }
 
@@ -5799,10 +5828,15 @@ void necp_reset(NecpReset how) {
       g_has_nstat.store(false, std::memory_order_release);
     }
   }
-  if (!g_has_necp) return;
+  if (!necp_has_route_watch()) return;
   std::lock_guard<std::mutex> lock(g_necp_lock);
   if (g_route_source >= 0) close(g_route_source);
   g_route_source = -1;
+  // The inherited queue already receives the parent's notifications.
+  // Never start new watches before the spawn descriptor sweep.
+  if (how == NecpReset::Exec) g_listeners.after_exec();
+  else g_listeners = {};
+  g_has_listeners = !g_listeners.empty();
   // Keep these numbers occupied until any surviving clients have their new
   // watch and epoll. Otherwise a just-closed fd still looks open to the child.
   std::vector<int> closing;

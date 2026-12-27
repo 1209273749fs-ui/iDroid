@@ -201,6 +201,40 @@ void interface_stats(uint8_t* data, bool wide, bool loopback) {
   }
 }
 
+void put_ifinfo(uint8_t* m, bool v2, uint16_t index, const char* ifname, uint8_t iftype,
+                int32_t flags, uint32_t mtu, const uint8_t* mac, uint8_t mac_len) {
+  const size_t hdr_len = v2 ? 160 : 112;
+  const size_t sdl_len = 24;
+  const size_t msg_len = hdr_len + sdl_len;
+  uint16_t msglen16 = static_cast<uint16_t>(msg_len);
+  memcpy(m + 0, &msglen16, 2);
+  m[2] = 5;                       // RTM_VERSION
+  m[3] = v2 ? 0x12 : 0x0e;        // RTM_IFINFO2 / RTM_IFINFO
+  int32_t addrs = 0x10;           // RTA_IFP
+  memcpy(m + 4, &addrs, 4);
+  memcpy(m + 8, &flags, 4);
+  memcpy(m + 12, &index, 2);
+  // if_data sits at offset 16 (RTM_IFINFO) or offset 32 (RTM_IFINFO2).
+  uint8_t* id = m + (v2 ? 32 : 16);
+  id[0] = iftype;                 // ifi_type
+  id[3] = mac_len;                // ifi_addrlen
+  id[4] = mac_len ? 14 : 0;       // ifi_hdrlen
+  memcpy(id + 8, &mtu, 4);        // ifi_mtu
+  if (index == 1 || index == 4) interface_stats(id, v2, index == 1);
+  // sockaddr_dl (AF_LINK = 18), padded to 24 bytes (divisible by both 4 and 8).
+  uint8_t* sdl = m + hdr_len;
+  size_t nlen = strlen(ifname);
+  sdl[0] = static_cast<uint8_t>(sdl_len);
+  sdl[1] = 18;  // AF_LINK
+  memcpy(sdl + 2, &index, 2);
+  sdl[4] = iftype;
+  sdl[5] = static_cast<uint8_t>(nlen);
+  sdl[6] = mac_len;
+  sdl[7] = 0;
+  memcpy(sdl + 8, ifname, nlen);
+  if (mac && mac_len) memcpy(sdl + 8 + nlen, mac, mac_len);
+}
+
 Sys net_rt_iflist(int af, int op, int idx_filter, uint64_t oldp, uint64_t oldlenp) {
   if (!oldlenp) return oldp ? Sys::fail(d::EFAULT_) : Sys::ok();
   const NetIfInfo info = net_if_info();
@@ -243,33 +277,7 @@ Sys net_rt_iflist(int af, int op, int idx_filter, uint64_t oldp, uint64_t oldlen
     size_t base = out.size();
     out.resize(base + msg_len, 0);
     uint8_t* m = out.data() + base;
-    uint16_t msglen16 = static_cast<uint16_t>(msg_len);
-    memcpy(m + 0, &msglen16, 2);
-    m[2] = 5;                       // RTM_VERSION
-    m[3] = v2 ? 0x12 : 0x0e;        // RTM_IFINFO2 / RTM_IFINFO
-    int32_t addrs = 0x10;           // RTA_IFP
-    memcpy(m + 4, &addrs, 4);
-    memcpy(m + 8, &flags, 4);
-    memcpy(m + 12, &index, 2);
-    // if_data sits at offset 16 (RTM_IFINFO) or offset 32 (RTM_IFINFO2).
-    uint8_t* id = m + (v2 ? 32 : 16);
-    id[0] = iftype;                 // ifi_type
-    id[3] = mac_len;                // ifi_addrlen
-    id[4] = mac_len ? 14 : 0;       // ifi_hdrlen
-    memcpy(id + 8, &mtu, 4);        // ifi_mtu
-    if (index == 1 || index == 4) interface_stats(id, v2, index == 1);
-    // sockaddr_dl (AF_LINK = 18), padded to 24 bytes (divisible by both 4 and 8).
-    uint8_t* sdl = m + hdr_len;
-    size_t nlen = strlen(ifname);
-    sdl[0] = static_cast<uint8_t>(sdl_len);
-    sdl[1] = 18;  // AF_LINK
-    memcpy(sdl + 2, &index, 2);
-    sdl[4] = iftype;
-    sdl[5] = static_cast<uint8_t>(nlen);
-    sdl[6] = mac_len;
-    sdl[7] = 0;
-    memcpy(sdl + 8, ifname, nlen);
-    if (mac && mac_len) memcpy(sdl + 8 + nlen, mac, mac_len);
+    put_ifinfo(m, v2, index, ifname, iftype, flags, mtu, mac, mac_len);
 
     if (af == 0 || af == 2) {  // AF_UNSPEC or AF_INET
       // When a scoped Wireless CarPlay Wi-Fi link is active beside cellular, expose its
@@ -406,6 +414,10 @@ Sys net_if_mib(const int* name, unsigned n, uint64_t oldp, uint64_t oldlenp) {
 }
 
 }  // namespace
+
+void route_ifinfo(uint8_t* msg, NetworkRoute route) {
+  put_ifinfo(msg, false, 4, "en0", 6, en0_flags({route.addr}), 1500, device_id::mac_wifi(), 6);
+}
 
 uint32_t net_ipv4_source() { return ipv4_source(htonl(0xc0000201)); }
 

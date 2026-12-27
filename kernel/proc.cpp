@@ -647,7 +647,8 @@ bool account_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd"})
+  for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
+                             "amsaccountsd", "appstored", "itunesstored", "jetpackassetd"})
     if (!strcmp(name, daemon)) return true;
   return false;
 }

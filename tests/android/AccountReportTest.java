@@ -25,6 +25,14 @@ public final class AccountReportTest {
             Files.createSymbolicLink(log, previous);
             unavailable(home);
             Files.delete(log);
+            String store = "ikernel: account error in appstored: ";
+            Files.write(log, (store + "NSURLErrorDomain -1001\n"
+                    + store + "NSURLErrorDomain -1202\n" + store + "other -1001\n"
+                    + store + "NSURLErrorDomain -1003 private\n" + prefix + "NSURLErrorDomain -1009\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            if (!AccountReport.read(home.toFile()).codes().equals(
+                    "商店服务 连接超时 -1001\n商店服务 安全连接失败 -1202\n网络离线 -1009"))
+                throw new AssertionError("store codes");
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

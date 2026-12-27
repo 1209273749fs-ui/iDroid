@@ -15,6 +15,10 @@ struct AccountSamples {
       "AKAnisetteError -8025", "AKUnderlyingADIErrors -43004", "AKUnderlyingADIErrors -45059",
       "NSOSStatusErrorDomain -25300", "NSOSStatusErrorDomain -26275", "NSOSStatusErrorDomain -26276",
       "CryptoTokenKit -2", "CryptoTokenKit -3", "com.apple.MobileActivation.ErrorDomain -1",
+      "NSURLErrorDomain -1001", "NSURLErrorDomain -1003", "NSURLErrorDomain -1004",
+      "NSURLErrorDomain -1005", "NSURLErrorDomain -1006", "NSURLErrorDomain -1009",
+      "NSURLErrorDomain -1200", "NSURLErrorDomain -1201", "NSURLErrorDomain -1202",
+      "NSURLErrorDomain -1203", "NSURLErrorDomain -1204",
   };
   struct Slot { int64_t next; unsigned count; };
   Slot slots[sizeof(pairs) / sizeof(*pairs)]{};

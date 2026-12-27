@@ -20,12 +20,24 @@ import java.util.regex.Pattern;
 final class AccountReport {
     private static final int LIMIT = 2 * 1024 * 1024;
     private static final Pattern EVENT = Pattern.compile(
-            "ikernel: account error in (?:akd|adid|appleaccountd|accountsd|mobileactivationd): "
+            "ikernel: account error in (akd|adid|appleaccountd|accountsd|mobileactivationd"
+            + "|amsaccountsd|appstored|itunesstored|jetpackassetd): "
             + "([a-zA-Z0-9._-]{1,64}) (-[0-9]{1,5})");
 
     // Only return fixed labels and known negative error numbers. A guest can write arbitrary
     // stderr, so never display the line, an arbitrary domain or a user-supplied number.
     private static String known(String domain, String code) {
+        if (domain.equals("NSURLErrorDomain")) {
+            switch (code) {
+                case "-1001": return "连接超时 " + code;
+                case "-1003": case "-1006": return "找不到主机 " + code;
+                case "-1004": case "-1005": return "连接失败或中断 " + code;
+                case "-1009": return "网络离线 " + code;
+                case "-1200": case "-1201": case "-1202": case "-1203": case "-1204":
+                    return "安全连接失败 " + code;
+                default: return null;
+            }
+        }
         switch (code) {
             case "-1": return domain.contains("MobileActivation") ? "MobileActivation -1" : null;
             case "-2": case "-3": return domain.contains("CryptoTokenKit") ? "CryptoTokenKit " + code : null;
@@ -95,7 +107,14 @@ final class AccountReport {
                 if (start >= 0 && i - start <= 160 && tail[start] == 'i') {
                     Matcher m = EVENT.matcher(new String(tail, start, i - start, StandardCharsets.US_ASCII));
                     if (m.matches()) {
-                        String entry = known(m.group(1), m.group(2));
+                        String entry = known(m.group(2), m.group(3));
+                        if (entry != null) {
+                            switch (m.group(1)) {
+                                case "amsaccountsd": case "appstored": case "itunesstored": case "jetpackassetd":
+                                    entry = "商店服务 " + entry;
+                                    break;
+                            }
+                        }
                         if (entry != null) results.last.put(entry, size - n + start);
                     }
                 }

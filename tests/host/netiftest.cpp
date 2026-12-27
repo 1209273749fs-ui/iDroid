@@ -2,6 +2,9 @@
 
 // Synthetic route records; exercise the real production NET_RT_DUMP serializer.
 #include <arpa/inet.h>
+#include <cassert>
+#include <sys/un.h>
+#include "../../kernel/route_listeners.h"
 #include <initializer_list>
 #include <cstdio>
 #include <cstring>
@@ -30,7 +33,49 @@ bool copy_in(void* dst, uint64_t src, size_t n) { memcpy(dst, reinterpret_cast<v
 bool copy_out(uint64_t dst, const void* src, size_t n) { memcpy(reinterpret_cast<void*>(dst), src, n); return true; }
 Sys net_mib(const int*, unsigned, uint64_t, uint64_t);
 }
+namespace idroid::trap { void route_ifinfo(uint8_t*, NetworkRoute); }
+
+static void notify_test() {
+  using namespace idroid::trap;
+  RouteListeners listeners;
+  int fd = socket(AF_UNIX, SOCK_DGRAM, 0);
+  sockaddr_un name{};
+  name.sun_family = AF_UNIX;
+  auto* addr = reinterpret_cast<sockaddr*>(&name);
+  socklen_t len = sizeof name;
+  assert(fd >= 0 && !bind(fd, addr, offsetof(sockaddr_un, sun_path)));
+  assert(!getsockname(fd, addr, &len) && !connect(fd, addr, len));
+  listeners.opened(fd, {});
+  int alias = dup(fd);
+  assert(alias >= 0);
+  listeners.duplicated(fd, alias);
+  uint8_t msg[160]{};
+  auto read_event = [&] { return recv(alias, msg, sizeof msg, MSG_DONTWAIT); };
+  listeners.update({}, route_ifinfo);
+  assert(read_event() < 0 && errno == EAGAIN);
+  NetworkRoute up{1};
+  listeners.update(up, route_ifinfo);
+  assert(read_event() == 136 && msg[2] == 5 && msg[3] == 14 && msg[12] == 4);
+  assert((msg[8] & 0x41) == 0x41 && !memcmp(msg + 120, "en0", 3));
+  listeners.update(up, route_ifinfo);
+  assert(read_event() < 0 && errno == EAGAIN);
+  int pair[2];
+  assert(!socketpair(AF_UNIX, SOCK_DGRAM, 0, pair));
+  assert(dup2(pair[0], fd) == fd);
+  listeners.update({}, route_ifinfo);
+  assert(read_event() == 136 && !(msg[8] & 0x41));
+  assert(recv(pair[1], msg, sizeof msg, MSG_DONTWAIT) < 0 && errno == EAGAIN);
+  listeners.closed(alias);
+  assert(listeners.empty());
+  listeners.opened(alias, {});
+  assert(!fcntl(alias, F_SETFD, FD_CLOEXEC));
+  listeners.after_exec();
+  assert(listeners.empty());
+  for (int i : {fd, alias, pair[0], pair[1]}) close(i);
+}
+
 int main() {
+  notify_test();
   using namespace idroid::trap;
   fixture.addr = 1; fixture.mask = 0xffffff; fixture.published = true; fixture.flags = 0x0864;
   const int name[] = {4,17,0,2,1,0};
