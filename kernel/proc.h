@@ -393,6 +393,9 @@ int error_codes(const char* text, size_t len, char (*out)[96], int cap);
 // Logs the pairs in what an account daemon writes to stderr, each once a process.
 void note_account_errors(const char* text, size_t len);
 bool logs_account_errors();
+// Whether a line an asset daemon writes to stderr is about a download's course (a language of
+// Translate's that stays half way): one of a few words, and no @, which an account would have.
+bool asset_progress_line(const char* text, size_t len);
 // Whether backboardd has crashed in this boot of an iPhone Duo, whose synthetic backlight
 // driver is then no longer found: it starts again without the display's brightness module.
 bool backlight_withdrawn();

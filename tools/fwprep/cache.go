@@ -1007,14 +1007,17 @@ var duoCodePatches = []codePatch{
 	{addr: 0x1B074E658,
 		sum:   "0c5825e6a2d28ff5a0950f788d54e955d6352bf5541c68fdc7a337a6100639c0",
 		words: []uint32{0xD503201F}},
-	// CoreBrightness DisplayCreateWithCapabilitiesAndID (V68AP / 24B91034): a display starts with
-	// a brightness factor of 0 (off) until a display mode turns it on, and here none does, so each
-	// move of the slider came out as 0 nits. The panel is on from the start: begin with 1. The
-	// words are those there moved up one, over a store of 0 into the object, which is all zeros,
-	// and then str w8 (1.0f), [x19, #0x174].
-	{addr: 0x22B0E6834,
-		expect: []uint32{0xF900727F, 0x52A8F008, 0xF80EC268, 0x52A7F008, 0xB9321A68},
-		words:  []uint32{0x52A8F008, 0xF80EC268, 0x52A7F008, 0xB9321A68, 0xB9017668}},
+	// CoreBrightness __DisplaySetBrightnessFactor (V68AP / 24B91034): the one place that changes
+	// a display's brightness factor once it is made. The factor is 0 for a display that is off,
+	// and then every move of the slider comes out as 0 nits; nothing here turns it on again,
+	// and the panel is Android's to turn off. Take each factor for 1: fmov s8, #1.0 for
+	// mov v8.16b, v0.16b, and fcmp s8, #0.0 for fcmp s0, #0.0.
+	{addr: 0x22B052ACC, expect: []uint32{0x4EA01C08}, words: []uint32{0x1E2E1008}},
+	{addr: 0x22B052AD4, expect: []uint32{0x1E202008}, words: []uint32{0x1E202108}},
+	// The factor a display is made with, in its two ways through DisplayCreateWithCapabilitiesAndID
+	// (the driver's level, and no driver): 1.0 is in s0 already, so leave out the fcsel for 0.
+	{addr: 0x22B0E7C24, expect: []uint32{0x1E200C20}, words: []uint32{0xD503201F}},
+	{addr: 0x22B0E7DF0, expect: []uint32{0x1E201C20}, words: []uint32{0xD503201F}},
 	// AudioAccessoryServices AADeviceManager (V68AP / 24B91034): its daemon, audioaccessoryd
 	// (com.apple.cloudpaird), is pruned (launchd.go), and Translate activates a manager again
 	// as soon as one fails, without a pause: three cores busy, two of them launchd's. Activate
@@ -1695,7 +1698,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-8\n"    // 8: CoreBrightness starts with the display on; AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-9\n"    // 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

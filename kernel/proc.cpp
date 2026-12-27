@@ -617,6 +617,16 @@ bool account_daemon(const char* gpath) {
   return false;
 }
 
+// The daemons that fetch and install Translate's languages, on iPhone Duo.
+bool asset_daemon(const char* gpath) {
+  if (!identity::get().panel2_width) return false;
+  const char* name = strrchr(gpath, '/');
+  name = name ? name + 1 : gpath;
+  for (const char* daemon : {"translationd", "mobileassetd", "nsurlsessiond"})
+    if (!strcmp(name, daemon)) return true;
+  return !strncmp(name, "com.apple.MobileAsset.", 22);
+}
+
 // The strings added to a program's environment, into `out` (room for 19): the --system-env
 // ones, the --guest-env ones unless --only names other programs (some daemons do not survive
 // a changed environment), and the panel's, which every program gets. Returns how many.
@@ -679,9 +689,9 @@ int guest_env(const char* gpath, const char** out) {
   // a _JAVA_OPTIONS of the program's own comes first and is the one used.
   if (vm::guest_hi() < (uint64_t{1} << 43))
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
-  // iPhone Duo: the account daemons' messages to stderr too, for the codes of their errors
-  // (note_account_errors); the text itself is never logged.
-  if (account_daemon(gpath) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+  // iPhone Duo: the account and asset daemons' messages to stderr too, for the codes of their
+  // errors (note_account_errors); an account daemon's text itself is never logged.
+  if ((account_daemon(gpath) || asset_daemon(gpath)) && n < 18) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2193,9 +2203,19 @@ bool logs_account_errors() {
   static thread_local bool logs = false;
   if (of_pid != self_pid()) {
     of_pid = self_pid();
-    logs = account_daemon(self().path);
+    logs = account_daemon(self().path) || asset_daemon(self().path);
   }
   return logs;
+}
+
+bool asset_progress_line(const char* text, size_t len) {
+  const std::string_view s(text, len);
+  if (s.find('@') != s.npos) return false;
+  bool subject = false, course = false;
+  for (const char* word : {"ranslat", "obileAsset", "peech", "inguistic"}) subject |= s.find(word) != s.npos;
+  for (const char* word : {"ail", "rror", "ownload", "nstall", "rogress", "talled", "aiting", "enied"})
+    course |= s.find(word) != s.npos;
+  return subject && course;
 }
 
 void note_account_errors(const char* text, size_t len) {
@@ -2212,8 +2232,25 @@ void note_account_errors(const char* text, size_t len) {
       if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
       said[count++] = hash;
     }
-    logf("ikernel: account error in %s: %s", self().comm, pairs[i]);
+    logf("ikernel: %s error in %s: %s", asset_daemon(self().path) ? "asset" : "account", self().comm, pairs[i]);
   }
+  if (!asset_daemon(self().path) || !asset_progress_line(text, len)) return;
+  // The first lines, and then one a second at the most: what it says last is what it waits on.
+  static std::atomic<int> lines{0};
+  static std::atomic<int64_t> last_s{0};
+  timespec now{};
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  int64_t before = last_s.load(std::memory_order_relaxed);
+  const int line = lines.load(std::memory_order_relaxed);
+  if (line >= 160 || (line >= 40 && now.tv_sec == before)) return;
+  if (!last_s.compare_exchange_strong(before, now.tv_sec, std::memory_order_relaxed)) return;
+  lines.fetch_add(1, std::memory_order_relaxed);
+  char t[320];
+  size_t m = std::min(len, sizeof t - 1);
+  while (m && (text[m - 1] == '\n' || text[m - 1] == '\r')) --m;
+  for (size_t i = 0; i < m; ++i) t[i] = text[i] < 0x20 || text[i] > 0x7e ? '.' : text[i];
+  t[m] = 0;
+  logf("ikernel: asset %s: %s", self().comm, t);
 }
 
 bool backlight_withdrawn() {

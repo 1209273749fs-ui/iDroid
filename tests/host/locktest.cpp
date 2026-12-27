@@ -16,6 +16,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string_view>
 #include <ctime>
 
 #include <sys/mman.h>
@@ -700,6 +701,12 @@ int main() {
           strcmp(codes[0], "AKAuthenticationError -7003") || strcmp(codes[1], "NSURLErrorDomain -1009") ||
           proc::error_codes(errors, sizeof errors - 1, codes, 1) != 1) {
         printf("error_codes: FAILED\n");
+        failures++;
+      }
+      const auto progress = [](std::string_view line) { return proc::asset_progress_line(line.data(), line.size()); };
+      if (!progress("[Translation] download progress 0.5") || !progress("MobileAsset install failed") ||
+          progress("[Translation] a@b.c download failed") || progress("[Translation] idle") || progress("download 5")) {
+        printf("asset_progress_line: FAILED\n");
         failures++;
       }
       // Clean boot with system-wide swap used by other Android apps (26% avail, only 105 procs):
