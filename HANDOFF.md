@@ -101,7 +101,8 @@
 | **v63** | `beb59d70` | [52108114442](https://github.com/1209273749fs-ui/iDroid/actions/runs/52108114442)，SHA-256 `e62f11b7…bef2988b`，签名同 v62，相对 v62 功能变化只在 `libikernel.so`，已发给用户 | 含 v59–v62 全部内容。① 移植上游 [#5079](https://github.com/tiann/iDroid/pull/5079)：文件的 ACL 能存能读，供 iCloud 文件服务 `bird` 建立同步域；② v62 每个工作线程干完一件活都要抢一次全局 IPC 锁来清用户信息，改为真的带有信息时才抢。登录、iCloud、流畅度均**尚未验证** **真机结果**：折叠切换正常，外屏没有再持续白画（全程只画 9 帧）；2↔3 约 87–100 帧，3↔4 约 86–97 帧，但 3↔4 迟到帧约多一倍，用户仍感觉 3↔4 前半段很卡（见日志 5.46）。 |
 | **v64** | `48c86d73` | 52111276169，未发给用户，直接用 v65 | **为下一步定位 3↔4 屏的显卡瓶颈，本版不预期更流畅，`尚未验证`**。① 安装包新增独立测速程序 `libidroidblurbench.so`（源码 `gpu/perf/blur-bench/`）：同样的模糊换七种画法、四种图片存法各测一遍，同时读出驱动有没有压缩图片；平时不会运行，要用 Termux 手动启动。② `m2v-costs` 日志加上每类绘制实际覆盖目标的百分比（100% 不写）。只改诊断，不改画面、分辨率或共享缓存。 |
 | **v65** | `18db2b03` | [52112034570](https://github.com/1209273749fs-ui/iDroid/actions/runs/52112034570)，APK SHA-256 `6537c1de…7d0e3b0b`，签名同 v63，已发给用户 | 含 v64 全部内容。功能修复一项：缓存补丁 `duo-14`，把询问屏幕的重试时间从 5 秒放宽到 40 秒，避免小组件后台服务 `chronod` 每次开机崩溃一次（移植普通 iPhone 版已有的上游 #1847，Duo 清单一直漏着）。**真机结果**：`chronod` 不再崩溃，但左半屏仍空白，两者无关（失败记录 29）。测速完成，见日志 5.48。 |
-| **v66** | `bd4dd951` | [52115270045](https://github.com/1209273749fs-ui/iDroid/actions/runs/52115270045)，APK SHA-256 `f5e721e8…d1ebc81b`，签名同 v65，已发给用户 | 性能单变量：在 Mali-G2-Ultra 上，400 万像素以上的半精度浮点绘制目标关闭显卡无损压缩，画面和尺寸不变，依据是 v65 测速。另加默认关闭的 `--home-log`，记录桌面和 `chronod` 关于小组件的话。`尚未验证`。 |
+| **v66** | `bd4dd951` | [52115270045](https://github.com/1209273749fs-ui/iDroid/actions/runs/52115270045)，APK SHA-256 `f5e721e8…d1ebc81b`，签名同 v65，已发给用户 | 性能单变量：在 Mali-G2-Ultra 上，400 万像素以上的半精度浮点绘制目标关闭显卡无损压缩，画面和尺寸不变，依据是 v65 测速。另加默认关闭的 `--home-log`，记录桌面和 `chronod` 关于小组件的话。**真机结果**：4 屏背景正常；3↔4 每帧 GPU 约 8.0→7.1 ms，约 94–102 帧/秒，但未改动的绘制项也同样降了约一成，**不能证明是本改动的功劳**；进 4 屏第一瞬间仍卡。`--home-log` 只录到报错（见 5.49）。 |
+| **v67** | 见发布页 | 构建中 | 只改诊断，性能与 v66 相同：`--home-log` 录全桌面的普通记录，并带时间。`尚未验证`。 |
 
 ---
 
@@ -317,7 +318,10 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v66 接手结论（最新，先看这里）**：过程见 [开发日志 5.48](./DEVELOPMENT_LOG.md)。
+- **v67 接手结论（最新，先看这里）**：过程见 [开发日志 5.49](./DEVELOPMENT_LOG.md)。
+  - **左半屏空白**：v66 的 `--home-log` 只含报错，没有录到页面状态。拿到 v67 日志后先搜 `is still disappeared while`、`Changing content visibility of today view`、`Deriving custom page content visibility`。在看到它们之前**不要再改小组件补丁**。
+  - **进 4 屏第一瞬间**：只确认停下后重新滑的头一秒 GPU 每帧 8.5 ms、桌面主线程在迟到帧里要 8–14 ms。频率爬升只是猜测，三份日志并不一致。
+- **v66 接手结论（上一版）**：过程见 [开发日志 5.48](./DEVELOPMENT_LOG.md)。
   - **性能**：看 `m2v-costs` 里 `R2048x2880 RGBA16Float Load` 和 `R288x384 RGBA16Float Clear` 的**每次平均耗时**（v65 约 1.1 ms 和 3.2 ms），以及 3↔4 的 `gpu work`（v65 约 8 ms/帧）。估计每帧省约 1 ms 以上，没降就撤掉补丁 `Mali-G2-Ultra-keep-large-half-float-…`。
   - **左半屏**：让用户用 `files/duo/ikernel.args` 里的 `--home-log` 单独开机一次，不碰屏幕 2 分钟，再滑一下，导出后看 `ikernel: widgets …`，比较滑动前后多了哪几句。**看清楚之前不要再改补丁。** 测完要删掉这个选项，它会拖慢桌面。
 - **v65 请用户做的测试**：① 开机后 2 分钟不碰屏幕，截图看左半屏；② 3↔4 滑 40 秒后导出日志，看 `m2v-costs` 的覆盖百分比；③ 完全关掉 iDroid 后，用 root 运行安装目录 `lib/arm64/libidroidblurbench.so`，结果存到 `Download/idroid-blur.txt`。

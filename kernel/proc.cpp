@@ -724,6 +724,9 @@ int guest_env(const char* gpath, const char** out) {
   if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
        colour_daemon(gpath) || widget_program(gpath)) &&
       n < kGuestEnvMost - 1) out[n++] = "OS_ACTIVITY_DT_MODE=1";
+  // That one has only the errors of a system program written to stderr. What Home says of its
+  // pages' visibility is no error: this has everything written.
+  if (widget_program(gpath) && n < kGuestEnvMost - 1) out[n++] = "CFLOG_FORCE_STDERR=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2294,7 +2297,13 @@ bool colour_line(const char* text, size_t len) {
 bool widget_line(const char* text, size_t len) {
   const std::string_view s(text, len);
   if (s.find('@') != s.npos) return false;
-  for (const char* word : {"idget", "hrono", "CHUIS", "appearance transition", "oday view", "TodayView", "isibility", "ettled", "ageSlots"})
+  // The head of a message (time, process, category), which comes as a line of its own; and
+  // chronod's icons, which it fails to write by the hundred.
+  const size_t end = s.find_last_not_of(" \r\n");
+  if (s.starts_with("20") && end != s.npos && s[end] == ']') return false;
+  if (s.find("writing image data") != s.npos) return false;
+  for (const char* word : {"idget", "hrono", "CHUIS", "appearance transition", "oday view", "TodayView", "isibility", "ettled", "ageSlots",
+                           "viewWill", "viewDid", "viewIsAppearing"})
     if (s.find(word) != s.npos) return true;
   return false;
 }
@@ -2330,11 +2339,21 @@ void log_line(const char* what, const char* text, size_t len) {
 
 void note_account_errors(const char* text, size_t len) {
   if (widget_program(self().path)) {
-    // Each process has its own count, so that neither uses up the other's. What matters is said
-    // before the first touch, so the first lines are kept, repeated or not.
+    // Each process has its own count, so that neither uses up the other's, and a new one every
+    // ten seconds: what follows the first touch, minutes later, matters as much as the start.
+    if (!widget_line(text, len)) return;
+    static std::atomic<uint64_t> window{0};
     static std::atomic<int> lines{0};
-    if (widget_line(text, len) && lines.fetch_add(1, std::memory_order_relaxed) < 800)
-      log_line("widgets", text, len);
+    struct timespec now;
+    clock_gettime(CLOCK_BOOTTIME, &now);
+    const uint64_t w = static_cast<uint64_t>(now.tv_sec) / 10;
+    if (window.exchange(w, std::memory_order_relaxed) != w) lines.store(0, std::memory_order_relaxed);
+    if (lines.fetch_add(1, std::memory_order_relaxed) >= 500) return;
+    char t[320];
+    const int head = snprintf(t, sizeof t, "%lld.%03ld ", static_cast<long long>(now.tv_sec), now.tv_nsec / 1000000);
+    const size_t m = std::min(len, sizeof t - static_cast<size_t>(head));
+    memcpy(t + head, text, m);
+    log_line("widgets", t, static_cast<size_t>(head) + m);
     return;
   }
   if (colour_daemon(self().path)) {

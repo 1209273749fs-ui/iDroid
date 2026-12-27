@@ -705,7 +705,11 @@ int main() {
       }
       const auto widgets = [](std::string_view line) { return proc::widget_line(line.data(), line.size()); };
       if (!widgets("Beginning appearance transition of 0x1 to YES") || !widgets("CHUISWidgetHostViewController: visibility") ||
-          widgets("touch down") || widgets("widget of someone@example.com")) {
+          !widgets("Today view controller 0x1 is still disappeared while its content visibility is visible") ||
+          !widgets("viewDidAppear:SBHTodayViewController") || widgets("touch down") ||
+          widgets("widget of someone@example.com") ||
+          widgets("2026-01-01 00:00:00.000000+0000 SpringBoard[26:1] [Widgets] \n") ||
+          widgets("Error writing image data for com.apple.widget")) {
         printf("widget_line: FAILED\n");
         failures++;
       }
