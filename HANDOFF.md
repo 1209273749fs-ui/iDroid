@@ -86,11 +86,11 @@
 | **v48** | `122e6cfe` | [52051989845](https://github.com/1209273749fs-ui/iDroid/actions/runs/52051989845)，APK SHA-256 `f4b675b0…4ccafb`，签名同 v47，只有 `libikernel.so` 有功能变化 | **唯一性能变量**：两块屏的颜色矩阵分开保存，只用当前显示那块屏的，外屏残留淡色不再触发内屏圆角强制合成；另放宽 `CoreBrightness` 建屏日志。`guest/`、`gpu/`、`fwprep` 未改 | **未在真机安装，直接由 v49 取代**（用户要求只测一个包） |
 | **v49** | `66f9f3ec` | [52052875911](https://github.com/1209273749fs-ui/iDroid/actions/runs/52052875911)，APK SHA-256 `60414b0d…fce1ae2c`，签名同 v47，只有 `libikernel.so` 有功能变化 | v48 的全部改动，唯一性能变量不变（两块屏颜色分开）；另修正翻译 App 程序名使朗读日志生效，新增 `speaker: sound begins` | **真机（2026-12-27 12:54–13:00）**：亮度可调；流畅度**没有改善**，内屏仍被强制 GPU 合成，“残留调色”猜测**证伪**；朗读无声，但抓到确切报错 `561145203`；原彩仍无断点 |
 | **v50** | `787348b2` | [52056148193](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056148193)，构建成功 | Duo 的“硬件与权限”页补上麦克风开关（此前只有普通 iPhone 显示）；麦克风接通时记 `microphone: iOS has an audio input`；修正原彩日志丢短句。**没有性能改动** | **未在真机安装，由 v51 取代** |
-| **v51** | `04568a7d` | [52056495739](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056495739)，APK SHA-256 `dda5831a…4cb52f10`，签名同 v49 | v50 全部内容，加“Duo 专用整理”：打开被写死成“仅普通 iPhone”的功能入口，折叠未安装的其他系统（见「Duo 设置整理」）。**没有性能改动** | **`尚未验证`** |
+| **v51** | `04568a7d` | [52056495739](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056495739)，APK SHA-256 `dda5831a…4cb52f10`，签名同 v49 | v50 全部内容，加“Duo 专用整理”：打开被写死成“仅普通 iPhone”的功能入口，折叠未安装的其他系统（见「Duo 设置整理」）。**没有性能改动** | **真机（2026-12-27 13:49–13:52）**：**翻译朗读出声**（用户确认，麦克风已打开）；流畅度与 v49 同一水平；其他补回的入口未收到反馈 |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码 `v51` 尚未真机验证，真机基线为 `v49`）
+## 4. 当前功能与性能状态快照（代码与真机基线均为 `v51`）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -127,6 +127,13 @@
   - **已打开**：麦克风、相机总开关、系统音效、剪贴板互传、快捷操作和悬浮按钮、画中画、右缘返回、屏幕固定、划掉任务时停止 iOS、启动卡住时的帮助按钮。除相机与右缘回主屏外，默认都是关的。
   - **故意没开**：界面大小、画质与像素对齐（会破坏原生 3x）；灵动岛（iPhone 14 专用改造）；状态栏、底部留白和导航栏（会缩小画面，未评估 Duo 几何）；安全模式（用 CPU 绘制）；广角镜头（Duo 相机走自己的倍率逻辑）；CarPlay、Sileo（未在 Duo 上评估）。
   - **精简方式**：iPad、Mac、Watch、TV、HomeView 未安装时收进“其他系统”一行，**不删代码**：它们没安装就不运行，不占性能；删掉会让合并上游 `tiann/iDroid` 时大量冲突。
+- **v51 实测与整屏重画的元凶（最新，先看这里）**：过程见 [开发日志 5.27](./DEVELOPMENT_LOG.md)。
+  - **朗读：已解决，条件是打开 iDroid 麦克风。** 日志有 `microphone: iOS has an audio input` 和 `speaker: sound begins (the app listens)`，`561145203` 不再出现。麦克风关闭时仍会无声，**不要**回头去查语音包或 `modelcatalogd`。
+  - **整屏重画：已找到带模糊的图层**，是 `XG:side-LEFT-FrameLayout` 与 `XG:side-RIGHT-FrameLayout`（各有 2 块模糊区）。它们属于用户装的侧边手势 App **XGesture**（`com.slideindex.app`），窗口名与其公开源码 `SideOverlayWindowManager.kt` 一致。两次采样里 iDroid、导航栏等 7 层全部被强制。用户怀疑的 `miDuo_Next` 模块（`dev.dualpanel.tools`）里没有找到这个窗口名，不是这两层的来源。
+  - **下一步（`尚未验证`）**：让用户在 XGesture 的“按应用禁用”里加入 iDroid，再跑 `probe_v68_layers.py`。预期这两层消失、iDroid 由 `CLIENT` 变 `DEVICE`。**这是手机侧设置，不需要新包。** 若仍为 `CLIENT`，再查 142 像素圆角的归属。
+  - 若证实有效，可考虑在 iDroid 加一个开关，用 `Window.setHideOverlayWindows`（Android 12+）在前台隐藏第三方悬浮窗。它也会让用户的侧边手势在 iDroid 内失效，且对无障碍类悬浮窗可能无效，所以**先问用户，不要默认打开**。
+  - **原彩**：过滤修好后，v51 仍只有 `Modules not ready: Caching …`（约 40 行），没有搭建阶段的行。不能确定是没执行，还是该级别日志没有输出；下一步先确认 CoreBrightness 普通级日志能否被看到。
+  - 本次功耗面板里 28–31 W 出现在 iOS 尚未运行的 13:36–13:38，电流约 6–7 A，**很可能是充电读数**，不要当成耗电。
 - **整屏重画的来源（v49 第二次检测，2026-12-27 13:29，最新）**：同一份状态里，iDroid 两层、`NavigationBar0` 和另外 4 个图层**都**是 `forceClientComposition=true`；停用叠加层的开关为 0（没有停用）。所以来源在 iDroid 之外。按 AOSP `Output::findLayerRequestingBackgroundComposition`，一个带背景模糊的可见图层会强制**它下面所有图层**走 GPU。**首要怀疑：有带模糊的系统或模块图层盖在 iDroid 上**（用户装有 `DUOAllStyle`，截图里有玻璃状状态栏胶囊），`尚未验证`。
   - 附近还记到 142 像素圆角 `roundedCorner{CornerRadius(…142…)}`，归属图层不明。圆角图层自身也会走 GPU，可能是第二个原因。
   - **下一步**：`tools/xring-ksu-module/probe_v68_layers.py`（只读，约 15 秒）按前后顺序列图层并点名带模糊、圆角的图层。拿到名字再决定：能关的让用户关，不能关的再研究 iDroid 侧。**不用为此构建新包。**
@@ -187,7 +194,7 @@
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
 - **下一步待办**：
-  - **首要：按「v49 实测」收麦克风与新检测脚本的结果，再定 v52。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
+  - **首要：按「v51 实测」确认在 XGesture 里禁用 iDroid 后的合成方式与帧数，再定 v52。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
   - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，v36 起 guest/camera 源码改动会进包，可以动手接变焦倍率。
   1. **【蓝牙已通过本轮复测】保留回归依据**：

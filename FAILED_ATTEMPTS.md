@@ -161,3 +161,7 @@
 ## 23. 把两块屏的颜色矩阵分开来取消整屏重画（v49 证伪）
 
 - 内屏颜色全场为 `plain`，仍为 `forceClientComposition=true`，用户感觉同样卡。改动本身正确，保留；强制者另有其人，先用加强后的 `probe_v68_frames.py` 找出图层，不要再猜。
+
+## 24. 在 iDroid 自己的图层里找整屏重画的原因（v47 至 v49 方向错误）
+
+- 改缓冲、分开颜色都没有用，因为强制来自盖在上面的第三方悬浮窗（XGesture 的模糊侧边条）。以后遇到 `forceClientComposition=true`，先跑 `probe_v68_layers.py` 看**全部**图层；别的图层也被强制时，不要再改 iDroid。
