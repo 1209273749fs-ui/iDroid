@@ -32,6 +32,7 @@ final class AmbientLight implements SensorEventListener {
     private final PanelLink link;
     private final Handler handler;
     private final Sensor lux, cct;
+    private final boolean xiaomi18Fold;
     private int micros;  // what it is on at; 0: off (guarded by this)
     private float lastLux = -1, lastKelvin = DAYLIGHT_K;  // on `handler`
 
@@ -61,6 +62,7 @@ final class AmbientLight implements SensorEventListener {
             }
         }
         cct = colour;
+        xiaomi18Fold = colour != null && colour.getName().startsWith("TCS3760");
         Log.i(TAG, "light " + (lux != null ? lux.getName() : "none") + ", colour "
                 + (cct != null ? cct.getName() + " (" + cct.getStringType() + ")" : "none"));
     }
@@ -100,11 +102,13 @@ final class AmbientLight implements SensorEventListener {
     @Override
     public void onSensorChanged(SensorEvent e) {
         if (e.sensor == cct) {
-            // Xiaomi's front sensor: the temperature in kelvin first (then its raw channels).
+            // Xiaomi's front sensor: the temperature in kelvin first, then its raw channels; the
+            // Xiaomi 18 Fold's (TCS3760) gives the light in lux before it.
+            int at = xiaomi18Fold && e.values.length > 1 ? 1 : 0;
             if (++colourSamples % 20 == 1) {
                 colourSample = java.util.Arrays.toString(e.values);
             }
-            if (e.values[0] >= 1000 && e.values[0] <= 25000) lastKelvin = e.values[0];
+            if (e.values[at] >= 1000 && e.values[at] <= 25000) lastKelvin = e.values[at];
             if (lastLux < 0) return;
         } else {
             lastLux = Math.max(0, e.values[0]);

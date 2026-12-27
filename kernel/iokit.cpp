@@ -3237,6 +3237,9 @@ void swaps_blank(int display = 0) {
 // Display `d` is switched on or off. On dual-display iPhone Duo, turning off the outer
 // display while the inner display is on switches the shown display rather than telling
 // Android's PanelView to hide the display layer.
+void light_rate_again();
+uint32_t light_rate_locked();
+
 void display_power(int d, bool on) {
   if (d < 0 || d >= kDisplays) d = 0;
   if (g_displays) {
@@ -3266,6 +3269,7 @@ void display_power(int d, bool on) {
     swaps_blank(d);
     if (d == 0 && identity::mac()) hostlink::cursor_pos(0, 0, 0, 0, kPanelWidth, kPanelHeight, false);
   }
+  if (identity::get().panel2_width) light_rate_again();
 }
 
 // The event a port of the caller's names in a swap's state: 0 where it is none of the GPU's.
@@ -4742,9 +4746,7 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
     shm::Hold hold(g_latest_light->lock);
     const bool changed = g_latest_light->rate_us[idx] != requested_us;
     g_latest_light->rate_us[idx] = requested_us;
-    const uint32_t r0 = g_latest_light->rate_us[0], r1 = g_latest_light->rate_us[1];
-    effective_us = r0 && r1 ? std::min(r0, r1) : r0 | r1;
-    hostlink::sensor_interval(m->sensor, effective_us);
+    effective_us = light_rate_locked();
     static std::atomic<int> lines{0};
     if (changed && identity::get().panel2_width && lines.fetch_add(1, std::memory_order_relaxed) < 40)
       logf("ikernel: light sensor %s: every %u us", g_nodes[node].name.c_str(), requested_us);
@@ -4753,6 +4755,22 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
   }
   ILOG(kMissing, "motion sensor %d (usage %#x): every %u us (effective %u us)",
        m->sensor, m->usage, requested_us, effective_us);
+}
+
+// The host's light sensor runs at the faster rate of iPhone Duo's two, and not while both
+// displays are off (CoreBrightness does not stop it there: fwprep's duoCodePatches).
+uint32_t light_rate_locked() {
+  const uint32_t r0 = g_latest_light->rate_us[0], r1 = g_latest_light->rate_us[1];
+  uint32_t us = r0 && r1 ? std::min(r0, r1) : r0 | r1;
+  if (identity::get().panel2_width && !g_panel_on->load(std::memory_order_acquire)) us = 0;
+  hostlink::sensor_interval(hostlink::kAmbientLight, us);
+  return us;
+}
+
+void light_rate_again() {
+  if (!g_latest_light) return;
+  shm::Hold hold(g_latest_light->lock);
+  if (g_latest_light->rate_us[0] || g_latest_light->rate_us[1]) light_rate_locked();
 }
 
 // The rate a sensor's service shows: what the guest set, and 0 (off) before it set one.
@@ -6951,7 +6969,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             static std::atomic<int> lines{0};
             const int64_t s = static_cast<int64_t>(now_ns() / 1000000000);
             if (last_s.exchange(s) != s && lines.fetch_add(1) < 60)
-              logf("ikernel: display colour matrix: red %.3f green %.3f blue %.3f", m[0], m[4], m[8]);
+              logf("ikernel: display colour matrix: red %.3f green %.3f blue %.3f (display %d)", m[0], m[4], m[8], display);
           }
           bool changed = false;
           for (int i = 0; i < 9; ++i) changed |= std::fabs(m[i] - (i % 4 == 0 ? 1.f : 0.f)) >= 0.01f;

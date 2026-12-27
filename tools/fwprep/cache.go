@@ -1018,6 +1018,13 @@ var duoCodePatches = []codePatch{
 	// (the driver's level, and no driver): 1.0 is in s0 already, so leave out the fcsel for 0.
 	{addr: 0x22B0E7C24, expect: []uint32{0x1E200C20}, words: []uint32{0xD503201F}},
 	{addr: 0x22B0E7DF0, expect: []uint32{0x1E201C20}, words: []uint32{0xD503201F}},
+	// The two that stop work when the factor is 0, AABC::SetDisplayFactor (the light sensor and
+	// automatic brightness) and -[CBColorModuleShared displayBrightnessFactorUpdate:] (True
+	// Tone): iOS turns the outer display off while the inner one is in use, and the outer one's
+	// are the only ones that run here. Take each factor for 1, as above: fmov s8, #1.0 for
+	// mov v8.16b, v0.16b. The kernel turns the sensor off when both displays are.
+	{addr: 0x22B048728, expect: []uint32{0x4EA01C08}, words: []uint32{0x1E2E1008}},
+	{addr: 0x22B04BE68, expect: []uint32{0x4EA01C08}, words: []uint32{0x1E2E1008}},
 	// AudioAccessoryServices AADeviceManager (V68AP / 24B91034): its daemon, audioaccessoryd
 	// (com.apple.cloudpaird), is pruned (launchd.go), and Translate activates a manager again
 	// as soon as one fails, without a pause: three cores busy, two of them launchd's. Activate
@@ -1703,7 +1710,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-10\n"   // 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-11\n"   // 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

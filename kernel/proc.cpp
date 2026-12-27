@@ -634,7 +634,8 @@ bool asset_daemon(const char* gpath) {
 bool speech_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
   const char* name = strrchr(gpath, '/');
-  return !strcmp(name ? name + 1 : gpath, "sirittsd");
+  name = name ? name + 1 : gpath;
+  return !strcmp(name, "sirittsd") || !strcmp(name, "modelcatalogd");
 }
 
 // The strings added to a program's environment, into `out` (room for 19): the --system-env
@@ -2222,7 +2223,7 @@ bool asset_progress_line(const char* text, size_t len) {
   const std::string_view s(text, len);
   if (s.find('@') != s.npos) return false;
   bool subject = false, course = false;
-  for (const char* word : {"ranslat", "obileAsset", "peech", "inguistic", "xtract", "archiver"}) subject |= s.find(word) != s.npos;
+  for (const char* word : {"ranslat", "obileAsset", "peech", "inguistic", "xtract", "archiver", "TTS"}) subject |= s.find(word) != s.npos;
   for (const char* word : {"ail", "rror", "ownload", "nstall", "rogress", "talled", "aiting", "enied"})
     course |= s.find(word) != s.npos;
   return subject && course;
@@ -2265,8 +2266,11 @@ void note_account_errors(const char* text, size_t len) {
   clock_gettime(CLOCK_MONOTONIC, &now);
   int64_t before = last_s.load(std::memory_order_relaxed);
   const int line = lines.load(std::memory_order_relaxed);
-  if (line >= 160 || (line >= 40 && now.tv_sec == before)) return;
-  if (!last_s.compare_exchange_strong(before, now.tv_sec, std::memory_order_relaxed)) return;
+  // What Translate's daemon says of a voice comes among many lines in one second.
+  const bool voice = std::string_view(text, len).find("TTS asset") != std::string_view::npos ||
+                     std::string_view(text, len).find("SiriTTS") != std::string_view::npos;
+  if (line >= 200 || (!voice && (line >= 160 || (line >= 40 && now.tv_sec == before)))) return;
+  if (!last_s.compare_exchange_strong(before, now.tv_sec, std::memory_order_relaxed) && !voice) return;
   lines.fetch_add(1, std::memory_order_relaxed);
   char t[320];
   size_t m = std::min(len, sizeof t - 1);
