@@ -668,6 +668,18 @@ int main() {
         printf("swap_pressure_policy(pudding fg high swap): FAILED\n");
         failures++;
       }
+      // The Duo on screen with headroom keeps its idle daemons and suspended-app limits; without
+      // headroom, or 30 s away from the screen, the policy is unchanged.
+      auto held = fg_swap, tight = fg_swap, away = fg_swap;
+      proc::hold_daemons_on_screen(held, true, 0);
+      proc::hold_daemons_on_screen(tight, false, 0);
+      proc::hold_daemons_on_screen(away, true, 30 * kSec);
+      if (held.shed_idle_daemons || held.elevated_pressure || held.keep_suspended_apps != 8 ||
+          held.swap_budget != 4 || !tight.shed_idle_daemons || !tight.elevated_pressure ||
+          !away.shed_idle_daemons || !away.elevated_pressure) {
+        printf("hold_daemons_on_screen: FAILED\n");
+        failures++;
+      }
       // Clean boot with system-wide swap used by other Android apps (26% avail, only 105 procs):
       // do not shed idle daemons yet.
       const auto boot_fg = proc::swap_pressure_policy(11274928, 2900000, 12582908, 5754272, 0, false, 105);

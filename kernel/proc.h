@@ -372,6 +372,11 @@ struct SwapPressurePolicy {
 SwapPressurePolicy swap_pressure_policy(long total_kb, long avail_kb, long swap_total_kb,
                                         long swap_free_kb, int64_t hidden_for_ns, bool is_mac,
                                         int live_procs = 0);
+// While iPhone Duo is on screen with MemAvailable headroom, Android's swap use alone ends no
+// idle daemon and reports no pressure: launchd starts each again at once (a CPU storm), and a
+// download or an account daemon between two requests looks idle. Away from the screen for 30 s,
+// or without headroom, the policy stays as it is.
+void hold_daemons_on_screen(SwapPressurePolicy& p, bool duo_headroom, int64_t hidden_for_ns);
 // True when a process is a user-facing .app suspended in the background via pid_suspend long
 // enough to be safely jetsam'd (never foreground/active apps, never /System/Library/*, never
 // PosterBoard/InputUI/Spotlight/SpringBoard/Carousel, and never non-user UI helper .apps).

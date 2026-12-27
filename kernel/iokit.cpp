@@ -4618,6 +4618,19 @@ void service_properties(int node, uint32_t generation, const Request& rq) {
       hostlink::player_light(slot, 15, mode->num >= 6 && mode->num <= 9 ? 1u << (mode->num - 6) : 0);
     return;
   }
+  if (g_nodes[node].cls == "IOMobileFramebufferShim") {
+    // iPhone Duo has no AppleARMBacklight, and CoreBrightness may send its level here instead
+    // (IOMFBBrightnessLevel, in nits). Say what comes, a bounded number of lines a process.
+    if (!identity::get().panel2_width) return;
+    static std::atomic<int> lines{0}, levels{0};
+    for (const auto& kv : v.dict) {
+      const bool level = kv.first.find("rightness") != std::string::npos;
+      if ((level ? levels : lines).fetch_add(1, std::memory_order_relaxed) >= (level ? 60 : 24)) continue;
+      logf("ikernel: framebuffer property %s = %s", kv.first.c_str(),
+           kv.second.t == Value::kNumber ? describe(kv.second).c_str() : "(not a number)");
+    }
+    return;
+  }
   if (g_nodes[node].cls == "AppleARMBacklight") {
     // CoreBrightness writes a 16.16 slider position independently of physical nits.
     const Value* level = v.get("DisplayBrightnessSliderPosition");
@@ -6294,7 +6307,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
       }
       if (rq.id == 2828 || rq.id == 2821) {
         const int n = rq.id == 2828 ? node : conn ? conn->node : -1;
-        if (n >= 0 && (g_nodes[n].cls == "AppleARMBacklight" || conforms(g_nodes[n], "IOHIDEventService"))) {
+        if (n >= 0 && (g_nodes[n].cls == "AppleARMBacklight" || g_nodes[n].cls == "IOMobileFramebufferShim" ||
+                       conforms(g_nodes[n], "IOHIDEventService"))) {
           uint32_t generation = rq.id == 2828 ? rq.kobj_data >> 32 : conn->generation;
           service_properties(n, generation, rq);
         }

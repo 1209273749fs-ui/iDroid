@@ -2112,6 +2112,12 @@ SwapPressurePolicy swap_pressure_policy(long total_kb, long avail_kb, long swap_
   return p;
 }
 
+void hold_daemons_on_screen(SwapPressurePolicy& p, bool duo_headroom, int64_t hidden_for_ns) {
+  if (!duo_headroom || hidden_for_ns >= 30 * 1000000000LL) return;
+  p.shed_idle_daemons = false;
+  p.elevated_pressure = false;
+}
+
 bool is_early_shed_idle_daemon(const char* path, const DirtyState& dirty, int64_t now_ns,
                                const MemoryStatus& memstat) {
   if (!path || !*path) return false;
@@ -2538,6 +2544,7 @@ void shed_under_pressure() {
                               ? swap_pressure_policy(total_kb, avail_kb, swap_total_kb, swap_free_kb,
                                                      hidden_for, is_mac, live_procs)
                               : SwapPressurePolicy{};
+  hold_daemons_on_screen(sp, duo_headroom, hidden_for);
   const IdleExitPolicy iep = idle_exit_policy(uptime_ns, hidden_for, live_procs, is_mac);
   const int orig_budget =
       duo_headroom ? 0 : shed_budget(total_kb, avail_kb, swap_total_kb, swap_free_kb, early_appex);
