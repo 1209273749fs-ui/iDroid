@@ -8,7 +8,8 @@
 // idroid_signal_entry on the alternate stack. Two registers differ between the worlds:
 //   x18        guest: its thread pointer (Apple leaves x18 to the platform)
 //              host: Android's shadow call stack
-//   TPIDR_EL0  guest: ThreadHost* (guest `mrs xN, tpidr_el0` reads are rewritten to 0)
+//   TPIDR_EL0  guest: ThreadHost* (guest `mrs xN, tpidr_el0` reads are rewritten: in the
+//              shared cache to the thread's CPU, ThreadHost::cpu_register, elsewhere to 0)
 //              host: bionic's TLS
 // The host values live in the ThreadHost block at the base of the alternate stack.
 
@@ -336,6 +337,8 @@ idroid_guest_store32:
 // Copies n bytes into or out of guest memory. An access that cannot be made (unmapped
 // page, or a store to a write-protected one; CoW writes are retried by the signal handler)
 // faults inside [fault_lo, fault_hi), which signals.cpp redirects to recover (-1).
+// An aligned 2, 4 or 8 bytes is one load and one store, as XNU's copyin and copyout keep a
+// word whole: another guest thread never sees half a port name.
     .globl idroid_guest_write
     .type idroid_guest_write, %function
 idroid_guest_write:
@@ -347,10 +350,15 @@ idroid_guest_write:
     sub x2, x2, #8
     b.ne 1b
     b 3f
-2:  ldrb w3, [x1], #1
-    strb w3, [x0], #1
-    subs x2, x2, #1
-    b.ne 2b
+2:  tbz x2, #2, 4f
+    ldr w3, [x1], #4
+    str w3, [x0], #4
+4:  tbz x2, #1, 5f
+    ldrh w3, [x1], #2
+    strh w3, [x0], #2
+5:  tbz x2, #0, 3f
+    ldrb w3, [x1]
+    strb w3, [x0]
 3:  mov w0, #0
     ret
     .size idroid_guest_write, .-idroid_guest_write
@@ -491,5 +499,46 @@ idroid_guest_word_recover:
     clrex
     mov w0, #-1
     ret
+
+// Zero-window cancelable Linux syscall helper, in its own section so host tests linking
+// entry.S with --gc-sections do not pull it in unless referenced.
+// long idroid_cancel_syscall(const uint32_t* cancel_flags, long num,
+//                            long a0, long a1, long a2, long a3, long a4, long a5)
+// Checks (flags & (UT_NOTCANCELPT|UT_CANCELDISABLE|UT_CANCEL|UT_CANCELED)) == UT_CANCEL
+// ((flags & 0x3c) == 0x08) immediately before `svc #0`. Any kCancelSignal delivered while
+// PC is in [idroid_cancel_syscall_lo, idroid_cancel_syscall_hi) redirects PC to
+// idroid_cancel_syscall_eintr (-EINTR), closing the lost-wakeup window before kernel entry.
+    .section .text.cancel_syscall,"ax",@progbits
+    .p2align 2
+    .globl idroid_cancel_syscall
+    .globl idroid_cancel_syscall_lo
+    .globl idroid_cancel_syscall_hi
+    .globl idroid_cancel_syscall_eintr
+    .type idroid_cancel_syscall, %function
+idroid_cancel_syscall:
+    mov  x9, x0
+    mov  x8, x1
+    mov  x0, x2
+    mov  x1, x3
+    mov  x2, x4
+    mov  x3, x5
+    mov  x4, x6
+    mov  x5, x7
+    cbz  x9, .Lcs_plain
+idroid_cancel_syscall_lo:
+    ldar w10, [x9]
+    and  w10, w10, #0x3c
+    cmp  w10, #0x08
+    b.eq idroid_cancel_syscall_eintr
+    svc  #0
+idroid_cancel_syscall_hi:
+    ret
+.Lcs_plain:
+    svc  #0
+    ret
+idroid_cancel_syscall_eintr:
+    mov  x0, #-4                // -EINTR
+    ret
+    .size idroid_cancel_syscall, .-idroid_cancel_syscall
 
     .section .note.GNU-stack,"",%progbits

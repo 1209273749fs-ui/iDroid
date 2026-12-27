@@ -217,7 +217,7 @@ static int path_dns(void) {
   nw_path_monitor_t monitor = nw_path_monitor_create();
   if (!monitor) return 1;
   __block int status = -1, has_ipv4 = -1, has_dns = -1;
-  nw_path_monitor_set_queue(monitor, dispatch_queue_create("test.path", DISPATCH_QUEUE_SERIAL));
+  nw_path_monitor_set_queue(monitor, dispatch_get_global_queue(0, 0));
   nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
     if (status >= 0) return;
     status = (int)nw_path_get_status(path);
@@ -228,9 +228,8 @@ static int path_dns(void) {
   nw_path_monitor_start(monitor);
   long timed_out = dispatch_semaphore_wait(sem, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
   nw_path_monitor_cancel(monitor);
-  if (timed_out) { puts("nw_path: timeout"); return 1; }
   int satisfied = status == nw_path_status_satisfied;
-  int bad = status < 0 || has_ipv4 != satisfied || has_dns != satisfied;
+  int bad = timed_out != 0 || status < 0 || has_ipv4 != satisfied || has_dns != satisfied;
   printf("nw_path: status=%d has_ipv4=%d has_dns=%d (%s)\n", status, has_ipv4, has_dns, bad ? "failed" : "ok");
   return bad;
 }
@@ -266,10 +265,15 @@ static int sockopts_and_close_reuse(void) {
   // (Linux keeps the timeout in ticks, rounded up: 252 ms at 250 Hz.)
   if (getsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &got, &len) != 0 || len != sizeof got ||
       got.tv_sec != 1 || got.tv_usec < 250000 || got.tv_usec >= 260000) return 1;
-  int nosig = 0;
+  int nosig = -1;
   len = sizeof nosig;
+  if (getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, &len) != 0 || nosig != 0) return 1;
+  nosig = 1;
   if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, sizeof nosig) != 0 ||
       getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, &len) != 0 || nosig != 1) return 1;
+  nosig = 0;
+  if (setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, sizeof nosig) != 0 ||
+      getsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &nosig, &len) != 0 || nosig != 0) return 1;
   // Darwin SO_LINGER uses 1/100 s ticks; SO_LINGER_SEC uses seconds directly.
   struct linger lg = {.l_onoff = 1, .l_linger = 200};
   if (setsockopt(fd, SOL_SOCKET, SO_LINGER, &lg, sizeof lg) != 0) return 1;
@@ -550,6 +554,33 @@ static int datagram(struct sockaddr* addr) {
   int bad = sendto(fd, "ping", 4, 0, addr, size) != 4 || poll(&p, 1, 2000) != 1 ||
             recvfrom(fd, buf, sizeof buf, 0, (struct sockaddr*)&from, &len) != 4 ||
             memcmp(buf, "ping", 4) || len != size || memcmp(&from, addr, len);
+  if (!bad && addr->sa_family == AF_INET) {
+    const void* bad_ptrs[] = {(const void*)0x1000, (const void*)0x7fffff000000ULL};
+    for (size_t i = 0; i < 2 && !bad; ++i) {
+      errno = 0;
+      if (recvfrom(fd, (void*)bad_ptrs[i], 4, MSG_DONTWAIT, NULL, NULL) != -1 || errno != EAGAIN) bad = 1;
+      errno = 0;
+      if (sendto(fd, bad_ptrs[i], 4, 0, addr, size) != -1 || errno != EFAULT) bad = 1;
+      // Queue a datagram first so non-blocking recvfrom reaches copyout (XNU returns EAGAIN when empty).
+      if (sendto(fd, "ping", 4, 0, addr, size) != 4 || poll(&p, 1, 2000) != 1) bad = 1;
+      errno = 0;
+      if (recvfrom(fd, (void*)bad_ptrs[i], 4, MSG_DONTWAIT, NULL, NULL) != -1 || errno != EFAULT) bad = 1;
+      // Drain the queued packet if the failed recvfrom left it (MSG_PEEK isn't needed: EFAULT may consume or leave it).
+      (void)recvfrom(fd, buf, sizeof buf, MSG_DONTWAIT, NULL, NULL);
+    }
+    if (!bad && fcntl(fd, F_SETFL, O_NONBLOCK) == 0) {
+      for (size_t i = 0; i < 2 && !bad; ++i) {
+        errno = 0;
+        if (recvfrom(fd, (void*)bad_ptrs[i], 4, 0, NULL, NULL) != -1 || errno != EAGAIN) bad = 1;
+        if (sendto(fd, "ping", 4, 0, addr, size) != 4 || poll(&p, 1, 2000) != 1) bad = 1;
+        errno = 0;
+        if (recvfrom(fd, (void*)bad_ptrs[i], 4, 0, NULL, NULL) != -1 || errno != EFAULT) bad = 1;
+        (void)recvfrom(fd, buf, sizeof buf, 0, NULL, NULL);
+      }
+    } else if (!bad) {
+      bad = 1;
+    }
+  }
   printf("UDP family %u: %s\n", addr->sa_family, bad ? "failed" : "ok");
   close(fd);
   return bad;

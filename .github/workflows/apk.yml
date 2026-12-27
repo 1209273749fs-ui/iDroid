@@ -69,11 +69,11 @@ jobs:
         run: |
           INPUTS=$(git ls-files -s -- guest site/idroid-logo.svg scripts/build-camera.sh scripts/build-airplay.sh \
             scripts/build-audio.sh scripts/build-gamepad.sh scripts/build-installer.sh scripts/build-dns.sh \
-            scripts/build-location.sh \
+            scripts/build-location.sh scripts/build-cellular.sh scripts/build-stopwatch.sh \
             scripts/test-ftvc.sh tests/host/FtvcEncoderTest.m tests/host/ftvctimingtest.c tests/host/CameraZoomTest.m \
             scripts/build-gpu.sh gpu/env.sh gpu/sources.lock gpu/patches/reims-vgpu gpu/bundle)
           [ -n "$INPUTS" ]
-          echo "key=ios-src-bundle0120-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+          echo "key=ios-src-xcode-${XCODE_VERSION}-$(printf '%s\n' "$INPUTS" | sha256sum | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - uses: actions/cache/restore@v6
         id: kept
         with:
@@ -87,7 +87,7 @@ jobs:
     # An Intel Mac: on 2026-12-26 GitHub had no arm64 one to give (xcode-27 and macos-26 were both
     # cancelled after 15 minutes in the queue). The scripts name the target's arch themselves.
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
       - name: Xcode
@@ -96,9 +96,18 @@ jobs:
           echo "DEVELOPER_DIR=$DEVELOPER_DIR" >> "$GITHUB_ENV"
           DEVELOPER_DIR="$DEVELOPER_DIR" xcrun --sdk iphoneos --show-sdk-version
 
-      # Built from this branch's own guest/, as upstream does: parts taken from a release's APK
-      # leave out every change to guest/ made since it.
-      - name: Camera provider, mirroring encoder, speaker driver, IPA installer, DNS bridge and location daemon
+      # The Metal bundles are built from reims-vgpu's guest sources and gpu/bundle alone: kept by
+      # themselves as well, so that a change to guest/ does not build them again.
+      - uses: actions/cache@v6
+        id: bundle
+        with:
+          path: |
+            build/gpu/bundle/reims-graphics.bundle
+            build/gpu/bundle-watch/reims-graphics.bundle
+            build/gpu/bundle-mac/reims-graphics.bundle
+          key: bundle-xcode-${{ env.XCODE_VERSION }}-${{ hashFiles('gpu/sources.lock', 'gpu/patches/reims-vgpu/**', 'gpu/bundle/**', 'gpu/env.sh', 'scripts/build-gpu.sh') }}
+
+      - name: Camera provider, mirroring encoder, speaker driver, IPA installer, DNS bridge, location and cellular daemons
         run: |
           scripts/build-camera.sh
           scripts/build-airplay.sh
@@ -107,32 +116,25 @@ jobs:
           scripts/build-installer.sh
           scripts/build-dns.sh
           scripts/build-location.sh
+          scripts/build-cellular.sh
       - name: CarPlay display encoder and camera zoom tests
         run: |
           scripts/test-ftvc.sh
           xcrun --sdk macosx clang -Wall -fno-objc-arc -framework Foundation \
             tests/host/CameraZoomTest.m -o build/camerazoomtest
           build/camerazoomtest
-
-      # XRING keeps the Metal bundles of v0.12.0, which every measurement on the phone so far was
-      # made with. Pinned by hash: a replaced release asset must not change the build silently.
-      - name: Metal bundles (from the v0.12.0 APK)
+      - name: Metal bundles
+        if: steps.bundle.outputs.cache-hit != 'true'
         run: |
-          curl -fsSL https://github.com/tiann/iDroid/releases/download/v0.12.0/iDroid-v0.12.0.apk -o "$RUNNER_TEMP/base.apk"
-          echo "3990d036f47aebf5391faa9812a79b5ca5a536f70c7f93c8b4c9f528ff3fada8  $RUNNER_TEMP/base.apk" | shasum -a 256 -c -
-          unzip -q "$RUNNER_TEMP/base.apk" "assets/gpu*" -d "$RUNNER_TEMP/base"
-          for part in "gpu bundle" "gpu-watch bundle-watch" "gpu-mac bundle-mac"; do
-            set -- $part
-            mkdir -p "build/gpu/$2"
-            cp -R "$RUNNER_TEMP/base/assets/$1/reims-graphics.bundle" "build/gpu/$2/"
-          done
+          scripts/gpu-sources.sh reims-vgpu
+          JOBS=$(sysctl -n hw.ncpu) scripts/build-gpu.sh bundle
 
       # One archive, which keeps the files' modes as they are: an artifact's files lose them.
       - name: Pack
         run: |
           mkdir -p build/ios
           tar -cf build/ios/ios.tar -C build camera guest-airplay guest-audio guest-audio-mac guest-gamepad guest-installer guest-dns \
-            guest-location \
+            guest-location guest-cellular guest-stopwatch \
             gpu/bundle/reims-graphics.bundle gpu/bundle-watch/reims-graphics.bundle \
             gpu/bundle-mac/reims-graphics.bundle
           ls -l build/ios
@@ -158,6 +160,27 @@ jobs:
       - uses: actions/checkout@v7
         with:
           fetch-depth: 0   # all of the history and its tags: the app's version (scripts/build-apk.sh)
+
+      # What `ios` has just made, or the kept one, which is kept here: saved and read on Linux
+      # alike, and only after `ios` passed. Before all that builds, so that a step that fails
+      # below does not lose them: on main, every pull request would then wait for a Mac to make
+      # them again. Kept parts that went between ios-kept's look and this (GitHub drops old
+      # caches) leave no artifact to take either, and the download fails: run it again.
+      - uses: actions/cache/restore@v6
+        id: kept
+        with:
+          path: build/ios
+          key: ${{ needs.ios-kept.outputs.key }}
+      - uses: actions/download-artifact@v8
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          name: ios
+          path: build/ios
+      - uses: actions/cache/save@v6
+        if: steps.kept.outputs.cache-hit != 'true'
+        with:
+          path: build/ios
+          key: ${{ needs.ios-kept.outputs.key }}
 
       - name: Toolchains
         run: |
@@ -249,25 +272,6 @@ jobs:
       - name: ikernel
         run: scripts/build.sh
 
-      # What `ios` has just made, or the kept one, which is kept here: saved and read on Linux
-      # alike, and only after `ios` passed. Kept parts that went between ios-kept's look and this
-      # (GitHub drops old caches) leave no artifact to take either, and the download fails: run
-      # it again.
-      - uses: actions/cache/restore@v6
-        id: kept
-        with:
-          path: build/ios
-          key: ${{ needs.ios-kept.outputs.key }}
-      - uses: actions/download-artifact@v8
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          name: ios
-          path: build/ios
-      - uses: actions/cache/save@v6
-        if: steps.kept.outputs.cache-hit != 'true'
-        with:
-          path: build/ios
-          key: ${{ needs.ios-kept.outputs.key }}
       - name: Camera provider, mirroring encoder, speaker driver, IPA installer, DNS bridge and Metal bundles (from ios)
         run: |
           tar -xf build/ios/ios.tar -C build
@@ -342,6 +346,10 @@ jobs:
           if grep '^build-apk.sh: no' build/apk.log | grep -v 'no git tag:'; then exit 1; fi
           unzip -p build/apk/idroid.apk assets/airplay/H264H7.videoencoder |
             cmp - build/guest-airplay/H264H7.videoencoder
+          for side in phone watch; do
+            lib="native-clock-$side/idroid-stopwatch.dylib"
+            unzip -p build/apk/idroid.apk "assets/$lib" | cmp - "build/guest-stopwatch/$lib"
+          done
           unzip -l build/apk/idroid.apk > build/apk-contents.txt
           for lib in libidroid_vulkan.so libvulkan_freedreno.so libvulkan_panfrost.so; do
             grep -q "lib/arm64-v8a/$lib\$" build/apk-contents.txt ||

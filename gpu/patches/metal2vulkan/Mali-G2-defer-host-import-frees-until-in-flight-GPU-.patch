@@ -5,19 +5,18 @@ Subject: [PATCH] Mali-G2: defer host-import frees until in-flight GPU work
  retires
 
 ---
- crates/metal2vulkan-runtime/src/memory.rs | 26 ++++++++++++++++++++---
- crates/metal2vulkan-runtime/src/submit.rs | 12 +++++++++++
- 2 files changed, 35 insertions(+), 3 deletions(-)
+ crates/metal2vulkan-runtime/src/memory.rs | 22 ++++++++++++++++++----
+ crates/metal2vulkan-runtime/src/submit.rs | 12 ++++++++++++
+ 2 files changed, 30 insertions(+), 4 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
-index 7d759863265a4ba6743ccec091628f70bd4478c6..b8c0f37da68c5b3a893fec98b9700b9e8cb32357 100644
+index 257913d9d9bb7945b64b54f46d8217dd5e48b85c..6d491ac4db75fd44fcf3b21b6346ee277b40fe16 100644
 --- a/crates/metal2vulkan-runtime/src/memory.rs
 +++ b/crates/metal2vulkan-runtime/src/memory.rs
-@@ -858,7 +858,19 @@ impl Drop for Block {
+@@ -1047,14 +1047,25 @@ impl Drop for Block {
              let release = (self.release.get_mut())
                  .unwrap_or_else(PoisonError::into_inner)
                  .take();
--            self.core.pool.give_back_own(self.memory, release);
 +            let min_progress = (self.core.disjoint_image_memory
 +                && matches!(
 +                    self.memory.own,
@@ -28,23 +27,26 @@ index 7d759863265a4ba6743ccec091628f70bd4478c6..b8c0f37da68c5b3a893fec98b9700b9e
 +                ))
 +            .then(|| self.core.work.submitted_progress())
 +            .unwrap_or(0);
-+            self.core
-+                .pool
-+                .give_back_own(self.memory, release, min_progress);
+             let (settle, len) = (&self.core.settle, self.memory.len);
+             // Settled already, it waits for nothing.
+             let held = self.made != 0 && settle.hold(&self.core, self.made, len);
+-            self.core.pool.give_back_own(Given {
++            let given = Given {
+                 memory: self.memory,
+                 release,
+                 made: if held { self.made } else { 0 },
+-            });
++            };
++            self.core.pool.give_back_own(given, min_progress);
          } else {
              self.core.pool.give_back(self.memory);
          }
-@@ -2619,10 +2631,18 @@ impl Pool {
+@@ -3304,10 +3315,13 @@ impl Pool {
  
      /// Takes back an imported or exported block, for the block-maker thread to free, and then to
      /// run an import's release. It counts as a release waiting until it is freed.
--    pub(crate) fn give_back_own(&self, memory: Memory, release: Option<Release>) {
-+    pub(crate) fn give_back_own(
-+        &self,
-+        memory: Memory,
-+        release: Option<Release>,
-+        min_progress: u64,
-+    ) {
+-    fn give_back_own(&self, given: Given) {
++    fn give_back_own(&self, given: Given, min_progress: u64) {
          // Noted under the lock, as a release's ([`release`](Self::release)).
          let mut state = self.lock();
 -        let wait = self.noted();
@@ -54,12 +56,12 @@ index 7d759863265a4ba6743ccec091628f70bd4478c6..b8c0f37da68c5b3a893fec98b9700b9e
 +        };
          // Counted under the lock, before the block-maker thread can take it.
          self.counters.rise(Gauge::ReleasesWaiting);
-         self.counters.given_back(memory.len);
+         self.counters.given_back(given.memory.len);
 diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
-index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d9155d181 100644
+index beff058759ebbb829d3ad3285e028b93a807b502..9233b6bd18202099dbfc195a1bf79924276680b5 100644
 --- a/crates/metal2vulkan-runtime/src/submit.rs
 +++ b/crates/metal2vulkan-runtime/src/submit.rs
-@@ -234,6 +234,10 @@ pub(crate) struct Work {
+@@ -224,6 +224,10 @@ pub(crate) struct Work {
      /// for a completion that reaches it ([`Work::completed`]); 0 while the thread passes, so any
      /// completion then wakes it again, and `u64::MAX` while no queue holds.
      wake_at: AtomicU64,
@@ -70,15 +72,15 @@ index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d
      /// Bytes of textures and blocks released while an upload held them, since the last
      /// submission that left no upload unsent: they count against [`UPLOAD_BYTES`]. A texture's
      /// release adds without the work lock, which its drop may run under.
-@@ -1130,6 +1134,7 @@ impl Work {
+@@ -1138,6 +1142,7 @@ impl Work {
              }),
              spans: Condvar::new(),
              wake_at: AtomicU64::new(u64::MAX),
 +            submitted_progress: AtomicU64::new(0),
              released: AtomicU64::new(0),
              owed: Mutex::new(Vec::new()),
-             #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
-@@ -2187,6 +2192,11 @@ impl Work {
+             over: Mutex::new(Vec::new()),
+@@ -2274,6 +2279,11 @@ impl Work {
          self.lock().progress
      }
  
@@ -90,7 +92,7 @@ index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d
      /// Once every command buffer that may reach past what it keeps (`crate::command::Unbound`)
      /// committed up to place `commits` in the commit order is submitted, or ended before it was:
      /// the progress value of the last submission that carried the last segment of one of them,
-@@ -3446,6 +3456,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+@@ -3619,6 +3629,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          let Some((value, alone, uploads, batch)) = state.close(index, core, &work.released) else {
              continue;
          };
@@ -98,11 +100,11 @@ index c020f8368a731d024fdca326c2b93154f526590c..8945083ed726dbd65e8d854363148b8d
          drop(state);
          // Scheduled handlers run here, with no lock held, before the submission they are in.
          scheduled(&mut joined);
-@@ -3460,6 +3471,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+@@ -3633,6 +3644,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          let uploads = state.take_uploads(core, &work.released, value, 0);
          if !uploads.is_empty() {
              state.progress = value;
 +            work.submitted_progress.store(value, Ordering::SeqCst);
              drop(state);
-             submit(core, (earlier, value), None, uploads, Batch::empty());
+             submit(core, (earlier, value), None, uploads, Batch::default());
              state = work.lock();

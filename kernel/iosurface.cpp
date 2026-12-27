@@ -30,6 +30,7 @@
 #include "path.h"
 #include "proc.h"
 #include "shm.h"
+#include "trap.h"
 #include "vm.h"
 
 namespace idroid { extern char g_exe_path[1024]; }
@@ -803,6 +804,15 @@ void unpin_local(uint32_t id) {
       vm::release(g_local[i].addr, g_local[i].len);
       g_local.erase(g_local.begin() + static_cast<long>(i));
     }
+    return;
+  }
+}
+
+void undo_lock_write(uint32_t id) {
+  std::lock_guard<std::mutex> hold(g_local_lock);
+  for (auto& l : g_local) {
+    if (l.id != id) continue;
+    if (l.writers) --l.writers;
     return;
   }
 }
@@ -1704,6 +1714,17 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
       memcpy(&id, struct_in.data() + 0x98, 4);
       return change_bulk_attachments(id, reinterpret_cast<const uint8_t*>(struct_in.data()), have, changed);
     }
+    // IOSurfaceClientQueryTransactionList on iOS 24B156.
+    // The five scalars name a surface, a record buffer, its capacity and two
+    // query parameters. No producer queues IOSurface transactions here. Like
+    // XNU for an idle surface, leave the buffer untouched and return three zeros.
+    case 58: {
+      if (in.size() != 5 || out.size() != 3 || !struct_in.empty()) return kIOReturnBadArgument;
+      Local l;
+      if (!local(static_cast<uint32_t>(in[0]), &l)) return kIOReturnBadArgument;
+      std::fill(out.begin(), out.end(), 0);
+      return 0;
+    }
     // Properties and bookkeeping the kernel only stores: purgeable state, ownership,
     // timestamps, accelerator binding, notifications.
     case 5: case 12: case 17: case 18: case 19: case 20: case 21: case 22: case 24:
@@ -1735,14 +1756,20 @@ uint64_t trap(uint32_t index, const uint64_t* p) {
       if (p[2] && !vm::range_in_guest(p[2], 4)) return static_cast<uint32_t>(kIOReturnBadArgument);
       bool read_only = p[1] & 1;
       const Access access = read_only ? Access::Read : (index == 2 ? Access::LockWrite : Access::UnlockWrite);
-      SurfacePin pin(id, access);
-      const uint64_t addr = pin.state_addr;
-      if (!addr) return static_cast<uint32_t>(kIOReturnNotFound);
-      // A surface the GPU works on in place: its pixels hold what the GPU drew once the lock
-      // is given, and what a CPU writes under it the GPU reads at its next use.
-      if (index == 2 && word(addr, kStOnGpu)->load(std::memory_order_relaxed)) gpu::surface_lock(id, read_only);
-      uint32_t seed = (index == 3 && !read_only) ? word(addr, kStSeed)->fetch_add(1) + 1 : word(addr, kStSeed)->load();
-      if (p[2]) memcpy(reinterpret_cast<void*>(p[2]), &seed, 4);
+      uint32_t seed = 0;
+      {
+        SurfacePin pin(id, access);
+        const uint64_t addr = pin.state_addr;
+        if (!addr) return static_cast<uint32_t>(kIOReturnNotFound);
+        // A surface the GPU works on in place: its pixels hold what the GPU drew once the lock
+        // is given, and what a CPU writes under it the GPU reads at its next use.
+        if (index == 2 && word(addr, kStOnGpu)->load(std::memory_order_relaxed)) gpu::surface_lock(id, read_only);
+        seed = (index == 3 && !read_only) ? word(addr, kStSeed)->fetch_add(1) + 1 : word(addr, kStSeed)->load();
+      }
+      if (p[2] && !trap::copy_out(p[2], &seed, 4)) {
+        if (index == 2 && !read_only) undo_lock_write(id);
+        return static_cast<uint32_t>(kIOReturnBadArgument);
+      }
       return 0;
     }
     case 4: {

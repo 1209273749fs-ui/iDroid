@@ -17,25 +17,25 @@ Signed-off-by: Claude <noreply@anthropic.com>
 ---
  crates/metal2vulkan-runtime/src/lib.rs        |   1 +
  crates/metal2vulkan-runtime/src/pass_trace.rs | 192 ++++++++++++++++--
- .../src/render_encoder.rs                     |  26 +++
+ .../src/render_encoder.rs                     |  34 +++-
  .../metal2vulkan-runtime/src/shadow_trace.rs  | 164 +++++++++++++++
- 4 files changed, 370 insertions(+), 13 deletions(-)
+ 4 files changed, 375 insertions(+), 16 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/shadow_trace.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
-index 10b00ebb35bffdf15a7dd03686549a03904fed8b..51f49a850a3e82f158417841a23bad7b9ac69060 100644
+index 091419ddb6ccf1ee465700f5f15fc4cbfc430c59..5a1d3a9d7a84c0a627c87862aaeebded2bf6d15c 100644
 --- a/crates/metal2vulkan-runtime/src/lib.rs
 +++ b/crates/metal2vulkan-runtime/src/lib.rs
-@@ -70,6 +70,7 @@ mod render_pass;
- mod ring;
+@@ -78,6 +78,7 @@ mod ring;
  mod sampler;
+ mod settle;
  mod shadow;
 +mod shadow_trace;
  mod stage;
  mod staging;
  mod submit;
 diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
-index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a32ac6b69 100644
+index 38ba70a4c6f2669b2a36fc2e76dc3f9a29a57b00..9a090b15c0b9977c3f0e324c01cb6ca07733baf5 100644
 --- a/crates/metal2vulkan-runtime/src/pass_trace.rs
 +++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
 @@ -9,7 +9,8 @@ use ash::vk;
@@ -213,7 +213,7 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
          self.open = true;
 @@ -98,9 +215,21 @@ impl Trace {
          pass: &Pass,
-         desc: &RenderPassDescriptor,
+         desc: Option<&RenderPassDescriptor>,
      ) {
 -        self.start(device, command, || {
 +        let share = share(pass.render_area.extent, pass.reach);
@@ -224,7 +224,7 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
 +                // The costs' kind: no resource index, which would part one kind into many.
 +                if let Some((t, a)) = (pass.colors.first())
 +                    .and_then(Option::as_ref)
-+                    .zip(desc.color_attachments.first())
++                    .zip(desc.and_then(|desc| desc.color_attachments.first()))
 +                {
 +                    let format = t.texture.descriptor().pixel_format;
 +                    let _ = write!(label, " {format:?} {:?}", a.load_action);
@@ -233,8 +233,8 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
 +            }
              for (i, target) in pass.colors.iter().enumerate() {
                  let Some(t) = target else { continue };
-                 let a = &desc.color_attachments[i];
-@@ -127,7 +256,7 @@ impl Trace {
+                 let Some(desc) = desc else {
+@@ -137,7 +266,7 @@ impl Trace {
          command: vk::CommandBuffer,
          groups: Option<[u32; 3]>,
      ) {
@@ -243,7 +243,7 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
              Some([x, y, z]) => format!("C{x}x{y}x{z}"),
              None => "Cindirect".into(),
          });
-@@ -207,18 +336,52 @@ impl Trace {
+@@ -217,18 +346,52 @@ impl Trace {
          gpu_times: Option<(u64, u64)>,
          retiring: u64,
      ) {
@@ -299,7 +299,7 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
  #[test]
  fn completed_passes_do_not_need_calibration() {
      let trace = Trace {
-@@ -229,10 +392,12 @@ fn completed_passes_do_not_need_calibration() {
+@@ -239,10 +402,12 @@ fn completed_passes_do_not_need_calibration() {
              Span {
                  label: "R".into(),
                  interrupts: 1,
@@ -312,7 +312,7 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
              },
          ],
          open: false,
-@@ -314,6 +479,7 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
+@@ -324,6 +489,7 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
              spans: vec![Span {
                  label: "R".into(),
                  interrupts: 0,
@@ -321,18 +321,18 @@ index 62b419300ff0bccd345dcf3c130eb4768b725715..9f14d5c33e250191ea4fcdebed719e1a
              open: true,
              truncated: false,
 diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
-index 3c9df90dec49ee9a23ad0aed86a6bb75fb3bd66d..59c7795b088a9bfdc2ce03dc46449b3382717406 100644
+index cf31fda70ee58bb2ec2f2a092b0b6134dd9f6b4c..cf85391171785469ba2f5135846cbb31d747b3ba 100644
 --- a/crates/metal2vulkan-runtime/src/render_encoder.rs
 +++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
-@@ -168,6 +168,7 @@ use crate::render::{
+@@ -187,6 +187,7 @@ use crate::render::{
  use crate::ring::Placed;
  use crate::sampler::SamplerState;
  use crate::shadow::{self, Area, Copied, Held, Planned};
 +use crate::shadow_trace::Reader;
- use crate::texture::{DeclaredHeaps, StorageGap, Texture, TextureInner, TextureObject};
- use crate::visibility::Results;
- use ash::vk;
-@@ -609,6 +610,8 @@ struct ShadowRead {
+ use crate::texture::{
+     live_padded_plane, StorageGap, TexelBytes, Texture, TextureInner, TextureObject,
+ };
+@@ -672,6 +673,8 @@ struct ShadowRead {
      /// there, or a colour attachment it fetches; else of every level and layer the texture
      /// reaches.
      own_pixel: bool,
@@ -341,11 +341,27 @@ index 3c9df90dec49ee9a23ad0aed86a6bb75fb3bd66d..59c7795b088a9bfdc2ce03dc46449b33
  }
  
  impl ShadowRead {
-@@ -3948,6 +3951,17 @@ impl RenderCommandEncoder {
+@@ -694,6 +697,7 @@ impl ShadowRead {
+                 })
+                 .collect(),
+             own_pixel: true,
++            by: Reader::Fetched,
+         })
+     }
+ 
+@@ -710,6 +714,7 @@ impl ShadowRead {
+             rendered: (a.level, layer),
+             areas: texture.read_areas(own),
+             own_pixel: own.is_some(),
++            by: own.map_or(Reader::Whole, |_| Reader::OwnPixel),
+         }
+     }
+ 
+@@ -4967,6 +4972,17 @@ impl RenderCommandEncoder {
              for copy in plan.iter().filter(left) {
                  copied_bytes.add(copy.area.texels() * s.texel, copy.own_pixel, copy.moment);
              }
-+            if let Some(read) = (reads.iter()).find(|read| read.texture.hazard_id() == s.hazard) {
++            if let Some(read) = (reads.iter()).find(|read| read.texture.hazard_id() == s.bytes.hazard) {
 +                crate::shadow_trace::copied(crate::shadow_trace::Copy {
 +                    size: s.base_extent,
 +                    format: read.texture.format(),
@@ -358,31 +374,30 @@ index 3c9df90dec49ee9a23ad0aed86a6bb75fb3bd66d..59c7795b088a9bfdc2ce03dc46449b33
 +            }
              copies.push((s.image, s.shadow, regions));
          }
-         self.interrupt(loaded, |building, core| {
-@@ -6232,6 +6246,17 @@ impl RenderCommandEncoder {
-                     texture: texture.clone(),
-                     areas: texture.read_areas(own),
-                     own_pixel: own.is_some(),
-+                    by: match own {
-+                        None => Reader::Whole,
-+                        Some(_)
-+                            if self
-+                                .in_place_color_match(draws, (table, slot, access), texture)
-+                                .is_some() =>
-+                        {
-+                            Reader::OwnPixelInput
-+                        }
-+                        Some(_) => Reader::OwnPixel,
-+                    },
-                 });
+         // Leave home only for the slice being copied. A layered target has one
+@@ -7706,9 +7722,21 @@ impl RenderCommandEncoder {
+                 // What the slot reads: at the fragment's own pixel, or all its texture reaches.
+                 let own = (table == FRAGMENT && draws.own_pixel.binary_search(&slot).is_ok())
+                     .then(|| *drawn);
+-                found
+-                    .shadow_reads
+-                    .push(ShadowRead::new(texture, target, own));
++                let by = match own {
++                    None => Reader::Whole,
++                    Some(_)
++                        if self
++                            .in_place_color(draws, (table, slot, access), texture, target)
++                            .is_some() =>
++                    {
++                        Reader::OwnPixelInput
++                    }
++                    Some(_) => Reader::OwnPixel,
++                };
++                found.shadow_reads.push(ShadowRead {
++                    by,
++                    ..ShadowRead::new(texture, target, own)
++                });
                  found.shadow_slots.push((table, slot));
-                 continue;
-@@ -6353,6 +6378,7 @@ impl RenderCommandEncoder {
-                     texture: TextureObject::object(texture).clone(),
-                     areas: texture.read_areas(Some(*drawn)),
-                     own_pixel: true,
-+                    by: Reader::Fetched,
-                 });
                  continue;
              }
 diff --git a/crates/metal2vulkan-runtime/src/shadow_trace.rs b/crates/metal2vulkan-runtime/src/shadow_trace.rs

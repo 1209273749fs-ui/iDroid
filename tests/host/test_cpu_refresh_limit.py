@@ -35,6 +35,10 @@ class RefreshDefaults {
         String getString(String key, String fallback) { return saved; }
         boolean getBoolean(String key, boolean fallback) { return legacy == null ? fallback : legacy; }
     }
+    static class WatchSettings {
+        static String string(Context c, String key, String fallback) { return c.getString(key, fallback); }
+        static boolean flag(Context c, String key, boolean fallback) { return c.getBoolean(key, fallback); }
+    }
     enum RefreshMode {
         AUTO, HZ60, HZ30;
         static final String PREF = "refresh_mode", LEGACY_CAP_60 = "cap-60hz";

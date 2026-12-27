@@ -7,11 +7,12 @@ Subject: [PATCH] Keep two-plane XR10 IOSurfaces in surface_shapes with
 ---
  .../src/core/platform/blit.rs                 |   5 +
  .../reims-vgpu-vulkan/src/rt_platform/blit.rs |  96 +++-
+ crates/reims-vgpu/src/graphics/decode/mod.rs  |   2 +-
  .../src/graphics/decode/surface_cache.rs      |  45 +-
  .../graphics/decode/surface_cache/exported.rs |   3 +
  .../graphics/decode/surface_cache/shapes.rs   | 446 ++++++++++++++++--
- .../src/graphics/decode/surface_shapes.rs     |  70 +--
- 6 files changed, 562 insertions(+), 103 deletions(-)
+ .../src/graphics/decode/surface_shapes.rs     |  25 +-
+ 7 files changed, 543 insertions(+), 79 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/blit.rs b/crates/reims-vgpu-vulkan/src/core/platform/blit.rs
 index 14fa73d77bccbba15968d7d73bf55dd7746d2e71..16463bc9e45b3c65569496e7b3201c722ab22090 100644
@@ -30,10 +31,10 @@ index 14fa73d77bccbba15968d7d73bf55dd7746d2e71..16463bc9e45b3c65569496e7b3201c72
  ///
  /// One variant per selector, whose fields are the selector's arguments in order;
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
-index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc6128fafb 100644
+index 78963578cf034a80635562c40f85d599f9d93132..958cc423dc9dadf76e98193aa0660284b7ab8b35 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/blit.rs
-@@ -52,7 +52,7 @@ use metal2vulkan_runtime as rt;
+@@ -55,7 +55,7 @@ use metal2vulkan_runtime as rt;
  
  use crate::core::platform::Encoded;
  use crate::core::platform::Platform;
@@ -42,7 +43,7 @@ index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc
  use crate::core::platform::types::{MtlOrigin, MtlSize, NsRange};
  use crate::core::raise::{OnFault, RaiseResult};
  use crate::core::sync::Mutex;
-@@ -462,6 +462,52 @@ fn copy_bytes(
+@@ -465,6 +465,52 @@ fn copy_bytes(
      Ok(())
  }
  
@@ -95,7 +96,7 @@ index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc
  /// The code of a blit's copy into a buffer from a level past the first of a tiled texture
  /// (`super::buffer`'s docs, "Tiled textures"), through a view of it too, the level counted as
  /// the texture's, counted per copy carried out. The guest's driver answers `getBytes:` of such a
-@@ -740,19 +786,23 @@ fn encode(
+@@ -743,19 +789,23 @@ fn encode(
              let (Some(source), Some(destination)) = (source_buffer, destination_texture) else {
                  return Err(NIL);
              };
@@ -129,7 +130,7 @@ index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc
          }
          BlitCmd::CopyBufferToBuffer {
              source_buffer,
-@@ -826,7 +876,6 @@ fn encode(
+@@ -829,7 +879,6 @@ fn encode(
              let (Some(source), Some(destination)) = (source_texture, destination_buffer) else {
                  return Err(NIL);
              };
@@ -137,7 +138,7 @@ index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc
              let from = place(source_slice, source_level, source_origin)?;
              let lies = layout(
                  destination_offset,
-@@ -834,15 +883,20 @@ fn encode(
+@@ -837,15 +886,20 @@ fn encode(
                  destination_bytes_per_image,
              );
              let size = size(source_size)?;
@@ -167,11 +168,24 @@ index 115e61ebe816e2b160f71491380530a992307d2d..a644aa04225a6f226cbd90b38ca234cc
          }
          BlitCmd::CopyTextureRegion {
              source_texture,
+diff --git a/crates/reims-vgpu/src/graphics/decode/mod.rs b/crates/reims-vgpu/src/graphics/decode/mod.rs
+index 8aad94ac3794b47085768d4b15ca057cb24a1da6..95c8a56b77605eb05522ee15b9767b100dd2b49b 100644
+--- a/crates/reims-vgpu/src/graphics/decode/mod.rs
++++ b/crates/reims-vgpu/src/graphics/decode/mod.rs
+@@ -6477,7 +6477,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+                     &m,
+                     span.map(|(at, _)| at),
+                     &info,
+-                    alpha.is_some(),
++                    &plane,
+                 )?;
+                 // Over a device cache laid out at the GPU's pitch the texture lies at the same
+                 // byte of the same row of its plane in the cache, its rows at the cache's pitch
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d606f5aa2 100644
+index a70b5a1ddefad5a08777044e241e4f545e393a81..432be796ef8bab20916577eb6d6ac90d7bb4119d 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-@@ -1333,6 +1333,9 @@ impl<P: Platform> SurfaceCache<P> {
+@@ -1434,6 +1434,9 @@ impl<P: Platform> SurfaceCache<P> {
      fn wrote_shapes(&mut self, ids: &[u64]) {
          for shape in self.shapes.iter().filter(|s| ids.contains(&s.id())) {
              self.changed.add(shape.key.span());
@@ -181,7 +195,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
          }
      }
  
-@@ -1383,6 +1386,9 @@ impl<P: Platform> SurfaceCache<P> {
+@@ -1484,6 +1487,9 @@ impl<P: Platform> SurfaceCache<P> {
          generation: Option<u64>,
          dirty_since: bool,
      ) -> Option<&'static str> {
@@ -191,7 +205,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
          if self.raw || self.life.is_some() {
              return Some("video");
          }
-@@ -1556,6 +1562,24 @@ impl<P: Platform> SurfaceCache<P> {
+@@ -1657,6 +1663,24 @@ impl<P: Platform> SurfaceCache<P> {
                  Some(e) => e.start.min(span.start)..e.end.max(span.end),
                  None => span,
              });
@@ -216,7 +230,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
          }
          let extent = extent?;
          rows.sort_by_key(|r| r.start);
-@@ -6040,7 +6064,7 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6326,7 +6350,7 @@ impl<P: Platform> SurfaceCaches<P> {
              };
              (cache.shapes.iter()).any(|s| {
                  s.id() != id
@@ -225,7 +239,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
                      && (s.plane || s.referenced() || s.dirty || since.contains(&s.id()))
              })
          })
-@@ -6066,7 +6090,7 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6352,7 +6376,7 @@ impl<P: Platform> SurfaceCaches<P> {
              let since = self.dirty_since(*block);
              (cache.shapes.iter()).any(|s| {
                  s.id() != id
@@ -234,7 +248,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
                      && (s.referenced() || s.dirty || since.contains(&s.id()))
              })
          })
-@@ -6110,11 +6134,11 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6396,11 +6420,11 @@ impl<P: Platform> SurfaceCaches<P> {
          let mut done: Vec<ShapeKey> = Vec::new();
          // Each plane once, from its shape noted last.
          for (at, &(source, key)) in keys.iter().enumerate().rev() {
@@ -248,7 +262,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
                  self.counts.shapes.unordered += 1;
                  reims_vgpu_vulkan::answer::count_kind(shapes::UNORDERED_WRITES);
                  if !UNORDERED_LOGGED.swap(true, Ordering::Relaxed) {
-@@ -6130,7 +6154,7 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6416,7 +6440,7 @@ impl<P: Platform> SurfaceCaches<P> {
                  }
              }
              let others: Vec<(u64, bool)> = (cache.shapes.iter())
@@ -257,7 +271,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
                  .map(|s| {
                      let id = s.id();
                      (
-@@ -6151,6 +6175,9 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6437,6 +6461,9 @@ impl<P: Platform> SurfaceCaches<P> {
              } else {
                  if through {
                      cache.changed.add(key.span());
@@ -267,7 +281,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
                  }
                  let copied = shapes::copy_overlaps::<P>(
                      cb,
-@@ -6214,8 +6241,11 @@ impl<P: Platform> SurfaceCaches<P> {
+@@ -6500,8 +6527,11 @@ impl<P: Platform> SurfaceCaches<P> {
          };
          let overlaps = |key: &ShapeKey| {
              let span = key.span();
@@ -281,7 +295,7 @@ index 2f9f08c7474a97a79056b83e727e71bbd8dc6176..540395a9530c07ddd4c0a4b017f5da1d
          };
          let keep = |s: &shapes::Shape<P::Texture>| {
              s.plane || s.referenced() || s.dirty || since.contains(&s.id())
-@@ -24585,6 +24615,7 @@ pub(super) mod tests {
+@@ -25722,6 +25752,7 @@ pub(super) mod tests {
              height: 2 * r.page / 128,
              texel_bytes: 4,
              storage: false,
@@ -318,10 +332,10 @@ index d16034000f7bb23ab6d2658b10a301670903b854..1e5264efd27c59797a8dafa4977f8880
          let keys = [key(0, 0, 64, 48, 1), key(1, 64 * 48, 32, 24, 2)];
          let mut state = r.dec.surface_caches.lock();
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
-index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2bacdc15459 100644
+index b5bdb04fc55247ad2fdd1f9ff30268b00f259153..97bdca4e3fa1204364ad4ca6e11158837634695c 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache/shapes.rs
-@@ -415,7 +415,9 @@ use std::collections::VecDeque;
+@@ -449,7 +449,9 @@ use std::collections::VecDeque;
  use std::sync::Arc;
  use std::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
  
@@ -332,18 +346,18 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
  use reims_vgpu_vulkan::core::platform::command::CommandBuffer as _;
  use reims_vgpu_vulkan::core::platform::descriptor::RenderPassDescriptor as _;
  use reims_vgpu_vulkan::core::platform::render::{RenderCmd, RenderEncoder as _};
-@@ -663,6 +665,10 @@ const BLOCKS: u64 = 0x400;
+@@ -709,6 +711,10 @@ const BLOCKS: u64 = 0x400;
  /// `Depth32Float_Stencil8`, `X32_Stencil8`, `X24_Stencil8`.
  const DEPTH_STENCIL_FORMATS: [u64; 7] = [250, 252, 253, 255, 260, 261, 262];
  
 +/// Two-plane `MTLPixelFormatRGB10A8_2P_XR10` (`550`), whose Metal `PixelFormatInfo` reports
 +/// 2-byte nominal texels while its primary (plane 0) colour words are 4 bytes each in memory.
-+const XR10_TWO_PLANE: u64 = 550;
++pub(crate) const XR10_TWO_PLANE: u64 = 550;
 +
  /// The bytes of a texel of `pixel_format`, described by `info`, where a texture of it can be a
  /// view of a shape's image: a colour format of texels, not of blocks ([`BLOCKS`]), that Metal
  /// makes views in ([`no_view`]), of some bytes. `None` for a compressed, 4:2:2, two-plane YCbCr,
-@@ -671,7 +677,14 @@ pub(crate) fn texel_bytes(pixel_format: u64, info: &PixelFormatInfo) -> Option<u
+@@ -717,7 +723,14 @@ pub(crate) fn texel_bytes(pixel_format: u64, info: &PixelFormatInfo) -> Option<u
      let shaped = info.flags & BLOCKS == 0
          && !no_view(pixel_format)
          && !DEPTH_STENCIL_FORMATS.contains(&pixel_format);
@@ -359,7 +373,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
  }
  
  /// What decides a texture's image in the per-shape form (the module doc).
-@@ -688,6 +701,9 @@ pub(crate) struct ShapeKey {
+@@ -734,6 +747,9 @@ pub(crate) struct ShapeKey {
      /// Its image takes storage: the Unknown usage, for a texture that declares it, `ShaderWrite`
      /// or `ShaderAtomic`; else `ShaderRead | RenderTarget` (the module doc, "The shape").
      pub(crate) storage: bool,
@@ -369,7 +383,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
  }
  
  impl ShapeKey {
-@@ -717,6 +733,15 @@ impl ShapeKey {
+@@ -763,6 +779,15 @@ impl ShapeKey {
              && self.bytes_per_row == other.bytes_per_row
      }
  
@@ -385,7 +399,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
      /// The bytes of each row, and the rows, of the buffer that the shape and `other`, of the same
      /// plane ([`Self::same_plane`]), both cover: the rectangle from the plane's first texel as
      /// wide as the narrower one's rows and as high as the lower one.
-@@ -725,11 +750,18 @@ impl ShapeKey {
+@@ -771,11 +796,18 @@ impl ShapeKey {
          (row(self).min(row(other)), self.height.min(other.height))
      }
  
@@ -407,7 +421,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
      }
  
      /// The bytes of the buffer the shape covers: from its plane's byte, `height` rows of
-@@ -743,6 +775,16 @@ impl ShapeKey {
+@@ -789,6 +821,16 @@ impl ShapeKey {
              .saturating_add(row);
          self.offset..end
      }
@@ -424,7 +438,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
  }
  
  /// What a shape's table calls as one of its shapes comes to wait for the age rule (the module
-@@ -1316,6 +1358,9 @@ impl<T> ShapeTable<T> {
+@@ -1375,6 +1417,9 @@ impl<T> ShapeTable<T> {
      /// storage shape, each by its identity, where the table holds both (the module doc,
      /// "Promotion"): a plain shape of its extent that is no plane shape.
      pub(crate) fn promotable(&self, key: &ShapeKey) -> Option<(u64, u64)> {
@@ -434,7 +448,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          let storage = self.shapes.iter().find(|s| s.key == *key && key.storage)?;
          let plain = (self.shapes.iter())
              .find(|s| !s.key.storage && !s.plane && s.key.as_storage() == *key)?;
-@@ -1699,7 +1744,7 @@ impl<T> ShapeTable<T> {
+@@ -1750,7 +1795,7 @@ impl<T> ShapeTable<T> {
          for shape in &mut self.shapes {
              if shape.id() == id {
                  shape.dirty = true;
@@ -443,7 +457,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
                  shape.owed = true;
                  shape.clean();
              }
-@@ -1916,7 +1961,7 @@ pub(crate) fn fill_after<P: Platform>(
+@@ -1967,7 +2012,7 @@ pub(crate) fn fill_after<P: Platform>(
      let mut copied = Vec::new();
      for shape in table.iter().filter(|s| pick(s)) {
          let key = shape.key;
@@ -452,7 +466,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
              ON,
              BlitCmd::CopyBufferToTexture {
                  source_buffer: buffer,
-@@ -1930,6 +1975,26 @@ pub(crate) fn fill_after<P: Platform>(
+@@ -1981,6 +2026,26 @@ pub(crate) fn fill_after<P: Platform>(
                  destination_origin: MtlOrigin::default(),
              },
          )?;
@@ -479,7 +493,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          fold(&mut whole, encoded);
          if encoded.recorded() {
              copied.push(shape.id());
-@@ -2104,6 +2169,9 @@ pub(crate) fn fill_from<P: Platform>(
+@@ -2155,6 +2220,9 @@ pub(crate) fn fill_from<P: Platform>(
                  )?;
                  fold(&mut took, encoded);
                  counts.straight_copies += 1;
@@ -489,7 +503,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
                  y += rows;
                  continue;
              }
-@@ -2135,10 +2203,81 @@ pub(crate) fn fill_from<P: Platform>(
+@@ -2186,10 +2254,81 @@ pub(crate) fn fill_from<P: Platform>(
                  fold(&mut took, encoded);
                  counts.straight_copies += 1;
                  counts.straight_split_rows += u64::from(from == start);
@@ -571,7 +585,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          fold(&mut whole, took);
          if !took.recorded() {
              continue;
-@@ -2193,7 +2332,7 @@ pub(crate) fn write_back_on<P: Platform>(
+@@ -2244,7 +2383,7 @@ pub(crate) fn write_back_on<P: Platform>(
      let mut whole = Encoded::RECORDED;
      for shape in table.iter().filter(|s| pick(s)) {
          let key = shape.key;
@@ -580,7 +594,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
              ON,
              BlitCmd::CopyTextureToBuffer {
                  source_texture: &shape.image,
-@@ -2207,6 +2346,26 @@ pub(crate) fn write_back_on<P: Platform>(
+@@ -2258,6 +2397,26 @@ pub(crate) fn write_back_on<P: Platform>(
                  destination_bytes_per_image: key.bytes_per_row.saturating_mul(key.height),
              },
          )?;
@@ -607,7 +621,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          fold(&mut whole, encoded);
          if encoded.recorded() {
              ids.push(shape.id());
-@@ -2268,6 +2427,42 @@ pub(crate) fn download_into<P: Platform>(
+@@ -2319,6 +2478,42 @@ pub(crate) fn download_into<P: Platform>(
              fold(&mut took, encoded);
              y += rows;
          }
@@ -650,7 +664,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          fold(&mut whole, took);
          if took.recorded() {
              ids.push(shape.id());
-@@ -2306,13 +2501,46 @@ pub(crate) fn copy_overlaps<P: Platform>(
+@@ -2357,13 +2552,46 @@ pub(crate) fn copy_overlaps<P: Platform>(
      let targets: Vec<&Shape<P::Texture>> = (table.iter())
          .filter(|s| s.id() != source && into.contains(&s.id()))
          .collect();
@@ -703,7 +717,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
      let Some(blit) = cb.blit_encoder(ON)? else {
          return Ok(Encoded::REFUSED);
      };
-@@ -2323,7 +2551,9 @@ pub(crate) fn copy_overlaps<P: Platform>(
+@@ -2374,7 +2602,9 @@ pub(crate) fn copy_overlaps<P: Platform>(
              blit.encode(ON, BlitCmd::WaitForFence { fence })?,
          );
      }
@@ -714,7 +728,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          let encoded = blit.encode(
              ON,
              BlitCmd::CopyTextureToBuffer {
-@@ -2350,6 +2580,38 @@ pub(crate) fn copy_overlaps<P: Platform>(
+@@ -2401,6 +2631,38 @@ pub(crate) fn copy_overlaps<P: Platform>(
              reims_vgpu_vulkan::answer::count_kind_by(moved_code, moved);
          }
      }
@@ -753,7 +767,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
      fold(&mut whole, blit.encode(ON, BlitCmd::EndEncoding)?);
      // The others take nothing of a buffer the source's overlap did not reach.
      if !whole.recorded() || targets.is_empty() {
-@@ -2359,39 +2621,126 @@ pub(crate) fn copy_overlaps<P: Platform>(
+@@ -2410,39 +2672,126 @@ pub(crate) fn copy_overlaps<P: Platform>(
          return Ok(Encoded::REFUSED);
      };
      for target in targets {
@@ -911,7 +925,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          }
      }
      fold(&mut whole, blit.encode(ON, BlitCmd::EndEncoding)?);
-@@ -2422,6 +2771,7 @@ mod tests {
+@@ -2473,6 +2822,7 @@ mod tests {
              height: 64,
              texel_bytes: texel,
              storage: true,
@@ -919,7 +933,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          }
      }
  
-@@ -2431,6 +2781,7 @@ mod tests {
+@@ -2482,6 +2832,7 @@ mod tests {
      fn same_sized_colour_formats_share_a_shape() {
          assert_eq!(texel_bytes(80, &info(4, false)), Some(4));
          assert_eq!(texel_bytes(53, &info(4, false)), Some(4));
@@ -927,7 +941,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
          assert_eq!(texel_bytes(10, &info(1, false)), Some(1));
          assert_eq!(texel_bytes(252, &info(4, false)), None, "depth");
          assert_eq!(texel_bytes(240, &info(4, true)), None, "4:2:2");
-@@ -3129,6 +3480,7 @@ mod tests {
+@@ -3180,6 +3531,7 @@ mod tests {
                  height: HEIGHT,
                  texel_bytes,
                  storage: false,
@@ -935,7 +949,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
              };
              let desc = TextureDesc {
                  texture_type: 2,
-@@ -3277,6 +3629,7 @@ mod tests {
+@@ -3328,6 +3680,7 @@ mod tests {
                  height,
                  texel_bytes,
                  storage: true,
@@ -943,7 +957,7 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
              };
              let image = platform
                  .own_texture(
-@@ -3465,6 +3818,7 @@ mod tests {
+@@ -3516,6 +3869,7 @@ mod tests {
                  height,
                  texel_bytes,
                  storage: true,
@@ -952,33 +966,38 @@ index ea8a9fcb0cdd339fb9d76354f83fb4201d1e8320..4da5d93d1e4a0f9b237bef15f69ab2ba
              let image = platform
                  .own_texture(
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
-index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e42acb082 100644
+index 7a9565aff331767c9e440cd4f955e1024b6a7468..769083b05c578e8b701bfddcfc263dc7e9b0b61f 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_shapes.rs
-@@ -315,24 +315,21 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -298,7 +298,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+         m: &RgfxTextureFromIOSurface,
+         block: Option<u64>,
+         info: &PixelFormatInfo,
+-        has_alpha_plane: bool,
++        surface: &super::SurfacePlane,
+     ) -> RaiseResult<Option<(P::Texture, ShapeUse)>> {
+         let caches = &self.surface_caches;
+         let Some(block) = block.filter(|&block| caches.shaped() && caches.has(block)) else {
+@@ -311,9 +311,6 @@ impl<P: Platform> GraphicsDecoder<P> {
+             });
+             Ok(None)
+         };
+-        if has_alpha_plane {
+-            return unshaped(|_| {});
+-        }
+         let Some(key) = self.surface_shape_key(m, info) else {
+             return unshaped(|_| {});
+         };
+@@ -334,6 +331,22 @@ impl<P: Platform> GraphicsDecoder<P> {
              true => caches.writable_plane(&self.platform, device, block, &key, usage),
              false => None,
          };
--        // The shape blit carries only the colour words. Keep all views that
--        // read or render the second plane on the same two-plane buffer path,
--        // including Unknown. rt_texture_descriptor maps 0x8 alone to ShaderRead.
 +        // Two-plane XR10 (`RGB10A8_2P_XR10`) carries colour words on plane 0 and 8-bit alpha on
 +        // plane 1. Keep it in the per-shape cache with its second plane recorded so shape fills,
 +        // write-backs and overlap copies blit both planes without falling back to per-CB copies.
 +        let mut key = key;
-         if pixel_format == XR10_TWO_PLANE
--            && (matches!(usage, 0 | 0x8) || usage & PLAIN_USAGE != 0)
-             && surface.plane == 0
--            && surface.facts.is_some_and(|f| {
--                let Some(ObjHandle::Buffer(buffer)) = self.named(m.buffer_obj_id) else {
--                    return false;
--                };
--                f.plane_count >= 2
--                    && f.chroma_bytes_per_row >= key.width
--                    && f.chroma_offset
--                        .saturating_add(f.chroma_bytes_per_row.saturating_mul(key.height))
--                        <= buffer.length()
--            })
++        if pixel_format == shapes::XR10_TWO_PLANE
++            && surface.plane == 0
 +            && let Some(f) = surface.facts
 +            && let Some(ObjHandle::Buffer(buffer)) = self.named(m.buffer_obj_id)
 +            && f.plane_count >= 2
@@ -986,13 +1005,13 @@ index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e
 +            && f.chroma_offset
 +                .saturating_add(f.chroma_bytes_per_row.saturating_mul(key.height))
 +                <= buffer.length()
-         {
--            return unshaped(|_| {});
++        {
 +            key.second_plane = Some((f.chroma_offset, f.chroma_bytes_per_row));
-         }
++        }
          let ask = InPlaceAsk {
              usage,
-@@ -492,6 +489,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             generation: surface_cache::cpu_generation(&self.shared.region, block),
+@@ -492,6 +505,7 @@ impl<P: Platform> GraphicsDecoder<P> {
              height: u64::from(d.height),
              texel_bytes,
              storage: takes_storage(m),
@@ -1000,62 +1019,7 @@ index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e
          };
          let length = match self.named(m.buffer_obj_id) {
              Some(ObjHandle::Buffer(buffer)) => buffer.length(),
-@@ -760,18 +758,18 @@ mod tests {
-     fn xr10_uses_both_planes_for_read_or_render_on_plane_zero() {
-         use super::super::surface_cache::tests::with_facts;
-         use zerocopy::{FromBytes as _, IntoBytes as _};
--        for (usage, plane, offset, shaped) in [
--            (0, 0, Some(1024), false),
--            (1, 0, Some(1024), false),
-+        for (usage, plane, offset, has_second) in [
-+            (0, 0, Some(1024), true),
-+            (1, 0, Some(1024), true),
-             (2, 0, Some(1024), true),
--            (4, 0, Some(1024), false),
--            (5, 0, Some(1024), false),
--            (7, 0, Some(1024), false),
--            (8, 0, Some(1024), false),
--            (0x10005, 0, Some(1024), false),
--            (1, 1, Some(1024), true),
--            (5, 0, None, true),
--            (5, 0, Some(u64::MAX - 1), true),
-+            (4, 0, Some(1024), true),
-+            (5, 0, Some(1024), true),
-+            (7, 0, Some(1024), true),
-+            (8, 0, Some(1024), true),
-+            (0x10005, 0, Some(1024), true),
-+            (1, 1, Some(1024), false),
-+            (5, 0, None, false),
-+            (5, 0, Some(u64::MAX - 1), false),
-         ] {
-             let (mut r, made) = shaped_made();
-             let bytes = surface_texture_as(21, 10, 550, (32, 8), (usage, 0));
-@@ -783,10 +781,21 @@ mod tests {
-                 message = with_facts(message, (32, 8), (at, 128));
-             }
-             assert_eq!(r.dec.decode(&r.device, &message).unwrap(), Ok(()));
--            assert_eq!(
-+            assert!(
-                 !made.lock().is_empty(),
--                shaped,
--                "usage {usage} plane {plane}"
-+                "usage {usage} plane {plane} should be shaped"
-+            );
-+            let mut made_bytes = 0;
-+            r.dec.surface_caches.count_shapes(|c| made_bytes = c.made_bytes);
-+            let expected_bytes = if has_second {
-+                32 * 8 * 4 + 32 * 8
-+            } else {
-+                32 * 8 * 4
-+            };
-+            assert_eq!(
-+                made_bytes,
-+                expected_bytes,
-+                "usage {usage} plane {plane} made_bytes={made_bytes}"
-             );
-         }
-     }
-@@ -1284,6 +1293,7 @@ mod tests {
+@@ -1494,6 +1508,7 @@ mod tests {
              height: 8,
              texel_bytes: 1,
              storage: false,
@@ -1063,7 +1027,7 @@ index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e
          };
          r.dec.surface_caches.add_drawn_plane(BLOCK, key, plane);
          let code = format!("{DRAWN_FORMAT_STORAGE}-10-as-13");
-@@ -7862,6 +7872,7 @@ mod tests {
+@@ -9058,6 +9073,7 @@ mod tests {
                              height: 8,
                              texel_bytes: 4,
                              storage: true,
@@ -1071,7 +1035,7 @@ index a3094577a0e02b937ee154c9b7681eaf1fcf6b10..ded4830d619834c9fbeaf42836ac514e
                          };
                          let image = shape_image_desc(80, &key);
                          let ask = InPlaceAsk {
-@@ -8011,6 +8022,7 @@ mod tests {
+@@ -9207,6 +9223,7 @@ mod tests {
                      height: 8,
                      texel_bytes: 4,
                      storage: true,

@@ -14,10 +14,10 @@ samples 0.43 and 0.82. The image is as large either way, and so is the picture.
  2 files changed, 71 insertions(+), 5 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96015b7858 100644
+index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c5132387c91 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
-@@ -380,6 +380,9 @@ pub(crate) struct Core {
+@@ -393,6 +393,9 @@ pub(crate) struct Core {
      /// allowing `VK_IMAGE_COMPRESSION_DISABLED_EXT` without adding `MUTABLE_FORMAT | STORAGE`
      /// (which would also disable Mali Transaction Elimination / CRC on PanVK).
      pub(crate) avoid_optimal_color_afbc_via_ext: bool,
@@ -27,7 +27,7 @@ index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96
      /// `DriverBug::DeclaredSharedHeapCoherence` applies to this device's driver: keep full cache
      /// maintenance for runtime-allocated Shared heaps declared via `use_heap`.
      pub(crate) keep_declared_shared_heap_coherence: bool,
-@@ -1072,7 +1075,11 @@ impl Device {
+@@ -1197,7 +1200,11 @@ impl Device {
          let mut image_compression_control =
              vk::PhysicalDeviceImageCompressionControlFeaturesEXT::default();
          let mut avoid_optimal_color_afbc_via_ext = false;
@@ -40,7 +40,7 @@ index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96
              && listed.iter().any(|ext| {
                  ext.extension_name_as_c_str().ok()
                      == Some(ash::ext::image_compression_control::NAME)
-@@ -1086,15 +1093,16 @@ impl Device {
+@@ -1211,15 +1218,16 @@ impl Device {
              unsafe { vk_instance.get_physical_device_features2(raw, &mut queried_features) };
              if queried.image_compression_control == vk::TRUE {
                  image_compression_control.image_compression_control = vk::TRUE;
@@ -60,15 +60,15 @@ index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96
              && !extensions
                  .iter()
                  .any(|name| name.as_c_str() == ash::ext::image_compression_control::NAME)
-@@ -1450,6 +1458,7 @@ impl Device {
-                 .contains(&crate::floor::DriverBug::LinearPlanePitch),
+@@ -1589,6 +1597,7 @@ impl Device {
+                 .contains(&DriverBug::MultisampleStencilCopy),
              avoid_optimal_color_afbc,
              avoid_optimal_color_afbc_via_ext,
 +            plain_halves: wants_plain_halves && compression_control,
              keep_declared_shared_heap_coherence: capabilities
                  .driver_bugs
                  .contains(&floor::DriverBug::DeclaredSharedHeapCoherence),
-@@ -2866,3 +2875,18 @@ impl Drop for Core {
+@@ -3216,3 +3225,18 @@ impl Drop for Core {
          self.counters.fall_by(Gauge::RingBlocks, ring_blocks as u64);
      }
  }
@@ -88,10 +88,10 @@ index d1ef73bebde21966bdddb4ba2830b05da512d756..9eeea1464bc675d115cc0e2161688e96
 +    assert!(!plain_halves(None));
 +}
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 0b964e2c10cab286784143015e68fde8d287f5b6..0890242e903e5979002f9536d868cd020dc649e8 100644
+index bee930ee11b4e94eeede600127158392f7a6f355..8f95c5f754ef6a022b3fa7668f672c292dd255f6 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -7024,6 +7024,42 @@ fn heap_place(
+@@ -7478,6 +7478,42 @@ fn heap_place(
      }
  }
  
@@ -134,7 +134,7 @@ index 0b964e2c10cab286784143015e68fde8d287f5b6..0890242e903e5979002f9536d868cd02
  /// What [`make`] has made so far.
  #[derive(Default)]
  struct Made {
-@@ -7049,7 +7085,13 @@ impl Made {
+@@ -7503,7 +7539,13 @@ impl Made {
          let mut compression =
              vk::ImageCompressionControlEXT::default().flags(vk::ImageCompressionFlagsEXT::DISABLED);
          let mut info = image_info(d, shape, plan, &mut list);

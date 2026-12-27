@@ -1837,6 +1837,59 @@ void test_session_creates_with_panel_target() {
         "host and guest sessions pass 75% panel refresh target to createSession");
 }
 
+void test_guest_reopens_with_live_host_target() {
+  constexpr int64_t period_120hz = 8333333, period_30hz = 33333333;
+  constexpr int64_t target_120hz = period_120hz * 3 / 4, target_30hz = period_30hz * 3 / 4;
+  for (bool exit_during_set : {false, true}) {
+    Fake fake;
+    g = &fake;
+    fake.threads = {101};
+    fake.guests[500] = "FirstApp";
+    auto seams = test_seams();
+    seams.set_threads = [](void*, const pid_t* tids, size_t size) -> int {
+      ++g->sets;
+      if (size == 1 && tids[0] == 501) {
+        g->guests.erase(501);
+        return -1;
+      }
+      return 0;
+    };
+    FrameHint hint(seam_say, seams, &fake);
+    hint.add_guest(500);
+    hint.report(4000000, period_120hz);
+    check(fake.made_targets == std::vector<int64_t>({target_120hz, target_120hz}),
+          "host and original guest start at the 120 Hz target");
+
+    fake.guests.erase(500);
+    if (exit_during_set) {
+      fake.guests[501] = "ExitingApp";
+      hint.add_guest(501);
+    }
+    fake.now += 2100000000;
+    hint.report(4000000, period_120hz);
+    check(fake.closes == 1 && fake.made.size() == 2 && fake.sets == (exit_during_set ? 1 : 0),
+          exit_during_set ? "re-pruning after setThreads refusal closes the guest session"
+                          : "pruning an empty guest roster closes the guest session");
+
+    // Let the live host accept the new refresh target while no guest session exists.
+    fake.targets.clear();
+    fake.now += 10000000;
+    hint.report(4000000, period_30hz);
+    check(fake.targets == std::vector<int64_t>({target_30hz}),
+          "only the host updates to the 30 Hz target while the guest is absent");
+
+    fake.guests[502] = "NewApp";
+    hint.add_guest(502);
+    fake.now += 10000000;
+    hint.report(4000000, period_30hz);
+    check(fake.made.size() == 3 && fake.made.back() == std::vector<int32_t>({502}) &&
+              fake.made_targets.back() == target_30hz,
+          "the new guest is created at the host's 30 Hz target");
+    check(fake.targets == std::vector<int64_t>({target_30hz}),
+          "the new guest needs no corrective target update");
+  }
+}
+
 void test_snapshot_filters_exited_threads() {
   static std::unordered_map<int32_t, bool>* alive_map = nullptr;
   std::unordered_map<int32_t, bool> alive;
@@ -2445,6 +2498,55 @@ void test_guest_cold_launch_boost() {
   }
 }
 
+void test_active_gpu_client_outranks_sleeping_queues() {
+  check(FrameHint::classify_comm("gpu-client-4") == FrameHint::ThreadKind::kVgpu,
+        "gpu-client-4 classifies as kVgpu");
+  check(FrameHint::classify_vgpu_role("gpu-client-4") == FrameHint::VgpuRole::kClient,
+        "gpu-client-4 has VgpuRole::kClient");
+  check(FrameHint::classify_comm("gpu-client-x") == FrameHint::ThreadKind::kHost,
+        "non-indexed gpu-client-x stays kHost");
+
+  Fake fake;
+  g = &fake;
+  fake.self = 100;
+  fake.threads = {100, 101, 102, 103, 104, 200, 201, 202};
+  fake.window = {101};
+  fake.frame = {102, 103, 104};
+  fake.vgpu = {200, 201, 202};
+  fake.cap = fake.refuse_above = 6;  // self + window + 3 kFrame + 1 kVgpu slot
+  std::vector<FrameHint::Thread> snap = {
+      {100, "display-link-rx", 0},
+      {101, "reims-vgpu.wind", 0},
+      {102, "m2v-submit", 0},
+      {103, "m2v-complete", 0},
+      {104, "gpu-service", 0},
+      {200, "rvg-queue-0x100", 10},
+      {201, "gpu-client-4", 10},
+      {202, "gpu-client-5", 10},
+  };
+  FrameHint hint(seam_say, test_seams(), &fake);
+  auto step = [&]() {
+    fake.now += 2000000000LL;
+    hint.offer_threads(snap);
+    hint.report(4000000, 8333333, true, true);
+  };
+  step();  // creates session (idle: rvg-queue-0x100 takes the 6th slot)
+  step();  // consumes first snapshot and records baseline ticks (all idle, delta = 0)
+  check(!fake.made.empty() && fake.made.back().size() == 6 &&
+            std::find(fake.made.back().begin(), fake.made.back().end(), 200) != fake.made.back().end() &&
+            std::find(fake.made.back().begin(), fake.made.back().end(), 201) == fake.made.back().end(),
+        "when idle, rvg-queue outranks gpu-client under cap 6");
+
+  // gpu-client-4 becomes active (delta = 5 >= kPromoteTickDelta), while rvg-queue-0x100 sleeps.
+  for (FrameHint::Thread& t : snap)
+    if (t.tid == 201) t.ticks += 5;
+  step();
+  check(!fake.set_to.empty() && fake.set_to.back().size() == 6 &&
+            std::find(fake.set_to.back().begin(), fake.set_to.back().end(), 201) != fake.set_to.back().end() &&
+            std::find(fake.set_to.back().begin(), fake.set_to.back().end(), 104) != fake.set_to.back().end(),
+        "active gpu-client-4 displaces sleeping rvg-queue without displacing core kFrame threads");
+}
+
 int main() {
   test_frame_policy();
   test_gpu_work();
@@ -2486,11 +2588,13 @@ int main() {
   test_refused_same_tid_rotation_keeps_session_size();
   test_reporter_handoff_with_vgpu_ticks();
   test_session_creates_with_panel_target();
+  test_guest_reopens_with_live_host_target();
   test_snapshot_filters_exited_threads();
   test_guest_reprunes_on_transient_exit();
   test_live_proc_drops_vanished_host_tid();
   test_no_import_workers_and_fresh_other_priority();
   test_guest_cold_launch_boost();
+  test_active_gpu_client_outranks_sleeping_queues();
   if (failures) {
     fprintf(stderr, "%d failed\n", failures);
     return 1;
