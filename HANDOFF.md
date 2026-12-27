@@ -82,7 +82,7 @@
 | **v44** | `85499f19` | [52041881618](https://github.com/1209273749fs-ui/iDroid/actions/runs/52041881618)，APK SHA-256 `f2c50406…0f26a88`，签名同 v43 | `duo-10` / 注册表 `duo-12`：① AppleArchive 解压一律写普通文件，不写 decmpfs 压缩；② 接回 `als`，`backboardd` 首次崩溃先撤它，第二次才撤背光；③ 光线、色彩矩阵、解压错误日志 | 语言包下载完整；原彩无变化（一个光线样本都没有）；朗读不出声；亮度未见退步，`backboardd` 未崩溃；仍卡顿 |
 | **v45** | `f7662ee6` | [52044465063](https://github.com/1209273749fs-ui/iDroid/actions/runs/52044465063)，APK SHA-256 `a933fea7…c65171d0`，签名同 v44 | 注册表 `duo-13`：① 内外屏各一个光线传感器，补 `crgb`/`Placement`/`Orientation`；② `sirittsd` 报错日志；③ 帧间隔日志 `swap rhythm`。**没有性能改动** | 原彩无变化（已查明，见下）；开关原彩流畅度无差别，但两轮实际都没有调色；朗读仍不出声；流畅度中位 67 帧，仍有长帧 |
 | **v46** | `19defc86` | [52046550918](https://github.com/1209273749fs-ui/iDroid/actions/runs/52046550918)，APK SHA-256 `61d7b861…451034f1`，签名同 v45 | 补丁 `duo-11` / 裁剪 `p1-2-v40`：① 色温取 TCS3760 的第二个数；② 外屏熄灭时光线与原彩模块不再停；③ 恢复 `modelcatalogd`（按需启动）；④ 朗读查找日志。**没有性能改动**，另附帧耗时脚本 | 色温已读对（灯下 x≈0.46）、传感器不再停，但 iOS 仍没发出新的颜色矩阵；朗读用户未说明；流畅度约 50–87 帧，**查到安卓每帧多做一次整屏 GPU 合成** |
-| **v47** | 待填 | 待填 | **唯一性能变量**：`gpu/host/display_out.hpp` 恢复上游的 `GPU_SAMPLED + COMPOSER_OVERLAY` 画面缓冲（PanVK 仍用线性），`--display-linear` 可退回；另加原彩判断日志、`Translate` 朗读日志、合成原因探针 | **`尚未验证`** |
+| **v47** | `3a80be7e` | [52048297649](https://github.com/1209273749fs-ui/iDroid/actions/runs/52048297649)，APK SHA-256 `44b1fa77…c480c272` | **唯一性能变量**：`gpu/host/display_out.hpp` 恢复上游的 `GPU_SAMPLED + COMPOSER_OVERLAY` 画面缓冲（PanVK 仍用线性），`--display-linear` 可退回；另加原彩判断日志、`Translate` 朗读日志、合成原因探针 | **`尚未验证`** |
 
 ---
 
