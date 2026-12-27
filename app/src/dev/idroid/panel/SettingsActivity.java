@@ -3591,13 +3591,13 @@ public final class SettingsActivity extends Activity {
         Dialogs.Modal dialog = Dialogs.builder(this).setTitle(R.string.account_report)
                 .setMessage(R.string.crashes_reading).setPositiveButton(android.R.string.ok, null).show();
         new Thread(() -> {
-            String result;
+            AccountReport result;
             try {
                 result = AccountReport.read(home);
             } catch (IOException | SecurityException | UnsupportedOperationException e) {
                 result = null;
             }
-            String codes = result;
+            AccountReport snapshot = result;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
                 if (Device.current(this) != Device.DUO) { dialog.dismiss(); return; }
@@ -3605,17 +3605,26 @@ public final class SettingsActivity extends Activity {
                     dialog.setMessage(getString(R.string.account_boot_changed));
                     return;
                 }
-                if (codes == null) {
+                if (snapshot == null) {
                     dialog.setMessage(getString(R.string.account_no_log));
                     return;
                 }
-                String added = accountComparison.added(boot, codes);
-                String note = added == null ? getString(R.string.account_first)
-                        : added.isEmpty() ? getString(R.string.account_unchanged)
-                        : getString(R.string.account_added, added);
+                AccountReport.Changes changes = accountComparison.compare(boot, snapshot);
+                String note;
+                if (changes == null) {
+                    note = getString(R.string.account_first);
+                } else {
+                    note = changes.added.isEmpty() ? getString(R.string.account_unchanged)
+                            : getString(R.string.account_added, String.join("\n", changes.added));
+                    if (!changes.repeated.isEmpty()) {
+                        note += "\n\n" + getString(R.string.account_repeated, String.join("\n", changes.repeated));
+                    }
+                    if (changes.limited) note += "\n" + getString(R.string.account_limited);
+                }
+                String codes = snapshot.codes();
                 String all = codes.isEmpty() ? getString(R.string.account_no_codes)
                         : getString(R.string.account_current, codes);
-                dialog.setMessage(note + "\n\n" + all + "\n\n" + getString(R.string.account_scope));
+                dialog.setMessage(note + "\n\n" + getString(R.string.account_scope) + "\n\n" + all);
             });
         }, "account-report").start();
     }

@@ -1,0 +1,22 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "../../kernel/account_report.h"
+#include <cassert>
+#include <cstdio>
+
+int main() {
+  idroid::proc::AccountSamples report;
+  assert(!report.take("other -22410", 1));
+  assert(!report.take("AKAuthenticationError -22410", 1));
+  assert(!report.take("AKAuthenticationServerError -22410 extra", 1));
+  assert(!report.take("foo.AKAnisetteError -8007", 1));
+  assert(report.take("AKAnisetteErrorDomain -8007", 10));
+  assert(!report.take("AKAnisetteError -8007", 5009));
+  assert(report.take("AKAnisetteError -8004", 5009));
+  assert(report.take("MobileActivationErrorDomain -1", 10));
+  assert(!report.take("com.apple.MobileActivation.ErrorDomain -1", 11));
+  for (int i = 1; i < 16; ++i) assert(report.take("AKAnisetteError -8007", i * 5000 + 10));
+  assert(!report.take("AKAnisetteError -8007", 1000000));
+  idroid::proc::AccountSamples fresh;
+  for (auto text : fresh.pairs) assert(fresh.take(text, 0) == text);
+  puts("Account sample checks passed");
+}

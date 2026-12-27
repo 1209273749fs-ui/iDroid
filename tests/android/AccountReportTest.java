@@ -32,31 +32,42 @@ public final class AccountReportTest {
                     + prefix + "MobileActivationErrorDomain -1\n"
                     + prefix + "AToken -22410\n" + event.trim();
             Files.write(log, raw.getBytes(StandardCharsets.UTF_8));
-            if (!AccountReport.read(home.toFile()).equals("Anisette -8001\nADI -43004\nMobileActivation -1"))
+            if (!AccountReport.read(home.toFile()).codes().equals("Anisette -8001\nADI -43004\nMobileActivation -1"))
                 throw new AssertionError("unexpected summary");
             Files.write(log, event.getBytes(StandardCharsets.UTF_8));
-            if (!AccountReport.read(home.toFile()).equals("AuthKit -22410")) throw new AssertionError();
+            if (!AccountReport.read(home.toFile()).codes().equals("AuthKit -22410")) throw new AssertionError();
             String background = prefix + "AKAuthenticationError -7097\n"
                     + prefix + "CryptoTokenKit -2\n" + prefix + "NSOSStatusErrorDomain -26276\n"
                     + prefix + "Unknown -7097\n" + prefix + "AKAuthenticationError -22410\n";
             Files.write(log, background.getBytes(StandardCharsets.UTF_8));
-            String initial = AccountReport.read(home.toFile());
+            AccountReport base = AccountReport.read(home.toFile());
+            String initial = base.codes();
             if (!initial.equals("AuthKit -7097\nCryptoTokenKit -2\nNSOSStatus -26276"))
                 throw new AssertionError("wrong background codes");
             AccountReport.Comparison comparison = new AccountReport.Comparison();
-            if (comparison.added(17, initial) != null || !comparison.added(17, initial).isEmpty())
-                throw new AssertionError("unchanged baseline");
-            Files.write(log, (background + event + event).getBytes(StandardCharsets.UTF_8));
-            String updated = AccountReport.read(home.toFile());
-            if (!comparison.added(17, updated).equals("AuthKit -22410")
-                    || !comparison.added(17, updated).equals("AuthKit -22410"))
-                throw new AssertionError("lost first check or included background codes");
-            if (comparison.added(18, updated) != null || !comparison.added(18, initial).isEmpty())
+            if (comparison.compare(17, base) != null) throw new AssertionError();
+            AccountReport.Changes same = comparison.compare(17, base);
+            if (!same.added.isEmpty() || !same.repeated.isEmpty()) throw new AssertionError();
+            Files.write(log, (background + event + event + prefix + "AKAuthenticationError -7097\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            AccountReport now = AccountReport.read(home.toFile());
+            for (int i = 0; i < 2; ++i) {
+                AccountReport.Changes delta = comparison.compare(17, now);
+                if (delta.added.size() != 1 || !delta.added.contains("AuthKit -22410")
+                        || delta.repeated.size() != 1 || !delta.repeated.contains("AuthKit -7097"))
+                    throw new AssertionError("wrong new or repeated labels");
+            }
+            if (comparison.compare(18, now) != null || comparison.compare(18, base) != null)
                 throw new AssertionError("boot change or truncated log");
             Files.write(log, new byte[0]);
-            if (!AccountReport.read(home.toFile()).isEmpty()) throw new AssertionError();
-            if (comparison.added(19, "") != null || !comparison.added(19, initial).equals(initial))
-                throw new AssertionError("empty first check");
+            AccountReport empty = AccountReport.read(home.toFile());
+            if (!empty.codes().isEmpty() || comparison.compare(19, empty) != null
+                    || comparison.compare(19, base).added.size() != 3) throw new AssertionError();
+            Files.write(log, new byte[2097153]);
+            Files.write(log, ("\n" + event).getBytes(StandardCharsets.UTF_8),
+                    java.nio.file.StandardOpenOption.APPEND);
+            AccountReport.Changes clipped = comparison.compare(19, AccountReport.read(home.toFile()));
+            if (!clipped.limited || !clipped.added.contains("AuthKit -22410")) throw new AssertionError();
             System.out.println("Account report passed");
         } finally {
             Files.deleteIfExists(log);

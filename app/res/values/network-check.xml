@@ -36,7 +36,9 @@
     <string name="account_added">New since the first check\n%1$s</string>
     <string name="account_current">All currently visible codes\n%1$s</string>
     <string name="account_boot_changed">System state changed during the check. Reopen diagnostics.</string>
-    <string name="account_scope">This offline check reads the last 2 MB of the latest boot log and displays no account names or verification codes. Background services can report errors and repeats may be omitted. Codes cannot establish sign-in status.</string>
+    <string name="account_repeated">Seen again after the first check\n%1$s</string>
+    <string name="account_limited">The log is long. Only part of it can be compared.</string>
+    <string name="account_scope">Offline check of the last 2 MB. Background errors and suppressed repeats limit what can be inferred about sign-in. No account names or verification codes are shown.</string>
     <string name="account_no_codes">No known codes found. Network diagnostics can check whether iOS sees DNS on its network path.</string>
     <string name="account_no_log">No readable log. Start iOS first.</string>
 </resources>

@@ -1,0 +1,49 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <cstdint>
+#include <string_view>
+
+namespace idroid::proc {
+
+// Only fixed labels can leave an account daemon. Keep one sample per pair
+// per five seconds, at most 16 per process. Never retain the original text.
+struct AccountSamples {
+  static constexpr const char* pairs[] = {
+      "AKAuthenticationError -7097", "AKAuthenticationServerError -22410",
+      "AKAnisetteError -8001", "AKAnisetteError -8004", "AKAnisetteError -8007",
+      "AKAnisetteError -8025", "AKUnderlyingADIErrors -43004", "AKUnderlyingADIErrors -45059",
+      "NSOSStatusErrorDomain -25300", "NSOSStatusErrorDomain -26275", "NSOSStatusErrorDomain -26276",
+      "CryptoTokenKit -2", "CryptoTokenKit -3", "com.apple.MobileActivation.ErrorDomain -1",
+  };
+  struct Slot { int64_t next; unsigned count; };
+  Slot slots[sizeof(pairs) / sizeof(*pairs)]{};
+
+  // Called under the daemon's logging lock. Normalize the short and long
+  // domain spellings to the same slot so aliases cannot multiply the rate.
+  const char* take(std::string_view pair, int64_t now_ms) {
+    if (pair == "MobileActivationErrorDomain -1") pair = "com.apple.MobileActivation.ErrorDomain -1";
+    const auto split = pair.find(' ');
+    if (split == pair.npos) return nullptr;
+    const auto domain = pair.substr(0, split);
+    const auto code = pair.substr(split);
+    for (unsigned i = 0; i < sizeof(pairs) / sizeof(*pairs); ++i) {
+      const std::string_view known(pairs[i]);
+      const auto end = known.find(' ');
+      if (code != known.substr(end)) continue;
+      auto short_name = domain;
+      if (short_name.ends_with("Domain")) short_name.remove_suffix(6);
+      auto expected = known.substr(0, end);
+      if (expected.ends_with("Domain")) expected.remove_suffix(6);
+      if (short_name != expected) continue;
+      Slot& s = slots[i];
+      if (s.count >= 16 || now_ms < s.next) return nullptr;
+      ++s.count;
+      s.next = now_ms + 5000;
+      return pairs[i];
+    }
+    return nullptr;
+  }
+};
+
+}  // namespace idroid::proc

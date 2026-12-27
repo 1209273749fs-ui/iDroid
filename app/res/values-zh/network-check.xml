@@ -36,7 +36,9 @@
     <string name="account_added">与首次检查相比，新增了\n%1$s</string>
     <string name="account_current">当前可见的全部错误码\n%1$s</string>
     <string name="account_boot_changed">检查期间系统状态有变化，请重新打开诊断。</string>
-    <string name="account_scope">仅在本机检查最近一次启动日志末尾的 2 MB，不联网，不显示账号或验证码。后台也会报错，重复错误可能只记一次，不能据此判断登录结果。</string>
+    <string name="account_repeated">首次检查后再次记录到\n%1$s</string>
+    <string name="account_limited">日志较长，只能比较部分记录。</string>
+    <string name="account_scope">仅在本机读取最近 2 MB 日志。后台也会报错，相同错误会合并。仅凭这些记录无法判断登录结果。不联网，不显示账号或验证码。</string>
     <string name="account_no_codes">未发现已知错误码。可先用“网络诊断”检查 iOS 网络路径 DNS。</string>
     <string name="account_no_log">没有可读取的日志，请先启动 iOS。</string>
 </resources>

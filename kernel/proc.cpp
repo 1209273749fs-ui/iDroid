@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "account_report.h"
 #include "proc.h"
 
 #include "battery.h"
@@ -2433,6 +2434,21 @@ void note_account_errors(const char* text, size_t len) {
   static int count = 0;
   char pairs[8][96];
   const int n = error_codes(text, len, pairs, 8);
+  if (n && account_daemon(self().path)) {
+    static AccountSamples samples;
+    timespec ts{};
+    clock_gettime(CLOCK_MONOTONIC, &ts);
+    const int64_t now = ts.tv_sec * 1000LL + ts.tv_nsec / 1000000;
+    for (int i = 0; i < n; ++i) {
+      const char* label;
+      {
+        shm::Hold h(lock);
+        label = samples.take(pairs[i], now);
+      }
+      if (label) logf("ikernel: account error in %s: %s", self().comm, label);
+    }
+    return;
+  }
   for (int i = 0; i < n; ++i) {
     uint32_t hash = 2166136261u;
     for (const char* c = pairs[i]; *c; ++c) hash = (hash ^ static_cast<uint8_t>(*c)) * 16777619u;

@@ -9,7 +9,8 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardOpenOption;
-import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -42,34 +43,47 @@ final class AccountReport {
         }
     }
 
-    // Called on the UI thread only after a successful read. Keep just the
-    // allowlisted labels from the first check, never a log or account data.
+    // Only fixed labels and byte offsets survive a read, never log text.
+    private final Map<String, Long> last = new LinkedHashMap<>();
+    private long size;
+    String codes() { return String.join("\n", last.keySet()); }
+
+    static final class Changes {
+        final Set<String> added = new LinkedHashSet<>();
+        final Set<String> repeated = new LinkedHashSet<>();
+        boolean limited;
+    }
+
     static final class Comparison {
         private int boot;
-        private Set<String> first;
+        private AccountReport first;
 
-        // null = first check, empty = no new labels. Reopening the dialog
-        // must not replace the reference set during the same boot.
-        String added(int generation, String codes) {
-            Set<String> current = new LinkedHashSet<>(Arrays.asList(codes.split("\n")));
-            current.remove("");
-            if (first == null || generation != boot) {
+        // Run on the UI thread. Compare complete lines written after the
+        // original check, even when older lines fall outside the tail.
+        Changes compare(int generation, AccountReport current) {
+            if (first == null || generation != boot || current.size < first.size) {
                 boot = generation;
                 first = current;
                 return null;
             }
-            current.removeAll(first);
-            return String.join("\n", current);
+            Changes changes = new Changes();
+            changes.limited = current.size - first.size >= LIMIT || first.size > LIMIT;
+            for (Map.Entry<String, Long> e : current.last.entrySet()) {
+                if (e.getValue() < first.size) continue;
+                (first.last.containsKey(e.getKey()) ? changes.repeated : changes.added).add(e.getKey());
+            }
+            return changes;
         }
     }
 
-    static String read(File home) throws IOException {
+    static AccountReport read(File home) throws IOException {
         File file = new File(home, "ikernel.log");
         if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) throw new IOException();
-        Set<String> results = new LinkedHashSet<>();
+        AccountReport results = new AccountReport();
         try (SeekableByteChannel in = Files.newByteChannel(file.toPath(),
                 StandardOpenOption.READ, LinkOption.NOFOLLOW_LINKS)) {
             long size = in.size();
+            results.size = size;
             int n = (int) Math.min(size, LIMIT);
             byte[] tail = new byte[n];
             in.position(size - n);
@@ -82,12 +96,12 @@ final class AccountReport {
                     Matcher m = EVENT.matcher(new String(tail, start, i - start, StandardCharsets.US_ASCII));
                     if (m.matches()) {
                         String entry = known(m.group(1), m.group(2));
-                        if (entry != null) results.add(entry);
+                        if (entry != null) results.last.put(entry, size - n + start);
                     }
                 }
                 start = i + 1;
             }
         }
-        return String.join("\n", results);
+        return results;
     }
 }
