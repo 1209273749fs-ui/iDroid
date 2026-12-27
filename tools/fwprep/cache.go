@@ -1054,6 +1054,18 @@ var duoCodePatches = []codePatch{
 	{addr: 0x1C4E26E34,
 		expect: []uint32{0x94CA03FF, 0x4EA01C08, 0xAA1303E0, 0x94C9F200, 0x1E600900},
 		words:  []uint32{0x94CA84A3, 0x9E620008, 0xAA1303E0, 0x94C7D6C4, 0x1E620900}},
+	// SpringBoardHome -[SBRootFolderView visiblePageSlotsDidChange] (V68AP / 24B91034): what
+	// Home does as the number of its pages on the screen changes. It makes the pages' contents
+	// visible, but tells a page that is on the screen now, the widget page, of its appearance
+	// only at the next scroll (folderViewDidScroll:), and until then that page holds its widgets
+	// at "visible not settled". Do as after a rotation: have the controller, where it is on the
+	// screen itself, bring its pages' appearance up to date. In place of the call of super's,
+	// which is empty: bl _updatePageViewControllerContentVisibility; mov x0, x19; bl delegate;
+	// mov x20, x0; bl bs_isAppearingOrAppeared; cbz w0, end; mov x0, x20; mov w2, #1;
+	// bl updateAppearanceStateForPageViewControllers:.
+	{addr: 0x1C4F53D34,
+		expect: []uint32{0xB00E4728, 0xF9410908, 0xA90023E0, 0xB0184468, 0x9138A101, 0x910003E0, 0x94C6A20D, 0xAA1303E0, 0x94C54A7B},
+		words:  []uint32{0x94C54A83, 0xAA1303E0, 0x94C2D3A1, 0xAA0003F4, 0x94C5577F, 0x34000080, 0xAA1403E0, 0x52800022, 0x94C5D2BB}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1723,7 +1735,7 @@ func patchCache(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-12\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has
-	duoCachePatchVersion   = "duo-12\n"   // 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-13\n"   // 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

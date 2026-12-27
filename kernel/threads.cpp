@@ -260,6 +260,7 @@ struct WakeBatch {
 Lock g_wq_lock;
 bool g_exec_draining = false;  // under g_wq_lock, through the new image's bsdthread_register
 Worker* g_idle = nullptr;
+std::atomic<uint32_t> g_nidle{0};  // workers on g_idle; written under g_wq_lock
 constexpr int kMaxWorkers = 4096;
 int g_nworkers = 0;
 
@@ -439,6 +440,7 @@ void start_worker(const Request& rq, WakeBatch* batch) {
   }
   if (Worker* w = g_idle) {
     g_idle = w->next_idle;
+    g_nidle.fetch_sub(1, std::memory_order_relaxed);
     w->constrained = constrained;
     w->blocked = false;
     w->req = rq;
@@ -524,6 +526,7 @@ void sync_worker_port(ThreadHost* th, Worker* w) {
 
 // Blocks until start_worker hands this worker a request (w->req).
 void park_until_request(Worker* w) {
+  uint32_t place = 0;  // on g_idle, from its far end
   t_constrained_worker = false;
   {
     Hold h(g_wq_lock);
@@ -548,12 +551,15 @@ void park_until_request(Worker* w) {
     w->wake.store(0, std::memory_order_release);
     w->next_idle = g_idle;
     g_idle = w;
+    place = g_nidle.fetch_add(1, std::memory_order_relaxed) + 1;
   }
   // A request often follows soon after the last (a workloop's next message): watched for, it
-  // costs start_worker no wake of this thread on another CPU.
+  // costs start_worker no wake of this thread on another CPU. It goes to the last to park, so
+  // no other watches.
   while (!w->wake.load(std::memory_order_acquire)) {
     end_if_terminating();
-    if (!shm::spin_for_change(shm::SpinSite::kWorker, 0, &w->wake, 0, nullptr))
+    if (!shm::spin_for_change(shm::SpinSite::kWorker, 0, &w->wake, 0, nullptr, &g_nidle,
+                              place))
       futex(&w->wake, FUTEX_WAIT_PRIVATE, 0);
   }
   t_constrained_worker = w->constrained;
@@ -692,6 +698,7 @@ static void reset_workers() {
   qos_nice_reset_self();
   g_starting_workers.store(0);
   g_idle = nullptr;
+  g_nidle.store(0, std::memory_order_relaxed);
   g_nworkers = 0;
   g_constrained = 0;
   g_active_constrained.store(0, std::memory_order_relaxed);

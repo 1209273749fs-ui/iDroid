@@ -182,6 +182,35 @@ static void spin_wait_tests(std::atomic<uint32_t>* word) {
   signaler.join();
   check(r && word->load() == 1 && took < 0.15, "a signal ends the watch");
 
+  // The last in a line watches, and one before it does not: nor does it go on once another
+  // joins. The last being taken (the line gets shorter) does not end its watch.
+  std::atomic<uint32_t> line{2};
+  t0 = now();
+  r = shm::spin_for_change(shm::SpinSite::kWorker, 7, word, 1, nullptr, &line, 1);
+  check(!r && now() - t0 < 0.01, "no watch with another behind in the line");
+  std::thread joiner([&line] {
+    struct timespec ts = {0, 2 * 1000 * 1000};
+    nanosleep(&ts, nullptr);
+    line.store(3);
+  });
+  t0 = now();
+  r = shm::spin_for_change(shm::SpinSite::kWorker, 7, word, 1, nullptr, &line, 2);
+  took = now() - t0;
+  joiner.join();
+  check(!r && took >= 0.001 && took < 0.15, "a watch ends as another joins the line");
+  std::thread taker([&line, word] {
+    struct timespec ts = {0, 2 * 1000 * 1000};
+    line.store(2);
+    nanosleep(&ts, nullptr);
+    word->store(5);
+  });
+  t0 = now();
+  r = shm::spin_for_change(shm::SpinSite::kWorker, 7, word, 1, nullptr, &line, 3);
+  took = now() - t0;
+  taker.join();
+  check(r && took < 0.15, "the one taken from the line sees its change, and was still watching");
+  word->store(1);
+
   // Never under an shm::Lock: an exiting sibling waits for those.
   shm::Lock lock;
   lock.lock();

@@ -125,8 +125,11 @@ constexpr uint64_t ticks_to_ns(uint64_t ticks, uint64_t freq) {
 // Before sleeping on *word (while it holds expect): watches it, if this thread's waits on
 // (site, key) are worth it, for up to g_spin_cap_us and never past *timeout_ns (null or
 // negative: none), which is shortened by the time spent. True: the word changed or a signal
-// came, so the caller looks again instead of sleeping.
+// came, so the caller looks again instead of sleeping. A waiter in a last-in, first-out line
+// gives the line's length and its own place in it: with another behind it, which the next
+// change goes to, it does not watch, or stops, and that counts as neither hit nor miss.
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* word, uint32_t expect,
-                     int64_t* timeout_ns);
+                     int64_t* timeout_ns, const std::atomic<uint32_t>* line = nullptr,
+                     uint32_t place = 0);
 
 }  // namespace idroid::shm
