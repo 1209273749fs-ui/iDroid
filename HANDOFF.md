@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v48`）
+## 3. 全版本迭代总表（`v1` → `v49`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -83,11 +83,12 @@
 | **v45** | `f7662ee6` | [52044465063](https://github.com/1209273749fs-ui/iDroid/actions/runs/52044465063)，APK SHA-256 `a933fea7…c65171d0`，签名同 v44 | 注册表 `duo-13`：① 内外屏各一个光线传感器，补 `crgb`/`Placement`/`Orientation`；② `sirittsd` 报错日志；③ 帧间隔日志 `swap rhythm`。**没有性能改动** | 原彩无变化（已查明，见下）；开关原彩流畅度无差别，但两轮实际都没有调色；朗读仍不出声；流畅度中位 67 帧，仍有长帧 |
 | **v46** | `19defc86` | [52046550918](https://github.com/1209273749fs-ui/iDroid/actions/runs/52046550918)，APK SHA-256 `61d7b861…451034f1`，签名同 v45 | 补丁 `duo-11` / 裁剪 `p1-2-v40`：① 色温取 TCS3760 的第二个数；② 外屏熄灭时光线与原彩模块不再停；③ 恢复 `modelcatalogd`（按需启动）；④ 朗读查找日志。**没有性能改动**，另附帧耗时脚本 | 色温已读对（灯下 x≈0.46）、传感器不再停，但 iOS 仍没发出新的颜色矩阵；朗读：用户用中文译日语点了喇叭，**没有声音**；10 个滑动窗口为每秒 24–77 帧，**查到安卓每帧多做一次整屏 GPU 合成** |
 | **v47** | `3a80be7e` | [52048297649](https://github.com/1209273749fs-ui/iDroid/actions/runs/52048297649)，APK SHA-256 `44b1fa77…c480c272` | **唯一性能变量**：`gpu/host/display_out.hpp` 恢复上游的 `GPU_SAMPLED + COMPOSER_OVERLAY` 画面缓冲（PanVK 仍用线性），`--display-linear` 可退回；另加原彩判断日志、`Translate` 朗读日志、合成原因探针 | 真机：画面正常、无黑屏；新缓冲已生效，但内屏仍由 GPU 重画（`forceClientComposition=true`），**流畅度目标未达到**；首次收到原彩渐变，但只来自外屏；用户：流畅度没有区别、仍很卡，朗读中译日/中译英都无声 |
-| **v48** | `122e6cfe` | [52051989845](https://github.com/1209273749fs-ui/iDroid/actions/runs/52051989845)，APK SHA-256 `f4b675b0…4ccafb`，签名同 v47，只有 `libikernel.so` 有功能变化 | **唯一性能变量**：两块屏的颜色矩阵分开保存，只用当前显示那块屏的，外屏残留淡色不再触发内屏圆角强制合成；另放宽 `CoreBrightness` 建屏日志。`guest/`、`gpu/`、`fwprep` 未改 | **`尚未验证`** |
+| **v48** | `122e6cfe` | [52051989845](https://github.com/1209273749fs-ui/iDroid/actions/runs/52051989845)，APK SHA-256 `f4b675b0…4ccafb`，签名同 v47，只有 `libikernel.so` 有功能变化 | **唯一性能变量**：两块屏的颜色矩阵分开保存，只用当前显示那块屏的，外屏残留淡色不再触发内屏圆角强制合成；另放宽 `CoreBrightness` 建屏日志。`guest/`、`gpu/`、`fwprep` 未改 | **未在真机安装，直接由 v49 取代**（用户要求只测一个包） |
+| **v49** | `@SHA@` | @RUN@ | v48 的全部改动，唯一性能变量不变（两块屏颜色分开）；另修正翻译 App 程序名使朗读日志生效，新增 `speaker: sound begins` | **`尚未验证`** |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码 `v48` 尚未真机验证，真机基线为 `v47`）
+## 4. 当前功能与性能状态快照（代码 `v49` 尚未真机验证，真机基线为 `v47`）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -119,14 +120,14 @@
 - **`launchd` 空转（v41 日志已找到根因，v42 修复 `尚未验证`）**：两组 `launchd busy` 都是 `SequoiaTranslator` 在 `-[AADeviceManager _activate:]` → `_activateXPC:reactivate:` → `_ensureXPCStarted` 里不停查找 `com.apple.AudioAccessoryServices`（耳机配件服务，随 `com.apple.cloudpaird` 被我们裁掉），失败后无间隔重来，`launchd` 约 208% 是它的另一头。不要直接恢复 `cloudpaird`（无蓝牙时它自己会空转，见 `launchd.go` 注释）。以下是 v39 时的记录：09:15–09:17 几乎没有画面时仍有 7.3–7.7 W，`launchd` 204–210%、`SequoiaTranslator` 100%、`logd` 13%。v36、v38 开翻译时也有。**v39 证明它不是误杀后台服务造成的**，也没有进程反复重启（最后的进程号只到约 304）。原因未知。
 - **v40 判读（空转）**：日志搜 `launchd busy`，会列出最忙的线程和旁边的进程；紧跟着的 `ikernel: thread ... pc ...` 与 `frame N` 用云端 `ipsw dyld a2s` 反查。开机 2 分钟后才触发，每次开机最多 2 组，间隔 3 分钟。抓栈时 `launchd` 会短暂停顿。
 - **怎么读这份档案**：每个问题为什么这样怀疑、为什么选这个测试、怎么排除别的可能，写在 [开发日志 5.23](./DEVELOPMENT_LOG.md)；通用步骤在开发日志 2.1。改方向前先看那里，新一轮排查也照同样格式补记。
-- **v48 判读**：思路见 [开发日志 5.24](./DEVELOPMENT_LOG.md)。① 流畅度：`ikernel.log` 切到内屏后应有 `display 1 is shown with its colour plain`，之后 `swap rhythm` 写 `colour plain`；再看 `idroid-frames.txt` 的内屏 `iDroid panel` 层：`forceClientComposition` 应为 `false`，最好变 `DEVICE`。若已为 `false` 仍是 `CLIENT`，圆角假设只对了一半，接着查 `ROT_180` 与缩放。② 原彩：搜 `colour backboardd`，按顺序看 `displays:`、`Display ID: …, UseSyncBrightnessTransactionForDisplay`、`is available`、`addContainer`、`display service`、`create display`，**内屏（ID 与外屏不同的那块）停在哪一步，哪一步就是断点**。
+- **v49 判读**（含 v48 的全部改动，v48 未安装）：思路见 [开发日志 5.24](./DEVELOPMENT_LOG.md)。① 流畅度：`ikernel.log` 切到内屏后应有 `display 1 is shown with its colour plain`，之后 `swap rhythm` 写 `colour plain`；再看 `idroid-frames.txt` 的内屏 `iDroid panel` 层：`forceClientComposition` 应为 `false`，最好变 `DEVICE`。若已为 `false` 仍是 `CLIENT`，圆角假设只对了一半，接着查 `ROT_180` 与缩放。② 原彩：搜 `colour backboardd`，按顺序看 `displays:`、`Display ID: …, UseSyncBrightnessTransactionForDisplay`、`is available`、`addContainer`、`display service`、`create display`，**内屏（ID 与外屏不同的那块）停在哪一步，哪一步就是断点**。③ 朗读：点喇叭后找 `speaker: sound begins` 与 `speech Sequoia…`。有前者说明声音已送到喇叭通道，查 App 播放端；没有则断在合成或更前面。
 - **v47 实测**（2026-12-27 12:24–12:31）：
   - 画面缓冲带上了 `COMPOSER_OVERLAY`（日志 `composer overlay buffers`，usage 2304），没有黑屏花屏。但内屏所有层仍为 `CLIENT`，`iDroid panel` 层 `forceClientComposition=true`、`ROT_180`。
   - 颜色矩阵只由外屏（`display 0`）发出，从 1.000 渐变到 0.992/0.986/0.975，外屏一熄灭就停住；内屏一条都没有。残留的 0.975 超过 `ColorTransform.java` 的 0.01 门槛，于是整场都带 1 像素圆角。
   - 滑动时较好的窗口 350–436 帧/5 秒，用翻译时 220–283；最长间隔 52–99 ms。待机 1.3–1.9 W，语言包下载解压 4.0–6.1 W，电池 30.6–34.8 °C。
   - `sirittsd` 仍报 `UnifiedAssetFramework 5000`，并有一行 `Task finished … error: success`。**更正：v45、v46 也各有一行，且出现在外屏熄灭之前的开机阶段，不是用户点喇叭时，不能说明朗读有进展。**
   - **用户反馈**：中译日、中译英点喇叭都**没有声音**，译文能正常出现；流畅度与 v46 **没有区别，仍很卡**。
-  - **v47、v48 的朗读日志有缺口**：`speech_daemon` 把程序名写成 `SequoiaTranslate`，实际为 `SequoiaTranslator`，翻译 App 的朗读记录从未开启。已在 v48 之后的代码修正（尚未进安装包），并新增 `speaker: sound begins`。v48 日志里没有翻译 App 的朗读行，**不能当成“它没报错”**。
+  - **v47 的朗读日志有缺口（v48 相同，但未安装）**：`speech_daemon` 把程序名写成 `SequoiaTranslate`，实际为 `SequoiaTranslator`，翻译 App 的朗读记录从未开启。v49 已修正，并新增 `speaker: sound begins`。v47 日志里没有翻译 App 的朗读行，**不能当成“它没报错”**。
 - **v47 判读（已完成，留作参考）**：① 画面缓冲：`gpu-host.log` 应有 `composer overlay buffers`；`probe_v68_frames.py` 的 `composition` 里 iDroid 层应从 `CLIENT` 变 `DEVICE`，若仍为 `CLIENT` 看同一层的 `forceClientComposition` 等字段（内屏有 180 度旋转和 2007→1672 缩放，硬件未必接）。**黑屏**时在 `gpu-host.args` 写一行 `--display-linear` 退回，不要重装。② 原彩：搜 `colour backboardd`，看 `harmony available/active` 与 `Calling brightness control with whitepoint` 停在哪一步；查明后删掉 `colour_daemon`。
 - **v46 实测**（2026-12-27 11:54–11:59）：`probe_v68_frames.py` 显示 iDroid 两层与其余层全为 `CLIENT`，`usesClientComposition=true`；缓冲名 `u771` = CPU_READ_OFTEN+采样+帧缓冲，没有 `COMPOSER_OVERLAY`。SurfaceFlinger 主线程 12%、`RenderEngine` 8%、`mali-mem-purge` 7%、`kswapd0` 7%，每秒换出约 2600 页；CPU 排队时间占比小，内存停顿约 1%，**不是 CPU 不够**。来源是 `63fec0ae`（v5）排查黑屏时去掉的，而黑屏的根因后来在 `3f9ef5a4` 另行修好，所以这个限制在专有驱动上从未单独验证过。
 - **原彩通道（静态核对）**：`CoreBrightness` → `CAWindowServerDisplay setWhitePoint:` → `IOMFBDisplay::update_color_matrix` → `SetMatrix(9)`（选择器 55）。另一条 ICC 通道只在偏好项打开时用。v46 只在开机时收到一次外屏中性矩阵，卡在更前面，原因未查明。
@@ -170,7 +171,7 @@
 - **云端分析固件的方法**：用 `ipsw`（须 v3.x，旧版读不了）从苹果 CDN 局部提取 24B91034 的共享缓存与系统卷，`ipsw dyld a2s/disass/symaddr` 反查，再用 `fwprep cache -patch-only DIR` 试打补丁。需环境放行 `updates.cdn-apple.com`、`wkms-public.apple.com`、`fcs-keys-pub-prod.cdn-apple.com`。固件内容严禁提交。
 - **构建派发返回 422 “Actions has been disabled”**：让用户在仓库 Settings → Actions → General 选第一项 **Allow all actions and reusable workflows** 并保存。选“只允许本账号”不行，`apk.yml` 要用 `actions/checkout` 等官方组件。
 - **下一步待办**：
-  - **v48 首要：先按「v48 判读」。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
+  - **v48 首要：先按「v49 判读」。** v47 时的安排（留作参考）：按「v47 判读」确认能否由屏幕硬件直接合成，并用原彩日志定位卡点。之后依次是相机双屏、相机真 3 倍变焦（provider 收不到倍率，接到 Camera2 时须同时取消 iOS 自己的裁剪，否则会放大两次）、剩余低帧时段的影子拷贝。
   - 手记不必再跑 `probe_v68_journal.py`，云端已用真固件回答了它要查的问题。若仍闪退，看崩溃日志里的 `Journal: P3 patch=` 一行。测距仪仍待实际移动测出读数。
   - **相机与外屏**：两项 WindowArea 状态 0 只说明本次标准接口报告不支持，无法确定是权限还是系统实现。不要继续重复相同探测。相机 3 倍未下传已复现，v36 起 guest/camera 源码改动会进包，可以动手接变焦倍率。
   1. **【蓝牙已通过本轮复测】保留回归依据**：
@@ -221,7 +222,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v48`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v49`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。
