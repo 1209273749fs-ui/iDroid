@@ -3382,23 +3382,39 @@ public final class SettingsActivity extends Activity {
         }, "app-crashes").start();
     }
 
+    private static final AccountReport.Comparison accountComparison = new AccountReport.Comparison();
+
     private void showAccountReport() {
         java.io.File home = Device.DUO.home(this);
+        int boot = Kernel.generation();
         Dialogs.Modal dialog = Dialogs.builder(this).setTitle(R.string.account_report)
                 .setMessage(R.string.crashes_reading).setPositiveButton(android.R.string.ok, null).show();
         new Thread(() -> {
             String result;
             try {
-                String codes = AccountReport.read(home);
-                result = codes.isEmpty() ? getString(R.string.account_no_codes) : codes;
+                result = AccountReport.read(home);
             } catch (IOException | SecurityException | UnsupportedOperationException e) {
-                result = getString(R.string.account_no_log);
+                result = null;
             }
-            String text = getString(R.string.account_scope) + "\n\n" + result;
+            String codes = result;
             runOnUiThread(() -> {
                 if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
                 if (Device.current(this) != Device.DUO) { dialog.dismiss(); return; }
-                dialog.setMessage(text);
+                if (Kernel.generation() != boot) {
+                    dialog.setMessage(getString(R.string.account_boot_changed));
+                    return;
+                }
+                if (codes == null) {
+                    dialog.setMessage(getString(R.string.account_no_log));
+                    return;
+                }
+                String added = accountComparison.added(boot, codes);
+                String note = added == null ? getString(R.string.account_first)
+                        : added.isEmpty() ? getString(R.string.account_unchanged)
+                        : getString(R.string.account_added, added);
+                String all = codes.isEmpty() ? getString(R.string.account_no_codes)
+                        : getString(R.string.account_current, codes);
+                dialog.setMessage(note + "\n\n" + all + "\n\n" + getString(R.string.account_scope));
             });
         }, "account-report").start();
     }

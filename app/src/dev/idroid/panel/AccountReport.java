@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.StandardOpenOption;
+import java.util.Arrays;
 import java.util.LinkedHashSet;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -26,9 +27,11 @@ final class AccountReport {
     private static String known(String domain, String code) {
         switch (code) {
             case "-1": return domain.contains("MobileActivation") ? "MobileActivation -1" : null;
-            case "-3": return domain.contains("CryptoTokenKit") ? "CryptoTokenKit -3" : null;
-            case "-25300": case "-26275":
+            case "-2": case "-3": return domain.contains("CryptoTokenKit") ? "CryptoTokenKit " + code : null;
+            case "-25300": case "-26275": case "-26276":
                 return domain.contains("NSOSStatus") ? "NSOSStatus " + code : null;
+            case "-7097":
+                return domain.equals("AKAuthenticationError") ? "AuthKit -7097" : null;
             case "-45059": case "-43004":
                 return domain.contains("AKUnderlyingADIErrors") ? "ADI " + code : null;
             case "-8001": case "-8004": case "-8007": case "-8025":
@@ -36,6 +39,27 @@ final class AccountReport {
             case "-22410":
                 return domain.contains("AKAuthenticationServerError") ? "AuthKit -22410" : null;
             default: return null;
+        }
+    }
+
+    // Called on the UI thread only after a successful read. Keep just the
+    // allowlisted labels from the first check, never a log or account data.
+    static final class Comparison {
+        private int boot;
+        private Set<String> first;
+
+        // null = first check, empty = no new labels. Reopening the dialog
+        // must not replace the reference set during the same boot.
+        String added(int generation, String codes) {
+            Set<String> current = new LinkedHashSet<>(Arrays.asList(codes.split("\n")));
+            current.remove("");
+            if (first == null || generation != boot) {
+                boot = generation;
+                first = current;
+                return null;
+            }
+            current.removeAll(first);
+            return String.join("\n", current);
         }
     }
 

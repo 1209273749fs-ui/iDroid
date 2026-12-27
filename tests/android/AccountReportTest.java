@@ -36,8 +36,27 @@ public final class AccountReportTest {
                 throw new AssertionError("unexpected summary");
             Files.write(log, event.getBytes(StandardCharsets.UTF_8));
             if (!AccountReport.read(home.toFile()).equals("AuthKit -22410")) throw new AssertionError();
+            String background = prefix + "AKAuthenticationError -7097\n"
+                    + prefix + "CryptoTokenKit -2\n" + prefix + "NSOSStatusErrorDomain -26276\n"
+                    + prefix + "Unknown -7097\n" + prefix + "AKAuthenticationError -22410\n";
+            Files.write(log, background.getBytes(StandardCharsets.UTF_8));
+            String initial = AccountReport.read(home.toFile());
+            if (!initial.equals("AuthKit -7097\nCryptoTokenKit -2\nNSOSStatus -26276"))
+                throw new AssertionError("wrong background codes");
+            AccountReport.Comparison comparison = new AccountReport.Comparison();
+            if (comparison.added(17, initial) != null || !comparison.added(17, initial).isEmpty())
+                throw new AssertionError("unchanged baseline");
+            Files.write(log, (background + event + event).getBytes(StandardCharsets.UTF_8));
+            String updated = AccountReport.read(home.toFile());
+            if (!comparison.added(17, updated).equals("AuthKit -22410")
+                    || !comparison.added(17, updated).equals("AuthKit -22410"))
+                throw new AssertionError("lost first check or included background codes");
+            if (comparison.added(18, updated) != null || !comparison.added(18, initial).isEmpty())
+                throw new AssertionError("boot change or truncated log");
             Files.write(log, new byte[0]);
             if (!AccountReport.read(home.toFile()).isEmpty()) throw new AssertionError();
+            if (comparison.added(19, "") != null || !comparison.added(19, initial).equals(initial))
+                throw new AssertionError("empty first check");
             System.out.println("Account report passed");
         } finally {
             Files.deleteIfExists(log);

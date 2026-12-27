@@ -31,7 +31,12 @@
     <string name="net_path_missing">Path available but no DNS reported</string>
     <string name="account_report">Apple Account diagnostics</string>
     <string name="account_report_detail">View known error codes locally without entering an account</string>
-    <string name="account_scope">Only the last 2 MB of the latest boot log are checked. Errors may come from background services and do not establish sign-in status. This offline check displays no account names or verification codes.</string>
+    <string name="account_first">The first check is kept in memory. Open again to see new codes. Restarting iOS or the app process resets the comparison.</string>
+    <string name="account_unchanged">No new codes seen since the first check.</string>
+    <string name="account_added">New since the first check\n%1$s</string>
+    <string name="account_current">All currently visible codes\n%1$s</string>
+    <string name="account_boot_changed">System state changed during the check. Reopen diagnostics.</string>
+    <string name="account_scope">This offline check reads the last 2 MB of the latest boot log and displays no account names or verification codes. Background services can report errors and repeats may be omitted. Codes cannot establish sign-in status.</string>
     <string name="account_no_codes">No known codes found. Network diagnostics can check whether iOS sees DNS on its network path.</string>
     <string name="account_no_log">No readable log. Start iOS first.</string>
 </resources>
