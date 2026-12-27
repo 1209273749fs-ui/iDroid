@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v56`）
+## 3. 全版本迭代总表（`v1` → `v60`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -95,10 +95,11 @@
 | **v57** | `e4e251c9` | [52089239547](https://github.com/1209273749fs-ui/iDroid/actions/runs/52089239547)，APK SHA-256 `2d205192…fca3db976`，签名同 v56，变化只在 `libikernel.so` 和 `libfwprep.so` | 性能单变量：空闲工作线程只让最后睡下的那个盯新活，其余立即睡。另修功能问题：补丁 `duo-13`，桌面可见页数变化后立刻通知小组件页“已出现”，针对开机左半屏空白（用户未反馈，`尚未验证`）。撤销脚本 `undo_v57_widgets.py`。**真机结果**：只在 2↔3 内滑动约 97–102 帧/秒，高于 v56 的 81–97，空转改动没有降帧；一露出 4 屏就掉到约 54–79 帧/秒，GPU 每帧 8–15 ms；发热仍在 |
 | **v58** | `1e775b84` | [52095158224](https://github.com/1209273749fs-ui/iDroid/actions/runs/52095158224)，APK SHA-256 `d153b1ad…e66a0fe2`，签名同 v57，变化只在两个 `libreims_vgpu*.so` | **只加显卡记录**：`m2v-shadows`、`m2v-costs`。**没有发给用户**，内容全部并入 v59，直接测 v59 |
 | **v59** | `61deb967` | [52096237996](https://github.com/1209273749fs-ui/iDroid/actions/runs/52096237996)，APK SHA-256 `020f217b…b1b4b153`，签名同 v57、v58，相对 v58 功能变化只在 `libikernel.so`，已发给用户 | 性能单变量：**铰链角度修正**（`kernel/hinge.h`）。平放的 177 度报成 180 度，转动速度按 100 毫秒平均，避免 iOS 误以为正在折叠而点亮看不见的外屏。含 v58 的显卡记录。`尚未验证` |
+| **v60** | 待构建 | 待构建 | 苹果账号网络前置修复 [#4766](https://github.com/tiann/iDroid/pull/4766)，增加 iOS 路径 DNS 实测和本地账号错误码摘要。包含 v59，未变动 GPU、铰链或运行时缓存版本。账号登录、退出及真机网络均**尚未验证** |
 
 ---
 
-## 4. 当前功能与性能状态快照（代码与真机基线均为 `v53`）
+## 4. 当前功能与性能状态快照（代码 v60，已实测至 v57，v58 合入 v59，v59 未测）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -310,13 +311,17 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **苹果账号登录（v41 日志结论：卡在设备身份，本仓库内不做绕过；外部独立插件见下一条）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。含义是拿不到苹果激活过的真机身份，不是网络或密码问题；含义由错误域推断，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
+- **v60 苹果账号，当前优先**：v59 已有按需账号服务和错误码记录，缺上游 #4766。移植 `ca2915208c09509a937cadf853dd00339ddb4754`，让有路由的 en0 发布 SystemConfig/DNSAgent，断网时不发布。实际解析仍经 idroid-dns。解决 AuthKit 可能误报离线的问题，不等同于登录成功，也不证明 v41 的报错由 DNS 引起。
+  - **本轮测试**：Android 网络发布测试 12 项通过，NetworkReportTest、AccountReportTest 通过。ARM64 交叉编译通过。云端 QEMU 缺 process_vm_readv/writev；使用临时测试替身模拟同进程拷贝，另在 x86 主机以临时时钟替身对比 v59/v60，DNSAgent 用例通过，两版均有 CarPlay scoped ephemeral bind 失败。替身只在 /tmp，未打包。iOS guest 测试需设备。
+  - **下一步**：完整重启 iOS，iDroid 设置→反馈与诊断→网络诊断，查看 en0、DNS、HTTPS、iOS 网络路径 DNS。此处只向 example.com 做原有测试，无需登录。另有“苹果账号诊断”仅本地筛最近一次启动 ikernel.log 最后 2 MB 的已知错误码。日志无时间戳，可能包含后台错误。只回报项目与错误码，不收原始日志、账号、验证码或凭证。若出现激活类错误不要反复尝试。v59 铰链、GPU 的测试仍待进行。
+  - **后续依赖**：上游 #4767 和 #4815 为 iCloud 进程间用户上下文传递，分别与本分支 IPC、信号等代码有冲突，未移植；#4768 针对登录后 fmflocatord 频繁续期，未复现前不禁用定位服务。本版未引入第三方登录插件，不修改激活或设备身份。
+- **苹果账号登录（v41 日志结论：卡在设备身份，本仓库内不做绕过；外部独立插件见下一条）**：`akd` 报 `MobileActivation -1`、`CryptoTokenKit -3`、`NSOSStatus -25300/-26275`、`AKUnderlyingADIErrors -45059/-43004`、`AKAnisetteError -8001/-8004/-8007/-8025`，随后 `AKAuthenticationServerError -22410`。错误域提示设备激活或身份服务异常，不能据此单独定因，未见苹果说明。以下是更早的记录：v39 截图显示输入账号密码点“继续”后，弹出“验证失败 / 发生未知错误”。日志里没有原因。v40 起搜 `account error in`，只有错误域和错误码。可能是本地服务问题，也可能是苹果服务器不认没有真实硬件身份的设备；若是后者，本项目不做（`CONTRIBUTING.md` 禁止绕过激活等保护，也不得伪造设备身份）。不得索取密码或验证码。
 - **苹果账号外部参考（用户 2026-12-27 提供，请 Astra、反重力独立判断）**：
   - 用户原意：这两个项目不是被禁止的，希望参考；用户的目标仍是能登录苹果账号。
   - [`tiann/iauth`](https://github.com/tiann/iauth)（看到的提交 `81cda95892`，GPL-3.0，教程 <https://iauth.cc/zh/>）：上游 iDroid 作者仓库下的独立 Sileo 插件包 `dev.idroid.ext.appleauth`，不在 iDroid 主仓库。README 称支持设置内登录苹果账号与 iCloud（含双重认证）、App Store 浏览下载；不自带苹果程序，首次登录从苹果 CDN 下载约 55 MB。README 要求 `iPhone14,7` / `24B156`，并打开“Sileo 与 rootless”和“插件注入”两个开关（默认关闭），建议用比 0.12.0 新的 iDroid（退出登录依赖 [tiann/iDroid#4766](https://github.com/tiann/iDroid/pull/4766)）。
-  - [`zygame/iauth`](https://github.com/zygame/iauth)（分支仓库，`88c16e9be6`）：发布页有 `v0.4.5-duo1`，从名字看是 Duo 版，**内容与效果未核实**。它的 README 正文仍写 `iPhone14,7`。
+  - [`zygame/iauth`](https://github.com/zygame/iauth/tree/v0.4.5-duo1) 的 `v0.4.5-duo1`（`eab4db1fe7`）README 明写 O3 / Duo **实验部署**，运行兼容性未验证。主线 `8d97c3c9e9` 标注 0.6.0-duo1，部署和包信息适配不能证明能登录。本分支包名 dev.idroid.panel，勿套用 O3 部署参数。
   - [`GIT-LINCC/nx789j-hakios-ios26`](https://github.com/GIT-LINCC/nx789j-hakios-ios26)（`ddd2fa240e`，多种许可证，见其 `NOTICE`）：红魔 10 Pro（骁龙 8 Elite / Adreno 830）刷机双系统跑 iOS 26.6.2，不是 iDroid 应用。账号说明在 `docs/icloud_apns_guide.md`、`docs/fairplay_appstore_guide.md`；另有图形、存储、相机文档。它自己注明文档由 AI 协助、表述可能偏乐观。
-  - 已核实：Duo 的 `Device.phone()` 为真，所以设置里有 Sileo 一项。**未核实**：插件能否在 Duo 的 `24B91034` 上运行；#4766 是否已在本分支；账号是否有被苹果限制的风险（只是担心，没有证据）。
+  - 已核实：Duo 的 `Device.phone()` 为真，所以设置里有 Sileo 一项。**未核实**：插件能否在 Duo 的 `24B91034` 上运行；账号是否有被苹果限制的风险（只是担心，没有证据）。
   - 待判断：① `CONTRIBUTING.md`「Nothing of Apple's」禁止**提交**绕过保护（含激活）的内容；用户自行安装独立插件是否受此限制，规则没有写明。② 若可行，是只保证 Sileo 与插件注入在 Duo 上可用，还是另做适配。③ 图形、存储经验哪些可借鉴，需逐项看，芯片不同不等于都没用。
   - Claude Code 的立场：没有移植或编写设备身份、激活相关代码，也没有合并这些仓库的任何内容；未在真机试过插件。这是它的选择，不是技术上做不到的证明。
   - 用户 2026-12-27 补充：只供自己使用，风险自担，希望知道是做得到还是物理上做不到。现有答案：按 iAuth 的 README，**不是物理上做不到**；Duo 上没有验证过。
@@ -363,7 +368,7 @@
        - **5 次 `vkCreateGraphicsPipelines signal 11`**（导致 `pipeline-finish-failed` 与瞬时卡顿，本分支已有驱动异常保护和永久失败缓存，需从同次日志核对相邻 `pipeline not made` 的模块、格式、采样数与输入，区分重复失败与不同变体。v31 未改 GPU 或 RUNTIME_VERSION）；
        - **`live refresh 120.0 Hz` vs 内屏实际 `32–55 fps`**：检查 `SpringBoard` 与 `backboardd` 帧步调/大核调度及 `v30` 中 `0xff1e` 蓝牙重启风暴消除后的整体流畅度对比。
   3. **【P2】展开态刚进桌面左半屏 Today View 4 个小组件主体空白**（首滑才刷出；v57 补丁 `duo-13` 真机无效，见 FAILED_ATTEMPTS #27）。
-  4. **【P3】其他**：动态默认壁纸（参考 `zygame/iDroid_o3` `ProgramScopeResource` 补丁）。Apple ID 已升为 P1，见上文（可参考 `GIT-LINCC/nx789j-hakios-ios26`，未读取）。
+  4. **【P3】其他**：动态默认壁纸（参考 `zygame/iDroid_o3` `ProgramScopeResource` 补丁）。Apple ID 已升为 P1，见上文（已核对参考项目文档，硬件及系统方案不同）。
   5. 展开态内屏相机右上角“Duo 双屏预览 / 看看镜头”已确认原厂相机能双屏并发。iDroid 的权限及独立输出尚未验证，当前 shows() 只选择一路显示。
 
 ---
@@ -378,7 +383,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v53`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v60`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

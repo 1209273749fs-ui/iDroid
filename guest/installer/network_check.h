@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #import <Foundation/Foundation.h>
+#import <Network/Network.h>
 #include <ifaddrs.h>
 #include <net/if.h>
 #include <netdb.h>
@@ -28,6 +29,26 @@ static BOOL guestInterfaceUp(void) {
   }
   freeifaddrs(list);
   return up;
+}
+
+// AuthKit checks Network.framework's path, even if getaddrinfo works. Observe the
+// first snapshot only. The monitor never connects to Apple or reads account data.
+static char guestPathDNS(void) {
+  nw_path_monitor_t monitor = nw_path_monitor_create();
+  if (!monitor) return 'u';
+  dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+  __block char result = 0;
+  nw_path_monitor_set_queue(monitor, dispatch_queue_create("idroid.network-check", DISPATCH_QUEUE_SERIAL));
+  nw_path_monitor_set_update_handler(monitor, ^(nw_path_t path) {
+    if (result) return;
+    result = nw_path_get_status(path) != nw_path_status_satisfied ? 'o'
+        : nw_path_has_dns(path) ? 'y' : 'n';
+    dispatch_semaphore_signal(ready);
+  });
+  nw_path_monitor_start(monitor);
+  long timeout = dispatch_semaphore_wait(ready, dispatch_time(DISPATCH_TIME_NOW, 3 * NSEC_PER_SEC));
+  nw_path_monitor_cancel(monitor);
+  return timeout ? 't' : result;
 }
 
 static char httpsResult(NSURLResponse *response, NSError *error) {
@@ -59,9 +80,12 @@ static void checkNetwork(void) {
     dispatch_semaphore_signal(idle);
   };
   // Do not block the control FIFO or the IPA installer on the guest resolver.
-  NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
   dispatch_async(dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), ^{
     @autoreleasepool {
+      // Prefix the original three-byte report so Android also accepts an older helper.
+      char path = guestPathDNS();
+      write(fd, &path, 1);
+      NSTimeInterval start = NSProcessInfo.processInfo.systemUptime;
       write(fd, guestInterfaceUp() ? "+" : "-", 1);
       struct addrinfo hints = {.ai_family = AF_INET, .ai_socktype = SOCK_STREAM}, *answer = NULL;
       int err = getaddrinfo("example.com.", NULL, &hints, &answer);

@@ -27,4 +27,11 @@
     <string name="net_context">VPN · %1$s\n私人 DNS · %2$s</string>
     <string name="net_enabled">已开启</string>
     <string name="net_disabled">已关闭</string>
+    <string name="net_path_dns">iOS 网络路径 DNS · %1$s</string>
+    <string name="net_path_missing">已联网，但系统未报告 DNS</string>
+    <string name="account_report">苹果账号诊断</string>
+    <string name="account_report_detail">仅在本机查看已知错误码，无需输入账号</string>
+    <string name="account_scope">仅检查最近一次启动日志末尾的 2 MB。错误可能来自后台服务，不能单独判断登录结果。此检查不联网，不显示账号或验证码。</string>
+    <string name="account_no_codes">未发现已知错误码。可先用“网络诊断”检查 iOS 网络路径 DNS。</string>
+    <string name="account_no_log">没有可读取的日志，请先启动 iOS。</string>
 </resources>

@@ -27,4 +27,11 @@
     <string name="net_context">VPN · %1$s\nPrivate DNS · %2$s</string>
     <string name="net_enabled">On</string>
     <string name="net_disabled">Off</string>
+    <string name="net_path_dns">iOS network path DNS · %1$s</string>
+    <string name="net_path_missing">Path available but no DNS reported</string>
+    <string name="account_report">Apple Account diagnostics</string>
+    <string name="account_report_detail">View known error codes locally without entering an account</string>
+    <string name="account_scope">Only the last 2 MB of the latest boot log are checked. Errors may come from background services and do not establish sign-in status. This offline check displays no account names or verification codes.</string>
+    <string name="account_no_codes">No known codes found. Network diagnostics can check whether iOS sees DNS on its network path.</string>
+    <string name="account_no_log">No readable log. Start iOS first.</string>
 </resources>

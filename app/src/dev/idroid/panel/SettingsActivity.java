@@ -863,6 +863,7 @@ public final class SettingsActivity extends Activity {
         else if (titleRes == R.string.nav_title) summaryRes = R.string.nav_detail;
         else if (titleRes == R.string.nav_button) summaryRes = R.string.nav_button_detail;
         else if (titleRes == R.string.clip_title) summaryRes = R.string.clip_detail;
+        else if (titleRes == R.string.account_report) summaryRes = R.string.account_report_detail;
         else if (titleRes == R.string.net_check) summaryRes = R.string.net_check_detail;
         else if (titleRes == R.string.settings_camera) summaryRes = R.string.settings_camera_detail;
         else if (titleRes == R.string.camera_wide) summaryRes = R.string.camera_wide_detail;
@@ -1298,6 +1299,10 @@ public final class SettingsActivity extends Activity {
             indexSetting(R.string.rebuild_icons,
                     "rebuild repair icons cache wrong placeholders 重建 修复 图标 缓存", Page.SUPPORT,
                     R.drawable.ic_ui_home_diagnostics, cyan);
+            if (current == Device.DUO)
+                indexSetting(R.string.account_report,
+                        "apple account sign in icloud auth 苹果账号 登录", Page.SUPPORT,
+                        R.drawable.ic_ui_home_diagnostics, cyan);
             indexSetting(R.string.net_check,
                     "network check connectivity 网络 检查 联网", Page.SUPPORT,
                     R.drawable.ic_ui_home_diagnostics, cyan);
@@ -1882,6 +1887,9 @@ public final class SettingsActivity extends Activity {
         if (current.ios()) {
             row(g, getString(R.string.net_check), getString(R.string.net_check_detail),
                     v -> NetworkCheck.show(this, current));
+            if (current == Device.DUO)
+                row(g, getString(R.string.account_report), getString(R.string.account_report_detail),
+                        v -> showAccountReport());
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
             String key = IconCache.REBUILD + current.model;
             rebuildIcons = ui.switchRow(g, getString(R.string.rebuild_icons), getString(R.string.rebuild_icons_detail),
@@ -3372,6 +3380,27 @@ public final class SettingsActivity extends Activity {
                 dialog.setMessage(message);
             });
         }, "app-crashes").start();
+    }
+
+    private void showAccountReport() {
+        java.io.File home = Device.DUO.home(this);
+        Dialogs.Modal dialog = Dialogs.builder(this).setTitle(R.string.account_report)
+                .setMessage(R.string.crashes_reading).setPositiveButton(android.R.string.ok, null).show();
+        new Thread(() -> {
+            String result;
+            try {
+                String codes = AccountReport.read(home);
+                result = codes.isEmpty() ? getString(R.string.account_no_codes) : codes;
+            } catch (IOException | SecurityException | UnsupportedOperationException e) {
+                result = getString(R.string.account_no_log);
+            }
+            String text = getString(R.string.account_scope) + "\n\n" + result;
+            runOnUiThread(() -> {
+                if (isFinishing() || isDestroyed() || !dialog.isShowing()) return;
+                if (Device.current(this) != Device.DUO) { dialog.dismiss(); return; }
+                dialog.setMessage(text);
+            });
+        }, "account-report").start();
     }
 
     private void previewLogs() {

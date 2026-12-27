@@ -145,8 +145,8 @@ final class NetworkCheck {
                 | OsConstants.O_RDONLY | OsConstants.O_CLOEXEC, 0600);
         try {
             if (!Installer.checkNetwork(c, device)) return c.getString(R.string.net_not_running);
-            long deadline = SystemClock.elapsedRealtime() + 22000;
-            byte[] codes = new byte[3];
+            long deadline = SystemClock.elapsedRealtime() + 25000;
+            byte[] codes = new byte[4];
             int n = 0;
             while (SystemClock.elapsedRealtime() < deadline) {
                 if (Device.current(c) != device) return c.getString(R.string.net_unavailable);
@@ -165,8 +165,18 @@ final class NetworkCheck {
         if ("B".equals(codes)) return c.getString(R.string.net_busy, system);
         String stages = NetworkReport.stages(codes);
         if (stages == null) return c.getString(R.string.net_unavailable);
-        return c.getString(R.string.net_report, system, status(c, stages.charAt(0)),
+        String base = c.getString(R.string.net_report, system, status(c, stages.charAt(0)),
                 status(c, stages.charAt(1)), status(c, stages.charAt(2)));
+        int state;
+        switch (NetworkReport.path(codes)) {
+            case 'y': state = R.string.net_ok; break;
+            case 'n': state = R.string.net_path_missing; break;
+            case 'o': state = R.string.net_offline; break;
+            case 't': state = R.string.net_timeout; break;
+            case 'u': state = R.string.net_unknown; break;
+            default: state = R.string.net_skipped;
+        }
+        return base + "\n" + c.getString(R.string.net_path_dns, c.getString(state));
     }
 
     private static String status(Context c, char code) {
