@@ -88,7 +88,7 @@
 | **v50** | `787348b2` | [52056148193](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056148193)，构建成功 | Duo 的“硬件与权限”页补上麦克风开关（此前只有普通 iPhone 显示）；麦克风接通时记 `microphone: iOS has an audio input`；修正原彩日志丢短句。**没有性能改动** | **未在真机安装，由 v51 取代** |
 | **v51** | `04568a7d` | [52056495739](https://github.com/1209273749fs-ui/iDroid/actions/runs/52056495739)，APK SHA-256 `dda5831a…4cb52f10`，签名同 v49 | v50 全部内容，加“Duo 专用整理”：打开被写死成“仅普通 iPhone”的功能入口，折叠未安装的其他系统（见「Duo 设置整理」）。**没有性能改动** | **真机（2026-12-27 13:49–13:52）**：**翻译朗读出声**（用户确认，麦克风已打开）；流畅度与 v49 同一水平；其他补回的入口未收到反馈 |
 | **v52** | `b32766e4` | [52060513292](https://github.com/1209273749fs-ui/iDroid/actions/runs/52060513292)，APK SHA-256 `3f09e8f9…7038c00e7`，签名同 v51，只有 `libikernel.so` 有功能变化 | **只加诊断，没有性能改动**：每 5 秒滑动多记两行 `swap timing`，分别统计准时帧与迟到帧里，iOS 合成线程和桌面主线程“在算 / 等处理器”的时间 | **真机（2026-12-27 14:11–14:15）**：诊断正常记录；流畅度没有变化（用户：该卡的还是卡），与预期一致 |
-| **v53** | 见发布页 | 构建中 | **唯一性能变量**：`gpu-host` 把每帧 GPU 实际工作时间如实报给安卓性能提示接口（ADPF，API 35 的 `reportActualWorkDuration2`），让系统自己决定是否提高 GPU 频率。**不锁频**，可用 `--no-gpu-work-hint` 关闭 | **`尚未验证`** |
+| **v53** | `9ba75f70` | [52064531115](https://github.com/1209273749fs-ui/iDroid/actions/runs/52064531115)，APK SHA-256 `11cab371…c69e78770e`，签名同 v52，只有 `libgpuhost.so` 有功能变化 | **唯一性能变量**：`gpu-host` 把每帧 GPU 实际工作时间如实报给安卓性能提示接口（ADPF，API 35 的 `reportActualWorkDuration2`），让系统自己决定是否提高 GPU 频率。**不锁频**，可用 `--no-gpu-work-hint` 关闭 | **`尚未验证`** |
 
 ---
 
