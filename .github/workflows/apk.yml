@@ -556,12 +556,12 @@ jobs:
           else
             gh api "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" >/dev/null
           fi
-          NOTES="iPhone Duo × 小米 18 Fold（玄戒 O3）${VER} (${SHORT}) 直接安装包，无需解压，保留签名可直接覆盖安装。"
+          NOTES="Test build ${VER} (${SHORT})."
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$APK" --clobber
-            gh release edit "$TAG" --prerelease --latest=false --title "iDroid XRING ${VER} (${SHORT})" --notes "$NOTES"
+            gh release edit "$TAG" --prerelease --latest=false --title "iDroid ${VER} (${SHORT})" --notes "$NOTES"
           else
             gh release create "$TAG" "$APK" --verify-tag --prerelease --latest=false \
-              --title "iDroid XRING ${VER} (${SHORT})" --notes "$NOTES"
+              --title "iDroid ${VER} (${SHORT})" --notes "$NOTES"
           fi
 
