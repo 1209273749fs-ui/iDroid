@@ -18,6 +18,8 @@ W=/data/local/tmp/xring_powermod
   for k in min max; do echo "top-app $k=$(cat /dev/cpuctl/top-app/cpu.uclamp.$k)"; done
   echo "== saved by powermod"
   grep -E "scaling_|gpufreq|uclamp" "$W/orig.freqs"
+  echo "== who writes them, of the scripts run at the start"
+  grep -nHE "scaling_|gpufreq|uclamp|hispeed|devfreq|l3|L3" /data/adb/service.d/* /data/adb/modules/*/service.sh /data/adb/idroid-xring-boost/*.sh 2>/dev/null | cut -c1-240
   echo "== running"
   for n in dshboost idroid-boostd.sh powermod.sh dshperf.sh; do echo "$n: $(pgrep -f "$n" | wc -l)"; done
   echo "mi_thermald: $(getprop init.svc.mi_thermald)"

@@ -242,6 +242,8 @@ public class BackgroundService extends Service {
 
     @Override
     public void onTaskRemoved(Intent rootIntent) {
+        // As the phone's Home Screen iOS stays, as any Home app does: Home goes back to it.
+        if (AndroidHome.enabled(this) && AndroidHome.chosen(this)) return;
         // Settings has its own task. Removing it must never end the guest.
         if (rootIntent == null || !new android.content.ComponentName(this, MainActivity.class)
                 .equals(rootIntent.getComponent()) || !Device.current(this).phone()
