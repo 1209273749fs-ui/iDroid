@@ -3,9 +3,11 @@
 #include "shm.h"
 #include "threads.h"
 
+#include <asm/hwcap.h>
 #include <fcntl.h>
 #include <linux/futex.h>
 #include <signal.h>
+#include <sys/auxv.h>
 #include <sys/mman.h>
 #include <sys/syscall.h>
 #include <unistd.h>
@@ -415,6 +417,29 @@ struct SpinSlot {
 };
 thread_local SpinSlot t_spin[8];
 
+// Whether this kernel's timer sends every core an event now and then (100 us apart or less),
+// so that a WFE always ends.
+bool event_stream() {
+  static const bool on = (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) != 0;
+  return on;
+}
+
+// Rests the core until another one may have written *w, if it still holds expect: the exclusive
+// load has a write to it end the WFE at once. So do a return from the kernel (a signal's handler
+// ran, or the thread was preempted) and the event stream.
+inline void rest_until_written(std::atomic<uint32_t>* w, uint32_t expect) {
+  uint32_t v;
+  asm volatile(
+      "ldaxr %w0, %1\n"
+      "cmp %w0, %w2\n"
+      "b.ne 1f\n"
+      "wfe\n"
+      "1: clrex\n"
+      : "=&r"(v)
+      : "Q"(*w), "r"(expect)
+      : "cc", "memory");
+}
+
 }  // namespace
 
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint32_t expect,
@@ -432,6 +457,11 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   if (timeout_ns && *timeout_ns > 0 && static_cast<uint64_t>(*timeout_ns) < limit_ns)
     limit_ns = static_cast<uint64_t>(*timeout_ns);
   const uint64_t limit = ns_to_ticks(limit_ns, rate);
+  // A load and a yield over and over keep the core as busy as real work: a sixth of the CPU's
+  // cycles while Home scrolled on the XRING O3. Only the watched word ends the rest at once, so
+  // the line and the limit may be seen up to one event late, and a wait with a timeout of its
+  // own shorter than the cap does not rest.
+  const bool rest = limit_ns == cap * 1000ull && event_stream();
   const uint32_t signals = t_signals.load(std::memory_order_relaxed);
   const uint64_t t0 = ticks();
   uint64_t spent;
@@ -442,7 +472,8 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
     }
     if (t_signals.load(std::memory_order_relaxed) != signals) return true;
     if (line && line->load(std::memory_order_relaxed) > place) return false;
-    asm volatile("yield");
+    if (rest) rest_until_written(w, expect);
+    else asm volatile("yield");
   } while ((spent = ticks() - t0) < limit);
   slot.budget.watched(false);
   if (timeout_ns && *timeout_ns > 0) {
