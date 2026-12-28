@@ -116,7 +116,7 @@
 | **v78** | `d852c82c` | [52209574879](https://github.com/1209273749fs-ui/iDroid/actions/runs/52209574879)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v78/iDroid-v78-d852c82c.apk)，SHA-256 `0bd28970…a85437`，签名同 v77 | 资源库背景模糊先缩到四分之一再算（原来按内屏原尺寸复制）；撤掉 v77 无效的滑动提速。图标、文字仍是原生 3x | **改动已生效，体感仍卡**：2048×2880 大图基本换成 504×716，资源库时段显卡每帧约 6–9.5 → 5–6.5 ms；用户说一进 4 屏还是卡。背景外观用户没有提到异常 |
 | **v79** | `579715c2` | [52213611474](https://github.com/1209273749fs-ui/iDroid/actions/runs/52213611474)，APK SHA-256 `6e06fd76…9cfc89b658`，签名同 v78，已发给用户 | **临时画布的显存循环使用**（metal2vulkan `Runtime-give-a-gone-transient…`），`passes over` 一行多记“等待线程自己申请显存”的次数和时间。**真机：用户觉得“没什么区别”。** 滑动约 78–100 帧。新计数显示一分钟仍申请显存 20.2 万次、等 10.1 秒：方向对，只治了临时画布，漏了普通图 |
 | **v80** | [52220448208](https://github.com/1209273749fs-ui/iDroid/actions/runs/52220448208) | **没有出包**：苹果构建机 40 多分钟没有开始，已取消，内容并入 v81 | **所有图片的显存循环使用**（metal2vulkan `Runtime-keep-every-gone-image-s-memory…`）；`passes over` 再加“创建图片”的次数和时间。真机**`尚未验证`** |
-| **v81** | 见发布页 | 构建中 | v80 的显存循环使用 + **iOS 作为手机默认桌面**（`HomeActivity`、`AndroidHome`、`AndroidHomeState`）+ iOS 里的“返回安卓”图标（`guest/home`）。真机**`尚未验证`** |
+| **v81** | `a2f95065` | [52226179016](https://github.com/1209273749fs-ui/iDroid/actions/runs/52226179016)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v81/iDroid-v81-a2f95065.apk)，SHA-256 `e51213e638dbf8c775f62a75cc156d50e9a76117d43430622dcd8dd16b688da2` | v80 的显存循环使用 + **iOS 作为手机默认桌面**（`HomeActivity`、`AndroidHome`、`AndroidHomeState`）+ iOS 里的“返回安卓”图标（`guest/home`）。真机**`尚未验证`** |
 
 ---
 
