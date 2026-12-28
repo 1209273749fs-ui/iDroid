@@ -100,6 +100,8 @@ public final class SendActivity extends Activity {
      * takes it away with the root.
      */
     static final String PARTS = "sending";
+    /** Consecutive reads of no bytes tolerated before the copy gives up (FolderStream's bound). */
+    static final int MAX_EMPTY_READS = 16;
     private static final Set<String> writing = new HashSet<>();
 
     /**
@@ -112,8 +114,7 @@ public final class SendActivity extends Activity {
         synchronized (writing) { writing.add(part.getName()); }
         try {
             try (InputStream in = stream; OutputStream out = new FileOutputStream(part)) {
-                byte[] buf = new byte[1 << 16];
-                for (int r; (r = in.read(buf)) > 0; ) out.write(buf, 0, r);
+                copyStream(in, out);
             }
             IosFiles.shared(part);
             synchronized (writing) {
@@ -137,6 +138,26 @@ public final class SendActivity extends Activity {
         if (names == null) return;
         synchronized (writing) {
             for (String n : names) if (!writing.contains(n)) new File(parts, n).delete();
+        }
+    }
+
+    /**
+     * What the stream holds, to the file. A provider's stream can return no bytes without being
+     * at its end, and ending the copy on one leaves a short file that the toast counts as sent
+     * (AndroidFolder.streamFile, #5126).
+     */
+    static void copyStream(InputStream in, OutputStream out) throws IOException {
+        byte[] buf = new byte[1 << 16];
+        int emptyReads = 0;
+        for (int n; (n = in.read(buf)) != -1; ) {
+            if (n == 0) {
+                // As FolderStream.write bounds it: a provider that never returns data would
+                // hold this thread for good, and the part file is dropped either way.
+                if (++emptyReads >= MAX_EMPTY_READS) throw new IOException("No progress reading shared file");
+                continue;
+            }
+            emptyReads = 0;
+            out.write(buf, 0, n);
         }
     }
 }
