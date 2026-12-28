@@ -110,7 +110,7 @@
 | **v72** | `cf27cf2a` | [52146917819](https://github.com/1209273749fs-ui/iDroid/actions/runs/52146917819)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v72/iDroid-v72-cf27cf2a.apk)，SHA-256 `3bff08f7…48c43f79` | 补 en0 网络变化通知，现有诊断区分商店服务错误，保留 v70/v71 | 09:39 用户报告仍失败，见 5.55 |
 | **v73** | `ffe397b1` | [52197110036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52197110036)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v73/iDroid-v73-ffe397b1.apk)，SHA-256 `3d431e94…c48492f7`，回下载核验同签名，2131 → 2133 | 修复同页并发写入可能导致的 securityd 崩溃，诊断优先显示商店与钥匙串记录 | 09:54 未见 securityd 信号 11，商店仍无法连接 |
 | **v74** | `67eb9aff` | [52200077136](https://github.com/1209273749fs-ui/iDroid/actions/runs/52200077136)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v74/iDroid-v74-67eb9aff.apk)，SHA-256 `fb49e8c9…7b53567c`，回下载核验同签名，2133 → 2137 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 10:14 页面和服务均报 4099，10:15 页面重复。下载未确认 |
-| **v75** | 本次提交 | 待构建 | 刚收到 App Store 消息的服务短暂延后空闲退出，标注连接目标和原因 | 真机**尚未验证** |
+| **v75** | `259e01b9` | [52202240118](https://github.com/1209273749fs-ui/iDroid/actions/runs/52202240118)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v75/iDroid-v75-259e01b9.apk)，SHA-256 `3cf1950c…6a6c14ed`，已回下载核验同签名，2137 → 2140 | 刚收到 App Store 消息的服务短暂延后空闲退出，标注连接目标和原因 | 真机**尚未验证** |
 
 ---
 
