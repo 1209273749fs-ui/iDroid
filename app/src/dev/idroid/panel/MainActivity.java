@@ -31,6 +31,7 @@ public class MainActivity extends Activity {
     private final Gamepad gamepad = new Gamepad(volumeHandler);
     private PanelLink link;
     private MicLink mic;
+    private boolean guestBooted;
     private final BluetoothPower bluetooth = new BluetoothPower(this);
     private MotionLink motionLink;
     private AudioLink sound;
@@ -1307,11 +1308,22 @@ public class MainActivity extends Activity {
                 || (macControls != null && (macControls.isBarOpen() || macControls.isBlackedOut()));
         performance.sync(hidden);
     }
+    private void syncMic(boolean focused) {
+        if (!guestBooted) return;
+        if (MicLink.available(this)) {
+            if (mic == null) mic = new MicLink(this);
+            mic.focus(focused);
+        } else if (mic != null) {
+            mic.focus(false);
+            mic = null;
+        }
+    }
+
     @Override
     public void onPictureInPictureModeChanged(boolean small, android.content.res.Configuration config) {
         super.onPictureInPictureModeChanged(small, config);
         // 画中画和窗口焦点回调的顺序因系统而异，缩小时立即停止采集。
-        if (mic != null) mic.focus(!small && resumed && hasWindowFocus());
+        syncMic(!small && resumed && hasWindowFocus());
         bluetooth.focus(resumed && hasWindowFocus() && !small);
         if (panel == null) return;
         if (quickActions != null) quickActions.setActive(resumed && !small);
@@ -1424,7 +1436,7 @@ public class MainActivity extends Activity {
         syncGuestDisplay();
         syncDisplayRefreshRate();
         if (quickActions != null) quickActions.setActive(!isInPictureInPictureMode());
-        if (mic != null) mic.focus(hasWindowFocus() && !isInPictureInPictureMode());
+        syncMic(hasWindowFocus() && !isInPictureInPictureMode());
         if (mac && panel != null) panel.reloadMacPrefs();
         if (mac) requestMetaKeys();
         if (mac && macControls != null) {
@@ -1492,7 +1504,7 @@ public class MainActivity extends Activity {
     public void onWindowFocusChanged(boolean hasFocus) {
         super.onWindowFocusChanged(hasFocus);
         View decor = getWindow().peekDecorView();
-        if (mic != null) mic.focus(resumed && hasFocus && !isInPictureInPictureMode());
+        syncMic(resumed && hasFocus && !isInPictureInPictureMode());
         bluetooth.focus(resumed && hasFocus && !isInPictureInPictureMode());
         if (hasFocus) GuestClipboard.onPanelFocus(this);
         inputFocus(panelHasFocus() && resumed && !isInPictureInPictureMode());
@@ -1593,16 +1605,15 @@ public class MainActivity extends Activity {
                         syncGuestDisplay();
                 });
             }
-            // A reconnect skips GuestFiles.install. Never create input for a running guest.
-            if (MicLink.available(app)) {
-                runOnUiThread(() -> {
-                    // onStop retired this connection, or a quick restart superseded
-                    // this boot thread (same link kept up for a settling lock).
-                    if (!bootCallbackCurrent(startLink, generation)) return;
-                    mic = new MicLink(this);
-                    mic.focus(resumed && hasWindowFocus() && !isInPictureInPictureMode());
-                });
-            }
+            // Sync the host microphone bridge (supports live CoreAudio hot-plug/hot-unplug).
+            MicLink.available(app);
+            runOnUiThread(() -> {
+                // onStop retired this connection, or a quick restart superseded
+                // this boot thread (same link kept up for a settling lock).
+                if (!bootCallbackCurrent(startLink, generation)) return;
+                guestBooted = true;
+                syncMic(resumed && hasWindowFocus() && !isInPictureInPictureMode());
+            });
             BootStats current = Kernel.stats;
             panel.observe(startLink, current, previous != current);
             if (orientationLock != null) orientationLock.onBootObserved(current, previous != current);
@@ -1899,6 +1910,7 @@ public class MainActivity extends Activity {
         }
         unregisterLockReceiver();
         bluetooth.stop();
+        guestBooted = false;
         if (mic != null) { mic.focus(false); mic = null; }
         View decor = getWindow().peekDecorView();
         if (decor != null) decor.removeCallbacks(releaseKeysIfUnfocused);
