@@ -916,9 +916,11 @@ public class MainActivity extends Activity {
                 || isInPictureInPictureMode() || !wantsScreenPin()) return;
         pinAttemptedThisVisit = true;
         if (isScreenPinned()) return;
+        // Android throws IllegalArgumentException where another task is in front, and Samsung's
+        // also where this one may not be pinned (#4565, #4624).
         try {
             startLockTask();
-        } catch (IllegalStateException | SecurityException e) {
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
             android.util.Log.w("iDroid", "auto startLockTask unavailable", e);
         }
     }
@@ -947,7 +949,7 @@ public class MainActivity extends Activity {
         }
         try {
             startLockTask();
-        } catch (IllegalStateException | SecurityException e) {
+        } catch (IllegalArgumentException | IllegalStateException | SecurityException e) {
             android.util.Log.w("iDroid", "startLockTask unavailable", e);
             android.widget.Toast.makeText(this, R.string.nav_pin_unavailable,
                     android.widget.Toast.LENGTH_LONG).show();
