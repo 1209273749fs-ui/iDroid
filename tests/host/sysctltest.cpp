@@ -24,6 +24,10 @@
 
 // Isolate the process lookup while retaining the real reply and copyin/copyout.
 namespace idroid::proc {
+// kern.idroid.packages and kern.idroid.tweaks read these (bsd_sysctl.cpp).
+bool g_packages_enabled = false;
+bool g_tweaks_enabled = false;
+bool safe_mode_active() { return false; }
 static Cred caller{};
 static Info target{};
 static char executable[path::kMax];
