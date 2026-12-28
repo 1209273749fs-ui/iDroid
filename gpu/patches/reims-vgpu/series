@@ -60,3 +60,4 @@ reims-vgpu-map-Display-P3-P3_D65-DCI_P3-YCbCr-IOSurf.patch
 reims-vgpu-map-unknown-YCbCr-matrices-to-BT.601-and-.patch
 Android-a-replaced-window-gives-the-direct-AHB-ring-.patch
 Say-in-the-passes-line-what-memory-allocations-held-.patch
+Say-in-the-passes-line-how-long-the-image-makes-took.patch

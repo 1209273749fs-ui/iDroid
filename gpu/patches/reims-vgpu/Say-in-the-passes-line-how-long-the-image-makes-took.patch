@@ -1,0 +1,65 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 03:56:06 +0000
+Subject: [PATCH] Say in the passes line how long the image makes took
+
+With memory kept for the next image, vkCreateImage is what is left of a
+texture's make.
+
+Upstream-Status: Inappropriate [device diagnosis]
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/reims-vgpu-vulkan/src/rt_platform/device.rs | 10 +++++++---
+ 1 file changed, 7 insertions(+), 3 deletions(-)
+
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
+index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943cdbfef2f 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
+@@ -2530,7 +2530,7 @@ static PASS_LINE_LAST: crate::core::sync::Mutex<Option<(std::time::Instant, [u64
+     crate::core::sync::Mutex::new(None);
+ 
+ /// How many figures the pass line carries ([`pass_figures`]).
+-const PASS_FIGURES: usize = 17;
++const PASS_FIGURES: usize = 19;
+ 
+ /// The figures of `m` the pass line carries, in its order.
+ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+@@ -2552,6 +2552,8 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+         m.texture_allocations.bytes,
+         m.texture_block_allocations.count,
+         m.texture_block_allocations.bytes,
++        m.image_creates.count,
++        m.image_creates.total_nanos,
+     ]
+ }
+ 
+@@ -2559,7 +2561,7 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+ /// then: `reims-vgpu: passes over <s> s: <n> passes, <n> restarts (<n> skipped), <n> in-pass
+ /// barriers, <n> in-place reads, <n> shadow copies (<MiB>), <n> plane copies (<MiB>), <n>
+ /// resolves, GPU <ms> ms; <n> memory allocations made by those who wait, <ms> ms, of them <n> for
+-/// textures (<MiB>) and <n> for texture blocks (<MiB>)`: rt's `vkAllocateMemory` calls on threads
++/// textures (<MiB>) and <n> for texture blocks (<MiB>); <n> images made, <ms> ms`: rt's `vkAllocateMemory` calls on threads
+ /// other than its block-maker's, each of which holds its thread. Each restart (`rendering_interrupts`) stores and loads every attachment
+ /// of its pass over the whole render area; `fetch_restarts_skipped` are those metal2vulkan left
+ /// out before split framebuffer-fetch draws. `passes` is rt's [`rt::Metrics::passes`]: every
+@@ -2582,7 +2584,7 @@ pub fn write_pass_line() {
+         .collect();
+     let mib = |b: u64| b as f64 / 1048576.0;
+     let line = format!(
+-        "reims-vgpu: passes over {:.1} s: {} passes, {} restarts ({} skipped), {} in-pass barriers, {} in-place reads, {} shadow copies ({:.1} MiB), {} plane copies ({:.1} MiB), {} resolves, GPU {:.1} ms; {} memory allocations made by those who wait, {:.1} ms, of them {} for textures ({:.1} MiB) and {} for texture blocks ({:.1} MiB)\n",
++        "reims-vgpu: passes over {:.1} s: {} passes, {} restarts ({} skipped), {} in-pass barriers, {} in-place reads, {} shadow copies ({:.1} MiB), {} plane copies ({:.1} MiB), {} resolves, GPU {:.1} ms; {} memory allocations made by those who wait, {:.1} ms, of them {} for textures ({:.1} MiB) and {} for texture blocks ({:.1} MiB); {} images made, {:.1} ms\n",
+         now.0.duration_since(then).as_secs_f64(),
+         d[0],
+         d[1],
+@@ -2601,6 +2603,8 @@ pub fn write_pass_line() {
+         mib(d[14]),
+         d[15],
+         mib(d[16]),
++        d[17],
++        d[18] as f64 / 1e6,
+     );
+     let _ = std::io::Write::write_all(&mut std::io::stderr(), line.as_bytes());
+ }
