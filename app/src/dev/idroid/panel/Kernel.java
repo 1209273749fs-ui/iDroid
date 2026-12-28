@@ -734,8 +734,8 @@ final class Kernel {
 
     /**
      * Takes a device's system away (tiann/iDroid#1291): its root, with the apps and data on
-     * it, and what is left of a download or an install, so that the device has no firmware
-     * again. The device's settings and logs stay. A system that runs is powered off first.
+     * it, and what is left of a download, an install or a send to it, so that the device has no
+     * firmware again. The device's settings and logs stay. A system that runs is powered off first.
      * All of it is moved aside under boot's lock, so a boot asked for meanwhile finds no
      * firmware; finishDeleting then frees the storage. Returns whether all of it moved. Run
      * between the IPA worker's tasks (Installer.between), which leave a deleted system alone.
@@ -757,7 +757,8 @@ final class Kernel {
         GuestFiles.cancelAppCryptexBackfill(new File(home, "root"));
         trash.mkdirs();
         boolean moved = true;
-        for (String name : new String[] {"root", "root.new", "firmware", "pending-shares", "mac-apps.new"}) {
+        for (String name : new String[] {"root", "root.new", "firmware", "pending-shares", SendActivity.PARTS,
+                "mac-apps.new"}) {
             if (d != Device.MAC && name.equals("mac-apps.new")) continue;
             File f = new File(home, name);
             if (!f.exists()) continue;
