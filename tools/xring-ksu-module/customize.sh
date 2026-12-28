@@ -2,8 +2,13 @@
 # iDroid XRING O3 Boost - KernelSU installer (supports both permanent & temporary root)
 
 ui_print "============================================="
-ui_print "  iDroid 玄戒 O3 独享模式 (小米 18 Fold) v1.0"
+ui_print "  iDroid 玄戒 O3 独享模式 (小米 18 Fold) v1.2"
 ui_print "============================================="
+
+# KernelSU makes the module live with no reboot, which would end a temporary root
+# (userspace/ksud/src/hot_install.rs); one that does not know these leaves it for the next boot.
+MODULE_HOT_INSTALL_REQUEST=true
+MODULE_HOT_RUN_SCRIPT=service.sh
 
 set_perm_recursive "$MODPATH" 0 0 0755 0644
 set_perm "$MODPATH/service.sh" 0 0 0755

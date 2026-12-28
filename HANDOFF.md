@@ -206,7 +206,7 @@
   - **开机左半屏小组件空白**：反汇编推断，`setVisiblePageSlots` 后没有人调用 `updateAppearanceStateForPageViewControllers:`，小组件页要到下一次滑动才收到“已出现”。v57 照苹果旋转后的做法补上。**原因来自代码推断，没有真机日志直接证明**，`尚未验证`。若 v57 仍空白，下一步查小组件宿主与 `chronod`（它每次开机都会 brk 一次，v53–v56 都有，v53 之前未查）。
   - **v57 判读**：和 v56 比两段的帧数、最长一帧，以及 `backboardd` 的 CPU 和功耗。帧数降了就撤掉空转改动（前提是不拿帧率换功耗）。预期省电有限：同时盯着的线程估计平均不到两个，因此省下的上限约为总 CPU 开销的一成以内。
 - **计划：专用辅助模块（用户 2026-12-28 提出，尚未写）**：等 iOS 流畅且低功耗后，用户打算关掉现有的美化模块，换成 iDroid 专用的，并腾出内存。
-  - **基础已有**：手机上在跑 `idroid-boostd`。做法是扩充它，不另起一个；仍按脚本部署，**不发布 KernelSU 模块 ZIP**（规则和失败记录第 4 条）。
+  - **基础已有**：手机上在跑 `idroid-boostd`。做法是扩充它，不另起一个；**可以做成 KernelSU 模块 ZIP**：用户指出别的模块包都能刷，旧禁令的依据有误，已解除（失败记录第 4 条）。
   - **顺序**：先由 v81 确认流畅度，再一次只读记录“美化模块全开”与“全关”两种状态的内存和处理器占用，最后才写功能。不要先许诺能省多少。
   - **边界不变**：不锁频、不关温控、不用 `uclamp.min`、运行期不 `drop_caches`，改动退出即还原、重启即失效。
 - **v81：iOS 作为默认桌面（第一步已写，真机 `尚未验证`）**：过程见 [开发日志 5.68](./DEVELOPMENT_LOG.md)。
@@ -527,7 +527,7 @@
 
 ## 5. 开发、测试与 CI 铁律（接手 AI 必读）
 
-1. **禁止重复踩坑**：任何优化前先读 [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)（禁 PanVK、禁运行期 `drop_caches`、禁 `uclamp.min`/锁频/关温控、禁发 KSU ZIP、禁篡改 `soc-generation="H10"`、禁把 `COLOR_ATTACHMENT` 放到线性主机导入内存、禁单独修改 `identity.go` `panels2`、禁对 Duo 蓝牙未知厂商指令盲回 `status=0` 0 字节、禁再启用 Duo `2x` 降分辨率）。
+1. **禁止重复踩坑**：任何优化前先读 [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)（禁 PanVK、禁运行期 `drop_caches`、禁 `uclamp.min`/锁频/关温控、禁篡改 `soc-generation="H10"`、禁把 `COLOR_ATTACHMENT` 放到线性主机导入内存、禁单独修改 `identity.go` `panels2`、禁对 Duo 蓝牙未知厂商指令盲回 `status=0` 0 字节、禁再启用 Duo `2x` 降分辨率）。
 2. **GPU 补丁导出铁律**：改 `/tmp/gpu-src/metal2vulkan` 或 `reims-vgpu` 后，**必须**用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh save <repo>` 导出补丁，并用 `IDROID_GPU_SRC=/tmp/gpu-src scripts/gpu-sources.sh <repo>` 确认输出 `matches`，**严禁**手工 `git format-patch`。
 3. **Go 单元测试**：在 `tools/fwprep` 目录下必须运行 `./with-apfs.sh test ...`（直接 `go test` 会缺 `apfs.Xattr`）。
 4. **真机 Termux 诊断脚本铁律**：
