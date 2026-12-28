@@ -471,11 +471,6 @@ log line tells its mean. Check
 presentation intervals and power use at the same refresh rate. Android
 chooses how to respond to the hints, which can increase power consumption.
 
-`--slide-hint` (on for iPhone Duo) also tells the guest's session SpringBoard's own CPU time, and,
-while frames follow one another, tries a target of three eighths of the refresh in alternate
-seconds. After 1000 measured frames of each it keeps the closer target only where the main
-thread's mean CPU time a frame fell by 5% or more; the `slide hint:` line says which.
-
 Without that variable, `gpu-host` still times one command buffer in 16 and writes only a
 `m2v-costs` line of the most costly kinds of pass each five seconds, and an `m2v-shadows` line
 where copies into shadows passed 256 MiB; `M2V_TRACE_PASSES=0` turns the timing off.

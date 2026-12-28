@@ -1229,6 +1229,11 @@ func jobCmd(args []string) (result error) {
 	if isDuo(*root) && phoneRoot(*root) {
 		restored["com.apple.itunescloudd"] = true
 		restored["com.apple.amsengagementd"] = true
+		if err := scaleDuoPageBlur(*root); err != nil {
+			fmt.Fprintf(os.Stderr, "fwprep: the App Library's blur stays at full size: %v\n", err)
+		} else {
+			fmt.Println("fwprep: the App Library's blur is taken at a quarter of the screen's size")
+		}
 	}
 	// CarPlay and WatchConnectivity share the package restoration path so
 	// the job cache and disabled.plist agree without editing the saved .orig.
