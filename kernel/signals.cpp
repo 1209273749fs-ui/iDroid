@@ -570,6 +570,94 @@ bool deliver_guest_signal_frame(ThreadHost* th, ucontext_t* uc, int dsig, const 
   return true;
 }
 
+// arm_thread_state64's __opaque_flags (mach/arm/_structs.h): NO_PTRAUTH, plain pointers, with
+// KERNEL_SIGNED_PC and KERNEL_SIGNED_LR, which XNU sets for an arm64e thread to say that they are
+// as the kernel gave them. JavaScriptCore takes no program counter from a state without the former.
+constexpr uint32_t kThreadStateFlags = 0x1 | 0x4 | 0x8;
+
+uint64_t strip_pac(uint64_t p) {
+  register uint64_t lr asm("x30") = p;
+  asm("hint #7" : "+r"(lr));  // xpaclri: nothing where the processor has no pointer authentication
+  return lr;
+}
+
+inline void call_enter(ThreadHost* th, ucontext_t* uc);
+inline void call_stop(ThreadHost* th, ucontext_t* uc);
+inline void call_leave(ThreadHost* th, ucontext_t* uc);
+
+// Offers a fault of guest code to the Mach exception handlers (JavaScriptCore's WebAssembly traps
+// have one). True: one handled it, and the thread goes on with the state it replied. The thread
+// waits for the handler as in a system call: it comes from guest code, so it holds none of the
+// kernel's locks, and it can be suspended, looked at and ended.
+bool deliver_guest_exception(ThreadHost* th, int sig, const siginfo_t* si, ucontext_t* uc) {
+  auto& m = uc->uc_mcontext;
+  uint32_t type = 0;
+  int64_t code[2] = {1, static_cast<int64_t>(reinterpret_cast<uint64_t>(si->si_addr))};
+  auto insn = [&] {
+    uint32_t word = 0;
+    read_guest(m.pc, &word, sizeof word);
+    return static_cast<int64_t>(word);
+  };
+  switch (sig) {
+    case SIGSEGV: type = 1; break;  // EXC_BAD_ACCESS: KERN_INVALID_ADDRESS
+    case SIGBUS:                    // KERN_PROTECTION_FAILURE, or EXC_ARM_DA_ALIGN
+      type = 1;
+      code[0] = si->si_code == BUS_ADRALN ? 0x101 : 2;
+      break;
+    case SIGILL:  // EXC_BAD_INSTRUCTION: EXC_ARM_UNDEFINED and the instruction
+      type = 2;
+      code[1] = insn();
+      break;
+    case SIGFPE:  // EXC_ARITHMETIC: EXC_ARM_FP_* and the instruction
+      type = 3;
+      code[0] = si->si_code == FPE_FLTINV   ? 1
+                : si->si_code == FPE_FLTDIV ? 2
+                : si->si_code == FPE_FLTOVF ? 3
+                : si->si_code == FPE_FLTUND ? 4
+                : si->si_code == FPE_FLTRES ? 5
+                                            : 0;
+      code[1] = insn();
+      break;
+    case SIGTRAP:  // EXC_BREAKPOINT: EXC_ARM_BREAKPOINT
+      type = 6;
+      code[1] = static_cast<int64_t>(m.pc);
+      break;
+    default: return false;
+  }
+  const uint64_t key = __atomic_load_n(&th->thread_port_key, __ATOMIC_ACQUIRE);
+  if (!ipc::exception_has_handler(key, type)) return false;
+
+  DarwinThreadState64 ss{};
+  static_assert(sizeof ss == 4 * ipc::kThreadState64Words);
+  for (int i = 0; i < 29; ++i) ss.x[i] = m.regs[i];
+  ss.fp = m.regs[29];
+  ss.lr = m.regs[30];
+  ss.sp = m.sp;
+  ss.pc = m.pc;
+  ss.cpsr = static_cast<uint32_t>(m.pstate);
+  ss.pad = kThreadStateFlags;
+  uint32_t words[ipc::kThreadState64Words];
+  memcpy(words, &ss, sizeof ss);
+  call_enter(th, uc);
+  const bool handled = ipc::exception_raise(key, static_cast<uint64_t>(th->host_tid), type, code, words);
+  proc::stay_if_ending();  // another thread's exit took the reply port: this fault does not count
+  if (handled) {
+    memcpy(&ss, words, sizeof ss);
+    for (int i = 0; i < 29; ++i) m.regs[i] = ss.x[i];
+    m.regs[29] = ss.fp;
+    m.regs[30] = ss.lr;
+    m.sp = ss.sp;
+    m.pc = strip_pac(ss.pc);  // JavaScriptCore signs the one it sets
+    m.pstate = (m.pstate & ~0xf0000000ull) | (ss.cpsr & 0xf0000000u);
+    call_leave(th, uc);  // with the signals that came meanwhile
+    apply_darwin_mask_to_sigset(th->guest_sigmask, &uc->uc_sigmask);
+  } else {
+    call_stop(th, uc);  // the fault's own signal is next; the others wait for a system call
+  }
+  end_if_terminating();
+  return handled;
+}
+
 // A fault of guest code that the program catches (a JVM's implicit null checks, safepoint
 // polls and stack banging; a handler that reports a crash): a frame for its handler, which may
 // go on elsewhere by changing the context it is given. Blocked, ignored or not caught, the
@@ -594,6 +682,9 @@ bool deliver_guest_fault(int sig, siginfo_t* si, ucontext_t* uc) {
   if (!is_fault_darwin_sig(dsig)) return false;
   ThreadHost* th = current_thread();
   if (!th) th = g_tls_th;
+  // The Mach handlers come first, whatever the signal's mask and action are. A signal that was
+  // sent is no exception.
+  if (th && !sent && deliver_guest_exception(th, sig, si, uc)) return true;
   if (!th || (th->guest_sigmask & (1u << (dsig - 1)))) return false;
   GuestSigAction act{};
   {
@@ -677,10 +768,14 @@ inline void call_enter(ThreadHost* th, ucontext_t* uc) {
   __atomic_store_n(&th->call_state, 1, __ATOMIC_SEQ_CST);
 }
 
-inline void call_leave(ThreadHost* th, ucontext_t* uc) {
+inline void call_stop(ThreadHost* th, ucontext_t* uc) {
   int32_t was = __atomic_exchange_n(&th->call_state, 0, __ATOMIC_SEQ_CST);
   if (__builtin_expect(was == 2 || load(&th->suspend_count) > 0 || task_held(), 0)) park(th, uc);
   th->in_call = nullptr;
+}
+
+inline void call_leave(ThreadHost* th, ucontext_t* uc) {
+  call_stop(th, uc);
   // Fast path after the SEQ_CST exchange above: skip atomic RMWs and signal delivery when
   // no pending signal, autoreap state, or syscall restart/sigsuspend restore is active.
   const uint32_t work =
@@ -1008,14 +1103,14 @@ int thread_get_state_port(uint32_t port, uint32_t flavor, uint32_t* out, uint32_
       *written = kNeonWords;
       return 0;
     }
-    // arm_thread_state64: x0..x28, fp, lr, sp, pc, cpsr, flags (NO_PTRAUTH: plain pointers)
+    // arm_thread_state64: x0..x28, fp, lr, sp, pc, cpsr, flags
     uint64_t st[34];
     for (int i = 0; i < 29; ++i) st[i] = m.regs[i];
     st[29] = m.regs[29];
     st[30] = m.regs[30];
     st[31] = m.sp;
     st[32] = m.pc;
-    uint32_t tail[2] = {static_cast<uint32_t>(m.pstate), 1};
+    uint32_t tail[2] = {static_cast<uint32_t>(m.pstate), kThreadStateFlags};
     memcpy(&st[33], tail, 8);
     if (head) {
       out[0] = 6;  // ARM_THREAD_STATE64

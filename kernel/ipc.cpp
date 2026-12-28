@@ -27,6 +27,7 @@
 #include "shm.h"
 #include "threads.h"
 #include "vm.h"
+#include "gen/mig_names.inc"
 
 namespace idroid::kcdata {
 void port_gone(uint64_t slot) __attribute__((weak));
@@ -3057,6 +3058,202 @@ int exception_ports_swap(ExcTarget target, uint64_t target_id, int32_t expected_
   collect_exc(table, mask, out);
   apply_exc(table, mask, new_id, new_key, behavior, flavor);
   return 0;
+}
+
+namespace {
+
+ExcAction* exc_table(int level, uint64_t thread_key) {
+  if (level == 1) return g->tasks[g_task].exc;
+  if (level == 2) return g->host_exc;
+  const uint32_t tid = port_for_key(thread_key);
+  return tid ? g->ports[tid].exc_ports : nullptr;
+}
+
+constexpr uint32_t kArmThreadState = 1, kArmThreadState64 = 6;
+
+// The request a handler set with `act` gets (mach/exc.defs, mach/mach_exc.defs), its reply port
+// left to the caller; null for a behavior or a state flavor that is not known here.
+Msg* exc_request(const ExcAction& act, uint32_t dest, uint32_t tid, uint64_t thread_id, uint32_t type,
+                 const int64_t code[2], const uint32_t* state) {
+  const uint32_t base = static_cast<uint32_t>(act.behavior) & ~kMachExcMask;
+  const bool with_state = base == kExcBehState || base == kExcBehStateIdentity ||
+                          base == kExcBehStateIdentityProtected;
+  const bool with_ports = base == kExcBehDefault || base == kExcBehStateIdentity;
+  const bool with_token = base == kExcBehIdentityProtected || base == kExcBehStateIdentityProtected;
+  // The protected requests exist with 64-bit codes only. XNU takes EXCEPTION_STATE_IDENTITY_PROTECTED
+  // without MACH_EXCEPTION_CODES all the same (and panics when it comes to send it).
+  const bool codes64 = with_token || (static_cast<uint32_t>(act.behavior) & kMachExcCodes);
+  const uint32_t flavor = static_cast<uint32_t>(act.flavor);
+  if (!with_state && !with_ports && !with_token) return nullptr;
+  if (with_state && flavor != kArmThreadState && flavor != kArmThreadState64) return nullptr;
+
+  uint32_t body[2 + 2 + 2 + 4 + 2 + 2 + kThreadState64Words] = {0, 1 /*NDR*/};
+  uint32_t n = 2;
+  auto put = [&](const void* p, uint32_t words) {
+    memcpy(body + n, p, words * 4);
+    n += words;
+  };
+  auto put32 = [&](uint32_t v) { body[n++] = v; };
+  if (with_token) put(&thread_id, 2);
+  put32(type);
+  put32(2);  // codeCnt
+  for (int i = 0; i < 2; ++i) {
+    if (codes64) put(&code[i], 2);
+    else put32(static_cast<uint32_t>(code[i]));
+  }
+  if (with_state) {
+    put32(flavor);
+    if (flavor == kArmThreadState) {  // arm_unified_thread_state: its own flavor and count first
+      put32(2 + kThreadState64Words);
+      put32(kArmThreadState64);
+    }
+    put32(kThreadState64Words);
+    put(state, kThreadState64Words);
+  }
+
+  Msg* m = shm::make<Msg>();
+  switch (base) {
+    case kExcBehDefault: m->id = codes64 ? gen::MIG_mach_exception_raise : gen::MIG_exception_raise; break;
+    case kExcBehState:
+      m->id = codes64 ? gen::MIG_mach_exception_raise_state : gen::MIG_exception_raise_state;
+      break;
+    case kExcBehStateIdentity:
+      m->id = codes64 ? gen::MIG_mach_exception_raise_state_identity : gen::MIG_exception_raise_state_identity;
+      break;
+    case kExcBehIdentityProtected: m->id = gen::MIG_mach_exception_raise_identity_protected; break;
+    default: m->id = gen::MIG_mach_exception_raise_state_identity_protected; break;
+  }
+  m->from_kernel = true;
+  m->dest_right = R_SEND;
+  g->ports[dest].srights++;
+  m->dest_send_port = dest;
+  m->dest_send_gen = g->ports[dest].gen;
+  m->init_body(n * 4);
+  memcpy(m->body, body, n * 4);
+  if (with_ports || with_token) {
+    // The thread and its task, or a token that names the task and gives no control of it.
+    uint32_t ids[2] = {tid, g->tasks[g_task].task_port};
+    uint32_t count = 2;
+    if (with_token) {
+      ids[0] = try_alloc_port(Kind::kKobj);
+      count = 1;
+      if (ids[0]) {
+        Port& tp = g->ports[ids[0]];
+        tp.kobj = mig::Kobj::kTaskIdentityToken;
+        tp.kobj_data = static_cast<uint64_t>(g->tasks[g_task].pid) << 32 | static_cast<uint32_t>(g_task);
+      }
+    }
+    m->complex = true;
+    m->ndesc = count;
+    m->descs = shm::make<Desc>(count);
+    for (uint32_t i = 0; i < count; ++i) {
+      if (!ids[i]) continue;
+      g->ports[ids[i]].srights++;
+      m->descs[i].right = R_SEND;
+      m->descs[i].port = ids[i];
+      m->descs[i].port_gen = g->ports[ids[i]].gen;
+    }
+  }
+  return m;
+}
+
+// Whether `m`, what came to the reply port of request `id`, says the exception is handled;
+// `state` becomes the state it carries.
+bool exc_handled(const Msg* m, uint32_t id, bool with_state, uint32_t state[kThreadState64Words]) {
+  uint32_t w[5 + 2 + kThreadState64Words] = {};  // NDR, RetCode, flavor, count, state
+  if (m->id != id + 100 || m->complex || m->body_len < 12) return false;
+  memcpy(w, m->body, m->body_len < sizeof w ? m->body_len : sizeof w);
+  ILOG(kTrap, "  exception %u: the handler answers %d", id, static_cast<int32_t>(w[2]));
+  if (w[2]) return false;  // a RetCode other than KERN_SUCCESS
+  if (!with_state) return true;
+  if (m->body_len < 20) return false;
+  const uint32_t count = w[4];
+  if (count > (m->body_len - 20) / 4) return false;
+  const uint32_t* s = w + 5;
+  // The counts as XNU's machine_thread_set_state wants them. A reply without a state (count 0) has
+  // not handled the exception, whatever its RetCode.
+  if (w[3] == kArmThreadState) {  // the count in its header does not matter, as on XNU
+    if (count < 2 + kThreadState64Words || s[0] != kArmThreadState64) return false;
+    s += 2;
+  } else if (w[3] != kArmThreadState64 || count != kThreadState64Words) {
+    return false;
+  }
+  memcpy(state, s, kThreadState64Words * 4);
+  return true;
+}
+
+}  // namespace
+
+bool exception_has_handler(uint64_t thread_key, uint32_t type) {
+  if (!g || g_task < 0 || !type || type >= kExcSlots) return false;
+  IpcHold h;  // a thread's table goes with its port
+  for (int level = 0; level < 3; ++level) {
+    const ExcAction* table = exc_table(level, thread_key);
+    if (table && table[type].port_key) return true;
+  }
+  return false;
+}
+
+bool exception_raise(uint64_t thread_key, uint64_t thread_id, uint32_t type, const int64_t code[2],
+                     uint32_t state[kThreadState64Words]) {
+  if (!type || type >= kExcSlots) return false;
+  for (int level = 0; level < 3; ++level) {
+    // The reply comes to a port of the kernel's: no task has a name for its receive right. It is
+    // the task's, so that it ends with it; and a reply that can no longer come (the handler dies,
+    // or destroys the request) arrives as the send-once right's notification.
+    uint32_t reply = 0, gen = 0, id = 0;
+    bool with_state = false;
+    {
+      IpcHold h;
+      const ExcAction* table = exc_table(level, thread_key);
+      if (!table) continue;
+      const ExcAction act = table[type];
+      const uint32_t dest = act.port_key ? port_for_key(act.port_key) : 0;
+      // Nobody receives from a kernel object's port: the kernel would answer with an error.
+      if (!dest || g->ports[dest].kind == Kind::kKobj) continue;
+      Msg* m = exc_request(act, dest, port_for_key(thread_key), thread_id, type, code, state);
+      if (!m) {
+        ILOG(kMissing, "ikernel: exception %u: behavior %#x flavor %d not known", type,
+             static_cast<uint32_t>(act.behavior), act.flavor);
+        continue;
+      }
+      reply = try_alloc_port(Kind::kNormal);
+      if (!reply) {
+        destroy_msg(m);
+        continue;
+      }
+      owner_link(g_task, reply);
+      m->reply.port = reply;
+      m->reply.gen = gen = g->ports[reply].gen;
+      m->reply_right = R_SEND_ONCE;
+      id = m->id;
+      const uint32_t base = static_cast<uint32_t>(act.behavior) & ~kMachExcMask;
+      with_state = base != kExcBehDefault && base != kExcBehIdentityProtected;
+      enqueue(dest, m);
+    }
+    Port& rp = g->ports[reply];
+    while (true) {
+      uint32_t seq = 0;
+      {
+        IpcHold h;
+        // The task is gone (another thread's exit), and its ports: the place may be anybody's.
+        if (!port_alive(reply, gen)) return false;
+        const Msg* m = rp.head;
+        const bool ending = thread_ending();
+        if (m || ending) {
+          const bool handled = m && !ending && exc_handled(m, id, with_state, state);
+          kill_port(reply);  // and the message in it
+          if (handled || ending) return handled;
+          break;
+        }
+        seq = rp.seq.load(std::memory_order_relaxed);
+        rp.waiters.fetch_add(1, std::memory_order_relaxed);
+      }
+      shm::wait(&rp.seq, seq, -1);
+      rp.waiters.fetch_sub(1, std::memory_order_relaxed);
+    }
+  }
+  return false;
 }
 
 bool has_corpse_backtrace_handler() {

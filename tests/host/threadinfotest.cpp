@@ -1739,6 +1739,7 @@ int main() {
     uint64_t got_x0 = 0, got_pc = 0;
     check(thread_get_state_port(PeerState::kPort, 6, st, &st_cnt) == 0 && st_cnt == 68,
           "thread_get_state_port resolves recycled port name by stable key");
+    check(st[67] == 0xd, "thread_get_state_port's pointers are plain and the kernel's (__opaque_flags)");
     memcpy(&got_x0, &st[0], sizeof got_x0);
     memcpy(&got_pc, &st[64], sizeof got_pc);
     check(got_x0 == 0xdeadbeef1234ull && got_pc == 0x180123450ull,
