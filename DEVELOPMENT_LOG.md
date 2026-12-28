@@ -1220,6 +1220,12 @@
 
 - **构建**。788566c4，Run 52358193924 成功。已用发布直链回下载，核对与 v89 包名及证书相同，2301 → 2303，阶段和索引标记存在。原生库只有 ikernel 和 fwprep 变化，GPU 一致。SHA-256 `013d0fc6a4f28de6d0acc815802c945d15461320f8ac93f98bc88dbd0290b3ef`。
 
+### 5.84 v90 真机诊断截图（12 月 29 日，8 张）
+
+- 03:32 和 03:33–03:34 各四张，均显示首次检查，不能做同次启动增量比较。前组四个来源均为服务未收录，jetpackassetd 有互发和 UDP443 尝试。后组有互发、已提示换用 TCP 和 TCP443 收包。各连接合计，不能确认同一请求已重试、资源可用或登录成功。两组均未见近期钥匙串服务信号 11。
+- 后组按 788566c4 的 storeIndex 及 launchdDisabledLabels 核对，itunesstored、appstored、itunescloudd → #103 com.apple.CommCenter，AppStore → #79 com.apple.ap.promotedcontentd。三个来源同属一项任务，接口可能不同。商店仍记录 4099、Anisette -8004、ADI -43004、CryptoTokenKit -3。截图没有商店页面，不能给试验判成败。
+- registry.go 对 drop(tree, "baseband") 的注释预期非蜂窝任务可用，需核实其真实标签、启动条件及 Duo 裁剪路径。不要假定它等于 #103，或假定 #79 推广查询是页面必需项。本轮只做交接，不构建。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
