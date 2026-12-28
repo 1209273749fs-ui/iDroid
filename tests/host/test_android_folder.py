@@ -406,6 +406,7 @@ class AndroidFolderLifecycleTest(unittest.TestCase):
             driver.write_text(DRIVER, encoding="utf-8")
             java_files = [str(p) for p in src.rglob("*.java")]
             java_files.append(str(PANEL / "AndroidFolder.java"))
+            java_files.append(str(PANEL / "FolderStream.java"))
             comp = subprocess.run(
                 ["javac", "--release", "8", "-encoding", "UTF-8", "-d", str(out), *java_files],
                 capture_output=True,
