@@ -112,7 +112,7 @@
 | **v74** | `67eb9aff` | [52200077136](https://github.com/1209273749fs-ui/iDroid/actions/runs/52200077136)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v74/iDroid-v74-67eb9aff.apk)，SHA-256 `fb49e8c9…7b53567c`，回下载核验同签名，2133 → 2137 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 10:14 页面和服务均报 4099，10:15 页面重复。下载未确认 |
 | **v75** | `259e01b9` | [52202240118](https://github.com/1209273749fs-ui/iDroid/actions/runs/52202240118)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v75/iDroid-v75-259e01b9.apk)，SHA-256 `3cf1950c…6a6c14ed`，已回下载核验同签名，2137 → 2140 | 刚收到 App Store 消息的服务短暂延后空闲退出，标注连接目标和原因 | 实测四个来源查找失败，目标未知，登录和下载尚未验证 |
 | **v76** | `5b07a071` | [52204717688](https://github.com/1209273749fs-ui/iDroid/actions/runs/52204717688)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v76/iDroid-v76-5b07a071.apk)，SHA-256 `65757a53…820e18`，签名同 v75，只有 `libikernel.so` 和 `classes.dex` 有功能变化 | 保留 v71–v75 全部账号改动。流畅度：滑动期间桌面主线程只用两个超大核（`--home-prime`），停手 0.8 秒后放开；显示：内屏上下约 4 像素的黑边铺满；日志：滑动时记录三组处理器的当前频率和上限 | **真机（无背夹）**：黑边消失、辅助触控单击双击恢复（v70 的修复）；用户感觉没有更烫，但仍卡。帧数 2↔3 中位 91→95，3↔4 中位 85→92；迟到帧比例 21.7%→20.6%，基本没变 |
-| **v77** | 见发布页 | 构建中 | 滑动时动态提速（安卓官方性能提示接口，不用 root）：`--slide-hint` 把桌面主线程的真实耗时报给系统，连续出帧时把目标从 6.25 ms 收紧到 3.1 ms，停手即恢复；程序自己轮流开关比较，没用就自动关掉。保留 v76 及账号改动 | **`尚未验证`** |
+| **v77** | `53468719` | [52207889219](https://github.com/1209273749fs-ui/iDroid/actions/runs/52207889219)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v77/iDroid-v77-53468719.apk)，SHA-256 `208886f7…274092`，签名同 v76，只有 `libgpuhost.so` 和 `classes.dex` 有功能变化 | 滑动时动态提速（安卓官方性能提示接口，不用 root）：`--slide-hint` 把桌面主线程的真实耗时报给系统，连续出帧时把目标从 6.25 ms 收紧到 3.1 ms，停手即恢复；程序自己轮流开关比较，没用就自动关掉。保留 v76 及账号改动 | **`尚未验证`** |
 
 ---
 
