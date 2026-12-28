@@ -5,6 +5,8 @@ import os
 import plistlib
 import re
 import stat
+import struct
+import sys
 import time
 from collections import Counter
 from pathlib import Path
@@ -193,7 +195,152 @@ def report(data):
     return "，".join(f"{name} {kind}×{n}" for (name, kind), n in events.items()) or "未见匹配记录"
 
 
+# Read only the image directory, load commands and C strings. Do not map
+# multi-GB cache files into Termux or print arbitrary firmware identifiers.
+FRAMEWORKS = set("""
+AppStoreKit AppStoreKitInternal AppStoreDaemon AppStoreFoundation StoreKit StoreKitCore
+AppleMediaServices AppleMediaServicesUI AppleMediaServicesKit AppleMediaServicesInternal
+iTunesStore iTunesCloud iTunesStoreUI StoreServices StoreKitUI JetCore JetEngine
+JetUI JetPack AuthKit Accounts AppleAccount AppleIDAuthSupport CoreADI
+DeviceCheck CryptoTokenKit MobileActivation ApplePushService
+""".split())
+CACHE = "dyld_shared_cache_arm64e_x1"
+
+
+def region(path, offset, size):
+    if not path.resolve().is_relative_to(HOME.resolve()) or not 0 <= size <= 8 << 20:
+        raise ValueError()
+    with os.fdopen(os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
+        st = os.fstat(f.fileno())
+        if not stat.S_ISREG(st.st_mode) or offset < 0 or offset + size > st.st_size:
+            raise ValueError()
+        f.seek(offset)
+        data = f.read(size)
+        if len(data) != size:
+            raise ValueError()
+        return data
+
+
+def cache_index(directory):
+    main = directory / CACHE
+    header = region(main, 0, 512)
+    if not header.startswith(b"dyld_v1"):
+        raise ValueError()
+    off, count = struct.unpack_from("<II", header, 0x1c0)
+    if not count:
+        off, count = struct.unpack_from("<II", header, 24)
+    if not 0 < count <= 65536:
+        raise ValueError()
+    table = region(main, off, count * 32)
+    images = {}
+    # Path offsets are file-relative in the primary cache, even for subimages.
+    file_size = main.stat().st_size
+    page = b""
+    start = -1
+    for addr, pathoff in struct.iter_unpack("<Q16xI4x", table):
+        base = pathoff & ~65535
+        if base != start:
+            start = base
+            page = region(main, base, min(65536 + 1024, file_size - base))
+        name = page[pathoff-base:pathoff-base+1024].partition(b"\0")[0].split(b"/")[-1]
+        if name.isascii() and name.decode() in FRAMEWORKS:
+            images[name.decode()] = addr
+
+    mappings = []
+    for path in sorted(directory.glob(CACHE + "*")):
+        if not re.fullmatch(r"(?:\.[a-zA-Z0-9_-]+)*", path.name[len(CACHE):]) or path.suffix in (".atlas", ".map", ".symbols"):
+            continue
+        head = region(path, 0, 32)
+        if not head.startswith(b"dyld_v1"):
+            continue
+        off, count = struct.unpack_from("<II", head, 16)
+        if count > 128:
+            raise ValueError()
+        for addr, length, pos in struct.iter_unpack("<QQQ8x", region(path, off, count * 32)):
+            mappings.append((addr, length, path, pos))
+
+    def read_vm(at, size):
+        for addr, length, path, pos in mappings:
+            if addr <= at and at + size <= addr + length:
+                return region(path, pos + at - addr, size)
+        raise ValueError()
+
+    return images, read_vm
+
+
+def literals(read, addr):
+    magic, count, size = struct.unpack_from("<I12xII", read(addr, 32))
+    if magic != 0xfeedfacf or size > 1 << 20:
+        raise ValueError()
+    commands = read(addr + 32, size)
+    pos = 0
+    for _ in range(count):
+        cmd, length = struct.unpack_from("<II", commands, pos)
+        if length < 8 or pos + length > size:
+            raise ValueError()
+        if cmd == 0x19 and commands[pos+8:pos+24].rstrip(b"\0") == b"__TEXT":
+            sections, = struct.unpack_from("<I", commands, pos + 64)
+            if 72 + sections * 80 > length:
+                raise ValueError()
+            for i in range(sections):
+                sec = pos + 72 + 80 * i
+                if commands[sec:sec+16].rstrip(b"\0") == b"__cstring":
+                    at, n = struct.unpack_from("<QQ", commands, sec + 32)
+                    return {m[1] for m in re.finditer(
+                        rb"(?:^|\x00)(com\.apple\.[a-zA-Z0-9._-]{2,150})(?=\x00)", read(at, n))}
+        pos += length
+    return None
+
+
+def frameworks():
+    root = HOME / "root"
+    cfg = root / "System/Library/xpc/launchd.plist"
+    live = read_services(cfg)
+    orig = read_services(cfg.with_suffix(".plist.orig"))
+    disabled = plist(root / "private/var/db/com.apple.xpc.launchd/disabled.plist")
+    if not live or not orig or disabled is None:
+        print("服务表不完整，无法对照")
+        return
+    active = {k.encode() for label, keys in live.items() if not disabled.get(label) for k in keys}
+    owners = {}
+    for label, keys in orig.items():
+        short = label.removeprefix("com.apple.")
+        for key in keys:
+            if key.encode() not in active:
+                owners.setdefault(key.encode(), set()).add(short if short in KNOWN else "其他系统任务")
+    directory = root / "private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"
+    images, read = cache_index(directory)
+    checked, skipped, present, absent = [], [], set(), set()
+    for name, addr in sorted(images.items()):
+        try:
+            refs = literals(read, addr)
+        except (ValueError, OSError, struct.error):
+            refs = None
+        if refs is None:
+            skipped.append(name)
+            continue
+        checked.append(name)
+        present.update(refs & active)
+        hits = refs & owners.keys()
+        absent.update(hits)
+        if hits:
+            print(name, "候选", " ".join(sorted(set.union(*(owners[k] for k in hits)))))
+    print("已读", len(checked), "个框架", " ".join(checked))
+    if skipped:
+        print("未读到字符串表", " ".join(skipped))
+    print("引用的接口去重后，配置中存在", len(present), "缺失或禁用", len(absent))
+    print("静态引用无法证明实际调用，也可能漏掉动态拼接的名字。" if checked and present
+          else "对照不足，不能判定是否缺少服务。")
+
+
 def main():
+    if sys.argv[1:] == ["--frameworks"]:
+        print("Duo 商店共享框架检查 · 只读固件配置和框架，不读登录日志")
+        try:
+            frameworks()
+        except (OSError, ValueError, RuntimeError, struct.error):
+            print("共享缓存或配置无法读取，不能判定是否缺少服务。")
+        return
     print("Duo 商店检查 v74 · 只读 · 日志时间为最后写入时间")
     try:
         configs()
