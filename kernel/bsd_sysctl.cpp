@@ -17,6 +17,7 @@
 #include <ctime>
 #include <vector>
 
+#include "amfi.h"
 #include "bluetooth.h"
 #include "cellular.h"
 #include "commpage.h"
@@ -206,7 +207,7 @@ const Entry kEntries[] = {
     {"kern.exclaves_relaxed_requirements", {0}, [] { return i32(1); }},
     {"kern.initproc_spawned", {0}, [] { return i32(1); }},
     {"kern.minimalboot", {0}, [] { return i32(0); }},
-    {"kern.bootargs", {0}, [] { return str(strcmp(identity::get().board, "V68AP") == 0 ? "display-support=3" : ""); }},
+    {"kern.bootargs", {0}, [] { return str(strcmp(identity::get().board, "V68AP") == 0 ? "display-support=3" : identity::get().boot_args); }},
     {"kern.osbuildconfig", {0}, [] { return str("user"); }},
     {"kern.dyld_flags", {0}, [] { return i64(0); }},
     {"hw.osenvironment", {0}, [] { return str(""); }},
@@ -292,8 +293,12 @@ const Entry kEntries[] = {
     {"machdep.wake_abstime", {0}, [] { return i64(0); }},
     {"machdep.wake_conttime", {0}, [] { return i64(0); }},
     {"security.mac.amfi.developer_mode_status", {0}, [] { return i32(1); }},
+    {"security.codesigning.monitor", {0}, [] { return i32(amfi::boot_monitor(identity::ios()).type); }},
+    {"security.codesigning.config", {0}, [] { return i32(amfi::boot_monitor(identity::ios()).config); }},
+    {"security.codesigning.security_boot_mode_complete", {0}, [] { return i32(amfi::boot_mode_complete() ? 1 : 0); }},
     // The package tree survives turning the package manager off. Only the boot option authorizes its service.
     {"kern.idroid.packages", {0}, [] { return i32(proc::g_packages_enabled); }},
+    {"kern.idroid.tweaks", {0}, [] { return i32(proc::g_tweaks_enabled && !proc::safe_mode_active()); }},
     {"kern.idroid.bluetooth", {0}, [] { return i32(bluetooth::socket_path != nullptr); }},
     {"security.mac.sandbox.sentinel", {0}, [] { return str(".sb-00000000"); }},
 };
@@ -309,6 +314,33 @@ const Entry* by_name(const char* n, size_t len) {
   for (const auto& e : kEntries)
     if (strlen(e.name) == len && memcmp(e.name, n, len) == 0)
       return entry_visible(e) ? &e : nullptr;
+  return nullptr;
+}
+
+// The names of variables that take an argument after their OID (a pid, a user, ...), which
+// sysctl answers by number: they have no value of their own for kEntries. A caller looks the
+// name up once and appends the argument, as Go's unix.SysctlKinfoProc("kern.proc.pid", pid)
+// does. The names and numbers are those a Mac's sysctlnametomib gives (tests/abi/procnames.c).
+struct ArgName {
+  const char* name;
+  int oid[3];
+  unsigned count;
+};
+constexpr ArgName kArgNames[] = {
+    {"kern.proc", {1, 14}, 2},
+    {"kern.proc.all", {1, 14, 0}, 3},
+    {"kern.proc.pid", {1, 14, 1}, 3},
+    {"kern.proc.pgrp", {1, 14, 2}, 3},
+    {"kern.proc.tty", {1, 14, 4}, 3},
+    {"kern.proc.uid", {1, 14, 5}, 3},
+    {"kern.proc.ruid", {1, 14, 6}, 3},
+    {"kern.proc.lcid", {1, 14, 7}, 3},
+    {"kern.procargs2", {1, 49}, 2},
+};
+
+const ArgName* arg_name(const char* n, size_t len) {
+  for (const auto& e : kArgNames)
+    if (strlen(e.name) == len && memcmp(e.name, n, len) == 0) return &e;
   return nullptr;
 }
 
@@ -385,12 +417,14 @@ constexpr int kDynBase = 0x2000;  // OIDs {kDynBase + index} for these
 constexpr char kIfCountName[] = "net.link.generic.system.ifcount";
 constexpr int kIfCountOid[] = {4, 18, 0, 1, 1};  // Darwin net/if_mib.h
 constexpr int kLocationDemandOid = 0x1ff7;  // net.idroid.location.demand (bypassing g_dyn)
+constexpr int kCellularOid = 0x1ff8;      // net.idroid.cellular (bypassing g_dyn)
 constexpr int kLocationWaitOid = 0x1ff9;  // net.idroid.location.wait (futex wait, bypassing g_dyn)
 constexpr int kLocationOid = 0x1ffd;      // net.idroid.location (bypassing g_dyn)
 constexpr int kResolve4Oid = 0x1fff;  // net.idroid.resolve4 (bypassing g_dyn)
 constexpr int kProcCpuType = 0x1ffe;  // sysctl.proc_cputype, optionally followed by a guest PID
 constexpr int kGradeCpuType = 0x1ffc;
 constexpr char kGradeCpuTypeName[] = "kern.grade_cputype";
+constexpr char kCellularName[] = "net.idroid.cellular";
 constexpr char kProcCpuTypeName[] = "sysctl.proc_cputype";
 constexpr char kResolve4Name[] = "net.idroid.resolve4";
 
@@ -407,6 +441,20 @@ constexpr int kDns4Oid = 0x1ffa;  // net.idroid.dns4 (bypassing g_dyn)
 constexpr char kDns4Name[] = "net.idroid.dns4";
 constexpr char kMotionName[] = "net.idroid.motion";
 constexpr int kMotionOid = 0x1ffb;
+
+// The OIDs answered here before g_dyn: each its own, or the first in sysctl()'s order answers the
+// others' too (net.idroid.dns4's took kern.grade_cputype's, and apps on an arm64e_x1 firmware all
+// "needed to be updated").
+constexpr bool distinct_oids() {
+  constexpr int oids[] = {kCellularOid, kLocationDemandOid, kLocationWaitOid, kLocationOid,
+                          kResolve4Oid, kProcCpuType,       kGradeCpuType,    kDns4Oid,
+                          kMotionOid};
+  for (size_t i = 0; i < sizeof(oids) / sizeof(oids[0]); ++i)
+    for (size_t j = i + 1; j < sizeof(oids) / sizeof(oids[0]); ++j)
+      if (oids[i] == oids[j]) return false;
+  return true;
+}
+static_assert(distinct_oids(), "two of iDroid's sysctl OIDs are the same");
 
 // One foreground sample, shared by the motion and heading callbacks in the app.
 Sys motion_value(const uint64_t* a) {
@@ -434,9 +482,6 @@ Sys motion_value(const uint64_t* a) {
   if (!ok) return Sys::fail(d::EAGAIN_);
   return copy_out(a[2], sample, sizeof sample) ? Sys::ok() : Sys::fail(d::EFAULT_);
 }
-
-constexpr char kCellularName[] = "net.idroid.cellular";
-constexpr int kCellularOid = 0x1ff8;
 
 // net.idroid.cellular: the phone's SIM cards (kernel/cellular.h) for guest/cellular, on an
 // iPhone and for root only. The new value is the number of the report the caller has (u32,
@@ -890,6 +935,7 @@ Sys sysctl(Ctx& c, const uint64_t* a) {
       int oid = kLocationDemandOid;
       return reply_oid(&oid, sizeof oid);
     }
+    if (const ArgName* v = arg_name(nm, nl)) return reply_oid(v->oid, v->count * sizeof(int));
     const Entry* e = by_name(nm, nl);
     ILOG(kTrap, "  name2oid %.*s", static_cast<int>(nl), nm);
     if (!e && nl < sizeof g_dyn[0].name) {

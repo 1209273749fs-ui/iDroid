@@ -10,7 +10,7 @@ Subject: [PATCH] Skip Keep::Restore on aarch64 Android ARM Mali linear host
  2 files changed, 60 insertions(+), 24 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 6f7abe82f705ced9dc861bc3025623f8174fe843..7d9d43e967bf72ce614480073ed8b45ed58c46f5 100644
+index 5ff6f1f520e69b799577d16628b605a5145efa80..884b872068851fd78265ad2292b9125f6f84203c 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -289,6 +289,12 @@ pub(crate) struct Core {
@@ -26,7 +26,7 @@ index 6f7abe82f705ced9dc861bc3025623f8174fe843..7d9d43e967bf72ce614480073ed8b45e
      unified_memory: bool,
      /// Whether a command buffer binds sets 1 and 2 again before a draw or a dispatch recorded
      /// after one of their elements was written (`Arrays::writes`): on Qualcomm's driver
-@@ -1601,6 +1607,10 @@ impl Device {
+@@ -1602,6 +1608,10 @@ impl Device {
              device_local,
              lazily_allocated,
              disjoint_image_memory,
@@ -38,7 +38,7 @@ index 6f7abe82f705ced9dc861bc3025623f8174fe843..7d9d43e967bf72ce614480073ed8b45e
              rebinds_arrays,
              adreno_drain_compute_bda,
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 7aa79cf8139843d1c01edc6e2b9785bfa73944b9..b7fd163251b0164e8c83a05a3beb8a468d100a89 100644
+index 404e364d0006e0fd1e6f046ac16b23d99c1c0af7..354f2ad27a9276b79517626f82bbe44320c83b66 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
 @@ -1564,6 +1564,12 @@ enum Keep {
@@ -127,7 +127,7 @@ index 7aa79cf8139843d1c01edc6e2b9785bfa73944b9..b7fd163251b0164e8c83a05a3beb8a46
              };
              // Over host memory's import, which has no other side to acquire from, the move out of
              // the undefined layout "may" discard the bytes (Vulkan 1.4, section 7.1.1): it comes
-@@ -3389,6 +3412,9 @@ impl Device {
+@@ -3423,6 +3446,9 @@ impl Device {
              offset,
              size: span.unwrap_or(bytes),
              keep: match (laid, &named) {

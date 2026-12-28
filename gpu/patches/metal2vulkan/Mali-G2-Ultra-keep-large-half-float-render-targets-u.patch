@@ -14,7 +14,7 @@ samples 0.43 and 0.82. The image is as large either way, and so is the picture.
  2 files changed, 71 insertions(+), 5 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c5132387c91 100644
+index eac2c6046277b593285f09432aa3e587ac713a1f..512cb5560e36b70703f610b2f9d0c9b265326270 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -393,6 +393,9 @@ pub(crate) struct Core {
@@ -27,7 +27,7 @@ index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c51
      /// `DriverBug::DeclaredSharedHeapCoherence` applies to this device's driver: keep full cache
      /// maintenance for runtime-allocated Shared heaps declared via `use_heap`.
      pub(crate) keep_declared_shared_heap_coherence: bool,
-@@ -1197,7 +1200,11 @@ impl Device {
+@@ -1198,7 +1201,11 @@ impl Device {
          let mut image_compression_control =
              vk::PhysicalDeviceImageCompressionControlFeaturesEXT::default();
          let mut avoid_optimal_color_afbc_via_ext = false;
@@ -40,7 +40,7 @@ index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c51
              && listed.iter().any(|ext| {
                  ext.extension_name_as_c_str().ok()
                      == Some(ash::ext::image_compression_control::NAME)
-@@ -1211,15 +1218,16 @@ impl Device {
+@@ -1212,15 +1219,16 @@ impl Device {
              unsafe { vk_instance.get_physical_device_features2(raw, &mut queried_features) };
              if queried.image_compression_control == vk::TRUE {
                  image_compression_control.image_compression_control = vk::TRUE;
@@ -60,7 +60,7 @@ index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c51
              && !extensions
                  .iter()
                  .any(|name| name.as_c_str() == ash::ext::image_compression_control::NAME)
-@@ -1589,6 +1597,7 @@ impl Device {
+@@ -1590,6 +1598,7 @@ impl Device {
                  .contains(&DriverBug::MultisampleStencilCopy),
              avoid_optimal_color_afbc,
              avoid_optimal_color_afbc_via_ext,
@@ -68,7 +68,7 @@ index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c51
              keep_declared_shared_heap_coherence: capabilities
                  .driver_bugs
                  .contains(&floor::DriverBug::DeclaredSharedHeapCoherence),
-@@ -3216,3 +3225,18 @@ impl Drop for Core {
+@@ -3219,3 +3228,18 @@ impl Drop for Core {
          self.counters.fall_by(Gauge::RingBlocks, ring_blocks as u64);
      }
  }
@@ -88,10 +88,10 @@ index 915bfbc9795b0eb15e0ac984d9deff1acaaf339d..02603385534fb9233479fafd78689c51
 +    assert!(!plain_halves(None));
 +}
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index bee930ee11b4e94eeede600127158392f7a6f355..8f95c5f754ef6a022b3fa7668f672c292dd255f6 100644
+index e71a3bed8b0863fd3b42f724105818f3ba3ebcfa..44b1a051e0a75259ca1e6bc36ca753a2cf048699 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -7478,6 +7478,42 @@ fn heap_place(
+@@ -7524,6 +7524,42 @@ fn heap_place(
      }
  }
  
@@ -134,7 +134,7 @@ index bee930ee11b4e94eeede600127158392f7a6f355..8f95c5f754ef6a022b3fa7668f672c29
  /// What [`make`] has made so far.
  #[derive(Default)]
  struct Made {
-@@ -7503,7 +7539,13 @@ impl Made {
+@@ -7549,7 +7585,13 @@ impl Made {
          let mut compression =
              vk::ImageCompressionControlEXT::default().flags(vk::ImageCompressionFlagsEXT::DISABLED);
          let mut info = image_info(d, shape, plan, &mut list);

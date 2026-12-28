@@ -87,6 +87,8 @@ final class GuestClipboard {
         Device device = Device.current(a);
         if (!device.phone()) return;
         busy = true;
+        // The iOS device the app is now (the iPhone, or an iPhone Duo): its guest's home is the one
+        // asked, and the text it answers is kept only while the app is still that device.
         if (toGuest) {
             transfer(a, true, device);
             return;
@@ -106,6 +108,10 @@ final class GuestClipboard {
     }
 
     private static void transfer(Activity a, boolean toGuest, Device device) {
+        if (Device.current(a) != device) {
+            busy = false;
+            return;
+        }
         boolean mac = device == Device.MAC;
         ClipboardManager manager = a.getSystemService(ClipboardManager.class);
         CharSequence content = null;
@@ -119,10 +125,11 @@ final class GuestClipboard {
             }
         }
         String text = content == null ? "" : content.toString();
+        File home = device.home(a);
         new Thread(() -> {
             byte[] reply = new byte[mac ? HEADER + MAC_LIMIT : LIMIT];
             int result;
-            try { result = mac ? exchangeMac(device.home(a), text, reply) : launch(a, device, text, reply); }
+            try { result = mac ? exchangeMac(home, text, reply) : launch(a, home, text, reply); }
             catch (IOException | ErrnoException ex) { result = 0; }
             final int count = result;
             ui.post(() -> {
@@ -172,9 +179,8 @@ final class GuestClipboard {
         }
     }
 
-    private static int launch(Activity a, Device device, String text, byte[] reply) throws IOException, ErrnoException {
+    private static int launch(Activity a, File home, String text, byte[] reply) throws IOException, ErrnoException {
         if (text.getBytes(StandardCharsets.UTF_8).length > LIMIT - HEADER) return -1;
-        File home = device.home(a);
         File inbox = new InstallJobs(home).inbox;
         File selected = new File(inbox, ".clipboard-client");
         java.nio.file.Files.deleteIfExists(selected.toPath());
