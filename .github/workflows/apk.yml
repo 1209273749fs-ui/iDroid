@@ -400,6 +400,13 @@ jobs:
           name: ${{ env.NAME }}
           path: out/
           if-no-files-found: error
+      # ikernel with its debug information, which the APK's has not: gives the lines of the host
+      # frames in a log from this build (llvm-addr2line).
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ikernel-${{ env.NAME }}
+          path: build/android/ikernel
+          if-no-files-found: error
 
   # Both publishing jobs say build's result themselves: the implicit success() looks at every job
   # before, and ios, skipped where its parts are kept, would skip them too.
