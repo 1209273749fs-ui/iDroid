@@ -607,9 +607,11 @@ time, and the earliest swap it may be of is reported with none, in its frame's t
 ## Things to know
 
 - The frames go to the app's layer only while the app is in front; while the app is
-  connected in the background, presents are paced to about 10 per second and the panel
-  link gets those copied pictures (with no app connected they fall back to the panel link
-  at full rate). `adb install` ends the app and moves the
+  connected in the background, `ikernel` paces `SwapEnd` to about 2 per second while
+  keeping the latest picture available on the panel link for reconnecting and independent
+  panel clients (CPU-composed YCbCr swaps continue through the panel link; older kernels
+  without hidden `SwapEnd` pacing fall back to about 10 per second; with no app connected
+  frames fall back to the panel link at full rate). `adb install` ends the app and moves the
   package, and with it the relay; the host starts the relay anew from where the package
   is then, so opening the app again is enough.
 - With frames on the display link, a panel link client's `shot` gets a picture only once

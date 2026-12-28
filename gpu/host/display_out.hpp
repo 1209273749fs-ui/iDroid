@@ -94,8 +94,8 @@ class DisplayOut {
 
   // Waits up to `timeout` while a compatible app explicitly reports no visible display
   // surface, waking immediately when the surface returns or the link falls back.
-  bool wait_until_showing(std::chrono::milliseconds timeout) {
-    return gate_.wait_until_showing(timeout);
+  bool wait_until_showing(std::chrono::milliseconds timeout, bool* still_hidden = nullptr) {
+    return gate_.wait_until_showing(timeout, still_hidden);
   }
 
   // Registers the release-signal and admission callbacks used by DisplayPace when throttling swaps.
