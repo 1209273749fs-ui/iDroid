@@ -120,6 +120,7 @@
 
 #include "gpu_work.hpp"
 #include "guest_work.hpp"
+#include "slide_hint.hpp"
 
 class FrameHint {
   using GetManager = void* (*)();
@@ -291,6 +292,9 @@ class FrameHint {
   // The GPU's work, which this reads at each report. Set before the first one.
   void watch_gpu(GpuWork* work) { gpu_work_ = work; }
 
+  // Try a closer target for iOS's threads while they draw frame after frame. Set before the first.
+  void try_slide_hint() { slide_asked_ = true; }
+
   // The placement scan has already read every comm. Pass its result to the
   // reporting thread, which owns the session and knows its own priority in it.
   // Queue creation must not wait for an Android hint call.
@@ -366,9 +370,12 @@ class FrameHint {
     if (!session_ && !guest_session_) return;
     if (session_ && effective_target != target_ns_ && seams_.update_target(session_, effective_target) == 0)
       target_ns_ = effective_target;
-    if (guest_session_ && effective_target != guest_target_ns_ &&
-        seams_.update_target(guest_session_, effective_target) == 0)
-      guest_target_ns_ = effective_target;
+    const bool closer = slide_asked_ && guest_session_ &&
+                        slide_.frame(now, last_report_at_ >= 0 && active_interval(now - last_report_at_));
+    const int64_t guest_target = closer ? (period_ns * 3) / 8 : effective_target;
+    if (guest_session_ && guest_target != guest_target_ns_ &&
+        seams_.update_target(guest_session_, guest_target) == 0)
+      guest_target_ns_ = guest_target;
     int64_t reported_ns = actual_ns;
     // The Home Screen can keep sending small updates at 10 Hz. No single gap
     // reaches the idle threshold there. Request headroom once when the cadence
@@ -401,6 +408,12 @@ class FrameHint {
         ++guest_samples_;
         guest_cpu_ns_ += cpu;
         if (cpu > reported_ns) ++guest_bounds_;
+        if (slide_asked_ && slide_.sample(now, cpu, period_ns))
+          say_("slide hint: %s: main thread %lld us a frame under the closer target, %lld under the usual one; "
+               "over half a refresh %u of %u against %u of %u",
+               slide_.state() == SlideHint::State::kOn ? "kept" : "dropped",
+               static_cast<long long>(slide_.mean_us(true)), static_cast<long long>(slide_.mean_us(false)),
+               slide_.heavy(true), slide_.frames(true), slide_.heavy(false), slide_.frames(false));
       }
     }
     if (guest_session_ && launch_floor_until_ > 0) {
@@ -1102,7 +1115,8 @@ class FrameHint {
     if (!seams_.guest_runtime) return;
     std::vector<int32_t> apps;
     for (const auto& g : guests_)
-      if (!g.compositor && !is_shell_guest(g.comm) &&
+      // With --slide-hint Home's work is told too: its pages are what slides.
+      if (!g.compositor && (slide_asked_ || !is_shell_guest(g.comm)) &&
           std::binary_search(guest_tids_.begin(), guest_tids_.end(), g.tid))
         apps.push_back(g.tid);
     guest_work_.members(apps);
@@ -1233,6 +1247,8 @@ class FrameHint {
   int64_t guest_target_ns_ = 0;
   bool guest_refused_ = false;
   GuestWork guest_work_;
+  bool slide_asked_ = false;  // --slide-hint
+  SlideHint slide_;
   int64_t guest_cpu_ns_ = 0;
   unsigned guest_samples_ = 0, guest_bounds_ = 0, guest_errors_ = 0;
   GpuWork* gpu_work_ = nullptr;

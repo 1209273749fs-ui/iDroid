@@ -2547,7 +2547,42 @@ void test_active_gpu_client_outranks_sleeping_queues() {
         "active gpu-client-4 displaces sleeping rvg-queue without displacing core kFrame threads");
 }
 
+// Home slides at 120 Hz; `helps` where the closer target makes its work a tenth shorter or more.
+void test_slide_hint(bool helps) {
+  constexpr int64_t period = 8333333, usual = period * 3 / 4, close = period * 3 / 8;
+  Fake fake;
+  g = &fake;
+  fake.threads = {101};
+  fake.guests = {{500, "SpringBoard"}, {501, "backboardd"}};
+  auto seams = test_seams();
+  seams.guest_runtime = seam_runtime;
+  FrameHint hint(seam_say, seams, &fake);
+  hint.try_slide_hint();
+  hint.add_guest(500);
+  hint.add_guest(501, true);
+  int64_t held = usual;
+  auto frame = [&](int64_t gap) {
+    fake.now += gap;
+    if (!fake.targets.empty()) held = fake.targets.back();
+    fake.runtime[500] += helps && held == close ? 3000000 : 4000000;
+    hint.report(700000, period);
+  };
+  for (int i = 0; i < 20; ++i) frame(500000000);
+  check(std::count(fake.targets.begin(), fake.targets.end(), close) == 0, "an idle Home Screen keeps the usual target");
+  int frames = 0;
+  while (!logged("slide hint:") && frames < 6000) { frame(period); ++frames; }
+  check(logged("slide hint:") == 1 && frames < 4000, "sliding decides the trial once");
+  check(std::count(fake.targets.begin(), fake.targets.end(), close) > 3, "both targets take turns");
+  check(fake.reports.back() == (helps && held == close ? 3000000 : 4000000), "Home's own work is reported as it was");
+  for (int i = 0; i < 300; ++i) frame(period);
+  check(fake.targets.back() == (helps ? close : usual), helps ? "a target that helps stays" : "one that does not is dropped");
+  frame(500000000);
+  check(fake.targets.back() == usual, "a rest goes back to the usual target");
+}
+
 int main() {
+  test_slide_hint(true);
+  test_slide_hint(false);
   test_frame_policy();
   test_gpu_work();
   test_timeout_samples();

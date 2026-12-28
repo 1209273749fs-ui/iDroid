@@ -248,6 +248,7 @@ bool g_batch = true;  // --no-batch: the bundle's messages one a call, as before
 bool g_pool = true;  // --no-pool: disable the Shared pool (shared buffers fall back to region)
 bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)
 bool g_guest_work_hint = true;  // account for app work before the host's display copy
+bool g_slide_hint = false;  // --slide-hint: a closer target for iOS's threads as frames follow (slide_hint.hpp)
 bool g_gpu_work_hint = true;  // --no-gpu-work-hint: leave the GPU's own time out of the hint
 
 std::string format_log(const char* fmt, ...) {
@@ -445,6 +446,7 @@ class Host {
   void set_present_drawn_ms(int ms) { present_drawn_ms_ = ms; }
   // Tells the frame hint the GPU's own time a frame.
   void hint_gpu_work() { frame_hint_.watch_gpu(&gpu_work_); }
+  void hint_slides() { frame_hint_.try_slide_hint(); }
 
   bool start(DisplayOut* display, uint64_t surface_ram_bytes) {
     display_out_ = display;
@@ -5325,6 +5327,8 @@ int main(int argc, char** argv) {
       g_frame_hint = false;
     } else if (!strcmp(argv[arg], "--no-guest-work-hint")) {
       g_guest_work_hint = false;
+    } else if (!strcmp(argv[arg], "--slide-hint")) {
+      g_slide_hint = true;
     } else if (!strcmp(argv[arg], "--no-gpu-work-hint")) {
       g_gpu_work_hint = false;
     } else {
@@ -5334,7 +5338,7 @@ int main(int argc, char** argv) {
   if (argc - arg != 1) {
     fprintf(stderr,
             "usage: gpu-host [-v] [--trace|--trace-draws] [--display RELAY [--mode WxH]] [--surface-ram MiB] [--no-batch]\n"
-            "                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--no-guest-work-hint]\n"
+            "                [--trace-frames] [--trace-pipelines] [--no-frame-hint] [--no-guest-work-hint] [--slide-hint]\n"
             "                [--no-gpu-work-hint]\n"
             "                [--driver DIR] [--adapt] [--present-wait-ms MS] SOCKET\n"
             "  SOCKET           \"@name\" is a socket in the abstract namespace\n"
@@ -5352,6 +5356,8 @@ int main(int argc, char** argv) {
             "  --no-pool        disable the Shared pool (shared buffers fall back to the region)\n"
             "  --no-frame-hint  no performance hint session of this process's threads, which each frame's\n"
             "                   time from its swap to the window's picture is reported to (frame_hint.hpp)\n"
+            "  --slide-hint     try a closer target for iOS's threads while frames follow one another, and\n"
+            "                   keep it where their work then takes less CPU time\n"
             "  --no-guest-work-hint  use the host's work duration for both frame hint sessions\n"
             "  --no-gpu-work-hint  leave the GPU's own time a frame out of the frame hint\n"
             "  --driver DIR     Vulkan through the driver in DIR (libvulkan_freedreno.so) in place of the\n"
@@ -5410,6 +5416,7 @@ int main(int argc, char** argv) {
   static DisplayOut display(say);
   host.set_present_drawn_ms(present_wait_ms);
   if (g_gpu_work_hint) host.hint_gpu_work();
+  if (g_slide_hint) host.hint_slides();
   if (relay && !display.start(mode_width, mode_height, relay)) relay = nullptr;
   if (!host.start(relay ? &display : nullptr, surface_ram_mib << 20)) return 1;
   started.store(true);
