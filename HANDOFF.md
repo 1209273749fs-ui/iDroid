@@ -109,7 +109,7 @@
 | **v71** | `285da13f` | [52143348277](https://github.com/1209273749fs-ui/iDroid/actions/runs/52143348277)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v71/iDroid-v71-285da13f.apk)，SHA-256 `9cabd4ff…2a94b3ad`，签名同 v70 | 苹果账号诊断区分首次检查后的新增码和再次出现的旧码，保留 v70。 | 02:20 截图确认新增分类可显示。商店无法连接，登录与下载**尚未验证** |
 | **v72** | `cf27cf2a` | [52146917819](https://github.com/1209273749fs-ui/iDroid/actions/runs/52146917819)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v72/iDroid-v72-cf27cf2a.apk)，SHA-256 `3bff08f7…48c43f79` | 补 en0 网络变化通知，现有诊断区分商店服务错误，保留 v70/v71 | 09:39 用户报告仍失败，见 5.55 |
 | **v73** | `ffe397b1` | [52197110036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52197110036)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v73/iDroid-v73-ffe397b1.apk)，SHA-256 `3d431e94…c48492f7`，回下载核验同签名，2131 → 2133 | 修复同页并发写入可能导致的 securityd 崩溃，诊断优先显示商店与钥匙串记录 | 09:54 未见 securityd 信号 11，商店仍无法连接 |
-| **v74** | 本次提交 | 待构建 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 真机**尚未验证** |
+| **v74** | `67eb9aff` | [52200077136](https://github.com/1209273749fs-ui/iDroid/actions/runs/52200077136)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v74/iDroid-v74-67eb9aff.apk)，SHA-256 `fb49e8c9…7b53567c`，回下载核验同签名，2133 → 2137 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 真机**尚未验证** |
 
 ---
 
