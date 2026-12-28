@@ -2545,6 +2545,25 @@ void log_line(const char* what, const char* text, size_t len) {
   logf("ikernel: %s %s: %s", what, self().comm, t);
 }
 
+// Bounded read only on sampled 4097/4099 events, outside the logging lock.
+// Missing hints must never affect the guest's IPC or error handling.
+static StoreConnection store_connection(std::string_view line) {
+  char hp[path::kMax];
+  if (path::resolve("/System/Library/Caches/idroid/store-aliases", true, hp) == 0) {
+    int fd = open(hp, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+    if (fd >= 0) {
+      struct stat st{};
+      char buf[8192];
+      ssize_t n = -1;
+      if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= off_t(sizeof buf))
+        n = read(fd, buf, sizeof buf);
+      close(fd);
+      if (n > 0 && n == st.st_size) return StoreConnection::classify(line, {buf, size_t(n)});
+    }
+  }
+  return StoreConnection::classify(line);
+}
+
 void note_account_errors(const char* text, size_t len) {
   if (widget_program(self().path)) {
     // Each process has its own count, so that neither uses up the other's, and a new one every
@@ -2602,7 +2621,7 @@ void note_account_errors(const char* text, size_t len) {
         const auto prev = block.rfind('\n', pos);
         const auto start = prev == block.npos ? 0 : prev + 1;
         const auto line = block.substr(start, block.find('\n', pos) - start);
-        const auto detail = StoreConnection::classify(line);
+        const auto detail = store_connection(line);
         logf("ikernel: store ipc %s %u %u", self().comm, unsigned(detail.reason), detail.target);
       }
     }

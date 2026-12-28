@@ -34,7 +34,7 @@ final class AccountReport {
             "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
             "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
             "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
-            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd",
+            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc", "名称被隐藏",
     };
     private static final String[] REASONS = {"连接失效", "找不到服务", "访问受限", "查找失败", "连接中断"};
     private static final Pattern CONNECTION = Pattern.compile(

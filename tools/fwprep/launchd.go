@@ -1299,6 +1299,8 @@ func jobCmd(args []string) (result error) {
 	if isDuo(*root) && phoneRoot(*root) {
 		restored["com.apple.itunescloudd"] = true
 		restored["com.apple.amsengagementd"] = true
+		restored["com.apple.atc"] = true
+		restored["com.apple.devicecheckd"] = true
 		if err := scaleDuoPageBlur(*root); err != nil {
 			fmt.Fprintf(os.Stderr, "fwprep: the App Library's blur stays at full size: %v\n", err)
 		} else {

@@ -57,6 +57,12 @@ public final class AccountReportTest {
             if (!AccountReport.read(home.toFile()).storeCodes().equals(
                     "\nAppStore → appstored · 找不到服务\nitunesstored → 未知 · 连接失效"))
                 throw new AssertionError("connection summary");
+            Files.write(log, ("ikernel: store ipc AppStore 1 50\n"
+                    + "ikernel: store ipc appstored 1 51\n"
+                    + "ikernel: store ipc itunesstored 0 52\n").getBytes(StandardCharsets.UTF_8));
+            if (!AccountReport.read(home.toFile()).storeCodes().equals(
+                    "\nAppStore → nfcd · 找不到服务\nappstored → atc · 找不到服务\nitunesstored → 名称被隐藏 · 连接失效"))
+                throw new AssertionError("firmware alias summary");
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

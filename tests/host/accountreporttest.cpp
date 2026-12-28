@@ -14,6 +14,14 @@ int main() {
   assert(StoreConnection::classify("service named com.apple.akd-private").target == 0);
   assert(StoreConnection::classify("service named com.apple.akd@example.com").target == 0);
   assert(StoreConnection::classify("service named com.apple.xpc.amsaccountsd").target == 1);
+  constexpr auto hints = "50 com.apple.one\n51 com.apple.two\n33 com.apple.three\n99 com.apple.fake\n";
+  assert(StoreConnection::classify("service with pid 23 named com.apple.one", hints).target == 50);
+  assert(StoreConnection::classify("lookup for 'com.apple.two'", hints).target == 51);
+  assert(StoreConnection::classify("service named com.apple.three\tfailed", hints).target == 33);
+  assert(!StoreConnection::classify("service named com.apple.fake", hints).target);
+  assert(!StoreConnection::classify("service named com.apple.one.extra", hints).target);
+  assert(StoreConnection::classify("service named <private>", hints).target == 52);
+  assert(StoreConnection::classify("service named com.apple.atc").target == 51);
   idroid::proc::AccountSamples report;
   assert(!report.take("other -22410", 1));
   assert(!report.take("AKAuthenticationError -22410", 1));

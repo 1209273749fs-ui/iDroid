@@ -270,6 +270,11 @@ func restoredOnDemand(job map[string]any, duo bool) bool {
 	delete(job, "RunAtLoad")
 	delete(job, "KeepAlive")
 	delete(job, "LaunchEvents")
+	if duo && (job["Label"] == "com.apple.atc" || job["Label"] == "com.apple.devicecheckd") {
+		for _, key := range []string{"StartInterval", "StartCalendarInterval", "WatchPaths", "QueueDirectories", "StartOnMount"} {
+			delete(job, key)
+		}
+	}
 	// Like fitcore, a push registration can wake itunescloudd at boot
 	// even without RunAtLoad (tiann/iDroid #5232).
 	if duo && job["Label"] == "com.apple.itunescloudd" {
@@ -280,6 +285,41 @@ func restoredOnDemand(job map[string]any, duo bool) bool {
 		}
 	}
 	return len(job) != before
+}
+
+// Use firmware MachServices, not guessed prefixes. IDs match AccountReport.java.
+// This file is a diagnostic hint only, never used to authorize a request.
+func storeAliases(jobs map[string]any) []byte {
+	ids := map[string]int{
+		"com.apple.amsaccountsd": 2, "com.apple.appstored": 3, "com.apple.itunesstored": 4,
+		"com.apple.itunescloudd": 6, "com.apple.jetpackassetd": 7, "com.apple.amsengagementd": 8,
+		"com.apple.devicecheckd": 33, "com.apple.nfcd": 50, "com.apple.atc": 51,
+	}
+	owners := map[string]int{}
+	for _, entry := range jobs {
+		job, _ := entry.(map[string]any)
+		label, _ := job["Label"].(string)
+		services, _ := job["MachServices"].(map[string]any)
+		for name := range services {
+			if !strings.HasPrefix(name, "com.apple.") || len(name) > 160 ||
+				strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != "" {
+				continue
+			}
+			id := ids[label]
+			if prev, exists := owners[name]; exists && prev != id {
+				id = 0
+			}
+			owners[name] = id
+		}
+	}
+	var rows []string
+	for name, id := range owners {
+		if id != 0 {
+			rows = append(rows, fmt.Sprintf("%02d %s\n", id, name))
+		}
+	}
+	sort.Strings(rows)
+	return []byte(strings.Join(rows, ""))
 }
 
 // syncRestoredJobs makes the disabled jobs in launchd's cache the ones CarPlay,
@@ -347,6 +387,7 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 	for label := range restored {
 		missing = missing || !have[label]
 	}
+	aliases := filepath.Join(root, "System/Library/Caches/idroid/store-aliases")
 	if missing {
 		origRaw, err := os.ReadFile(cachePath + ".orig")
 		if err != nil {
@@ -357,6 +398,11 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 			return fmt.Errorf("unmarshal launchd.plist.orig: %w", err)
 		}
 		origJobs, _ := orig["LaunchDaemons"].(map[string]any)
+		if duo {
+			if err := writePackageServices(aliases, storeAliases(origJobs)); err != nil {
+				fmt.Println("launchd: store aliases unavailable")
+			}
+		}
 		for key, rawJob := range origJobs {
 			job, _ := rawJob.(map[string]any)
 			label, _ := job["Label"].(string)

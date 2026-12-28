@@ -11,6 +11,9 @@ import (
 )
 
 func TestCarPlayJobs(t *testing.T) {
+	const atc = "com.apple.atc"
+	const check = "com.apple.devicecheckd"
+	const nfc = "com.apple.nfcd"
 	const cloud = "com.apple.itunescloudd"
 	const engagement = "com.apple.amsengagementd"
 	const wc = "com.apple.wcd"
@@ -61,11 +64,14 @@ func TestCarPlayJobs(t *testing.T) {
 
 			native := map[string]any{"Label": "com.apple.lsd"}
 			jobs := map[string]any{prefix + "com.apple.lsd.plist": native}
-			for _, label := range []string{kit, accessory, other, wc, cloud, engagement} {
+			for _, label := range []string{kit, accessory, other, wc, cloud, engagement, atc, check, nfc} {
 				jobs[prefix+label+".plist"] = map[string]any{
 					"Label": label, "MachServices": map[string]any{label + ".service": true},
 					"RunAtLoad": true, "KeepAlive": true, "LaunchEvents": map[string]any{"example": true},
 				}
+			}
+			for _, label := range []string{atc, check} {
+				jobs[prefix+label+".plist"].(map[string]any)["StartInterval"] = 60
 			}
 			jobs[prefix+cloud+".plist"].(map[string]any)["MachServices"].(map[string]any)["com.apple.aps.itunescloudd"] = true
 			cache := put("System/Library/xpc/launchd.plist", map[string]any{"LaunchDaemons": jobs})
@@ -103,6 +109,7 @@ func TestCarPlayJobs(t *testing.T) {
 					t.Fatal("unrelated override or job changed")
 				}
 				for label, enabled := range map[string]bool{
+					atc: tc.name == "Duo", check: tc.name == "Duo", nfc: false,
 					cloud: tc.name == "Duo", engagement: tc.name == "Duo",
 					wc:  isWatch(root) || companion && tc.phone,
 					kit: carPlay && tc.phone, accessory: carPlay && tc.phone, other: packages && !isWatch(root),
@@ -132,8 +139,32 @@ func TestCarPlayJobs(t *testing.T) {
 				if live[prefix+cloud+".plist"] != nil || live[prefix+engagement+".plist"] != nil {
 					t.Fatal("expected a pruned v73 cache")
 				}
+				aliases := filepath.Join(root, "System/Library/Caches/idroid/store-aliases")
 				marker := put("private/var/containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache/test.plist", map[string]any{"marker": true})
 				boot(false, false)
+				// Simulate v87 with the first two media jobs already restored.
+				doc := readDict(t, cache)
+				overrides := readDict(t, disabled)
+				for _, label := range []string{atc, check} {
+					delete(doc["LaunchDaemons"].(map[string]any), prefix+label+".plist")
+					overrides[label] = true
+				}
+				if err := writePlist(cache, doc); err != nil {
+					t.Fatal(err)
+				}
+				if err := writePlist(disabled, overrides); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Remove(aliases); err != nil {
+					t.Fatal(err)
+				}
+				boot(false, false)
+				mapping, err := os.ReadFile(aliases)
+				if err != nil || !bytes.Contains(mapping, []byte("50 com.apple.nfcd.service\n")) ||
+					!bytes.Contains(mapping, []byte("51 com.apple.atc.service\n")) ||
+					!bytes.Contains(mapping, []byte("33 com.apple.devicecheckd.service\n")) {
+					t.Fatalf("missing store aliases: %v", err)
+				}
 				if _, err := os.Stat(marker); err != nil {
 					t.Fatal("Duo media service upgrade cleared icon cache")
 				}

@@ -14,7 +14,7 @@ struct StoreConnection {
   enum Reason { invalidated, missing, denied, lookup, interrupted };
   Reason reason;
   unsigned target;
-  static StoreConnection classify(std::string_view text) {
+  static StoreConnection classify(std::string_view text, std::string_view aliases = {}) {
     Reason r = invalidated;
     if (text.find("No such process") != text.npos || text.find("lookup with error 3 -") != text.npos)
       r = missing;
@@ -33,17 +33,43 @@ struct StoreConnection {
       "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
       "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
       "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
-      "CoreAnalytics", "analyticsd", "fairplayd", "lskdd",
+      "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc",
     };
-    for (std::string_view prefix : {"service named com.apple.", "service named \"com.apple.",
-                                    "service named 'com.apple.", "lookup of com.apple."}) {
+    // Only consume a service in a lookup context. Never return strings from
+    // either the guest error or the firmware alias table.
+    for (std::string_view prefix : {"service named ", "lookup of ", "lookup for ",
+                                    "Mach service ", "service with name ", "service name: ",
+                                    "service with pid "}) {
       auto at = text.find(prefix);
       if (at == text.npos) continue;
-      const auto service = text.substr(at + prefix.size());
+      auto rest = text.substr(at + prefix.size());
+      if (prefix == "service with pid ") {
+        const auto end = rest.find_first_not_of("0123456789");
+        if (!end || end == rest.npos || !rest.substr(end).starts_with(" named ")) continue;
+        rest.remove_prefix(end + 7);
+      }
+      if (rest.starts_with('"') || rest.starts_with('\'')) rest.remove_prefix(1);
+      if (rest.starts_with("<private>")) return {r, 52};
+      if (!rest.starts_with("com.apple.")) continue;
+      const auto token = rest.substr(0, rest.find_first_of(" \"'\t\r\n,;:)]}"));
+      if (token.size() > 160) continue;
+      auto rows = aliases;
+      while (!rows.empty()) {
+        const auto end = rows.find('\n');
+        if (end == rows.npos) break;
+        auto row = rows.substr(0, end);
+        rows.remove_prefix(end + 1);
+        if (row.size() < 4 || row[2] != ' ' || row.substr(3) != token ||
+            row[0] < '0' || row[0] > '9' || row[1] < '0' || row[1] > '9') continue;
+        unsigned id = (row[0] - '0') * 10 + row[1] - '0';
+        if (id == 2 || id == 3 || id == 4 || id == 6 || id == 7 || id == 8 ||
+            id == 33 || id == 50 || id == 51) return {r, id};
+      }
+      const auto service = token.substr(10);
       for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
         if (!service.starts_with(names[i])) continue;
         const auto tail = service.substr(names[i].size());
-        if (tail.empty() || tail.find_first_of(". \"'\t\r\n,;:)") == 0) return {r, i + 1};
+        if (tail.empty() || tail.starts_with('.')) return {r, i + 1};
       }
     }
     return {r, 0};
