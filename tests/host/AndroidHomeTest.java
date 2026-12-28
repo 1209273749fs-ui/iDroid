@@ -7,6 +7,10 @@ public final class AndroidHomeTest {
         if (AndroidHomeState.toIos(usedBoot, boot, sincePaused, tries) != want) throw new AssertionError(what);
     }
 
+    private static void bounce(boolean want, long sinceLeft, int bounces, String what) {
+        if (AndroidHomeState.bounced(sinceLeft, bounces) != want) throw new AssertionError(what);
+    }
+
     public static void main(String[] args) {
         check(true, 7, 7, -1, 0, "iOS was last in use");
         check(true, 7, 7, 60_000, 1, "an app since, and one start that did not stay");
@@ -14,6 +18,11 @@ public final class AndroidHomeTest {
         check(false, 6, 7, -1, 0, "the phone was restarted");
         check(false, 7, 7, 40, 0, "Home over iOS goes back to Android");
         check(false, 7, 7, 60_000, 2, "iOS did not stay twice");
+        bounce(false, -1, 0, "never left");
+        bounce(true, 300, 0, "the phone's Home app gave up at once");
+        bounce(true, 900, 1, "and once more");
+        bounce(false, 900, 2, "not for ever");
+        bounce(false, 5_000, 0, "the user came back");
         System.out.println("AndroidHomeTest: ok");
     }
 }

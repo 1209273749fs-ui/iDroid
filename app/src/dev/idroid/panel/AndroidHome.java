@@ -32,6 +32,9 @@ final class AndroidHome {
             new java.util.concurrent.atomic.AtomicBoolean();
     /** When the panel was last paused, of elapsedRealtime; -1 while it is in front, or not yet. */
     private static volatile long paused = -1;
+    /** When the panel was last left for the phone's own Home Screen, or -1, and its returns since. */
+    private static long left = -1;
+    private static int bounces;
 
     private AndroidHome() {}
 
@@ -96,14 +99,26 @@ final class AndroidHome {
         return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
     }
 
-    /** iOS's panel came to the front: it is the Home Screen in use, so Home comes back to it. */
-    static void entered(Context c) {
+    /**
+     * iOS's panel came to the front: it is the Home Screen in use, so Home comes back to it.
+     * True where it is to be left again: the phone's Home app ended itself, as it was not yet
+     * the default one, which uncovered the panel. To take the role back here would keep it so.
+     */
+    static boolean entered(Context c) {
         paused = -1;
-        if (!enabled(c)) return;
+        if (!enabled(c)) return false;
+        if (AndroidHomeState.bounced(left < 0 ? -1 : SystemClock.elapsedRealtime() - left, bounces)) {
+            ++bounces;
+            Log.w("iDroid", "back in iOS by itself (" + bounces + "): Home key " + chosen(c) + ", role " + holdsRole(c));
+            giveRole(c.getApplicationContext());
+            return true;
+        }
+        left = -1;
+        bounces = 0;
         prefs(c).edit().putBoolean(WANTED, true).putInt(BOOT, boot(c)).apply();
         component(c, true);
         Context app = c.getApplicationContext();
-        if (chosen(app) || !asking.compareAndSet(false, true)) return;
+        if (chosen(app) || !asking.compareAndSet(false, true)) return false;
         new Thread(() -> {
             try {
                 String user = Integer.toString(HostPrivilege.currentUserId());
@@ -118,6 +133,16 @@ final class AndroidHome {
                 asking.set(false);
             }
         }, "android-home").start();
+        return false;
+    }
+
+    /** Gives the role to the phone's own Home app where Android has not, if there is the privilege. */
+    private static void giveRole(Context app) {
+        ComponentName own = own(app);
+        if (own == null || !chosen(app) && !holdsRole(app)) return;
+        new Thread(() -> HostPrivilege.run(COMMAND_MS, "cmd", "role", "add-role-holder", "--user",
+                Integer.toString(HostPrivilege.currentUserId()), "android.app.role.HOME", own.getPackageName()),
+                "android-home-back").start();
     }
 
     static void paused() {
@@ -153,6 +178,8 @@ final class AndroidHome {
         // On the caller's thread: only while it is in front may the app start another's activity.
         long until = SystemClock.elapsedRealtime() + ROLE_MS;
         while ((chosen(c) || holdsRole(c)) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(20);
+        if (chosen(c) || holdsRole(c)) Log.w("iDroid", "still Android's Home app after " + ROLE_MS + " ms");
+        left = SystemClock.elapsedRealtime();
         try {
             // Not the user leaving, to the panel: no picture-in-picture.
             c.startActivity(home().setComponent(own)

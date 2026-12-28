@@ -24,4 +24,17 @@ final class AndroidHomeState {
         if (sincePaused >= 0 && sincePaused < IN_FRONT_MS) return false;
         return tries < TRIES;
     }
+
+    /** How soon after it was left the panel is in front again when the phone's Home app gave up. */
+    static final long BOUNCE_MS = 2500;
+    static final int BOUNCES = 2;
+
+    /**
+     * Whether the panel came back of itself and is to be left again. `sinceLeft`: how long ago it
+     * was left for the phone's own Home Screen, -1 where it was not; `bounces`: how often it has
+     * come back since the user asked.
+     */
+    static boolean bounced(long sinceLeft, int bounces) {
+        return sinceLeft >= 0 && sinceLeft < BOUNCE_MS && bounces < BOUNCES;
+    }
 }

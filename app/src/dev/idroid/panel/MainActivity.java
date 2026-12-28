@@ -1501,7 +1501,8 @@ public class MainActivity extends Activity {
                 else if (panel != null) panel.wakeGuest();
             }
         }
-        if (iphonePanel()) AndroidHome.entered(this);
+        // Android moves the Home role meanwhile, which the phone's Home app needs to stay.
+        if (iphonePanel() && AndroidHome.entered(this)) panel.postDelayed(this::leaveToAndroid, 700);
     }
 
     /** Whether this is the panel of an iPhone's iOS, the Duo's among them. */
