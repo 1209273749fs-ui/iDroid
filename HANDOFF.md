@@ -125,7 +125,7 @@
 | **v87** | `69428bf7` | [52338030810](https://github.com/1209273749fs-ui/iDroid/actions/runs/52338030810)，SHA-256 `bd2ea1af…2bef6bcc` | 翻页停稳前不再原地卡住约 5 拍（补丁 `duo-18`）；日志把慢帧按手指状态分类。真机已验证停稳前不再卡 |
 | **v88** | `18d53711` | [52350698765](https://github.com/1209273749fs-ui/iDroid/actions/runs/52350698765)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v88/iDroid-v88-18d53711.apk)，SHA-256 `72545d98…61315f92` | Duo 按需恢复媒体同步和设备检查，按固件接口识别服务，合入两次返回安卓修复。实测商店仍无法连接，4099 仍见，返回安卓待确认 |
 | **v89** | `a04189be` | [52356190936](https://github.com/1209273749fs-ui/iDroid/actions/runs/52356190936)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v89/iDroid-v89-a04189be.apk)，SHA-256 `749feb89…d2e96a24` | 修复同批错误漏报，实测五个服务与商店互发，五个进程收到 TCP443 数据，四个来源报服务未收录 |
-| **v90** | 待构建 | 待核验 | 仅对 Duo 的 jetpackassetd 尝试 TCP 回退，补齐原厂服务表对照。真机尚未验证 |
+| **v90** | `788566c4` | [52358193924](https://github.com/1209273749fs-ui/iDroid/actions/runs/52358193924)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v90/iDroid-v90-788566c4.apk)，SHA-256 `013d0fc6…0290b3ef` | 仅对 Duo 的 jetpackassetd 尝试 TCP 回退，补齐原厂服务表对照。真机尚未验证 |
 
 ---
 
