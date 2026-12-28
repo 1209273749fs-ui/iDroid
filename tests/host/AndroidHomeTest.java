@@ -21,7 +21,7 @@ public final class AndroidHomeTest {
         bounce(false, -1, 0, "never left");
         bounce(true, 300, 0, "the phone's Home app gave up at once");
         bounce(true, 900, 1, "and once more");
-        bounce(false, 900, 2, "not for ever");
+        bounce(false, 900, 4, "not for ever");
         bounce(false, 5_000, 0, "the user came back");
         System.out.println("AndroidHomeTest: ok");
     }

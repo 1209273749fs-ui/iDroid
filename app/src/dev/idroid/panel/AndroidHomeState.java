@@ -27,7 +27,7 @@ final class AndroidHomeState {
 
     /** How soon after it was left the panel is in front again when the phone's Home app gave up. */
     static final long BOUNCE_MS = 2500;
-    static final int BOUNCES = 2;
+    static final int BOUNCES = 4;  // the panel may be made anew, and so counted twice, at each
 
     /**
      * Whether the panel came back of itself and is to be left again. `sinceLeft`: how long ago it
