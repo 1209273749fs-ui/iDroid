@@ -265,6 +265,7 @@ struct Task {
   uint32_t owned;               // ports with owner_task == this task
   uint32_t owned_head;          // head of intrusive doubly-linked list of owned ports
   uint32_t recv_ports;          // live Kind::kNormal ports with recv_task == this task (incoming transfers may exceed kMaxTaskRecvPorts)
+  bool storefront, store_service;
   bool recv_limit_logged;       // per-task receive-port allocation threshold warning already logged
   char comm[17];                // basename of executable for diagnostics (p_comm)
   uint64_t reclaim_addr;        // guest VA of deferred reclamation ring (0 if none)
@@ -293,6 +294,9 @@ struct Ipc {
   SetLink* setlink_free;            // pooled under g->lock to avoid nested shm::Lock on CFRunLoop member churn
   Port ports[kMaxPorts];
   Task tasks[kMaxTasks];
+  // Separate from Task: task slots are cleared with memset under IpcHold,
+  // while the idle reaper reads this under the process lock.
+  std::atomic<uint64_t> store_delivery[kMaxTasks];
 };
 
 Ipc* g;                // shared
@@ -1217,6 +1221,8 @@ bool queue_would_loop(uint32_t id, const Msg* m) {
   return loops;
 }
 
+uint64_t mono_now_ns();
+
 void enqueue(uint32_t id, Msg* m) {
   Port& p = g->ports[id];
   // XNU lets no circle of ports and messages form either: the message is destroyed, with the
@@ -1241,6 +1247,10 @@ void enqueue(uint32_t id, Msg* m) {
   else p.head = m;
   p.tail = m;
   ++p.count;
+  if (g_task >= 0 && g->tasks[g_task].storefront && !m->from_kernel &&
+      m->sender_pid == g->tasks[g_task].pid && p.recv_task >= 0 &&
+      g->tasks[p.recv_task].store_service && p.kind == Kind::kNormal)
+    g->store_delivery[p.recv_task].store(mono_now_ns(), std::memory_order_relaxed);
   if ((p.count == 64 || p.count == 512) && log_on(Log::kMissing)) {
     int32_t rp = p.recv_task >= 0 && g->tasks[p.recv_task].used ? g->tasks[p.recv_task].pid : -1;
     logf("ikernel: port %u backlog %u (receiver pid %d task %d, hook task %d, in %u sets, last id %#x)", id, p.count, rp,
@@ -2507,6 +2517,7 @@ int new_task(int32_t pid) {
       shm::zero(names(t), sizeof(Entry) * tk.name_hi);
     }
     memset(static_cast<void*>(&tk), 0, sizeof tk);
+    g->store_delivery[t].store(0, std::memory_order_relaxed);
     tk.used = true;
     tk.ever_used = true;
     tk.pid = pid;
@@ -2748,6 +2759,11 @@ int32_t pid_of_task(int t) {
   return g->tasks[t].pid;
 }
 
+uint64_t last_store_delivery(int task) {
+  if (!g || task < 0 || task >= kMaxTasks) return 0;
+  return g->store_delivery[task].load(std::memory_order_relaxed);
+}
+
 void set_task_comm(int task, const char* path_or_comm) {
   if (!g || task < 0 || task >= kMaxTasks || !path_or_comm) return;
   const char* base = strrchr(path_or_comm, '/');
@@ -2755,6 +2771,11 @@ void set_task_comm(int task, const char* path_or_comm) {
   IpcHold h;
   Task& tk = g->tasks[task];
   if (!tk.used) return;
+  if (strcmp(tk.comm, s)) g->store_delivery[task].store(0, std::memory_order_relaxed);
+  tk.storefront = !strcmp(s, "AppStore");
+  tk.store_service = !strcmp(s, "appstored") || !strcmp(s, "amsaccountsd") ||
+                     !strcmp(s, "itunesstored") || !strcmp(s, "jetpackassetd") ||
+                     !strcmp(s, "itunescloudd") || !strcmp(s, "amsengagementd");
   snprintf(tk.comm, sizeof tk.comm, "%s", s);
   tk.recv_limit_logged = false;
 }

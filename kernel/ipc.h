@@ -38,6 +38,12 @@ void notify_fileport_drop(int task);
 // switch to it in the new process, and its teardown when the process ends.
 // The guest pid of task t (-1: none).
 int32_t pid_of_task(int t);
+// Lock-free snapshot for the idle reaper. Zero if no direct store message arrived.
+uint64_t last_store_delivery(int task);
+inline bool recent_store_delivery(uint64_t last, uint64_t sample, uint64_t grace) {
+  // The dispatch check can see a message newer than the reaper's sample.
+  return last && (last > sample || sample - last < grace);
+}
 void set_task_comm(int task, const char* path_or_comm);
 int task_create_for_spawn(int32_t pid, int parent_task, bool inherit_vm = false);
 void become_task(int task);

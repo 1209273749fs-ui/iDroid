@@ -49,6 +49,14 @@ public final class AccountReportTest {
             if (!AccountReport.read(home.toFile()).storeCodes().equals(
                     "\n商店页面 AMS 301\n商店页面 服务连接异常 4099\n商店页面 连接超时 -1001\n商店服务 连接超时 -1001"))
                 throw new AssertionError("foreground vs background");
+            Files.write(log, ("ikernel: store ipc AppStore 1 3\n"
+                    + "ikernel: store ipc itunesstored 0 0\n"
+                    + "ikernel: store ipc private 1 3\n"
+                    + "ikernel: store ipc AppStore 1 99\n"
+                    + "ikernel: store ipc AppStore 1 3 private\n").getBytes(StandardCharsets.UTF_8));
+            if (!AccountReport.read(home.toFile()).storeCodes().equals(
+                    "\nAppStore → appstored · 找不到服务\nitunesstored → 未知 · 连接失效"))
+                throw new AssertionError("connection summary");
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

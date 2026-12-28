@@ -2317,7 +2317,48 @@ static void receive_rights_in_circles() {
   for (uint32_t n : {wp, wq, wr, ws, wh, wi}) ipc::port_deallocate(n);
 }
 
+static void store_delivery() {
+  check(!ipc::recent_store_delivery(0, 1, 10) && ipc::recent_store_delivery(12, 11, 10) &&
+        ipc::recent_store_delivery(12, 21, 10) && !ipc::recent_store_delivery(12, 22, 10),
+        "store: new arrivals count and grace expires");
+  const int service = ipc::current_task();
+  const int client = ipc::task_create_for_spawn(8123, service);
+  if (client < 0) fatal("store test needs a client");
+  ipc::set_task_comm(service, "appstored");
+  const uint32_t q = ipc::port_allocate(1);
+  ipc::become_task(client);
+  uint32_t send = 0, disp = 0;
+  check(!ipc::port_extract_right(service, ipc::pid_of_task(service), q, 20, &send, &disp),
+        "store: acquire send right");
+  auto deliver = [&] {
+    uint32_t msg[6] = {19, 24, send, 0, 0, 777};
+    trap::Ctx ctx{};
+    ipc::MsgArgs a{};
+    a.options = 1;
+    a.bits = 19;
+    a.send_size = sizeof msg;
+    a.remote = send;
+    a.id = 777;
+    a.buf = reinterpret_cast<uint64_t>(msg);
+    return ipc::mach_msg(ctx, a) == 0;
+  };
+  check(deliver() && !ipc::last_store_delivery(service), "store: ignore unrelated caller");
+  ipc::set_task_comm(client, "/Applications/AppStore.app/AppStore");
+  check(deliver() && ipc::last_store_delivery(service), "store: direct delivery updates receiver");
+  ipc::set_task_comm(service, "other");
+  check(deliver() && !ipc::last_store_delivery(service), "store: exec clears and unrelated target stays idle");
+  ipc::become_task(service);
+  ipc::task_destroy(client, 8123);
+  ipc::port_destruct(q, 0, 0);
+}
+
 int main(int argc, char** argv) {
+  if (argc == 2 && !strcmp(argv[1], "--store-delivery-only")) {
+    shm::init();
+    ipc::init(static_cast<int32_t>(getpid()));
+    store_delivery();
+    return failures ? 1 : 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "--bootstrap-lifecycle-only")) {
     shm::init();
     ipc::init(static_cast<int32_t>(getpid()));
@@ -2331,6 +2372,7 @@ int main(int argc, char** argv) {
   check(stale_notification_ticket(), "a retired ring ticket cannot notify the replacement hook");
   shm::init();
   ipc::init(static_cast<int32_t>(getpid()));
+  store_delivery();
   uint32_t ends[2];
   ipc::eventlink_create(ends);
   check(!ipc::eventlink_associate(ends[0], ipc::kEventlinkOnWait), "associate eventlink on wait");

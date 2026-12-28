@@ -22,8 +22,39 @@ final class AccountReport {
     private static final Pattern SECURITY_CRASH = Pattern.compile(
             "ikernel: pid [0-9]+ \\(/usr/libexec/securityd, host [0-9]+\\) ended without notice: host signal 11");
     boolean securityCrash;
+    // Stable order shared with StoreConnection in kernel/account_report.h.
+    private static final String[] TARGETS = {
+            "未知",
+            "xpc.amsaccountsd", "amsaccountsd", "appstored", "itunesstored", "itunescloud",
+            "itunescloudd", "jetpackassetd", "amsengagementd", "akd", "adid",
+            "accountsd", "appleaccountd", "securityd", "trustd", "ctkd",
+            "apsd", "mobileactivationd", "installd", "storekitd", "AppStoreDaemon",
+            "StoreKitService", "AppleMediaServices", "networkd", "nsurlsessiond", "lsd",
+            "appinstallcoordinationd", "usernotificationsd", "tccd", "gamed", "familycircled",
+            "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
+            "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
+            "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
+            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd",
+    };
+    private static final String[] REASONS = {"连接失效", "找不到服务", "访问受限", "查找失败", "连接中断"};
+    private static final Pattern CONNECTION = Pattern.compile(
+            "ikernel: store ipc (AppStore|appstored|itunesstored|amsaccountsd|itunescloudd|amsengagementd|jetpackassetd) ([0-4]) ([0-9]{1,2})");
+
+    private void connection(String line, long offset) {
+        Matcher m = CONNECTION.matcher(line);
+        if (!m.matches()) return;
+        int target = Integer.parseInt(m.group(3));
+        if (target >= TARGETS.length) return;
+        String label = "连接记录 " + m.group(1) + " → " + TARGETS[target] + " · "
+                + REASONS[Integer.parseInt(m.group(2))];
+        last.put(label, offset);
+    }
+
     String storeCodes() {
         StringBuilder out = new StringBuilder();
+        for (String label : last.keySet()) {
+            if (label.startsWith("连接记录 ")) out.append("\n").append(label.substring(5));
+        }
         for (String label : last.keySet()) {
             if (label.startsWith("商店页面 ")) out.append("\n").append(label);
         }
@@ -132,6 +163,7 @@ final class AccountReport {
                 if (start >= 0 && i - start <= 160 && tail[start] == 'i') {
                     String line = new String(tail, start, i - start, StandardCharsets.US_ASCII);
                     if (SECURITY_CRASH.matcher(line).matches()) results.securityCrash = true;
+                    if (line.startsWith("ikernel: store ipc ")) results.connection(line, size - n + start);
                     Matcher m = EVENT.matcher(line);
                     if (m.matches()) {
                         String entry = known(m.group(2), m.group(3));

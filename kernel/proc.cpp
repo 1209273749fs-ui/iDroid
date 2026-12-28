@@ -2449,7 +2449,21 @@ void note_account_errors(const char* text, size_t len) {
         shm::Hold h(lock);
         label = samples.take(pairs[i], now);
       }
-      if (label) logf("ikernel: account error in %s: %s", self().comm, label);
+      if (!label) continue;
+      logf("ikernel: account error in %s: %s", self().comm, label);
+      if (!strcmp(label, "NSCocoaErrorDomain 4099") || !strcmp(label, "NSCocoaErrorDomain 4097")) {
+        // Never associate a name from a different line in a batched write.
+        const std::string_view block(text, len);
+        const auto pos = block.find(!strcmp(label, "NSCocoaErrorDomain 4099")
+                                        ? "Domain=NSCocoaErrorDomain Code=4099"
+                                        : "Domain=NSCocoaErrorDomain Code=4097");
+        if (pos == block.npos) continue;
+        const auto prev = block.rfind('\n', pos);
+        const auto start = prev == block.npos ? 0 : prev + 1;
+        const auto line = block.substr(start, block.find('\n', pos) - start);
+        const auto detail = StoreConnection::classify(line);
+        logf("ikernel: store ipc %s %u %u", self().comm, unsigned(detail.reason), detail.target);
+      }
     }
     return;
   }
@@ -2828,7 +2842,7 @@ bool shed_picked_suspended_app(int32_t pid, pid_t host, int64_t expected_held_si
 }
 
 bool reap_picked_idle_exit(int32_t pid, pid_t host, int64_t now, int64_t min_idle_ns,
-                           bool allow_early_appex = true) {
+                           bool allow_early_appex, bool check_store) {
   shm::Hold h(g->lock);
   Proc* p = by_pid(pid);
   if (!p || p->exited || p->host_pid != host) return false;
@@ -2839,6 +2853,12 @@ bool reap_picked_idle_exit(int32_t pid, pid_t host, int64_t now, int64_t min_idl
        is_reapable_idle_managed_appex(p->path, p->dirty, p->memstat, held, p->held_since_ns, now,
                                       min_idle_ns));
   if (!ok) return false;
+  // A message can arrive after the clean/idle timestamps were sampled.
+  // Recheck at dispatch. Never suppress the pressure-driven jetsam paths.
+  if (check_store) {
+    const uint64_t last = ipc::last_store_delivery(p->task);
+    if (ipc::recent_store_delivery(last, now, DirtyState::kIdleAfterNs)) return false;
+  }
   const int32_t before = p->killed_by;
   p->killed_by = kKilledByJetsam;
   if (::kill(host, SIGKILL) == 0) return true;
@@ -3227,7 +3247,7 @@ void shed_under_pressure() {
       if (!history.may_shed(idle_cands[i].path, now, /*severe=*/false)) continue;
       if (!idle_history.may_reap(idle_cands[i].path, idle_cands[i].stamp_ns)) continue;
       if (!reap_picked_idle_exit(idle_cands[i].pid, idle_cands[i].host, now, iep.min_idle_ns,
-                                 !is_mac)) {
+                                 !is_mac, duo_headroom && hidden_for == 0)) {
         continue;
       }
       ++idle_killed;

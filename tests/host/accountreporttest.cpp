@@ -4,6 +4,16 @@
 #include <cstdio>
 
 int main() {
+  using idroid::proc::StoreConnection;
+  auto missing = StoreConnection::classify(
+      "The connection to service named com.apple.appstored.test was invalidated: "
+      "failed at lookup with error 3 - No such process.");
+  assert(missing.target == 3 && missing.reason == StoreConnection::missing);
+  auto denied = StoreConnection::classify("service named com.apple.unknown Permission denied");
+  assert(!denied.target && denied.reason == StoreConnection::denied);
+  assert(StoreConnection::classify("service named com.apple.akd-private").target == 0);
+  assert(StoreConnection::classify("service named com.apple.akd@example.com").target == 0);
+  assert(StoreConnection::classify("service named com.apple.xpc.amsaccountsd").target == 1);
   idroid::proc::AccountSamples report;
   assert(!report.take("other -22410", 1));
   assert(!report.take("AKAuthenticationError -22410", 1));

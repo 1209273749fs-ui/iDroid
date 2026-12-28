@@ -8,6 +8,48 @@ namespace idroid::proc {
 
 // Only fixed labels can leave an account daemon. Keep one sample per pair
 // per five seconds, at most 16 per process. Never retain the original text.
+struct StoreConnection {
+  // Stable ids mirrored in AccountReport.java. A guest error can contain
+  // arbitrary user data. Return only a fixed class and a known service family.
+  enum Reason { invalidated, missing, denied, lookup, interrupted };
+  Reason reason;
+  unsigned target;
+  static StoreConnection classify(std::string_view text) {
+    Reason r = invalidated;
+    if (text.find("No such process") != text.npos || text.find("lookup with error 3 -") != text.npos)
+      r = missing;
+    else if (text.find("not permitted") != text.npos || text.find("Permission denied") != text.npos ||
+             text.find("Sandbox restriction") != text.npos)
+      r = denied;
+    else if (text.find("failed at lookup") != text.npos) r = lookup;
+    else if (text.find("interrupted") != text.npos) r = interrupted;
+    static constexpr std::string_view names[] = {
+      "xpc.amsaccountsd", "amsaccountsd", "appstored", "itunesstored", "itunescloud",
+      "itunescloudd", "jetpackassetd", "amsengagementd", "akd", "adid",
+      "accountsd", "appleaccountd", "securityd", "trustd", "ctkd",
+      "apsd", "mobileactivationd", "installd", "storekitd", "AppStoreDaemon",
+      "StoreKitService", "AppleMediaServices", "networkd", "nsurlsessiond", "lsd",
+      "appinstallcoordinationd", "usernotificationsd", "tccd", "gamed", "familycircled",
+      "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
+      "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
+      "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
+      "CoreAnalytics", "analyticsd", "fairplayd", "lskdd",
+    };
+    for (std::string_view prefix : {"service named com.apple.", "service named \"com.apple.",
+                                    "service named 'com.apple.", "lookup of com.apple."}) {
+      auto at = text.find(prefix);
+      if (at == text.npos) continue;
+      const auto service = text.substr(at + prefix.size());
+      for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
+        if (!service.starts_with(names[i])) continue;
+        const auto tail = service.substr(names[i].size());
+        if (tail.empty() || tail.find_first_of(". \"'\t\r\n,;:)") == 0) return {r, i + 1};
+      }
+    }
+    return {r, 0};
+  }
+};
+
 struct AccountSamples {
   static constexpr const char* pairs[] = {
       "AKAuthenticationError -7097", "AKAuthenticationServerError -22410",
