@@ -36,7 +36,25 @@ struct StoreConnection {
     }
   }
 
-  static StoreConnection classify(std::string_view text, std::string_view aliases = {}) {
+  static unsigned indexed(std::string_view index, std::string_view token) {
+    while (!index.empty()) {
+      size_t end = index.find('\n');
+      if (end == index.npos) break;
+      auto row = index.substr(0, end);
+      index.remove_prefix(end + 1);
+      if (row.size() != token.size() + 6 || row[5] != ' ' || row.substr(6) != token) continue;
+      unsigned id = 0;
+      for (char c : row.substr(0, 5)) {
+        if (c < '0' || c > '9') return 53;
+        id = 10 * id + unsigned(c - '0');
+      }
+      return id > 10000 && id < 40000 && id % 10000 ? id : 53;
+    }
+    return 54;  // no exact match among the indexed original Mach services
+  }
+
+  static StoreConnection classify(std::string_view text, std::string_view aliases = {},
+                                  std::string_view index = {}) {
     Reason r = invalidated;
     if (text.find("No such process") != text.npos || text.find("lookup with error 3 -") != text.npos)
       r = missing;
@@ -90,6 +108,7 @@ struct StoreConnection {
       }
       if (token.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == token.npos)
         unlisted = true;
+      if (unlisted && !index.empty()) return {r, indexed(index, token)};
       const auto service = token.substr(10);
       for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
         if (!service.starts_with(names[i])) continue;

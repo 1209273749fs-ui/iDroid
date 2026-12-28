@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v89`）
+## 3. 全版本迭代总表（`v1` → `v90`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -124,11 +124,12 @@
 | **v86** | `8a105ab6` | [52327567689](https://github.com/1209273749fs-ui/iDroid/actions/runs/52327567689)，SHA-256 `1aae8f35…f196c982` | 资源库图标滑出后不再拆掉；桌面左右各保留两屏；等活改用 WFET 歇着（补丁 `duo-17`）。真机**`尚未验证`** |
 | **v87** | `69428bf7` | [52338030810](https://github.com/1209273749fs-ui/iDroid/actions/runs/52338030810)，SHA-256 `bd2ea1af…2bef6bcc` | 翻页停稳前不再原地卡住约 5 拍（补丁 `duo-18`）；日志把慢帧按手指状态分类。真机已验证停稳前不再卡 |
 | **v88** | `18d53711` | [52350698765](https://github.com/1209273749fs-ui/iDroid/actions/runs/52350698765)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v88/iDroid-v88-18d53711.apk)，SHA-256 `72545d98…61315f92` | Duo 按需恢复媒体同步和设备检查，按固件接口识别服务，合入两次返回安卓修复。实测商店仍无法连接，4099 仍见，返回安卓待确认 |
-| **v89** | `a04189be` | [52356190936](https://github.com/1209273749fs-ui/iDroid/actions/runs/52356190936)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v89/iDroid-v89-a04189be.apk)，SHA-256 `749feb89…d2e96a24` | 修复同批错误漏报，按进程汇总商店内部消息与 443 连接阶段。真机尚未验证 |
+| **v89** | `a04189be` | [52356190936](https://github.com/1209273749fs-ui/iDroid/actions/runs/52356190936)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v89/iDroid-v89-a04189be.apk)，SHA-256 `749feb89…d2e96a24` | 修复同批错误漏报，实测五个服务与商店互发，五个进程收到 TCP443 数据，四个来源报服务未收录 |
+| **v90** | 待构建 | 待核验 | 仅对 Duo 的 jetpackassetd 尝试 TCP 回退，补齐原厂服务表对照。真机尚未验证 |
 
 ---
 
-## 4. 当前功能与性能状态快照（v89 商店请求诊断待实测，登录、下载和返回安卓待验证）
+## 4. 当前功能与性能状态快照（v90 商店资源连接试验，登录、下载和返回安卓待验证）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -369,8 +370,10 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v89 接手结论（最新，先看这里）**。v88 仍无法连接。03:07 检查未发现插件安装记录，别名表 69 行。20 项通过，installd 无对应原厂标签但有退出记录。atc 被回收，devicecheckd 空闲退出。四个进程合计 5 条 4099。勿重复检查配置或猜测恢复服务。
-  - **下一步**。覆盖安装后开机一次，商店搜微信一次，显示结果或失败后只截“苹果账号诊断”顶部近期活动。无需登录、导出整包或跑脚本。观察内部消息方向、网络进度及错误，详见 5.82。收到数据不代表苹果服务器确认了登录。未记录不代表没有网络活动。
+- **v90 接手结论（最新，先看这里）**。详见开发日志 5.83。仅对 Duo 的 jetpackassetd 非回环 UDP 443 连接返回网络不可达，让系统有机会选 TCP。v89 没记录 UDP 收包，不能认定 UDP 失败。没有改账号认证。未再次恢复后台服务。
+  - **一次合测**。日区商店搜微信，若能加载，试获取没装过的免费应用并按官方提示登录一次。仍失败只需最近活动和箭头部分，说明停在哪一步。若换用 TCP 且仍失败，勿继续扩大 UDP 限制。裁剪任务编号对应 v90 的 launchdDisabledLabels 下标加一，接口编号对应过滤后按字典序排列的原厂接口序号。不能只按编号恢复服务。
+- **v89 真机 03:22**。AppStore 与 appstored、amsaccountsd、jetpackassetd、itunescloudd、amsengagementd 互发；AppStore、amsaccountsd、itunesstored、amsengagementd、akd 收到 TCP443 数据。jetpackassetd 只记录到 UDP443 尝试和内部互发。四个来源的 4099 均为服务未收录，未证实目标相同。页面是否恢复未反馈。03:21 图没有阶段记录，不能默认两次属于同一启动。
+- **v89 背景**。v88 仍无法连接。03:07 检查未发现插件安装记录，别名表 69 行。20 项通过，installd 无对应原厂标签但有退出记录。atc 被回收，devicecheckd 空闲退出。四个进程合计 5 条 4099。勿重复检查配置或猜测恢复服务。
 - **v88 接手结论**。基于 d13daec，已合并构建并回下载核验同签名，2291 → 2296。商店框架对照已完成，23 个框架、57 个已配置接口、3 个缺失或禁用。只按需恢复 atc、devicecheckd，nfcd 仍按原策略。保留 v87 后两次返回安卓修复。详见开发日志 5.77–5.78。
   - **02:51、02:53 截图回报**。按 v88 发包后反馈记录，截图没有版本号。两张均显示首次检查，不能作增量比较。后图中四个来源仍显示目标未知、找不到服务，前后台 4099。用户随后确认商店仍显示无法连接。无法确认两项服务是否被调用。见开发日志 5.79。
   - **下一步**。已确认页面无法连接，无需重试或提交账号材料。优先定位商店请求失败或本地服务查找目标，不再凭 4099 扩大恢复范围。若已到验证失败，另查账号服务的脱敏错误。返回安卓待反馈。
@@ -598,7 +601,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v89`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v90`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

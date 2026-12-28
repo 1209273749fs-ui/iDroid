@@ -159,6 +159,15 @@ func TestCarPlayJobs(t *testing.T) {
 					t.Fatal(err)
 				}
 				boot(false, false)
+				index := filepath.Join(filepath.Dir(aliases), "store-index")
+				if err := os.Remove(index); err != nil {
+					t.Fatal(err)
+				}
+				boot(false, false) // v89 already restored its jobs but has no index.
+				records, err := os.ReadFile(index)
+				if err != nil || !bytes.Contains(records, []byte(" com.apple.nfcd.service\n")) {
+					t.Fatalf("no original service index on upgrade: %v", err)
+				}
 				mapping, err := os.ReadFile(aliases)
 				if err != nil || !bytes.Contains(mapping, []byte("50 com.apple.nfcd.service\n")) ||
 					!bytes.Contains(mapping, []byte("51 com.apple.atc.service\n")) ||
@@ -286,5 +295,21 @@ func TestCarPlayFailureKeepsPreparing(t *testing.T) {
 		if _, err := os.Lstat(db); !os.IsNotExist(err) {
 			t.Fatalf("jobCmd(%v) stopped before the container databases: %v", args[2:], err)
 		}
+	}
+}
+
+func TestStoreIndex(t *testing.T) {
+	job := func(label string, names ...string) map[string]any {
+		s := map[string]any{}
+		for _, name := range names {
+			s[name] = true
+		}
+		return map[string]any{"Label": label, "MachServices": s}
+	}
+	x := job("com.apple.nfcd", "com.apple.a", "com.apple.b", "com.apple.c", "com.apple.d\nprivate")
+	y := job("other", "com.apple.b", "com.apple.e")
+	got := storeIndex(map[string]any{"x": x, "y": y}, map[string]any{"z": job("other", "com.apple.c")})
+	if len(got) == 0 || got[0] != '3' || !bytes.HasSuffix(got, []byte(" com.apple.a\n20002 com.apple.b\n10003 com.apple.c\n20004 com.apple.e\n")) {
+		t.Fatalf("wrong index %q", got)
 	}
 }

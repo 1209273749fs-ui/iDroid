@@ -322,6 +322,95 @@ func storeAliases(jobs map[string]any) []byte {
 	return []byte(strings.Join(rows, ""))
 }
 
+// The panel gets a number, never an identifier copied from a guest error.
+// 1xxxx: present in the current table. 2xxxx: only in the original table.
+// 3xxxx: only in the original table and owned by a single known prune-list
+// job (one-based index in this build's launchdDisabledLabels).
+func storeIndex(orig, live map[string]any) []byte {
+	present := map[string]bool{}
+	for _, entry := range live {
+		job, _ := entry.(map[string]any)
+		services, _ := job["MachServices"].(map[string]any)
+		for name := range services {
+			present[name] = true
+		}
+	}
+	known := map[string]int{}
+	for i, label := range launchdDisabledLabels {
+		known[label] = i + 1
+	}
+	owners := map[string]int{}
+	for _, entry := range orig {
+		job, _ := entry.(map[string]any)
+		label, _ := job["Label"].(string)
+		services, _ := job["MachServices"].(map[string]any)
+		for name := range services {
+			if !strings.HasPrefix(name, "com.apple.") || len(name) > 160 ||
+				strings.Trim(name, "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") != "" {
+				continue
+			}
+			id := known[label]
+			if prev, exists := owners[name]; exists && prev != id {
+				id = 0
+			}
+			owners[name] = id
+		}
+	}
+	var keys []string
+	for name := range owners {
+		keys = append(keys, name)
+	}
+	sort.Strings(keys)
+	var out bytes.Buffer
+	for i, name := range keys {
+		if i >= 9999 {
+			break
+		}
+		id := 20001 + i
+		if present[name] {
+			id = 10001 + i
+		} else if owners[name] != 0 {
+			id = 30000 + owners[name]
+		}
+		fmt.Fprintf(&out, "%d %s\n", id, name)
+	}
+	return out.Bytes()
+}
+
+// This optional diagnostic must not block boot. Rebuild on upgrade even
+// when v88 already restored all requested jobs. Cache only a settled table.
+func syncStoreIndex(cache string, live map[string]any) {
+	path := filepath.Join(filepath.Dir(cache), "../Caches/idroid/store-index")
+	info, err := os.Stat(path)
+	if err == nil {
+		a, err1 := os.Stat(cache)
+		b, err2 := os.Stat(cache + ".orig")
+		if err1 == nil && err2 == nil && !a.ModTime().After(info.ModTime()) && !b.ModTime().After(info.ModTime()) {
+			return
+		}
+	}
+	raw, err := os.ReadFile(cache + ".orig")
+	var doc map[string]any
+	if err != nil {
+		return
+	}
+	if _, err := plist.Unmarshal(raw, &doc); err != nil {
+		return
+	}
+	orig, _ := doc["LaunchDaemons"].(map[string]any)
+	if len(orig) == 0 {
+		return
+	}
+	// Refresh the timestamp even if the mapping did not change, so we
+	// don't parse the original table on every subsequent startup.
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return
+	}
+	if err := writeFileAtomic(path, storeIndex(orig, live)); err != nil {
+		fmt.Println("launchd: store index unavailable")
+	}
+}
+
 // syncRestoredJobs makes the disabled jobs in launchd's cache the ones CarPlay,
 // the watch companion and package services bring back. pruneLaunchdCache leaves
 // these jobs out of the firmware cache. Restore them from launchd.plist.orig
@@ -420,12 +509,17 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 			}
 		}
 	}
-	if !changed {
-		return nil
+	if changed {
+		out, err := plist.Marshal(doc, plist.BinaryFormat)
+		if err != nil {
+			return fmt.Errorf("marshal launchd.plist: %w", err)
+		}
+		if err := writeLaunchdCache(cachePath, out); err != nil {
+			return err
+		}
 	}
-	out, err := plist.Marshal(doc, plist.BinaryFormat)
-	if err != nil {
-		return fmt.Errorf("marshal launchd.plist: %w", err)
+	if duo {
+		syncStoreIndex(cachePath, lds)
 	}
-	return writeLaunchdCache(cachePath, out)
+	return nil
 }

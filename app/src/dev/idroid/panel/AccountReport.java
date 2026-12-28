@@ -34,25 +34,29 @@ final class AccountReport {
             "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
             "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
             "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
-            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc", "名称被隐藏", "服务未收录",
+            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc", "名称被隐藏", "服务未收录", "原厂索引未匹配",
     };
     private static final String[] REASONS = {"连接失效", "找不到服务", "访问受限", "查找失败", "连接中断"};
     private static final Pattern CONNECTION = Pattern.compile(
-            "ikernel: store ipc (AppStore|appstored|itunesstored|amsaccountsd|itunescloudd|amsengagementd|jetpackassetd) ([0-4]) ([0-9]{1,2})");
+            "ikernel: store ipc (AppStore|appstored|itunesstored|amsaccountsd|itunescloudd|amsengagementd|jetpackassetd) ([0-4]) ([0-9]{1,2}|[123][0-9]{4})");
 
     private void connection(String line, long offset) {
         Matcher m = CONNECTION.matcher(line);
         if (!m.matches()) return;
         int target = Integer.parseInt(m.group(3));
-        if (target >= TARGETS.length) return;
-        String label = "连接记录 " + m.group(1) + " → " + TARGETS[target] + " · "
+        String name;
+        if (target < TARGETS.length) name = TARGETS[target];
+        else if (target < 10000 || target % 10000 == 0) return;
+        else name = (target >= 30000 ? "裁剪任务 #" : target >= 20000 ? "仅原厂有接口 #" : "当前有接口 #")
+                + (target % 10000);
+        String label = "连接记录 " + m.group(1) + " → " + name + " · "
                 + REASONS[Integer.parseInt(m.group(2))];
         last.put(label, offset);
     }
 
     // See kernel/store_trace.h. These are independent observations, not
     // a claim that a connection belongs to a specific request or host.
-    private static final Pattern STEP = Pattern.compile("ikernel: store step ([1-8]) ([1-8])");
+    private static final Pattern STEP = Pattern.compile("ikernel: store step ([1-8]) ([1-9])");
     private static final String[] SOURCES = {"", "AppStore", "appstored", "amsaccountsd",
             "itunesstored", "jetpackassetd", "itunescloudd", "amsengagementd", "akd"};
     private final int[] steps = new int[SOURCES.length];
@@ -62,6 +66,7 @@ final class AccountReport {
         if (!m.matches()) return;
         int id = Integer.parseInt(m.group(1)), event = Integer.parseInt(m.group(2));
         if (event <= 2 && (id == 1 || id == 8)) return;
+        if (event == 9 && id != 5) return;
         steps[id] |= 1 << event;
     }
 
@@ -75,6 +80,7 @@ final class AccountReport {
             if ((bits & 6) == 6) text.append(" 与商店互发");
             else if ((bits & 2) != 0) text.append(" 商店发往此处");
             else if ((bits & 4) != 0) text.append(" 发往商店");
+            if ((bits & 512) != 0) text.append(" 已提示换用TCP");
             if ((bits & 32) != 0) text.append(" TCP443收到数据");
             else if ((bits & 16) != 0) text.append(" TCP443已连接");
             else if ((bits & 8) != 0) text.append(" TCP443发起");

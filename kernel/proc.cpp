@@ -2550,7 +2550,7 @@ void log_line(const char* what, const char* text, size_t len) {
 
 // Bounded read only on sampled 4097/4099 events, outside the logging lock.
 // Missing hints must never affect the guest's IPC or error handling.
-static StoreConnection store_connection(std::string_view line) {
+static StoreConnection store_family(std::string_view line) {
   char hp[path::kMax];
   if (path::resolve("/System/Library/Caches/idroid/store-aliases", true, hp) == 0) {
     int fd = open(hp, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
@@ -2565,6 +2565,27 @@ static StoreConnection store_connection(std::string_view line) {
     }
   }
   return StoreConnection::classify(line);
+}
+
+// Only unmatched service names need the complete local index. Don't mmap
+// a guest file (it could be truncated) or keep any guest string in the log.
+static StoreConnection store_connection(std::string_view line) {
+  auto result = store_family(line);
+  if (result.target != 53) return result;
+  char hp[path::kMax];
+  if (path::resolve("/System/Library/Caches/idroid/store-index", true, hp) != 0) return result;
+  int fd = open(hp, O_RDONLY | O_CLOEXEC | O_NONBLOCK | O_NOFOLLOW);
+  if (fd < 0) return result;
+  struct stat st{};
+  if (!fstat(fd, &st) && S_ISREG(st.st_mode) && st.st_size > 0 && st.st_size <= (2 << 20)) {
+    if (auto* buf = static_cast<char*>(malloc(st.st_size))) {
+      if (read(fd, buf, st.st_size) == st.st_size)
+        result = StoreConnection::classify(line, {}, {buf, size_t(st.st_size)});
+      free(buf);
+    }
+  }
+  close(fd);
+  return result;
 }
 
 void note_account_errors(const char* text, size_t len) {

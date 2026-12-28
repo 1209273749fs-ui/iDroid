@@ -72,6 +72,15 @@ public final class AccountReportTest {
             if (!flow.equals("\n近期活动（各连接合计）\nappstored 与商店互发 TCP443收到数据 有连接失败"
                     + "\nakd connectx参数不支持\n\nAppStore → 服务未收录 · 找不到服务"))
                 throw new AssertionError(flow);
+            Files.write(log, ("ikernel: store step 5 9\nikernel: store step 5 5\n"
+                    + "ikernel: store step 1 9\nikernel: store ipc AppStore 1 30000\n"
+                    + "ikernel: store ipc AppStore 1 30022\nikernel: store ipc itunesstored 1 10002\n"
+                    + "ikernel: store ipc appstored 1 20003\nikernel: store ipc AppStore 1 40222\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            String indexed = AccountReport.read(home.toFile()).storeCodes();
+            if (!indexed.equals("\n近期活动（各连接合计）\njetpackassetd 已提示换用TCP TCP443收到数据\n"
+                    + "\nAppStore → 裁剪任务 #22 · 找不到服务\nitunesstored → 当前有接口 #2 · 找不到服务"
+                    + "\nappstored → 仅原厂有接口 #3 · 找不到服务")) throw new AssertionError(indexed);
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

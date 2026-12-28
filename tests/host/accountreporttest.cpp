@@ -23,6 +23,14 @@ int main() {
   assert(StoreConnection::classify("service named com.apple.one.extra", hints).target == 53);
   assert(StoreConnection::classify("service named <private>", hints).target == 52);
   assert(StoreConnection::classify("service named com.apple.atc").target == 51);
+  constexpr auto index = "10001 com.apple.alpha\n20002 com.apple.beta\n30002 com.apple.gamma\n";
+  assert(StoreConnection::classify("service named com.apple.alpha", {}, index).target == 10001);
+  assert(StoreConnection::classify("service named com.apple.beta", {}, index).target == 20002);
+  assert(StoreConnection::classify("service named com.apple.gamma", {}, index).target == 30002);
+  assert(StoreConnection::classify("service named com.apple.gamm", {}, index).target == 54);
+  assert(StoreConnection::classify("service named <private>", {}, index).target == 52);
+  assert(StoreConnection::classify("service named com.apple.a@b", {}, index).target == 0);
+  assert(StoreConnection::indexed("99xyz com.apple.a\n", "com.apple.a") == 53);
   unsigned hits = 0;
   StoreConnection::lines("Domain=NSCocoaErrorDomain Code=4099 service named com.apple.appstored\n"
                          "Domain=NSCocoaErrorDomain Code=4097 service named com.apple.akd\n"

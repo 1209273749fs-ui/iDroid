@@ -20,7 +20,7 @@ constexpr unsigned source(std::string_view path) {
 // Set by exec only for Duo; zero for other guests and unrelated tasks.
 inline std::atomic<unsigned> current{0};
 
-enum Stage : unsigned { outbound = 1, inbound, tcp, established, received, failed, udp, unsupported };
+enum Stage : unsigned { outbound = 1, inbound, tcp, established, received, failed, udp, unsupported, fallback };
 
 // Only AppStore <-> media daemon deliveries, not arbitrary messages to
 // either side. This is evidence of enqueue, not an RPC result.

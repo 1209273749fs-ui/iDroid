@@ -325,12 +325,17 @@ static void store_step(unsigned src, store_trace::Stage stage) {
   if (src && store_seen.first(stage)) logf("ikernel: store step %u %u", src, unsigned(stage));
 }
 
-static void store_connect(int fd, const sockaddr_storage& dst, int error) {
+static bool port_443(const sockaddr_storage& dst) {
   if (dst.ss_family == AF_INET) {
-    if (reinterpret_cast<const sockaddr_in&>(dst).sin_port != htons(443)) return;
+    return reinterpret_cast<const sockaddr_in&>(dst).sin_port == htons(443);
   } else if (dst.ss_family == AF_INET6) {
-    if (reinterpret_cast<const sockaddr_in6&>(dst).sin6_port != htons(443)) return;
-  } else return;
+    return reinterpret_cast<const sockaddr_in6&>(dst).sin6_port == htons(443);
+  }
+  return false;
+}
+
+static void store_connect(int fd, const sockaddr_storage& dst, int error) {
+  if (!port_443(dst)) return;
   unsigned src = store_source();
   if (!src) return;
   const int saved = errno;
@@ -3789,6 +3794,20 @@ Sys connect_socket_impl(int fd, Address& dst) {
 }
 
 Sys connect_socket(int fd, Address& dst) {
+  // Duo's JetPack asset loader tried UDP/443 without an observed TCP
+  // candidate. As for WebKit, let Network.framework retry over TCP.
+  // Never turn datagrams into stream writes or affect local IPC.
+  if (store_source() == store_trace::source("jetpackassetd") &&
+      port_443(dst.storage) && !loopback(dst.storage)) {
+    int proto = 0, domain = 0;
+    socklen_t len = sizeof proto;
+    if (!getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &proto, &len) && proto == IPPROTO_UDP &&
+        !getsockopt(fd, SOL_SOCKET, SO_DOMAIN, &domain, &len) && domain == dst.storage.ss_family) {
+      store_step(store_source(), store_trace::fallback);
+      kevent::socket_ready(fd);
+      return Sys::fail(d::err(ENETUNREACH));
+    }
+  }
   Sys result = connect_socket_impl(fd, dst);
   store_connect(fd, dst.storage, result.err);
   return result;

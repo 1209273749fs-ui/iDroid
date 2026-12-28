@@ -41,6 +41,7 @@
 #include <thread>
 #include <vector>
 
+#include "../../kernel/store_trace.h"
 #include "../../kernel/gen/trap_names.inc"
 #include "../../kernel/bluetooth_audio.h"
 #include "../../kernel/commpage.h"
@@ -2019,6 +2020,28 @@ static void route_fallback() {
 int main() {
   setvbuf(stdout, nullptr, _IONBF, 0);
   if (!guest_map()) return 1;
+  // UDP connect sets a peer without sending a datagram. Use a documentation
+  // address; no Apple service, DNS request or remote reply is involved.
+  {
+    auto probe = [](const char* task, uint32_t ip, uint16_t port) {
+      store_trace::current.store(store_trace::source(task));
+      auto r = call(B_socket, {2, SOCK_DGRAM, 0});
+      if (r.err) return r.err;
+      darwin_in(kAddr, htons(port), htonl(ip));
+      auto err = call(B_connect, {r.v0, G(kAddr), 16}).err;
+      close(static_cast<int>(r.v0));
+      return err;
+    };
+    check("Duo assets UDP 443 requests fallback",
+          probe("jetpackassetd", 0xc0000201, 443) == darwin::err(ENETUNREACH));
+    check("Duo assets local UDP follows normal loopback routing",
+          probe("jetpackassetd", INADDR_LOOPBACK, 443) == probe("AppStore", INADDR_LOOPBACK, 443));
+    check("Duo storefront UDP 443 unchanged",
+          probe("AppStore", 0xc0000201, 443) == probe("other", 0xc0000201, 443));
+    check("Duo assets UDP other port unchanged",
+          probe("jetpackassetd", 0xc0000201, 444) == probe("AppStore", 0xc0000201, 444));
+    store_trace::current.store(0);
+  }
   route_fallback();
   loopback_handoff();
   check("numeric IPv6 DNS scope", trap::dns_scope_id("7") == 7 && trap::dns_scope_id("012") == 12);
