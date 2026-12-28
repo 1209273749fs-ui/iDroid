@@ -105,3 +105,4 @@ Runtime-preserve-DontCare-load-op-for-host-display-d.patch
 Runtime-allow-view-format-list-on-external-drawable-.patch
 Runtime-cap-idle-pipeline-cache-checkpoint-threshold.patch
 Runtime-prune-unused-trailing-Memoryless-color-attac.patch
+Runtime-keep-extended-range-texture-lowering-lazy-pe.patch
