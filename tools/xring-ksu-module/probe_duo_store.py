@@ -18,7 +18,7 @@ NAMES = JOBS + ("AppStore", "accountsd", "mobileactivationd", "installd", "secur
 AUTH = re.compile(rb"ikernel: account error in (\w+): AKAuthenticationServerError(?:Domain)? -22410")
 EXIT = re.compile(rb"ikernel: jetsam: pid \d+ \([^\n,]+/(\w+), host \d+\) (shed |idle-exit )")
 CRASH = re.compile(rb"ikernel: guest .{1,80}? \([^\n]+/(\w+) pid \d+\): signal \d+ ")
-NAME = {s.encode(): s for s in NAMES}
+NAME = {s.encode(): s for s in NAMES + ("atc", "devicecheckd")}
 
 
 def read_file(path, limit, tail=False):
@@ -333,7 +333,112 @@ def frameworks():
           else "对照不足，不能判定是否缺少服务。")
 
 
+# v88. Use only fixed names for output, including when a package supplied
+# a job. Never dump the launchd table, preferences, or a raw log line.
+MEDIA = JOBS + ("atc", "devicecheckd", "appleidsetupd", "cdpd", "followupd",
+                "identityservicesd", "accountsd", "mobileactivationd", "installd", "securityd")
+MEDIA_IDS = dict(zip((2, 3, 4, 7, 6, 8, 51, 33), JOBS[:6] + ("atc", "devicecheckd")))
+
+
+def program_present(root, job):
+    args = job.get("ProgramArguments")
+    path = job.get("Program") or (args[0] if isinstance(args, list) and args else None)
+    if not isinstance(path, str) or not path.startswith("/") or ".." in Path(path).parts:
+        return False
+    candidates = [root / path.lstrip("/")]
+    for kind in ("App", "OS"):
+        prefix = "/System/Cryptexes/" + kind + "/"
+        base = root / "private/preboot/Cryptexes" / kind
+        candidates.append(base / path.removeprefix(prefix).lstrip("/"))
+    return any(p.resolve().is_relative_to(root.resolve()) and p.is_file() and p.stat().st_size
+               for p in candidates)
+
+
+def bootstrap_status(root):
+    for kind in ("idroid", "vphoned"):
+        record = root / "private/var/db" / kind / "bootstrap.plist"
+        if record.exists():
+            doc = plist(record)
+            if not doc:
+                return "安装记录无法读取"
+            if doc.get("installed") is not False and isinstance(doc.get("jbroot"), str) and doc["jbroot"]:
+                for layout in ("rootless", "roothide"):
+                    if doc.get("layout") == layout:
+                        return layout + " 有安装记录"
+            return "未见完整安装记录"
+    if any((root / "private/var/jb" / f).exists() for f in (".installed_dopamine", ".idroid-packages")):
+        return "仅见旧版安装标记"
+    return "未见安装记录"
+
+
+def check_runtime():
+    root = HOME / "root"
+    print("插件环境", bootstrap_status(root))
+    cache = root / "System/Library/xpc/launchd.plist"
+    live = (plist(cache) or {}).get("LaunchDaemons")
+    orig = read_services(cache.with_suffix(".plist.orig"))
+    disabled = plist(root / "private/var/db/com.apple.xpc.launchd/disabled.plist")
+    if not isinstance(live, dict) or not live or not orig or disabled is None:
+        print("配置对照资料不全，不能判定")
+        return
+    jobs = {}
+    for job in live.values():
+        if isinstance(job, dict) and isinstance(job.get("Label"), str):
+            jobs.setdefault(job["Label"], []).append(job)
+    try:
+        aliases = read_file(root / "System/Library/Caches/idroid/store-aliases", 8192)[0]
+        rows = set(aliases.splitlines())
+        print("v88 别名表", len(rows), "行")
+    except (ValueError, OSError, RuntimeError):
+        rows = set()
+        print("v88 别名表不可读、缺失或超限")
+    ok = 0
+    for short in MEDIA:
+        label = "com.apple." + short
+        entries = jobs.get(label, [])
+        if label not in orig:
+            print(short, "原厂表无此标签，不判断")
+            continue
+        if len(entries) != 1:
+            print(short, "任务缺失或重名", len(entries))
+            continue
+        job = entries[0]
+        flags = []
+        if disabled.get(label, job.get("Disabled", False)):
+            flags.append("禁用标志")
+        if not program_present(root, job):
+            flags.append("未定位程序")
+        keys = job.get("MachServices")
+        expected = orig[label] - {"com.apple.aps.itunescloudd"}
+        missing = expected - set(keys if isinstance(keys, dict) else ())
+        if missing:
+            flags.append("缺接口×" + str(len(missing)))
+        for number, owner in MEDIA_IDS.items():
+            if short == owner:
+                unseen = sum(f"{number:02d} {k}".encode() not in rows for k in expected)
+                if unseen:
+                    flags.append("未映射×" + str(unseen))
+        if flags or short in ("atc", "devicecheckd", "amsaccountsd"):
+            print(short, "，".join(flags) or "配置与程序均找到")
+        ok += not flags
+    print("配置检查无异常", ok, "/", len(MEDIA))
+    try:
+        data, stamp, clipped = read_file(HOME / "ikernel.log", 8 << 20, True)
+        print("本次日志最后写入", time.strftime("%m-%d %H:%M", time.localtime(stamp)),
+              "末尾8MB" if clipped else "", report(data))
+    except (OSError, RuntimeError):
+        print("本次日志不可读")
+    print("只核对文件和配置，不能证明服务已启动、插件生效或登录成功。")
+
+
 def main():
+    if sys.argv[1:] == ["--runtime"]:
+        print("Duo v88 本机配置检查 · 只读，不联网")
+        try:
+            check_runtime()
+        except (ValueError, OSError, RuntimeError, TypeError, OverflowError):
+            print("本机配置读取未完成，不能判定。")
+        return
     if sys.argv[1:] == ["--frameworks"]:
         print("Duo 商店共享框架检查 · 只读固件配置和框架，不读登录日志")
         try:

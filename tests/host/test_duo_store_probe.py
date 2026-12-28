@@ -102,5 +102,57 @@ class StoreProbe(unittest.TestCase):
             self.assertNotIn("候选", check())
 
 
+    def test_runtime(self):
+        with tempfile.TemporaryDirectory() as directory:
+            probe.HOME = Path(directory)
+            root = probe.HOME / "root"
+
+            def put(path, data):
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(plistlib.dumps(data) if isinstance(data, dict) else data)
+
+            def run():
+                out = io.StringIO()
+                with contextlib.redirect_stdout(out):
+                    probe.check_runtime()
+                return out.getvalue()
+
+            self.assertIn("资料不全", run())
+            self.assertIn("未见安装记录", run())
+            put(root / "private/var/jb/.idroid-packages", b"x")
+            self.assertIn("仅见旧版", run())
+            put(root / "private/var/db/idroid/bootstrap.plist",
+                {"layout": "rootless", "jbroot": "/secret", "installed": True})
+            cfg = root / "System/Library/xpc/launchd.plist"
+            jobs = {name: {"Label": "com.apple." + name, "MachServices": {"secret" + name: True},
+                           "ProgramArguments": ["/System/Cryptexes/OS/usr/libexec/" + name]}
+                    for name in probe.MEDIA}
+            put(cfg.with_suffix(".plist.orig"), {"LaunchDaemons": jobs})
+            for name in jobs:
+                put(root / "private/preboot/Cryptexes/OS/usr/libexec" / name, b"test")
+            put(cfg, {"LaunchDaemons": jobs})
+            override = root / "private/var/db/com.apple.xpc.launchd/disabled.plist"
+            put(override, {})
+            put(probe.HOME / "ikernel.previous.log", b"ikernel: account error in AppStore: NSCocoaErrorDomain 4099\n")
+            self.assertIn("别名表不可读", run())
+            put(root / "System/Library/Caches/idroid/store-aliases",
+                "".join(f"{k:02d} secret{v}\n" for k, v in probe.MEDIA_IDS.items()).encode())
+            clean = run()
+            self.assertIn("21 / 21", clean)
+            self.assertIn("rootless 有安装记录", clean)
+            self.assertNotIn("4099", clean)
+            jobs["atc"]["Program"] = "/../secret"
+            jobs["amsaccountsd"]["MachServices"] = {}
+            jobs["extra"] = jobs["akd"]
+            del jobs["adid"]
+            put(override, {"com.apple.devicecheckd": True})
+            put(cfg, {"LaunchDaemons": jobs})
+            result = run()
+            for s in ("atc 未定位程序", "devicecheckd 禁用标志", "amsaccountsd 缺接口×1",
+                      "akd 任务缺失或重名 2", "adid 任务缺失或重名 0", "16 / 21"):
+                self.assertIn(s, result)
+            self.assertNotIn("secret", result)
+
+
 if __name__ == "__main__":
     unittest.main()
