@@ -14,12 +14,22 @@ import android.provider.Settings;
 import android.util.Log;
 
 /**
- * iOS as the phone's Home app, and the way back to the phone's own. HomeActivity, off until
- * Settings turns it on, is what Android starts; it shows nothing and starts one or the other
- * (AndroidHomeState).
+ * iOS as the phone's Home app, and the way back to the phone's own. HomeActivity is what Android
+ * starts; it shows nothing and starts one or the other (AndroidHomeState).
+ *
+ * The phone's own Home app has to be the default one while it is in use: HyperOS's ends itself
+ * at its start when another is ("desired home has started, only kill self"), Android starts the
+ * default again, and the two go round. So HomeActivity is on only while iOS is the Home Screen in
+ * use. With it off Android itself returns the role to the system's Home app, which needs no
+ * privilege; getting the role back does (Shizuku or root), or the user's choice in Settings.
  */
 final class AndroidHome {
-    private static final String BOOT = "boot", TRIES = "tries";
+    private static final String BOOT = "boot", TRIES = "tries", WANTED = "wanted";
+    /** Android moves the role a moment after HomeActivity is off; HomeActivity must not wait longer. */
+    private static final long ROLE_MS = 1000;
+    private static final long COMMAND_MS = 5000;
+    private static final java.util.concurrent.atomic.AtomicBoolean asking =
+            new java.util.concurrent.atomic.AtomicBoolean();
     /** When the panel was last paused, of elapsedRealtime; -1 while it is in front, or not yet. */
     private static volatile long paused = -1;
 
@@ -33,16 +43,26 @@ final class AndroidHome {
         return new ComponentName(c, HomeActivity.class);
     }
 
+    /** Whether the user wants iOS as the Home Screen, in use at the moment or not. */
     static boolean enabled(Context c) {
-        return c.getPackageManager().getComponentEnabledSetting(self(c))
-                == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
+        // Turned on by a version that kept no such key: the component was the switch.
+        return prefs(c).getBoolean(WANTED, c.getPackageManager().getComponentEnabledSetting(self(c))
+                == PackageManager.COMPONENT_ENABLED_STATE_ENABLED);
+    }
+
+    private static void component(Context c, boolean on) {
+        PackageManager pm = c.getPackageManager();
+        int want = on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+                : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT;
+        if (pm.getComponentEnabledSetting(self(c)) != want)
+            pm.setComponentEnabledSetting(self(c), want, PackageManager.DONT_KILL_APP);
     }
 
     static void enable(Context c, boolean on) {
-        c.getPackageManager().setComponentEnabledSetting(self(c),
-                on ? PackageManager.COMPONENT_ENABLED_STATE_ENABLED : PackageManager.COMPONENT_ENABLED_STATE_DEFAULT,
-                PackageManager.DONT_KILL_APP);
-        prefs(c).edit().clear().apply();
+        SharedPreferences.Editor e = prefs(c).edit().clear();
+        if (on) e.putBoolean(WANTED, true);
+        e.commit();
+        component(c, on);
     }
 
     private static Intent home() {
@@ -55,7 +75,15 @@ final class AndroidHome {
         return now != null && now.activityInfo != null && c.getPackageName().equals(now.activityInfo.packageName);
     }
 
+    /** The role moves later than what the Home intent resolves to. */
+    private static boolean holdsRole(Context c) {
+        android.app.role.RoleManager roles = android.os.Build.VERSION.SDK_INT < 29 ? null
+                : c.getSystemService(android.app.role.RoleManager.class);
+        return roles != null && roles.isRoleHeld(android.app.role.RoleManager.ROLE_HOME);
+    }
+
     static void choose(Context c) {
+        if (enabled(c)) component(c, true);
         try {
             c.startActivity(new Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (RuntimeException e) {
@@ -67,10 +95,28 @@ final class AndroidHome {
         return Settings.Global.getInt(c.getContentResolver(), Settings.Global.BOOT_COUNT, 0);
     }
 
-    /** iOS's panel came to the front. */
+    /** iOS's panel came to the front: it is the Home Screen in use, so Home comes back to it. */
     static void entered(Context c) {
         paused = -1;
-        if (enabled(c)) prefs(c).edit().putInt(BOOT, boot(c)).apply();
+        if (!enabled(c)) return;
+        prefs(c).edit().putBoolean(WANTED, true).putInt(BOOT, boot(c)).apply();
+        component(c, true);
+        Context app = c.getApplicationContext();
+        if (chosen(app) || !asking.compareAndSet(false, true)) return;
+        new Thread(() -> {
+            try {
+                String user = Integer.toString(HostPrivilege.currentUserId());
+                // Left again meanwhile: the role stays where it is.
+                if (paused >= 0) return;
+                if (!HostPrivilege.run(COMMAND_MS, "cmd", "role", "add-role-holder", "--user", user,
+                        "android.app.role.HOME", app.getPackageName()) || !chosen(app))
+                    HostPrivilege.run(COMMAND_MS, "cmd", "package", "set-home-activity", "--user", user,
+                            self(app).flattenToShortString());
+                Log.i("iDroid", "Android's Home key: " + (chosen(app) ? "iOS" : "still the phone's own"));
+            } finally {
+                asking.set(false);
+            }
+        }, "android-home").start();
     }
 
     static void paused() {
@@ -97,11 +143,15 @@ final class AndroidHome {
         if (!leave(c)) choose(c);
     }
 
-    /** Shows the phone's own Home Screen, which Home keeps showing until iOS is entered again. */
+    /** Shows the phone's own Home Screen, which is the default one until iOS is entered again. */
     static boolean leave(Context c) {
         ComponentName own = own(c);
         if (own == null) return false;
         prefs(c).edit().remove(BOOT).remove(TRIES).apply();
+        component(c, false);
+        // On the caller's thread: only while it is in front may the app start another's activity.
+        long until = SystemClock.elapsedRealtime() + ROLE_MS;
+        while ((chosen(c) || holdsRole(c)) && SystemClock.elapsedRealtime() < until) SystemClock.sleep(20);
         try {
             // Not the user leaving, to the panel: no picture-in-picture.
             c.startActivity(home().setComponent(own)

@@ -31,6 +31,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 import org.lsposed.hiddenapibypass.HiddenApiBypass;
 
+import moe.shizuku.server.IRemoteProcess;
+import moe.shizuku.server.IShizukuService;
 import rikka.shizuku.Shizuku;
 import rikka.shizuku.ShizukuBinderWrapper;
 import rikka.shizuku.SystemServiceHelper;
@@ -328,6 +330,37 @@ final class HostPrivilege {
         Tier t = activeTier();
         if (t == Tier.DIRECT_ROOT || t == Tier.SHIZUKU_ROOT) return true;
         return currentMode != Mode.OFF && currentMode != Mode.SHIZUKU && hasSuBinary();
+    }
+
+    /**
+     * Runs a command of the system's as Shizuku, or as root where the user has let iDroid use it,
+     * and waits for it. False without either, or if it failed. Not for the main thread.
+     */
+    static boolean run(long timeoutMs, String... command) {
+        try {
+            if (currentMode != Mode.OFF && currentMode != Mode.ROOT && isShizukuGranted()) {
+                IShizukuService service = IShizukuService.Stub.asInterface(Shizuku.getBinder());
+                if (service == null) return false;
+                IRemoteProcess p = service.newProcess(command, null, null);
+                try {
+                    return p.waitForTimeout(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS.name())
+                            && p.exitValue() == 0;
+                } finally {
+                    p.destroy();
+                }
+            }
+            if (currentMode == Mode.ROOT || (currentMode == Mode.AUTO && autoRootAuthorized)) {
+                java.lang.Process p = new ProcessBuilder("su", "-c", String.join(" ", command))
+                        .redirectErrorStream(true).redirectOutput(new java.io.File("/dev/null")).start();
+                if (p.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)) return p.exitValue() == 0;
+                p.destroy();
+            }
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        } catch (Exception e) {
+            Log.w(TAG, "privileged command failed", e);
+        }
+        return false;
     }
 
     static int effectiveUid() {
