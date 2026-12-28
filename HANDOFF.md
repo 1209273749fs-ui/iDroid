@@ -111,7 +111,7 @@
 | **v73** | `ffe397b1` | [52197110036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52197110036)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v73/iDroid-v73-ffe397b1.apk)，SHA-256 `3d431e94…c48492f7`，回下载核验同签名，2131 → 2133 | 修复同页并发写入可能导致的 securityd 崩溃，诊断优先显示商店与钥匙串记录 | 09:54 未见 securityd 信号 11，商店仍无法连接 |
 | **v74** | `67eb9aff` | [52200077136](https://github.com/1209273749fs-ui/iDroid/actions/runs/52200077136)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v74/iDroid-v74-67eb9aff.apk)，SHA-256 `fb49e8c9…7b53567c`，回下载核验同签名，2133 → 2137 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 10:14 页面和服务均报 4099，10:15 页面重复。下载未确认 |
 | **v75** | `259e01b9` | [52202240118](https://github.com/1209273749fs-ui/iDroid/actions/runs/52202240118)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v75/iDroid-v75-259e01b9.apk)，SHA-256 `3cf1950c…6a6c14ed`，已回下载核验同签名，2137 → 2140 | 刚收到 App Store 消息的服务短暂延后空闲退出，标注连接目标和原因 | 实测四个来源查找失败，目标未知，登录和下载尚未验证 |
-| **v76** | 见发布页 | 构建中 | 保留 v71–v75 全部账号改动。流畅度：滑动期间桌面主线程只用两个超大核（`--home-prime`），停手 0.8 秒后放开；显示：内屏上下约 4 像素的黑边铺满；日志：滑动时记录三组处理器的当前频率和上限 | **`尚未验证`** |
+| **v76** | `5b07a071` | [52204717688](https://github.com/1209273749fs-ui/iDroid/actions/runs/52204717688)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v76/iDroid-v76-5b07a071.apk)，SHA-256 `65757a53…820e18`，签名同 v75，只有 `libikernel.so` 和 `classes.dex` 有功能变化 | 保留 v71–v75 全部账号改动。流畅度：滑动期间桌面主线程只用两个超大核（`--home-prime`），停手 0.8 秒后放开；显示：内屏上下约 4 像素的黑边铺满；日志：滑动时记录三组处理器的当前频率和上限 | **`尚未验证`** |
 
 ---
 
