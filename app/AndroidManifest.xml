@@ -46,6 +46,11 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- The phone's own Home app, to go back to (AndroidHome). -->
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.HOME" />
+        </intent>
     </queries>
 
     <application
@@ -72,6 +77,21 @@
             </intent-filter>
             <!-- A long press on the app's icon: the settings. -->
             <meta-data android:name="android.app.shortcuts" android:resource="@xml/shortcuts" />
+        </activity>
+        <!-- iOS as the phone's Home app: off until Settings turns it on (AndroidHome). -->
+        <activity
+            android:name=".HomeActivity"
+            android:enabled="false"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.HOME" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
         <!-- Keep the watch's process-local kernel, display and link state separate from iOS. -->
         <activity

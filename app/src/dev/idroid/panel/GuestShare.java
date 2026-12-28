@@ -9,13 +9,17 @@ import java.io.File;
 
 /** The iOS UI publishes a complete file after confirmation and follows its UUID in install-jobs. */
 final class GuestShare {
+    private static final String HOME = "home-";
     private final Context app;
     private final InstallJobs store;
+    private final Runnable home;
     private FileObserver observer;
 
-    GuestShare(Context context, File home) {
+    /** `leave` answers the icon in iOS that goes back to Android (guest/home). */
+    GuestShare(Context context, File home, Runnable leave) {
         app = context.getApplicationContext();
         store = new InstallJobs(home);
+        this.home = leave;
     }
 
     @SuppressWarnings("deprecation")
@@ -28,13 +32,20 @@ final class GuestShare {
         }
         observer = new FileObserver(dir.getPath(), FileObserver.MOVED_TO) {
             @Override public void onEvent(int event, String path) {
-                if (path != null) claim(path);
+                if (path == null) return;
+                if (path.startsWith(HOME)) {
+                    if (new File(dir, path).delete()) home.run();
+                } else claim(path);
             }
         };
         observer.startWatching();
         for (File folder : new File[]{store.pendingShares, dir}) {
             String[] pending = folder.list();
-            if (pending != null) for (String key : pending) claim(key);
+            if (pending != null) for (String key : pending) {
+                // Asked for when nothing answered: too late now.
+                if (key.startsWith(HOME)) new File(folder, key).delete();
+                else claim(key);
+            }
         }
     }
 

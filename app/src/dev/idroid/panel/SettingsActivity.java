@@ -81,6 +81,7 @@ public final class SettingsActivity extends Activity {
     private android.graphics.drawable.Drawable revealRestoreBg;
     private android.widget.Switch rebuildIcons;
     private Boolean padZoomShown;  // the routing the iPad switch shows, so a resume can re-read it
+    private Boolean homeChosenShown;  // whether iDroid was shown as the default Home app
     private String lastMacDisplayDesc = "";
     private ImageView back;
     private TextView title;
@@ -185,6 +186,9 @@ public final class SettingsActivity extends Activity {
         if (resumedOnce && page == Page.CONTROLS && Device.current(this) == Device.PAD
                 && padZoomShown != null
                 && padZoomShown != getSharedPreferences("panel", MODE_PRIVATE).getBoolean(PanelView.PAD_ZOOM, true))
+            render();
+        if (resumedOnce && page == Page.CONTROLS && homeChosenShown != null
+                && homeChosenShown != (AndroidHome.enabled(this) && AndroidHome.chosen(this)))
             render();
         if (resumedOnce && Device.current(this) == Device.MAC) {
             if (page == Page.MAIN || page == Page.CONTROLS) {
@@ -525,6 +529,7 @@ public final class SettingsActivity extends Activity {
         homeSearchInput = null;
         rebuildIcons = null;
         padZoomShown = null;
+        homeChosenShown = null;
         switch (page) {
             case MAIN: main(); break;
             case DEVICE: device(); break;
@@ -1798,6 +1803,22 @@ public final class SettingsActivity extends Activity {
             ui.switchRow(g, getString(R.string.nav_button), getString(R.string.nav_button_detail),
                     prefs.getBoolean(QuickButton.ENABLED, false),
                     (button, checked) -> prefs.edit().putBoolean(QuickButton.ENABLED, checked).apply());
+        }
+        if (current.phone() && current.installed(this)) {
+            boolean on = AndroidHome.enabled(this), chosen = on && AndroidHome.chosen(this);
+            homeChosenShown = chosen;
+            ui.switchRow(g, getString(R.string.android_home_title), getString(R.string.android_home_off), on,
+                    (button, checked) -> {
+                        AndroidHome.enable(this, checked);
+                        if (checked) {
+                            Installer.installHome(this, current);
+                            AndroidHome.choose(this);
+                        }
+                        button.post(this::render);
+                    });
+            if (on) row(g, getString(R.string.android_home_default),
+                    getString(chosen ? R.string.android_home_on : R.string.android_home_pick),
+                    v -> AndroidHome.choose(this));
         }
         if (current == Device.PHONE && Device.WATCH.installed(this)) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);

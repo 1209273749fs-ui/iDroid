@@ -292,6 +292,13 @@ if [ -d build/guest-installer/share ]; then
   cp -R build/guest-installer/share/Payload "$O/assets/share/"
   (cd "$O" && zip -q -r base.apk assets/share)
 fi
+if [ -d build/guest-installer/home ]; then
+  mkdir -p "$O/assets/home"
+  cp -R build/guest-installer/home/Payload "$O/assets/home/"
+  (cd "$O" && zip -q -r base.apk assets/home)
+else
+  echo "build-apk.sh: no build/guest-installer/home"
+fi
 # The app's own license, for the settings' license page.
 mkdir -p "$O/assets" && cp LICENSE "$O/assets/LICENSE"
 (cd "$O" && zip -q base.apk assets/LICENSE)

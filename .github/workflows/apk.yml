@@ -355,7 +355,7 @@ jobs:
             grep -q "lib/arm64-v8a/$lib\$" build/apk-contents.txt ||
               { echo "::error::APK has no lib/arm64-v8a/$lib"; exit 1; }
           done
-          for part in daemons/idroid-camera-zoom.dylib share/Payload/Install.app/Install; do
+          for part in daemons/idroid-camera-zoom.dylib share/Payload/Install.app/Install home/Payload/Home.app/Home; do
             grep -q "assets/$part\$" build/apk-contents.txt || { echo "::error::APK has no $part"; exit 1; }
           done
           echo "version=$(sed -n 's/^build-apk.sh: version \([^ ]*\) .*/\1/p' build/apk.log)" >> "$GITHUB_OUTPUT"

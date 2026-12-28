@@ -508,7 +508,8 @@ public class MainActivity extends Activity {
         if (device.ios()) LocationLink.ask(this);  // where it is, for iOS's Location Services (asked once)
         else if (device == Device.MAC) LocationLink.askWifi(this);  // real SSID in macOS Wi-Fi
         if (device.ios()) {
-            homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this)), () -> {
+            homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this),
+                    () -> runOnUiThread(this::leaveToAndroid)), () -> {
                 if (orientationLock != null) orientationLock.onHomeReady();
                 int boot = Kernel.generation();
                 runOnUiThread(() -> {
@@ -941,6 +942,14 @@ public class MainActivity extends Activity {
     }
 
     /** Unpins if pinned so separate-affinity activities like SettingsActivity can launch. */
+    /** iOS's icon for it, or the quick action: to the phone's own Home Screen (AndroidHome). */
+    void leaveToAndroid() {
+        if (!resumed || isFinishing()) return;
+        unpinIfPinned();
+        if (!AndroidHome.leave(this))
+            android.widget.Toast.makeText(this, R.string.android_home_none, android.widget.Toast.LENGTH_LONG).show();
+    }
+
     void unpinIfPinned() {
         if (!isScreenPinned()) return;
         try {
@@ -1461,6 +1470,12 @@ public class MainActivity extends Activity {
                 else if (panel != null) panel.wakeGuest();
             }
         }
+        if (iphonePanel()) AndroidHome.entered(this);
+    }
+
+    /** Whether this is the panel of an iPhone's iOS, the Duo's among them. */
+    private boolean iphonePanel() {
+        return !watch && Device.current(this).phone();
     }
 
     @Override
@@ -1472,6 +1487,10 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        if (iphonePanel()) {
+            AndroidHome.paused();
+            AndroidHome.stayed(this);
+        }
         resumed = false;
         bluetooth.focus(false);
         returnKey.cancel();

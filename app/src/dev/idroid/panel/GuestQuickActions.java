@@ -218,6 +218,8 @@ final class GuestQuickActions {
             activity.startActivity(new Intent(activity, SettingsActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         });
         bottom.addView(new HoldPower(), cell());
+        LinearLayout leave = row(box);
+        button(leave, R.drawable.nav_android_home, R.string.android_home_back, activity::leaveToAndroid);
         android.widget.ScrollView scroll = new android.widget.ScrollView(activity);
         scroll.addView(box);
         dialog.setContentView(scroll);

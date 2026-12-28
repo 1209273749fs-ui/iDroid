@@ -249,24 +249,46 @@ final class Installer {
         return null;
     }
 
-    private static void installHelper(Context context, Device device) {
+    /** The icon in iOS that goes back to Android's Home Screen (guest/home), where it is not there yet. */
+    static void installHome(Context context, Device device) {
         Context c = context.getApplicationContext();
         run(device.home(c), () -> {
-            File inbox = new InstallJobs(device.home(c)).inbox;
-            // Use the IPA worker's staging names so recovery can reclaim interrupted copies.
-            // Bundled apps keep the guest's error alerts.
-            File entry = new File(inbox, InstallJobs.newId());
-            File stage = new File(entry + ".part");
-            try {
-                if (GuestFiles.copy(c, "assets/share/", stage) < 2 || !stage.renameTo(entry))
-                    throw new IOException("Could not stage assistant");
-                wake(new File(inbox, ".wake"));
-                toast(c, c.getString(R.string.share_pending));
-            } catch (IOException e) {
-                InstallJobs.deletePart(stage);
-                toast(c, c.getString(R.string.share_failed));
+            File[] apps = new File(device.home(c), "root/private/var/containers/Bundle/Application").listFiles();
+            if (apps != null) for (File app : apps) {
+                try {
+                    File installed = new File(app, "Home.app");
+                    if (new File(installed, "Home").isFile()
+                            && !GuestFiles.differs(c, "assets/home/Payload/Home.app/", installed)) return;
+                } catch (IOException e) {
+                    Log.w(TAG, "Cannot inspect the Android icon", e);
+                }
             }
+            stage(c, device, "assets/home/", R.string.android_home_pending);
         });
+    }
+
+    private static void installHelper(Context context, Device device) {
+        Context c = context.getApplicationContext();
+        run(device.home(c), () -> stage(c, device, "assets/share/", R.string.share_pending));
+    }
+
+    /** Hands the app the APK carries under `prefix` to iOS's installer. On the worker. */
+    private static void stage(Context c, Device device, String prefix, int pending) {
+        File inbox = new InstallJobs(device.home(c)).inbox;
+        // Use the IPA worker's staging names so recovery can reclaim interrupted copies.
+        // Bundled apps keep the guest's error alerts.
+        File entry = new File(inbox, InstallJobs.newId());
+        File stage = new File(entry + ".part");
+        try {
+            if (GuestFiles.copy(c, prefix, stage) < 2 || !stage.renameTo(entry))
+                throw new IOException("Could not stage " + prefix);
+            wake(new File(inbox, ".wake"));
+            toast(c, c.getString(pending));
+        } catch (IOException e) {
+            Log.w(TAG, "Cannot hand an app to iOS", e);
+            InstallJobs.deletePart(stage);
+            toast(c, c.getString(R.string.share_failed));
+        }
     }
 
     static void shared(Context app, InstallJobs store, String key) {

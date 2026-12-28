@@ -1,0 +1,9 @@
+{
+  "fill": { "solid": "extended-srgb:0.160,0.470,0.960,1.000" },
+  "groups": [{
+    "layers": [{ "image-name": "Home.svg", "name": "House" }],
+    "specular": false,
+    "translucency": { "enabled": false, "value": 0 }
+  }],
+  "supported-platforms": { "squares": ["iOS"] }
+}

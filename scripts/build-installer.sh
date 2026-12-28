@@ -61,6 +61,24 @@ codesign -f -s - --entitlements guest/share/Folder.entitlements "$folder"
 build_share guest/clipboard/main.m -framework FileProvider -o "$app/Install"
 codesign -f -s - --entitlements guest/share/Folder.entitlements "$app"
 
+# The icon that goes back to Android's Home Screen (AndroidHome.java).
+home="$O/home/Payload/Home.app"
+mkdir -p "$home/zh-Hans.lproj" "$home/zh-Hant.lproj"
+cp guest/home/Info.plist "$home/"
+printf '"CFBundleDisplayName" = "返回安卓";\n' > "$home/zh-Hans.lproj/InfoPlist.strings"
+printf '"CFBundleDisplayName" = "返回安卓";\n' > "$home/zh-Hant.lproj/InfoPlist.strings"
+icon="$O/home-icon/AppIcon.icon"
+mkdir -p "$icon/Assets"
+cp guest/home/icon.json "$icon/"
+cp guest/home/Home.svg "$icon/Assets/"
+xcrun actool "$icon" --compile "$home" --platform iphoneos --minimum-deployment-target 26.0 \
+  --target-device iphone --target-device ipad --app-icon AppIcon \
+  --output-partial-info-plist "$O/home-icons.plist"
+/usr/libexec/PlistBuddy -c "Merge $O/home-icons.plist" "$home/Info.plist"
+xcrun -sdk iphoneos clang -arch arm64 -miphoneos-version-min=16.0 -Os -Wall -Werror -fobjc-arc \
+  -framework Foundation -framework UIKit guest/home/main.m -o "$home/Home"
+codesign -f -s - "$home"
+
 # Phone motion adapter for Compass and Measure.
 xcrun -sdk iphoneos clang -arch arm64e -miphoneos-version-min=17.0 -Os -fobjc-arc -Wall -Werror \
   -dynamiclib -install_name /usr/libexec/idroid-sensors.dylib -framework Foundation -framework CoreLocation \

@@ -1,0 +1,11 @@
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<resources>
+    <string name="android_home_title">把 iOS 设为手机桌面</string>
+    <string name="android_home_off">上次用的是 iOS 时，按安卓的主页键会回到 iOS。会在 iOS 里放一个“返回安卓”图标。手机重启后先进入原来的桌面。</string>
+    <string name="android_home_pick">还没有生效：点这里，把默认桌面选成 iDroid</string>
+    <string name="android_home_on">已生效。在 iOS 里点“返回安卓”图标，或用安卓的回桌面手势，即可回到原来的桌面</string>
+    <string name="android_home_pending">正在 iOS 中安装“返回安卓”图标</string>
+    <string name="android_home_back">返回安卓桌面</string>
+    <string name="android_home_none">找不到其他桌面应用</string>
+    <string name="android_home_default">默认桌面</string>
+</resources>
