@@ -777,7 +777,8 @@ The panel maps the advertised services to a small ATT table on LE handle
 2, separate from the temporary Classic pairing handle. The socket carries
 one ATT packet per message. The bearer uses MTU 23 and supports reads,
 writes with response and notifications (up to 20 bytes per write or
-notification). Characteristic values come from Android GATT callbacks.
+notification). A value of 22 bytes or more is read in parts (Read Blob), all
+from one read of the peripheral. Characteristic values come from Android GATT callbacks.
 After a reconnect, cached accesses to reassigned handles and repeated
 service/characteristic UUID pairs require fresh discovery.
 The panel drops the client on loss of focus, disconnect, reset, a stalled
