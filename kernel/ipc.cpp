@@ -2,6 +2,7 @@
 
 #include "signals.h"
 #include "ipc.h"
+#include "store_trace.h"
 
 #include <cstdlib>
 #include <pthread.h>
@@ -271,6 +272,7 @@ struct Task {
   uint32_t owned_head;          // head of intrusive doubly-linked list of owned ports
   uint32_t recv_ports;          // live Kind::kNormal ports with recv_task == this task (incoming transfers may exceed kMaxTaskRecvPorts)
   bool storefront, store_service;
+  uint8_t store_id, store_sent, store_received;
   bool recv_limit_logged;       // per-task receive-port allocation threshold warning already logged
   char comm[17];                // basename of executable for diagnostics (p_comm)
   uint64_t reclaim_addr;        // guest VA of deferred reclamation ring (0 if none)
@@ -1260,10 +1262,22 @@ void enqueue(uint32_t id, Msg* m) {
   else p.head = m;
   p.tail = m;
   ++p.count;
-  if (g_task >= 0 && g->tasks[g_task].storefront && !m->from_kernel &&
-      m->sender_pid == g->tasks[g_task].pid && p.recv_task >= 0 &&
-      g->tasks[p.recv_task].store_service && p.kind == Kind::kNormal)
-    g->store_delivery[p.recv_task].store(mono_now_ns(), std::memory_order_relaxed);
+  if (g_task >= 0 && (g->tasks[g_task].storefront || g->tasks[g_task].store_service) &&
+      !m->from_kernel && m->sender_pid == g->tasks[g_task].pid && p.recv_task >= 0 && p.kind == Kind::kNormal) {
+    Task& from = g->tasks[g_task];
+    Task& to = g->tasks[p.recv_task];
+    if (from.storefront && to.store_service)
+      g->store_delivery[p.recv_task].store(mono_now_ns(), std::memory_order_relaxed);
+    if (auto stage = store_trace::delivery(from.store_id, to.store_id)) {
+      Task& app = from.storefront ? from : to;
+      const unsigned service = from.storefront ? to.store_id : from.store_id;
+      auto& seen = from.storefront ? app.store_sent : app.store_received;
+      if (!(seen & (1u << service)) && store_trace::current.load(std::memory_order_relaxed) == from.store_id) {
+        seen |= 1u << service;
+        logf("ikernel: store step %u %u", service, stage);
+      }
+    }
+  }
   if ((p.count == 64 || p.count == 512) && log_on(Log::kMissing)) {
     int32_t rp = p.recv_task >= 0 && g->tasks[p.recv_task].used ? g->tasks[p.recv_task].pid : -1;
     logf("ikernel: port %u backlog %u (receiver pid %d task %d, hook task %d, in %u sets, last id %#x)", id, p.count, rp,
@@ -2796,9 +2810,12 @@ void set_task_comm(int task, const char* path_or_comm) {
   if (!g || task < 0 || task >= kMaxTasks || !path_or_comm) return;
   const char* base = strrchr(path_or_comm, '/');
   const char* s = base ? base + 1 : path_or_comm;
+  const unsigned trace = store_trace::source(s);
   IpcHold h;
   Task& tk = g->tasks[task];
   if (!tk.used) return;
+  if (tk.store_id != trace) tk.store_sent = tk.store_received = 0;
+  tk.store_id = trace;
   if (strcmp(tk.comm, s)) g->store_delivery[task].store(0, std::memory_order_relaxed);
   tk.storefront = !strcmp(s, "AppStore");
   tk.store_service = !strcmp(s, "appstored") || !strcmp(s, "amsaccountsd") ||

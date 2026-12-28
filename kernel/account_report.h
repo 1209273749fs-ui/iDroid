@@ -14,6 +14,28 @@ struct StoreConnection {
   enum Reason { invalidated, missing, denied, lookup, interrupted };
   Reason reason;
   unsigned target;
+  // One rate-limited sample may contain several independent errors.
+  template <typename Visit>
+  static void lines(std::string_view block, bool missing_code, Visit visit) {
+    const std::string_view key = missing_code ? "Domain=NSCocoaErrorDomain Code=4099"
+                                              : "Domain=NSCocoaErrorDomain Code=4097";
+    unsigned emitted = 0;
+    while (!block.empty() && emitted < 8) {
+      auto end = block.find('\n');
+      auto line = block.substr(0, end);
+      auto pos = line.find(key);
+      if (pos != line.npos) {
+        auto tail = line.substr(pos + key.size());
+        if (tail.empty() || tail.front() < '0' || tail.front() > '9') {
+          visit(line);
+          ++emitted;
+        }
+      }
+      if (end == block.npos) break;
+      block.remove_prefix(end + 1);
+    }
+  }
+
   static StoreConnection classify(std::string_view text, std::string_view aliases = {}) {
     Reason r = invalidated;
     if (text.find("No such process") != text.npos || text.find("lookup with error 3 -") != text.npos)
@@ -37,6 +59,7 @@ struct StoreConnection {
     };
     // Only consume a service in a lookup context. Never return strings from
     // either the guest error or the firmware alias table.
+    bool unlisted = false;
     for (std::string_view prefix : {"service named ", "lookup of ", "lookup for ",
                                     "Mach service ", "service with name ", "service name: ",
                                     "service with pid "}) {
@@ -65,6 +88,8 @@ struct StoreConnection {
         if (id == 2 || id == 3 || id == 4 || id == 6 || id == 7 || id == 8 ||
             id == 33 || id == 50 || id == 51) return {r, id};
       }
+      if (token.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == token.npos)
+        unlisted = true;
       const auto service = token.substr(10);
       for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i) {
         if (!service.starts_with(names[i])) continue;
@@ -72,7 +97,7 @@ struct StoreConnection {
         if (tail.empty() || tail.starts_with('.')) return {r, i + 1};
       }
     }
-    return {r, 0};
+    return {r, unlisted ? 53u : 0u};
   }
 };
 

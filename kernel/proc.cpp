@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #include "account_report.h"
+#include "store_trace.h"
 #include "proc.h"
 
 #include "battery.h"
@@ -1554,6 +1555,8 @@ static void clear_assumed_identity();
   g_frame_thread_sent = false;
   exec_affinity(resolved);
   snprintf(g_exe_path, 1024, "%s", resolved);
+  const unsigned store_id = store_trace::source(resolved);
+  store_trace::current.store(store_id && identity::get().panel2_width ? store_id : 0, std::memory_order_relaxed);
   // Opt-in rootless ElleKit / TweakInject injection into SpringBoard, UIKit apps and the
   // daemons tweaks name (load_tweak_daemons). Disabled by default. Both --packages and --tweaks must be enabled; a guest process
   // setting DYLD_INSERT_LIBRARIES itself does not activate managed injection.
@@ -2612,17 +2615,11 @@ void note_account_errors(const char* text, size_t len) {
       if (!label) continue;
       logf("ikernel: account error in %s: %s", self().comm, label);
       if (!strcmp(label, "NSCocoaErrorDomain 4099") || !strcmp(label, "NSCocoaErrorDomain 4097")) {
-        // Never associate a name from a different line in a batched write.
-        const std::string_view block(text, len);
-        const auto pos = block.find(!strcmp(label, "NSCocoaErrorDomain 4099")
-                                        ? "Domain=NSCocoaErrorDomain Code=4099"
-                                        : "Domain=NSCocoaErrorDomain Code=4097");
-        if (pos == block.npos) continue;
-        const auto prev = block.rfind('\n', pos);
-        const auto start = prev == block.npos ? 0 : prev + 1;
-        const auto line = block.substr(start, block.find('\n', pos) - start);
-        const auto detail = store_connection(line);
-        logf("ikernel: store ipc %s %u %u", self().comm, unsigned(detail.reason), detail.target);
+        StoreConnection::lines({text, len}, !strcmp(label, "NSCocoaErrorDomain 4099"),
+                               [](std::string_view line) {
+          const auto detail = store_connection(line);
+          logf("ikernel: store ipc %s %u %u", self().comm, unsigned(detail.reason), detail.target);
+        });
       }
     }
     return;

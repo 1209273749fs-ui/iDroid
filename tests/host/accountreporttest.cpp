@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../../kernel/account_report.h"
+#include "../../kernel/store_trace.h"
 #include <cassert>
 #include <cstdio>
 
@@ -10,18 +11,34 @@ int main() {
       "failed at lookup with error 3 - No such process.");
   assert(missing.target == 3 && missing.reason == StoreConnection::missing);
   auto denied = StoreConnection::classify("service named com.apple.unknown Permission denied");
-  assert(!denied.target && denied.reason == StoreConnection::denied);
-  assert(StoreConnection::classify("service named com.apple.akd-private").target == 0);
+  assert(denied.target == 53 && denied.reason == StoreConnection::denied);
+  assert(StoreConnection::classify("service named com.apple.akd-private").target == 53);
   assert(StoreConnection::classify("service named com.apple.akd@example.com").target == 0);
   assert(StoreConnection::classify("service named com.apple.xpc.amsaccountsd").target == 1);
   constexpr auto hints = "50 com.apple.one\n51 com.apple.two\n33 com.apple.three\n99 com.apple.fake\n";
   assert(StoreConnection::classify("service with pid 23 named com.apple.one", hints).target == 50);
   assert(StoreConnection::classify("lookup for 'com.apple.two'", hints).target == 51);
   assert(StoreConnection::classify("service named com.apple.three\tfailed", hints).target == 33);
-  assert(!StoreConnection::classify("service named com.apple.fake", hints).target);
-  assert(!StoreConnection::classify("service named com.apple.one.extra", hints).target);
+  assert(StoreConnection::classify("service named com.apple.fake", hints).target == 53);
+  assert(StoreConnection::classify("service named com.apple.one.extra", hints).target == 53);
   assert(StoreConnection::classify("service named <private>", hints).target == 52);
   assert(StoreConnection::classify("service named com.apple.atc").target == 51);
+  unsigned hits = 0;
+  StoreConnection::lines("Domain=NSCocoaErrorDomain Code=4099 service named com.apple.appstored\n"
+                         "Domain=NSCocoaErrorDomain Code=4097 service named com.apple.akd\n"
+                         "Domain=NSCocoaErrorDomain Code=40990\n"
+                         "Domain=NSCocoaErrorDomain Code=4099 service named com.apple.two",
+                         true, [&](std::string_view line) {
+    assert(StoreConnection::classify(line, hints).target == (hits ? 51u : 3u));
+    ++hits;
+  });
+  assert(hits == 2);
+  using namespace idroid::store_trace;
+  assert(source("/Applications/AppStore.app/AppStore") == 1 && source("AppStoreX") == 0);
+  assert(delivery(1, 2) == outbound && delivery(2, 1) == inbound);
+  assert(!delivery(1, 8) && !delivery(4, 3) && !delivery(0, 1));
+  Seen seen;
+  assert(seen.first(tcp) && !seen.first(tcp) && seen.first(received));
   idroid::proc::AccountSamples report;
   assert(!report.take("other -22410", 1));
   assert(!report.take("AKAuthenticationError -22410", 1));

@@ -34,7 +34,7 @@ final class AccountReport {
             "askpermissiond", "frauddefensed", "devicecheckd", "ind", "ndoagent",
             "CommCenter", "CoreTelephony", "managedconfiguration", "profiled", "mdmclient",
             "managedsettingsagent", "ScreenTimeAgent", "duetexpertd", "bookassetd", "mobileassetd",
-            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc", "名称被隐藏",
+            "CoreAnalytics", "analyticsd", "fairplayd", "lskdd", "nfcd", "atc", "名称被隐藏", "服务未收录",
     };
     private static final String[] REASONS = {"连接失效", "找不到服务", "访问受限", "查找失败", "连接中断"};
     private static final Pattern CONNECTION = Pattern.compile(
@@ -50,8 +50,43 @@ final class AccountReport {
         last.put(label, offset);
     }
 
+    // See kernel/store_trace.h. These are independent observations, not
+    // a claim that a connection belongs to a specific request or host.
+    private static final Pattern STEP = Pattern.compile("ikernel: store step ([1-8]) ([1-8])");
+    private static final String[] SOURCES = {"", "AppStore", "appstored", "amsaccountsd",
+            "itunesstored", "jetpackassetd", "itunescloudd", "amsengagementd", "akd"};
+    private final int[] steps = new int[SOURCES.length];
+
+    private void step(String line) {
+        Matcher m = STEP.matcher(line);
+        if (!m.matches()) return;
+        int id = Integer.parseInt(m.group(1)), event = Integer.parseInt(m.group(2));
+        if (event <= 2 && (id == 1 || id == 8)) return;
+        steps[id] |= 1 << event;
+    }
+
+    private String activity() {
+        StringBuilder text = new StringBuilder();
+        for (int i = 1; i < steps.length; i++) {
+            int bits = steps[i];
+            if (bits == 0) continue;
+            if (text.length() == 0) text.append("\n近期活动（各连接合计）");
+            text.append("\n").append(SOURCES[i]);
+            if ((bits & 6) == 6) text.append(" 与商店互发");
+            else if ((bits & 2) != 0) text.append(" 商店发往此处");
+            else if ((bits & 4) != 0) text.append(" 发往商店");
+            if ((bits & 32) != 0) text.append(" TCP443收到数据");
+            else if ((bits & 16) != 0) text.append(" TCP443已连接");
+            else if ((bits & 8) != 0) text.append(" TCP443发起");
+            if ((bits & 64) != 0) text.append(" 有连接失败");
+            if ((bits & 128) != 0) text.append(" UDP443尝试");
+            if ((bits & 256) != 0) text.append(" connectx参数不支持");
+        }
+        return text.length() == 0 ? "" : text.append("\n").toString();
+    }
+
     String storeCodes() {
-        StringBuilder out = new StringBuilder();
+        StringBuilder out = new StringBuilder(activity());
         for (String label : last.keySet()) {
             if (label.startsWith("连接记录 ")) out.append("\n").append(label.substring(5));
         }
@@ -163,6 +198,7 @@ final class AccountReport {
                 if (start >= 0 && i - start <= 160 && tail[start] == 'i') {
                     String line = new String(tail, start, i - start, StandardCharsets.US_ASCII);
                     if (SECURITY_CRASH.matcher(line).matches()) results.securityCrash = true;
+                    if (line.startsWith("ikernel: store step ")) results.step(line);
                     if (line.startsWith("ikernel: store ipc ")) results.connection(line, size - n + start);
                     Matcher m = EVENT.matcher(line);
                     if (m.matches()) {

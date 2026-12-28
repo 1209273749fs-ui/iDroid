@@ -63,6 +63,15 @@ public final class AccountReportTest {
             if (!AccountReport.read(home.toFile()).storeCodes().equals(
                     "\nAppStore → nfcd · 找不到服务\nappstored → atc · 找不到服务\nitunesstored → 名称被隐藏 · 连接失效"))
                 throw new AssertionError("firmware alias summary");
+            Files.write(log, ("ikernel: store step 2 1\nikernel: store step 2 2\n"
+                    + "ikernel: store step 2 3\nikernel: store step 2 5\nikernel: store step 2 6\n"
+                    + "ikernel: store step 3 7 private\nikernel: store step 9 2\n"
+                    + "ikernel: store step 1 1\nikernel: store step 8 8\n"
+                    + "ikernel: store ipc AppStore 1 53\n").getBytes(StandardCharsets.UTF_8));
+            String flow = AccountReport.read(home.toFile()).storeCodes();
+            if (!flow.equals("\n近期活动（各连接合计）\nappstored 与商店互发 TCP443收到数据 有连接失败"
+                    + "\nakd connectx参数不支持\n\nAppStore → 服务未收录 · 找不到服务"))
+                throw new AssertionError(flow);
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

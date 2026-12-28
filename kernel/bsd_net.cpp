@@ -45,6 +45,7 @@
 #include "fsevents.h"
 #include "gen/trap_names.inc"
 #include "identity.h"
+#include "store_trace.h"
 #include "kevent.h"
 #include "log.h"
 #include "proc.h"
@@ -270,6 +271,7 @@ struct IcmpState {
 };
 
 struct SocketMeta {
+  std::atomic<unsigned> store_tcp{0};
   std::atomic<uint8_t> recv_cmsg_mask{0};
   std::atomic<uint8_t> reuse_mask{0};
   std::atomic<bool> is_icmp_v4{false};
@@ -308,6 +310,61 @@ std::shared_ptr<SocketMeta> socket_meta(int fd, bool create) {
     g_has_meta.store(true, std::memory_order_release);
   }
   return g_fd_meta[fd];
+}
+
+// Passive, per-process stage counters. Never initiate a connection, read
+// a pending error a second time, or examine the bytes returned to the app.
+static store_trace::Seen store_seen;
+static std::atomic<bool> store_receiving{false};
+
+static unsigned store_source() {
+  return store_trace::current.load(std::memory_order_relaxed);
+}
+
+static void store_step(unsigned src, store_trace::Stage stage) {
+  if (src && store_seen.first(stage)) logf("ikernel: store step %u %u", src, unsigned(stage));
+}
+
+static void store_connect(int fd, const sockaddr_storage& dst, int error) {
+  if (dst.ss_family == AF_INET) {
+    if (reinterpret_cast<const sockaddr_in&>(dst).sin_port != htons(443)) return;
+  } else if (dst.ss_family == AF_INET6) {
+    if (reinterpret_cast<const sockaddr_in6&>(dst).sin6_port != htons(443)) return;
+  } else return;
+  unsigned src = store_source();
+  if (!src) return;
+  const int saved = errno;
+  int proto = 0;
+  socklen_t size = sizeof proto;
+  if (!getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &proto, &size)) {
+    if (proto == IPPROTO_UDP) store_step(src, store_trace::udp);
+    if (proto == IPPROTO_TCP) {
+      store_step(src, store_trace::tcp);
+      if (error && error != d::EINPROGRESS_ && error != d::EALREADY_ && error != d::err(EISCONN)) {
+        store_step(src, store_trace::failed);
+      } else {
+        if (!error || error == d::err(EISCONN)) store_step(src, store_trace::established);
+        if (auto m = socket_meta(fd, false)) {
+          m->store_tcp.store(src, std::memory_order_relaxed);
+          store_receiving.store(true, std::memory_order_relaxed);
+        }
+      }
+    }
+  }
+  errno = saved;
+}
+
+static void store_read(int fd) {
+  if (!store_receiving.load(std::memory_order_relaxed)) return;
+  auto m = socket_meta(fd, false);
+  if (!m) return;
+  unsigned src = m->store_tcp.load(std::memory_order_relaxed);
+  if (src && src == store_source()) {
+    const int saved = errno;
+    store_step(src, store_trace::received);
+    store_receiving.store(false, std::memory_order_relaxed);
+    errno = saved;
+  }
 }
 
 std::shared_ptr<SocketMeta> meta_install_fresh(int fd, bool create) {
@@ -3392,6 +3449,7 @@ Sys socket_message(int fd, uint64_t addr, int flags, bool receive) {
     }
   }
   if (r < 0) return Sys::fail(d::err(errno));
+  if (r > 0) store_read(fd);
   if (r >= 8 && icmp6_rx) {
     uint8_t hdr8[8] = {};
     size_t got = 0;
@@ -3687,7 +3745,7 @@ bool global_ipv6_unreachable(int fd, const sockaddr* sa) {
   return bad;
 }
 
-Sys connect_socket(int fd, Address& dst) {
+Sys connect_socket_impl(int fd, Address& dst) {
   if (int e = route_carplay(fd, dst)) {
     kevent::socket_ready(fd);
     return Sys::fail(e);
@@ -3730,6 +3788,12 @@ Sys connect_socket(int fd, Address& dst) {
   return result;
 }
 
+Sys connect_socket(int fd, Address& dst) {
+  Sys result = connect_socket_impl(fd, dst);
+  store_connect(fd, dst.storage, result.err);
+  return result;
+}
+
 // XNU truncates a socket option to the caller's buffer, including a zero-length
 // request. Use copyout for both objects: neither pointer need be aligned or writable.
 template <typename T>
@@ -3756,6 +3820,19 @@ Sys socket_error(int fd, const uint64_t* a) {
   socklen_t size = sizeof value;
   if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &value, &size)) return Sys::fail(d::err(errno));
   if (!value) tcp_endpoints::connected(fd);
+  if (store_receiving.load(std::memory_order_relaxed)) {
+    auto m = socket_meta(fd, false);
+    const unsigned src = m ? m->store_tcp.load(std::memory_order_relaxed) : 0;
+    if (src && src == store_source()) {
+      const int saved = errno;
+      sockaddr_storage peer{};
+      socklen_t len = sizeof peer;
+      if (value) store_step(src, store_trace::failed);
+      else if (!getpeername(fd, reinterpret_cast<sockaddr*>(&peer), &len))
+        store_step(src, store_trace::established);
+      errno = saved;
+    }
+  }
   return option_result(a, value ? d::err(value) : 0, n);
 }
 
@@ -6165,7 +6242,11 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       if (!copy_in(&ep, a[1], sizeof ep)) { *out = Sys::fail(d::EFAULT_); return true; }
       if (a[6] && !vm::range_in_guest(a[6], sizeof(size_t))) { *out = Sys::fail(d::EFAULT_); return true; }
       if (a[7] && !vm::range_in_guest(a[7], sizeof(uint32_t))) { *out = Sys::fail(d::EFAULT_); return true; }
-      if ((ep.srcif && ep.srcif != kInterfaceIndex) || a[5]) { *out = Sys::fail(d::ENOTSUP_); return true; }
+      if ((ep.srcif && ep.srcif != kInterfaceIndex) || a[5]) {
+        store_step(store_source(), store_trace::unsupported);
+        *out = Sys::fail(d::ENOTSUP_);
+        return true;
+      }
       Address dst, src;
       int e = dst.read(ep.dst, ep.dst_len);
       if (!e && dst.storage.ss_family == AF_INET && is_multipath_fd(fd)) map_ipv4(dst);
@@ -6288,6 +6369,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
             r = receive();
             if (r < 0 && errno == EFAULT && memobj::prepare_write(a[1], a[2])) r = receive();
           }
+          if (r > 0) store_read(fd);
           if (r >= 8 && a[2] >= 8 && icmp6_rx) {
             uint8_t hdr8[8];
             if (copy_in(hdr8, a[1], 8)) {

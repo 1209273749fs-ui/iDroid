@@ -1,0 +1,40 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#pragma once
+
+#include <atomic>
+#include <cstdint>
+#include <string_view>
+
+namespace idroid::store_trace {
+// Stable numeric ids for the panel. Only a fixed stage and a fixed source
+// may leave a process. No endpoint, message body or guest string.
+constexpr unsigned source(std::string_view path) {
+  constexpr std::string_view names[] = {"AppStore", "appstored", "amsaccountsd", "itunesstored",
+      "jetpackassetd", "itunescloudd", "amsengagementd", "akd"};
+  auto name = path.substr(path.rfind('/') + 1);
+  for (unsigned i = 0; i < sizeof(names) / sizeof(*names); ++i)
+    if (name == names[i]) return i + 1;
+  return 0;
+}
+
+// Set by exec only for Duo; zero for other guests and unrelated tasks.
+inline std::atomic<unsigned> current{0};
+
+enum Stage : unsigned { outbound = 1, inbound, tcp, established, received, failed, udp, unsupported };
+
+// Only AppStore <-> media daemon deliveries, not arbitrary messages to
+// either side. This is evidence of enqueue, not an RPC result.
+constexpr unsigned delivery(unsigned from, unsigned to) {
+  if (from == 1 && to >= 2 && to <= 7) return outbound;
+  if (to == 1 && from >= 2 && from <= 7) return inbound;
+  return 0;
+}
+
+struct Seen {
+  std::atomic<uint32_t> bits{0};
+  bool first(Stage stage) {
+    const uint32_t bit = 1u << stage;
+    return !(bits.fetch_or(bit, std::memory_order_relaxed) & bit);
+  }
+};
+}  // namespace idroid::store_trace

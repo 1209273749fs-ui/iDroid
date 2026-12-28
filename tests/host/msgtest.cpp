@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "../../kernel/store_trace.h"
 
 // Host test of Mach message passing (kernel/ipc.cpp): a round trip of a complex message
 // carrying one out-of-line memory descriptor. The received descriptor's deallocate bit
@@ -1989,7 +1990,7 @@ static void qlimit_and_send_timeout() {
 // cannot come does (tests/guest/machexc.c has the messages as a program gets them).
 static void exception_raise_replies() {
   constexpr uint32_t kBadAccess = 1u << 1;
-  constexpr int32_t kStateCodes = static_cast<int32_t>(0x80000002u);  // EXCEPTION_STATE | MACH_EXCEPTION_CODES
+  enum : int32_t { kStateCodes = static_cast<int32_t>(0x80000002u) };  // EXCEPTION_STATE | MACH_EXCEPTION_CODES
   constexpr uint32_t kWords = ipc::kThreadState64Words;
   const int me = ipc::current_task();
   const int32_t mypid = ipc::pid_of_task(me);
@@ -2618,7 +2619,10 @@ static void store_delivery() {
   };
   check(deliver() && !ipc::last_store_delivery(service), "store: ignore unrelated caller");
   ipc::set_task_comm(client, "/Applications/AppStore.app/AppStore");
+  store_trace::current.store(1);
   check(deliver() && ipc::last_store_delivery(service), "store: direct delivery updates receiver");
+  check(deliver(), "store: repeated delivery still succeeds");
+  store_trace::current.store(0);
   ipc::set_task_comm(service, "other");
   check(deliver() && !ipc::last_store_delivery(service), "store: exec clears and unrelated target stays idle");
   ipc::become_task(service);
