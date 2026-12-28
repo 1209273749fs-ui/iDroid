@@ -113,7 +113,7 @@
 | **v75** | `259e01b9` | [52202240118](https://github.com/1209273749fs-ui/iDroid/actions/runs/52202240118)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v75/iDroid-v75-259e01b9.apk)，SHA-256 `3cf1950c…6a6c14ed`，已回下载核验同签名，2137 → 2140 | 刚收到 App Store 消息的服务短暂延后空闲退出，标注连接目标和原因 | 实测四个来源查找失败，目标未知，登录和下载尚未验证 |
 | **v76** | `5b07a071` | [52204717688](https://github.com/1209273749fs-ui/iDroid/actions/runs/52204717688)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v76/iDroid-v76-5b07a071.apk)，SHA-256 `65757a53…820e18`，签名同 v75，只有 `libikernel.so` 和 `classes.dex` 有功能变化 | 保留 v71–v75 全部账号改动。流畅度：滑动期间桌面主线程只用两个超大核（`--home-prime`），停手 0.8 秒后放开；显示：内屏上下约 4 像素的黑边铺满；日志：滑动时记录三组处理器的当前频率和上限 | **真机（无背夹）**：黑边消失、辅助触控单击双击恢复（v70 的修复）；用户感觉没有更烫，但仍卡。帧数 2↔3 中位 91→95，3↔4 中位 85→92；迟到帧比例 21.7%→20.6%，基本没变 |
 | **v77** | `53468719` | [52207889219](https://github.com/1209273749fs-ui/iDroid/actions/runs/52207889219)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v77/iDroid-v77-53468719.apk)，SHA-256 `208886f7…274092`，签名同 v76，只有 `libgpuhost.so` 和 `classes.dex` 有功能变化 | 滑动时动态提速（安卓官方性能提示接口，不用 root）：`--slide-hint` 把桌面主线程的真实耗时报给系统，连续出帧时把目标从 6.25 ms 收紧到 3.1 ms，停手即恢复；程序自己轮流开关比较，没用就自动关掉。保留 v76 及账号改动 | **真机结果：自动比较结论为 `dropped`**（收紧目标时桌面每帧 4.28 ms，平常 3.80 ms，反而更差）。用户：1、2、3 屏已比较流畅，只剩资源库背景变模糊时卡。v78 已撤掉这部分代码 |
-| **v78** | `d852c82c` | [52209574879](https://github.com/1209273749fs-ui/iDroid/actions/runs/52209574879)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v78/iDroid-v78-d852c82c.apk)，SHA-256 `0bd28970…a85437`，签名同 v77 | 资源库背景模糊先缩到四分之一再算（原来按内屏原尺寸复制）；撤掉 v77 无效的滑动提速。图标、文字仍是原生 3x | **`尚未验证`** |
+| **v78** | `d852c82c` | [52209574879](https://github.com/1209273749fs-ui/iDroid/actions/runs/52209574879)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v78/iDroid-v78-d852c82c.apk)，SHA-256 `0bd28970…a85437`，签名同 v77 | 资源库背景模糊先缩到四分之一再算（原来按内屏原尺寸复制）；撤掉 v77 无效的滑动提速。图标、文字仍是原生 3x | **改动已生效，体感仍卡**：2048×2880 大图基本换成 504×716，资源库时段显卡每帧约 6–9.5 → 5–6.5 ms；用户说一进 4 屏还是卡。背景外观用户没有提到异常 |
 
 ---
 
@@ -329,7 +329,13 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v78 流畅度接手结论（流畅度与功耗的最新结论）**：过程见 [开发日志 5.64](./DEVELOPMENT_LOG.md)。
+- **v78 实测后的下一步（流畅度与功耗的最新结论）**：过程见 [开发日志 5.65](./DEVELOPMENT_LOG.md)。
+  - **显卡不再是主要瓶颈**：整分钟只忙约 34%。滑动时迟到的帧里，桌面主线程自己算 8–13 ms，已超过 120 Hz 的一拍（8.3 ms）。
+  - **正在等**：用户在 v78 上跑一次 `probe_v68_wait.py`（现在只录 3↔4 屏，12 秒），得到 `idroid-wait.xz`。用它回答：v56 之后进 4 屏时，桌面主线程还在算什么；交画面后到出画面的 12–19 ms 花在哪。
+  - **拿到之前不要再出猜测性的包**。旧录音是 v54 的，早于 v56 的“保留相邻页”补丁，不能直接当作现状。
+  - **已排除**：影子复制（每帧只有几趟，图也小）；给桌面提速（第 31 条）；计算模糊（第 32 条）。
+  - **不重写整个项目**：iDroid 已经让处理器直接运行 iOS 程序；瓶颈在桌面自身的计算和交接，重写翻译层不会消掉它。
+- **v78 流畅度接手结论（已生效，但不是全部原因）**：过程见 [开发日志 5.64](./DEVELOPMENT_LOG.md)。
   - **原因**：Duo 的资源库和小组件页背景用专门的材质配方 `coplanarLeadingTrailingBackgroundBlur`，里面没写 `backdropScale`，系统按 1 处理，于是每帧把整块内屏复制成 2048×2880 半精度图再模糊。普通桌面模糊的配方写的是 0.25。
   - **改法**：`tools/fwprep/material.go`，每次开机准备时在设备上给该配方补 `backdropScale: 0.25`；已有比例则不动。只影响被模糊的背景。
   - **判读**：`fwprep-job.log` 应有 `App Library's blur is taken at a quarter`；滑到资源库时 `gpu-host.log` 的 `m2v-costs` 里 `R2048x2880 RGBA16Float` 应基本消失，`gpu work:` 应从 7–9.5 ms 明显回落。

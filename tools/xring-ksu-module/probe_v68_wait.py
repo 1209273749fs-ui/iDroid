@@ -4,8 +4,7 @@
 
 A swipe to the App Library leaves the GPU idle for a third of the time, though frames come late:
 the compositor takes longer than a refresh from its first command buffer to its swap, and sleeps
-for a part of it. Android's own profiler, simpleperf, notes for 10 s each on two pairs of pages
-where these programs run and where they go to sleep. Only iDroid's processes are looked at, and
+for a part of it. Android's own profiler, simpleperf, notes for 12 s as those pages go by where these programs run and where they go to sleep. Only iDroid's processes are looked at, and
 nothing is changed: no clock, no limit, no setting.
 """
 import glob
@@ -20,8 +19,8 @@ TOOL = "/system/bin/simpleperf"
 WORK = "/data/local/tmp/idroid-wait"
 OUT = "/sdcard/Download/idroid-wait.xz"
 WANTED = ("backboardd", "SpringBoard", "libgpuhost")
-STRETCHES = (("3-4", "3、4 屏"), ("2-3", "2、3 屏"))
-SECONDS, LEAD, REST = 10, 8, 6
+STRETCHES = (("3-4", "3、4 屏"),)
+SECONDS, LEAD, REST = 12, 8, 6
 MOST = 25 << 20  # what can be sent
 WAYS = (["--trace-offcpu", "--call-graph", "fp"], ["--trace-offcpu"], ["--call-graph", "fp"])
 
@@ -118,9 +117,8 @@ def main():
             print("分析工具不能运行，没有改动任何东西。请截图发给我：\n" + said)
             return
         print("试运行成功。请马上切回 iDroid：\n"
-              f"  1. 先在 {STRETCHES[0][1]}之间来回滑，约 20 秒，不要停\n"
-              f"  2. 再在 {STRETCHES[1][1]}之间来回滑，约 20 秒，不要停\n"
-              "  3. 切回这里，等它显示“已保存”", flush=True)
+              + "".join(f"  {n}. 在 {pages}之间来回滑，约 25 秒，不要停\n" for n, (_, pages) in enumerate(STRETCHES, 1))
+              + "  然后切回这里，等它显示“已保存”", flush=True)
         notes, files = ["iDroid wait 1", "way " + " ".join(way)], []
         time.sleep(LEAD)
         for n, (name, _) in enumerate(STRETCHES):
