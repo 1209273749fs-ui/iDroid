@@ -225,6 +225,7 @@ struct Proc {
   Cred cred;                      // inherited by spawned children
   uint32_t persona;               // kNoPersona, or the persona it was spawned into (inherited)
   int32_t asid;                   // audit session id (default 100000, inherited)
+  int32_t responsible;            // see responsible_of (inherited; 0: itself)
   bool task_gone;                 // its task (port space) has been destroyed
   bool sandboxed;                 // a sandbox profile was applied to it (inherited); see set_sandboxed
   bool sandbox_bypass;            // running executable has container-bypass entitlement (set at exec)
@@ -533,6 +534,13 @@ void claim_reservation_or_exit(int pslot, int32_t pid) {
 void set_comm(Proc& p, const char* full_path) {
   const char* base = strrchr(full_path, '/');
   snprintf(p.comm, sizeof p.comm, "%s", base ? base + 1 : full_path);
+}
+
+// The responsible process a child of this one starts with, as XNU's fork copies
+// p_responsible_pid. launchd answers for none: what it starts answers for itself.
+int32_t responsible_for_child_of(const Proc& parent) {
+  if (parent.pid == 1) return 0;
+  return parent.responsible ? parent.responsible : parent.pid;
 }
 
 Proc* by_pid(int32_t pid) {
@@ -1152,7 +1160,7 @@ static void write_oom_score_adj(pid_t host, int score) {
 }
 
 void record_exec_image(const char* gpath, char* canonical_out, size_t canonical_cap, int argc,
-                       const char* const* argv) {
+                       const char* const* argv, bool own_responsibility) {
   ExecImage img = {};
   img.host_pid = getpid();
   img.fd = -1;
@@ -1179,6 +1187,7 @@ void record_exec_image(const char* gpath, char* canonical_out, size_t canonical_
     snprintf(me.path, sizeof me.path, "%s", stored);
     set_comm(me, stored);
     me.image = img;
+    if (own_responsibility) me.responsible = 0;
     // What KERN_PROCARGS2 answers others with (ps, pkill -f): the arguments that fit. With the
     // path, under the one hold, so that no one reads the new path with the old arguments.
     me.argc = 0;
@@ -1391,9 +1400,11 @@ static void clear_assumed_identity();
 
 // Replaces this process's guest image with `path_in` and enters dyld. When `notify_exec` is
 // true (execve / POSIX_SPAWN_SETEXEC), NOTE_EXEC is published atomically with the new dyld
-// info so observers never see stale pre-exec or cleared state.
+// info so observers never see stale pre-exec or cleared state. own_responsibility: see
+// record_exec_image.
 [[noreturn]] void exec_image_impl(const char* path_in, const char* invoked_path, const char* const* argv_in,
-                                  const char* const* envp_in, bool notify_exec) {
+                                  const char* const* envp_in, bool notify_exec,
+                                  bool own_responsibility = false) {
   // Copy everything that may live in the old image first.
   char path_buf[path::kMax];
   snprintf(path_buf, sizeof path_buf, "%s", path_in);
@@ -1465,7 +1476,7 @@ static void clear_assumed_identity();
 
   ipc::set_reclaim_buffer(0, 0);
   char resolved[path::kMax];
-  record_exec_image(path_buf, resolved, sizeof resolved, argc, argv);
+  record_exec_image(path_buf, resolved, sizeof resolved, argc, argv, own_responsibility);
   launch_boost::end();
   g_frame_thread_sent = false;
   exec_affinity(resolved);
@@ -3539,6 +3550,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
 
   uint64_t spawn_coal[2] = {};
   bool spawn_sandbox = false;
+  bool own_responsibility = false;  // a Quarantine policy extension came with the spawn
   char spawn_container[512] = {};
   if (a[2]) {
     if (desc[8] >= 48 && desc[9]) {
@@ -3547,6 +3559,18 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
       if (!trap::copy_in(ci, desc[9], sizeof ci)) return trap::Sys::fail(d::EFAULT_);
       memcpy(&spawn_coal[0], ci, 8);
       memcpy(&spawn_coal[1], ci + 24, 8);
+    }
+    if (desc[6] >= 8 && desc[7] && identity::mac()) {
+      // The extensions below. What libquarantine's says is not read: a spawn that has one keeps
+      // the child responsible for itself, rather than give it a permission its parent waived.
+      int32_t count = 0;
+      if (!trap::copy_in(&count, desc[7] + 4, 4)) return trap::Sys::fail(d::EFAULT_);
+      for (int32_t i = 0; i < count && 8 + static_cast<uint64_t>(i + 1) * 144ull <= desc[6]; ++i) {
+        char name[128];
+        if (!trap::copy_in(name, desc[7] + 8 + static_cast<uint64_t>(i) * 144ull, sizeof name))
+          return trap::Sys::fail(d::EFAULT_);
+        if (!strncmp(name, "Quarantine", sizeof name)) own_responsibility = true;
+      }
     }
     if (desc[6] >= 8 && desc[7] && !identity::mac()) {
       // _posix_spawn_mac_policy_extensions: {alloc, count, {policy name[128], data, length}...}.
@@ -3753,6 +3777,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     p.cred = self().cred;
     p.persona = self().persona;
     p.asid = self().asid ? self().asid : 100000;
+    p.responsible = own_responsibility ? 0 : responsible_for_child_of(self());
     p.coalition_id[0] = spawn_coal[0] ? spawn_coal[0] : (self().coalition_id[0] ? self().coalition_id[0] : 1);
     p.coalition_id[1] = spawn_coal[1] ? spawn_coal[1] : (self().coalition_id[1] ? self().coalition_id[1] : 2);
     p.start_abstime = commpage::absolute_time();
@@ -4053,7 +4078,8 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
   if (spawn_proc_type) g_proc_type = spawn_proc_type;
   trap::close_exec_pipes();
   trap::necp_reset(trap::NecpReset::Exec);
-  exec_image_impl(gpath, gpath, argv, envp, setexec);
+  // (A child's own was set as it was made.)
+  exec_image_impl(gpath, gpath, argv, envp, setexec, setexec && own_responsibility);
 }
 
 // fork(): the child is a copy of this process (the host's fork) with only the calling
@@ -4086,6 +4112,7 @@ trap::Sys fork() {
     p.cred = self().cred;
     p.persona = self().persona;
     p.asid = self().asid ? self().asid : 100000;
+    p.responsible = responsible_for_child_of(self());
     p.coalition_id[0] = self().coalition_id[0] ? self().coalition_id[0] : 1;
     p.coalition_id[1] = self().coalition_id[1] ? self().coalition_id[1] : 2;
     p.start_abstime = commpage::absolute_time();
@@ -5465,6 +5492,30 @@ bool exec_of(int32_t pid, char* path, size_t path_cap, uint32_t* argc, char* out
   memcpy(out, p->args, n);
   *len = n;
   *argc = n ? p->argc : 0;
+  return true;
+}
+
+// g->lock held.
+static const Proc* responsible_locked(int32_t pid) {
+  const Proc* p = by_pid(pid);
+  const Proc* r = p && p->responsible ? by_pid(p->responsible) : nullptr;
+  return r && !r->exited ? r : p;
+}
+
+int32_t responsible_of(int32_t pid) {
+  shm::Hold h(g->lock);
+  const Proc* r = responsible_locked(pid);
+  return r ? r->pid : 0;
+}
+
+bool responsible_process_of(int32_t pid, ResponsibleProcess* out) {
+  shm::Hold h(g->lock);
+  const Proc* r = responsible_locked(pid);
+  if (!r) return false;
+  out->pid = r->pid;
+  out->asid = r->asid ? r->asid : 100000;
+  out->cred = r->cred;
+  snprintf(out->path, sizeof out->path, "%s", r->path);
   return true;
 }
 

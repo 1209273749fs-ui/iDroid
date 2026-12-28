@@ -5173,17 +5173,18 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
         if (call == 87) return Sys::ok();  // qtn_proc_apply_to_self
         if (call == 180) {
           // responsibility_get_pid_responsible_for_pid (libquarantine): {pid, u64* responsible
-          // pid, u64* its unique id, 0, 0}. xpcproxy's setter (181) keeps nothing here, so
-          // every process answers for itself, as an app LaunchServices started does; its
-          // unique id is its pid, as proc_info's. Chromium PCHECKs the answer
-          // (base/process/process_info_mac.mm): with ENOATTR, Electron apps end at launch.
+          // pid, u64* its unique id, 0, 0}. A child answers to its parent's (proc::responsible_of);
+          // xpcproxy's setter (181) keeps nothing here, so what launchd starts answers for itself,
+          // as an app LaunchServices started does. The unique id is the pid, as proc_info's.
+          // Chromium PCHECKs the answer (base/process/process_info_mac.mm): with ENOATTR,
+          // Electron apps end at launch.
           uint64_t args[3] = {};
           if (!copy_in(args, a[2], sizeof args)) return Sys::fail(d::EFAULT_);
           if (args[0] == 0 || args[0] > INT32_MAX) return Sys::fail(d::ESRCH_);
-          proc::Cred cr{};
-          if (!proc::cred_of_pid(static_cast<int32_t>(args[0]), &cr)) return Sys::fail(d::ESRCH_);
-          if (args[1] && !copy_out(args[1], &args[0], 8)) return Sys::fail(d::EFAULT_);
-          if (args[2] && !copy_out(args[2], &args[0], 8)) return Sys::fail(d::EFAULT_);
+          const uint64_t responsible = proc::responsible_of(static_cast<int32_t>(args[0]));
+          if (!responsible) return Sys::fail(d::ESRCH_);
+          if (args[1] && !copy_out(args[1], &responsible, 8)) return Sys::fail(d::EFAULT_);
+          if (args[2] && !copy_out(args[2], &responsible, 8)) return Sys::fail(d::EFAULT_);
           return Sys::ok();
         }
         if (call == 182) {
@@ -5191,7 +5192,8 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
           // macOS tccd calls this on every request to resolve the responsible audit token
           // and executable path when building attribution chains (e.g. Dock's
           // kTCCServiceScreenCapture check for minimized window thumbnails). Without it,
-          // ENOATTR fails every attribution lookup.
+          // ENOATTR fails every attribution lookup. An app's permission covers the tools it
+          // runs (/usr/sbin/screencapture) because they answer to the app.
           // Arg layout (10 x uint64_t):
           //   [0] pid, [1] pidversion, [2] audit_token_t* (optional),
           //   [3] size_t* path_len_inout (optional), [4] char* path_buf (optional),
@@ -5200,30 +5202,24 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
           uint64_t args[10] = {};
           if (!copy_in(args, a[2], sizeof args)) return Sys::fail(d::EFAULT_);
           if (args[0] == 0 || args[0] > INT32_MAX) return Sys::fail(d::ESRCH_);
-          int32_t pid = static_cast<int32_t>(args[0]);
-          proc::Cred cr{};
-          if (!proc::cred_of_pid(pid, &cr)) return Sys::fail(d::ESRCH_);
+          proc::ResponsibleProcess owner;
+          int32_t auid;
+          if (!trap::responsible_identity(static_cast<int32_t>(args[0]), &owner, &auid))
+            return Sys::fail(d::ESRCH_);
           if (args[2]) {
-            auto audit = trap::audit_identity_of_pid(pid);
-            int32_t tok[8] = {audit.auid, static_cast<int32_t>(cr.euid),
+            const proc::Cred& cr = owner.cred;
+            int32_t tok[8] = {auid, static_cast<int32_t>(cr.euid),
                               static_cast<int32_t>(cr.egid), static_cast<int32_t>(cr.ruid),
-                              static_cast<int32_t>(cr.rgid), pid, audit.asid, 1};
+                              static_cast<int32_t>(cr.rgid), owner.pid, owner.asid, 1};
             if (!copy_out(args[2], tok, sizeof tok)) return Sys::fail(d::EFAULT_);
           }
           if (args[3] && args[4]) {
             uint64_t cap = 0;
             if (!copy_in(&cap, args[3], sizeof cap)) return Sys::fail(d::EFAULT_);
-            char path[path::kMax] = {};
-            if (proc::path_of(pid, path, sizeof path)) {
-              size_t len = strlen(path) + 1;
-              if (cap < len) return Sys::fail(d::ERANGE_);
-              if (!copy_out(args[4], path, len)) return Sys::fail(d::EFAULT_);
-              uint64_t out_len = len;
-              if (!copy_out(args[3], &out_len, sizeof out_len)) return Sys::fail(d::EFAULT_);
-            } else {
-              uint64_t zero = 0;
-              if (!copy_out(args[3], &zero, sizeof zero)) return Sys::fail(d::EFAULT_);
-            }
+            const uint64_t len = strlen(owner.path) + 1;
+            if (cap < len) return Sys::fail(d::ERANGE_);
+            if (!copy_out(args[4], owner.path, len)) return Sys::fail(d::EFAULT_);
+            if (!copy_out(args[3], &len, sizeof len)) return Sys::fail(d::EFAULT_);
           }
           // Secondary attribute buffers are not populated; report 0 length so callers do
           // not interpret the input capacity as written bytes.

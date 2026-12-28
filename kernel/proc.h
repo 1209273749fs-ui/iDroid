@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "cred.h"
+#include "path.h"
 #include "trap.h"
 
 struct rusage;
@@ -92,9 +93,10 @@ uint32_t watch_signal(int32_t dsig);
 // Resolves `guest_path` to its canonical guest path (falling back to `guest_path` if resolution
 // fails), opens and holds the executable for csops, and stores path, comm, and image under the
 // process table lock, with the exec's arguments (argv, argc of them: see exec_of). Writes the
-// stored path to `canonical_out` when non-null.
+// stored path to `canonical_out` when non-null. With own_responsibility the process answers for
+// itself from this image on (responsible_of).
 void record_exec_image(const char* guest_path, char* canonical_out, size_t canonical_cap,
-                       int argc = 0, const char* const* argv = nullptr);
+                       int argc = 0, const char* const* argv = nullptr, bool own_responsibility = false);
 
 // Read the 16-byte _posix_spawnattr prefix, plus process type (+36) and jetsam flags/priority
 // (+64/+68) when present. A zero size ignores attr; absent fields are zero.
@@ -297,6 +299,9 @@ struct MemoryStatus {
 trap::Sys memorystatus_control(uint32_t cmd, int32_t pid, uint32_t flags, uint64_t buffer,
                                uint64_t buffersize);
 trap::Sys getppid();
+// The process that answers for this one (libquarantine's responsible process): the one its
+// parent answers to, or itself where launchd started it or that one is gone. 0: no such process.
+int32_t responsible_of(int32_t pid);
 // The canonical guest path of a process's executable (false: no such process).
 bool path_of(int32_t pid, char* out, size_t cap);
 // The executable's path (as path_of) and the arguments of the process's exec (the first
@@ -703,6 +708,14 @@ void issue_container(int32_t pid, const char* path);
 bool consume_container(const char* path);
 // Another process's credentials (false: no such process).
 bool cred_of_pid(int32_t pid, Cred* out);
+// The process responsible_of names and what is said of it, all of one moment: it can end while
+// pid runs on.
+struct ResponsibleProcess {
+  int32_t pid, asid;
+  Cred cred;
+  char path[path::kMax];
+};
+bool responsible_process_of(int32_t pid, ResponsibleProcess* out);
 // The guest process with this host PID, read under one hold of the process table's lock (the
 // LOCAL_PEER* socket options). False: it is no guest process, or one that has been reaped.
 struct PeerIdentity {

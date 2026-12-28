@@ -1185,6 +1185,120 @@ void* start_observer(void*) {
   return nullptr;
 }
 
+// Who answers for a process: what launchd starts, itself; what that starts, the same one,
+// however deep, until it is gone.
+void responsible_process() {
+  constexpr int kFirst = p::kMaxProcs - 5;
+  auto add = [](int k, int32_t pid, const p::Proc& parent) -> p::Proc& {
+    p::Proc& q = p::g->procs[k];
+    check(!q.used, "a free slot");
+    q.used = true;
+    q.pid = pid;
+    q.ppid = parent.pid;
+    q.responsible = p::responsible_for_child_of(parent);
+    return q;
+  };
+  p::Proc& app = add(kFirst, 90001, p::self());
+  p::Proc& tool = add(kFirst + 1, 90002, app);
+  add(kFirst + 2, 90003, tool);
+  p::Proc& waived = add(kFirst + 3, 90004, app);
+  waived.responsible = 0;  // as a spawn with a Quarantine extension leaves it
+  check(p::responsible_of(1) == 1, "launchd answers for itself");
+  check(p::responsible_of(90001) == 90001, "what launchd starts answers for itself");
+  check(p::responsible_of(90002) == 90001, "a tool answers to the app that runs it");
+  check(p::responsible_of(90003) == 90001, "so does what the tool runs");
+  check(p::responsible_of(90004) == 90004, "a child let go answers for itself");
+  check(p::responsible_of(90009) == 0, "no process, no answer");
+  // What is said of the process that answers is all that process's.
+  auto describe = [](p::Proc& q, uint32_t uid, int32_t asid, const char* path) {
+    q.cred.euid = uid;
+    q.asid = asid;
+    snprintf(q.path, sizeof q.path, "%s", path);
+  };
+  describe(app, 501, 100007, "/Applications/App.app/App");
+  describe(tool, 502, 100008, "/usr/sbin/tool");
+  auto whole = [](const p::ResponsibleProcess& r, bool of_app) {
+    return r.pid == (of_app ? 90001 : 90002) && r.cred.euid == (of_app ? 501u : 502u) &&
+           r.asid == (of_app ? 100007 : 100008) &&
+           !strcmp(r.path, of_app ? "/Applications/App.app/App" : "/usr/sbin/tool");
+  };
+  p::ResponsibleProcess r;
+  check(p::responsible_process_of(90002, &r) && whole(r, true), "a tool's query describes the app");
+  check(!p::responsible_process_of(90009, &r), "no process, no description");
+  // Also while the app comes and goes: it is described, or the tool is, never a part of each.
+  std::atomic<bool> stop{false};
+  std::thread reaper([&] {
+    while (!stop) {
+      shm::Hold h(p::g->lock);
+      app.used = !app.used;
+    }
+    shm::Hold h(p::g->lock);
+    app.used = true;
+  });
+  int as_app = 0, as_tool = 0, wrong = 0;
+  for (int i = 0; i < 2000000 && (i < 20000 || !as_app || !as_tool); ++i) {
+    if (!p::responsible_process_of(90002, &r)) ++wrong;
+    else if (whole(r, true)) ++as_app;
+    else if (whole(r, false)) ++as_tool;
+    else ++wrong;
+  }
+  stop = true;
+  reaper.join();
+  check(!wrong && as_app && as_tool, "a live tool is always answered for, by one whole process");
+
+  app.exited = true;
+  check(p::responsible_of(90003) == 90003, "it answers for itself once the app is gone");
+  check(p::responsible_process_of(90002, &r) && whole(r, false), "and is described itself");
+  // XNU's fork copies the parent's responsible pid whatever became of it. That one is gone, so
+  // what the tool runs now answers for itself, not to the tool.
+  p::Proc& late = add(kFirst + 4, 90005, tool);
+  check(late.responsible == 90001 && p::responsible_of(90005) == 90005,
+        "a child the tool starts after that answers for itself");
+
+  // An exec that takes its responsibility on (POSIX_SPAWN_SETEXEC with a Quarantine extension)
+  // does so with its new image: no one sees the one without the other.
+  p::Proc& me = p::self();
+  char path_before[idroid::path::kMax];
+  snprintf(path_before, sizeof path_before, "%s", me.path);
+  const auto set = [&] {
+    shm::Hold h(p::g->lock);
+    me.responsible = 90002;
+    snprintf(me.path, sizeof me.path, "/gone/old");
+  };
+  set();
+  p::record_exec_image("/gone/new", nullptr, 0);
+  check(me.responsible == 90002 && !strcmp(me.path, "/gone/new"), "an exec keeps its responsible process");
+  stop = false;
+  std::atomic<int> apart{0}, seen{0};
+  std::thread reader([&] {
+    while (!stop) {
+      shm::Hold h(p::g->lock);
+      if (!strcmp(me.path, "/gone/new") && me.responsible) ++apart;
+      if (!strcmp(me.path, "/gone/old") && !me.responsible) ++apart;
+      ++seen;
+    }
+  });
+  {
+    shm::Hold h(p::g->lock);
+    me.responsible = 0;
+  }
+  p::record_exec_image("/gone/new", nullptr, 0, 0, nullptr, true);
+  while (!seen) sched_yield();
+  apart = 0;
+  for (int i = 0; i < 2000; ++i) {
+    set();
+    p::record_exec_image("/gone/new", nullptr, 0, 0, nullptr, true);
+    check(!me.responsible, "one that takes it on answers for itself");
+  }
+  stop = true;
+  reader.join();
+  check(!apart, "from its new image on, not before");
+  p::record_exec_image(path_before, nullptr, 0);
+  for (int k = kFirst; k < p::kMaxProcs; ++k)
+    memset(static_cast<void*>(&p::g->procs[k]), 0, sizeof(p::Proc));
+  puts("ok the responsible process is inherited");
+}
+
 void background_and_orphan_cleanup() {
   Child c = child(false, false);
   idroid::thread_error = EAGAIN;
@@ -1754,6 +1868,7 @@ int main(int argc, char** argv) {
   retained_port = ipc::entry(name)->port;
   baseline_refs = ipc::g->ports[retained_port].srights;
   const char* group = argc > 1 ? argv[1] : "all";
+  responsible_process();
   if (!strcmp(group, "all") || !strcmp(group, "pending")) {
     idle_children();
     pending_waits();

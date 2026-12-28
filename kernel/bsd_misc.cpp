@@ -411,6 +411,13 @@ AuditIdentity audit_identity_of_pid(int32_t pid) {
   return {asid, audit_auid_of(asid)};
 }
 
+bool responsible_identity(int32_t pid, proc::ResponsibleProcess* out, int32_t* auid) {
+  shm::Hold change(audit_table()->changes);
+  if (!proc::responsible_process_of(pid, out)) return false;
+  *auid = audit_auid_of(out->asid);
+  return true;
+}
+
 // launchd's exit status after reboot(): the app (Kernel.watchEnd) tells a shut down from a
 // restart by it when ikernel.reboot is missing.
 constexpr int kRebootHaltStatus = 'H', kRebootRestartStatus = 'R';

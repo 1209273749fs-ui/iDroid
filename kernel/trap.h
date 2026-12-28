@@ -17,6 +17,9 @@
 
 namespace idroid {
 struct ThreadHost;
+namespace proc {
+struct ResponsibleProcess;
+}
 }
 
 namespace idroid::trap {
@@ -265,6 +268,9 @@ uint32_t received_persona(uint32_t sent);
 // the IPC lock; message construction already pins its lookup with that lock.
 struct AuditIdentity { int32_t asid, auid; };
 AuditIdentity audit_identity_of_pid(int32_t pid);
+// The same for the process that answers for pid (proc::responsible_process_of), with its
+// session's auid. false: no such process.
+bool responsible_identity(int32_t pid, proc::ResponsibleProcess* out, int32_t* auid);
 
 // fchmod_extended(fd, uid, gid, mode, xsecurity) (bsd_fs.cpp): the owner and the mode of a
 // descriptor together, an id or a mode of -1 leaving it alone, ACLs not kept; the superuser
