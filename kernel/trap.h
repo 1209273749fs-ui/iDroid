@@ -48,8 +48,9 @@ Sys bsd(Ctx& c, int num, const uint64_t* a);
 void task_counters(int host_pid, uint8_t (&task)[96], bool want_vsize = true);
 uint64_t mach(Ctx& c, int num, const uint64_t* a);
 
-// In a forked child: forget the parent's psynch mutex handoffs.
-void reset_sync_after_fork();
+// In a forked child, or on exec once the other threads have ended: forget the old psynch
+// mutex handoffs.
+void reset_sync_after_fork(bool exec = false);
 bool synthetic_device(const char* host_path);
 bool is_anonymous_pipe(int fd);
 int guest_pipe2(int* fds, int flags);
