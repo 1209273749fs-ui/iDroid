@@ -2643,6 +2643,30 @@ static void test_credential_manager() {
   constexpr int32_t kBadArg = static_cast<int32_t>(0xe00002c2);
   constexpr int32_t kNoSpace = static_cast<int32_t>(0xe00002db);
 
+  // PreBoard creates a context, queries and reads its seed, exports the
+  // identifier and stores an empty secure buffer on a no-passcode device.
+  expect("create ACM context", acm_call(conn, command(0x24), 21, reply, logged), 0);
+  const std::string context = inbandFrom(reply).substr(0, 16);
+  expect("ACM context id size", context.size(), 16);
+  std::string get = command(0x29) + context;
+  put32(get, 13);
+  get.push_back(1);
+  put32(get, 0);
+  expect("ACM seed size query", acm_call(conn, get, 4, reply, logged), 0);
+  expect("ACM seed size", reply.size() >= 8 && u32At(reply, 0) == 4 && u32At(reply, 4) == 32, 1);
+  get[get.size() - 5] = 0;
+  expect("ACM seed read", acm_call(conn, get, 32, reply, logged), 0);
+  expect("ACM seed reply size", inbandFrom(reply).size(), 32);
+  expect("ACM export", acm_call(conn, command(0x13) + context, 0, reply, logged), 0);
+  std::string set = command(0x28) + context;
+  put32(set, 7);
+  put32(set, 0);
+  put32(set, 0);
+  expect("ACM empty buffer", acm_call(conn, set, 0, reply, logged), 0);
+  expect("ACM truncated write", acm_call(conn, set.substr(0, 35), 0, reply, logged), kBadArg);
+  expect("ACM delete", acm_call(conn, command(0x02) + context, 0, reply, logged), 0);
+  expect("ACM deleted id", acm_call(conn, set, 0, reply, logged), static_cast<int32_t>(0xe00002f0));
+
   // External-form lookup (0x12: 5 bytes; 0x25: 9 bytes with tracking word).
   for (uint8_t op : {uint8_t{0x12}, uint8_t{0x25}}) {
     const uint32_t want_len = op == 0x25 ? 9u : 5u;

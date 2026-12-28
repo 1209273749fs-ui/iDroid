@@ -36,6 +36,7 @@
 #include "aks.h"
 #include "acm.h"
 #include "acm_password.h"
+#include "amfi.h"
 #include "battery.h"
 #include "bluetooth.h"
 #include "carplay_touch.h"
@@ -107,6 +108,7 @@ using mig::Kobj;
 using mig::ReplySpec;
 using mig::Request;
 
+constexpr int32_t kIOReturnError = static_cast<int32_t>(0xe00002bc);
 constexpr int32_t kIOReturnBadArgument = static_cast<int32_t>(0xe00002c2);
 constexpr int32_t kIOReturnUnsupported = static_cast<int32_t>(0xe00002c7);
 constexpr int32_t kIOReturnNotFound = static_cast<int32_t>(0xe00002f0);
@@ -2094,6 +2096,34 @@ const Value& node_properties(int node, Value& snapshot, const uint32_t* generati
     set_prop(snapshot, "FullName", name);
     return snapshot;
   }
+  // iOS 27.2.1 (24B156), AppleMobileFileIntegrity's AMFIGetSecurityBootMode
+  // and AMFIGetSecurityBootModeArmed read this property from chosen (a
+  // native u32) and options (decimal bytes), respectively.
+  if (g_nodes[node].name == "chosen") {
+    if (const uint32_t mode = amfi::active_boot_mode(); mode != 0) {
+      snapshot = props;
+      Value v;
+      v.t = Value::kData;
+      v.s.resize(4);
+      memcpy(v.s.data(), &mode, 4);
+      set_prop(snapshot, "security-mode-change-enable", std::move(v));
+      return snapshot;
+    }
+  }
+  if (g_nodes[node].name == "options") {
+    if (const uint32_t armed = amfi::armed_boot_mode(); armed != 0) {
+      char buf[16];
+      const int n = snprintf(buf, sizeof buf, "%u", armed);
+      if (n > 0 && static_cast<size_t>(n) < sizeof buf) {
+        snapshot = props;
+        Value v;
+        v.t = Value::kData;
+        v.s.assign(buf, static_cast<size_t>(n));
+        set_prop(snapshot, "security-mode-change-enable", std::move(v));
+        return snapshot;
+      }
+    }
+  }
   uint32_t rate_us = 0;
   const bool has_rate = motion_sensor_rate_override(node, &rate_us);
   const bool is_fastpath = motion_sensor_is_fastpath(node);
@@ -2412,6 +2442,11 @@ ObjectList<Iterator> g_iters;
 // backboardd registers for first match, then for general interest on each
 // service. Delivery races both iterator creation and IOIteratorNext.
 std::mutex g_iter_lock;
+struct AcmState {
+  shm::Lock lock;
+  acm::SharedContexts contexts;
+};
+AcmState* g_acm;
 struct NotificationHeader {
   uint32_t size, type;
   uint64_t refs[8];
@@ -3681,6 +3716,13 @@ void update_cursor_layer(const std::string& inband, uint32_t sid, size_t delta) 
 namespace { void reset_hid_after_fork(); }
 
 void forget_credentials() {
+  if (!identity::mac() && g_acm) {
+    const int32_t pid = proc::self_pid();
+    if (pid > 0) {
+      shm::Hold hold(g_acm->lock);
+      g_acm->contexts.release(pid);
+    }
+  }
   MacCredentials& mac = mac_credentials();
   if (!mac.lock.try_lock()) {
     // Held by a thread that is not here, amid a change of the table, perhaps: that one is left.
@@ -6343,6 +6385,10 @@ bool surface_props(const std::string& ser, iosurface::Props* p) {
 }  // namespace
 
 void release_process(int32_t pid) {
+  if (g_acm && pid > 0) {
+    shm::Hold hold(g_acm->lock);
+    g_acm->contexts.release(pid);
+  }
   if (!g_buttons || pid <= 0) return;
   shm::Hold hold(g_buttons->lock);
   g_buttons->touches.release_process(pid, [] {
@@ -7931,18 +7977,24 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                    (static_cast<uint8_t>(inband[4]) == 0x24 || static_cast<uint8_t>(inband[4]) == 0x34)) {
           // ACMContextCreate (0x24; 0x34 with the flags): a 21-byte answer, as the library
           // reads it: the new context's 16-byte identifier, a flag byte, and 4 bytes it keeps
-          // in the context. Identifiers are only names: the kext's contexts hold no secret
-          // here (no passcode is set, and nothing is verified against one).
+          // in the context. Creating a context does not authenticate its owner.
           if (inband_out < 21) { out.ret = kIOReturnBadArgument; return true; }
           inband_out = 21;
           obytes.assign(21, 0);
-          if (getrandom(obytes.data(), 16, 0) != 16) { out.ret = kIOReturnNoResources; return true; }
           if (identity::mac()) {
+            if (getrandom(obytes.data(), 16, 0) != 16) { out.ret = kIOReturnNoResources; return true; }
             uint8_t seed[acm::kSeedSize];
             if (getrandom(seed, sizeof seed, 0) != sizeof seed) { out.ret = kIOReturnNoResources; return true; }
             MacCredentials& mac = mac_credentials();
             std::lock_guard<std::mutex> hold(mac.lock);
             mac.contexts.add(obytes.data(), seed);
+          } else {
+            shm::Hold hold(g_acm->lock);
+            if (!aks::default_random(obytes.data(), 16) ||
+                !g_acm->contexts.create(obytes.data(), proc::self_pid())) {
+              out.ret = kIOReturnNoResources;
+              return true;
+            }
           }
         } else if (selector == 0 && inband.size() >= 8 && !memcmp(inband.data(), "DRCS", 4)) {
           // The commands of the client library (ACMLib's LibCall_*, by the id at +4; the
@@ -7952,7 +8004,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           //   RemoveCredentialsBy..., no output: done;
           //   0x19 GetEnvironmentVariable(id u32) -> kIOReturnNotFound for absent macOS
           //   preboot/SmartCard variables (acm.h), otherwise 4 bytes, 0;
-          //   0x29 ContextGetData(id, type, ...) -> the data, raw: 4 bytes, 0;
+          //   0x28 ContextSetData(id, type, ...) -> empty secure buffers only;
+          //   0x29 ContextGetData(id, type, ...) -> size or data (acm.h);
           //   0x33 SEPControl -> a length (u32) and that many bytes (below);
           //   0x13 ContextGetExternalForm(id), no output: the external form is the
           //   identifier itself, which the library copies once the call succeeds;
@@ -7963,7 +8016,26 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           //   0x0b ContextVerifyAclConstraint and 0x20 ...ForOperation -> verdict (u32)
           //   and serialized requirement (acm.h).
           switch (static_cast<uint8_t>(inband[4])) {
-            case 0x02: case 0x05: case 0x06: case 0x09: case 0x13:
+            case 0x02: {
+              if (!identity::mac()) {
+                shm::Hold hold(g_acm->lock);
+                g_acm->contexts.remove(inband.data(), inband.size(), proc::self_pid());
+              }
+              inband_out = 0;
+              break;
+            }
+            case 0x13: {
+              if (!identity::mac()) {
+                shm::Hold hold(g_acm->lock);
+                if (!g_acm->contexts.export_id(inband.data(), inband.size(), proc::self_pid())) {
+                  out.ret = kIOReturnNotFound;
+                  return true;
+                }
+              }
+              inband_out = 0;
+              break;
+            }
+            case 0x05: case 0x06: case 0x09:
               inband_out = 0;
               break;
             case 0x16:  // a Mac's coreauthd sends it around a password, and reads nothing back
@@ -7988,13 +8060,50 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
               }
               break;
             }
+            case 0x28: case 0x29: {
+              const bool write = inband[4] == 0x28;
+              if (identity::mac()) {
+                if (write) { out.ret = kIOReturnUnsupported; return true; }
+                if (inband_out < 4) { out.ret = kIOReturnNoSpace; return true; }
+                inband_out = 4;
+                obytes.assign(4, 0);
+                break;
+              }
+              acm::DataReply result;
+              {
+                shm::Hold hold(g_acm->lock);
+                const int32_t pid = proc::self_pid();
+                result = write ? g_acm->contexts.set_empty(inband.data(), inband.size(), pid)
+                               : g_acm->contexts.read(inband.data(), inband.size(), obytes.data(),
+                                                      inband_out, aks::default_random, pid);
+              }
+              switch (result) {
+                case acm::DataReply::kInvalid: out.ret = kIOReturnBadArgument; return true;
+                case acm::DataReply::kMissing: out.ret = kIOReturnNotFound; return true;
+                case acm::DataReply::kNoSpace: out.ret = kIOReturnNoSpace; return true;
+                case acm::DataReply::kRandomError: out.ret = kIOReturnNoResources; return true;
+                case acm::DataReply::kOk:
+                  if (write) {
+                    inband_out = 0;
+                    break;
+                  }
+                  method_reply(obytes.data(), inband_out, oscal);
+                  aks::crypto::secure_zero(obytes.data(), inband_out);
+                  return true;
+                case acm::DataReply::kOther:
+                  if (write) { out.ret = kIOReturnUnsupported; return true; }
+                  if (inband_out < 4) { out.ret = kIOReturnNoSpace; return true; }
+                  inband_out = 4;
+                  obytes.assign(4, 0);
+                  break;
+              }
+              break;
+            }
             case 0x19:
               if (acm::absent_env_variable(inband.data(), inband.size())) {
                 out.ret = kIOReturnNotFound;
                 return true;
               }
-              [[fallthrough]];
-            case 0x29:
               if (inband_out < 4) { out.ret = kIOReturnNoSpace; return true; }
               inband_out = 4;
               obytes.assign(4, 0);
@@ -8040,6 +8149,9 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                 out.ret = kIOReturnBadArgument;
                 return true;
               }
+              // Report only the shape of the request. Never dump the parameters
+              // or buffer, which can contain credential material.
+              ILOG(kMissing, "ACM SEPControl: %zu bytes in, %u data bytes out", inband.size(), length);
               if (inband_out < 4 + length) { out.ret = kIOReturnNoSpace; return true; }
               inband_out = 4 + length;
               obytes.assign(inband_out, 0);
@@ -8053,6 +8165,40 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
         } else {
           out.ret = kIOReturnUnsupported;
           return true;
+        }
+      } else if (cls == "AppleMobileFileIntegrity") {
+        // Observed on iOS 27.2.1 (24B156) during an enterprise profile
+        // restart: AMFIArmSecurityBootMode (11) and AMFICompleteSecurityBootMode
+        // (16) are synchronous, one scalar mode in and no outputs.
+        if (selector == 11) {
+          if (async || scalars.size() != 1 || !inband.empty() ||
+              scalar_out != 0 || inband_out != 0 || ool_out != 0) {
+            out.ret = kIOReturnBadArgument;
+            return true;
+          }
+          const auto r = amfi::arm_security_boot_mode(scalars[0]);
+          if (r == amfi::Result::kInvalid) { out.ret = kIOReturnBadArgument; return true; }
+          if (r == amfi::Result::kPublishedUnsynced) {
+            logf("ikernel: AMFI boot request updated but directory sync failed");
+          } else if (r != amfi::Result::kOk) {
+            logf("ikernel: AMFI arm security boot mode failed (errno %d)", errno);
+            out.ret = kIOReturnError;
+            return true;
+          }
+          ILOG(kMissing, "AMFI armed security boot mode %llu",
+               static_cast<unsigned long long>(scalars[0]));
+        } else if (selector == 16) {
+          if (async || scalars.size() != 1 || !inband.empty() ||
+              scalar_out != 0 || inband_out != 0 || ool_out != 0) {
+            out.ret = kIOReturnBadArgument;
+            return true;
+          }
+          if (amfi::complete_security_boot_mode(scalars[0]) != amfi::Result::kOk) {
+            out.ret = kIOReturnBadArgument;
+            return true;
+          }
+          ILOG(kMissing, "AMFI completed security boot mode %llu",
+               static_cast<unsigned long long>(scalars[0]));
         }
       } else if (!accepting(cls)) {
         out.ret = kIOReturnUnsupported;
@@ -8080,6 +8226,7 @@ void set_serial(const char* serial) {
 }
 
 void init() {
+  g_acm = shm::make<AcmState>();
   g_latest_motion = shm::make<LatestMotion>();
   g_latest_compass_motion = shm::make<LatestCompassMotion>();
 }

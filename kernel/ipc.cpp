@@ -1148,6 +1148,12 @@ void destroy_queue(Msg* msgs) {
   t_doomed_end = nullptr;
 }
 
+// io_connect_method and its async variant can return private key material.
+// The service name and selector remain available in the IOKit log.
+static bool private_method_reply(const Msg* m) {
+  return m->from_kernel && (m->id == 2965 || m->id == 2966);
+}
+
 static __attribute__((noinline)) void log_message_strings(const Msg* m) {
   // Keep the diagnostic-only formatting buffer off the ordinary enqueue stack.
   if (!m->body || !m->body_len) return;
@@ -1235,7 +1241,7 @@ void enqueue(uint32_t id, Msg* m) {
   each_receive_right(m, [&](uint32_t port) { g->ports[port].in_queue_of = id; });
   ILOG(kTrap, "  enqueue id %u -> port %u (recv task %d, hook task %d, in %u sets, queued %u)", m->id, id,
        p.recv_task, p.hook_task, p.nsets, p.count);
-  if (log_on(Log::kTrap)) log_message_strings(m);
+  if (log_on(Log::kTrap) && !private_method_reply(m)) log_message_strings(m);
   if (log_on(Log::kLoad)) {
     for (uint32_t i = 0; i < m->ndesc; ++i)
       if ((m->descs[i].type == 0 || m->descs[i].type == 4) && m->descs[i].right == R_RECEIVE)
@@ -2145,7 +2151,7 @@ uint64_t finish_copyout_msg(Msg* m, const CopyoutMeta& meta, uint8_t* out, uint6
     static constexpr uint8_t kEmptyAux[8] = {};
     if (idroid_guest_write(reinterpret_cast<void*>(aux), kEmptyAux, sizeof kEmptyAux) != 0) return fail();
   }
-  if (log_on(Log::kTrap)) {
+  if (log_on(Log::kTrap) && !private_method_reply(m)) {
     char hex[3 * 96 + 1] = {};
     uint32_t nshow = meta.size < 96 ? meta.size : 96;
     for (uint32_t i = 0; i < nshow; ++i) snprintf(hex + 3 * i, 4, "%02x ", out[i]);
