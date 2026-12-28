@@ -124,7 +124,7 @@
 | **v86** | `8a105ab6` | [52327567689](https://github.com/1209273749fs-ui/iDroid/actions/runs/52327567689)，SHA-256 `1aae8f35…f196c982` | 资源库图标滑出后不再拆掉；桌面左右各保留两屏；等活改用 WFET 歇着（补丁 `duo-17`）。真机**`尚未验证`** |
 | **v87** | `69428bf7` | [52338030810](https://github.com/1209273749fs-ui/iDroid/actions/runs/52338030810)，SHA-256 `bd2ea1af…2bef6bcc` | 翻页停稳前不再原地卡住约 5 拍（补丁 `duo-18`）；日志把慢帧按手指状态分类。真机已验证停稳前不再卡 |
 | **v88** | `18d53711` | [52350698765](https://github.com/1209273749fs-ui/iDroid/actions/runs/52350698765)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v88/iDroid-v88-18d53711.apk)，SHA-256 `72545d98…61315f92` | Duo 按需恢复媒体同步和设备检查，按固件接口识别服务，合入两次返回安卓修复。实测商店仍无法连接，4099 仍见，返回安卓待确认 |
-| **v89** | 待构建 | 待核验 | 修复同批错误漏报，按进程汇总商店内部消息与 443 连接阶段。真机尚未验证 |
+| **v89** | `a04189be` | [52356190936](https://github.com/1209273749fs-ui/iDroid/actions/runs/52356190936)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v89/iDroid-v89-a04189be.apk)，SHA-256 `749feb89…d2e96a24` | 修复同批错误漏报，按进程汇总商店内部消息与 443 连接阶段。真机尚未验证 |
 
 ---
 
