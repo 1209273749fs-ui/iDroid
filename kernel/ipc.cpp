@@ -290,7 +290,7 @@ struct Ipc {
   uint32_t port_free_head;      // FIFO ring head of recycled port ids
   uint32_t port_free_tail;      // FIFO ring tail of recycled port ids
   uint32_t task_hi;             // one past highest task slot ever allocated
-  uint32_t host_port, host_priv_port, clock_port, io_main_port;
+  uint32_t host_port, host_priv_port, clock_port, calendar_clock_port, io_main_port;
   uint64_t host_special[64];  // host special ports set by launchd (port keys, a send right each)
   ExcAction host_exc[kExcSlots];  // host exception handlers (indexed by exception type bit)
   uint32_t io_object[kMaxIoObjects];  // head of each node's live registry ports under the IPC lock
@@ -2569,11 +2569,13 @@ void init(int32_t pid) {
   g->port_free_tail = 0;
   struct { uint32_t* slot; mig::Kobj kind; } globals[] = {
       {&g->host_port, mig::Kobj::kHost}, {&g->host_priv_port, mig::Kobj::kHostPriv},
-      {&g->clock_port, mig::Kobj::kClock}, {&g->io_main_port, mig::Kobj::kIoMain}};
+      {&g->clock_port, mig::Kobj::kClock}, {&g->calendar_clock_port, mig::Kobj::kClock},
+      {&g->io_main_port, mig::Kobj::kIoMain}};
   for (auto& x : globals) {
     *x.slot = alloc_port(Kind::kKobj);
     g->ports[*x.slot].kobj = x.kind;
   }
+  g->ports[g->calendar_clock_port].kobj_data = 1;  // CALENDAR_CLOCK; clock_port is SYSTEM_CLOCK, 0
   IpcHold h;
   g_task = new_task(pid);
 }
@@ -3412,6 +3414,12 @@ uint32_t io_main_port() {
   return insert_live(g->io_main_port, R_SEND);
 }
 
+uint32_t calendar_clock_port() {
+  IpcHold h;
+  g->ports[g->calendar_clock_port].srights++;
+  return insert_live(g->calendar_clock_port, R_SEND);
+}
+
 uint32_t kobject_port(mig::Kobj kind, uint64_t data) {
   IpcHold h;
   uint32_t id = alloc_port(Kind::kKobj);
@@ -4020,6 +4028,9 @@ int port_destruct(uint32_t name, int32_t srdelta, uint64_t) {
 }
 
 bool fixed_kobj(const Port& p) {
+  // CALENDAR_CLOCK's name is no fixed one, as SYSTEM_CLOCK's kClockName is: it goes with the
+  // task's last send right. The port itself stays (no handle_object), as on XNU.
+  if (p.kobj == mig::Kobj::kClock && p.kobj_data != 0) return false;
   return p.kind == Kind::kKobj && p.kobj != mig::Kobj::kThread && p.kobj != mig::Kobj::kSemaphore &&
          p.kobj != mig::Kobj::kTaskName && !handle_object(p.kobj);
 }
