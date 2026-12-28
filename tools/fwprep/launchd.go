@@ -1223,6 +1223,13 @@ func jobCmd(args []string) (result error) {
 			packagesErr = errors.Join(packagesErr, fmt.Errorf("the packages' IOKit services are still listed: %w", err))
 		}
 	}
+	// Restore the firmware's shared media account and engagement interfaces
+	// only on Duo. Use the optional-job path so upgrades need no re-prune
+	// (which would also clear the Duo icon and LaunchServices caches).
+	if isDuo(*root) && phoneRoot(*root) {
+		restored["com.apple.itunescloudd"] = true
+		restored["com.apple.amsengagementd"] = true
+	}
 	// CarPlay and WatchConnectivity share the package restoration path so
 	// the job cache and disabled.plist agree without editing the saved .orig.
 	phone := (*carPlay || *companion) && phoneRoot(*root)

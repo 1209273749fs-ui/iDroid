@@ -265,11 +265,20 @@ func writePackageServices(path string, want []byte) error {
 	return writeFileAtomic(path, want)
 }
 
-func restoredOnDemand(job map[string]any) bool {
+func restoredOnDemand(job map[string]any, duo bool) bool {
 	before := len(job)
 	delete(job, "RunAtLoad")
 	delete(job, "KeepAlive")
 	delete(job, "LaunchEvents")
+	// Like fitcore, a push registration can wake itunescloudd at boot
+	// even without RunAtLoad (tiann/iDroid #5232).
+	if duo && job["Label"] == "com.apple.itunescloudd" {
+		services, _ := job["MachServices"].(map[string]any)
+		if _, ok := services["com.apple.aps.itunescloudd"]; ok {
+			delete(services, "com.apple.aps.itunescloudd")
+			return true
+		}
+	}
 	return len(job) != before
 }
 
@@ -312,6 +321,7 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 	}
 	changed := false
 	have := map[string]bool{}
+	duo := isDuo(root) && phoneRoot(root)
 	for key, rawJob := range lds {
 		job, _ := rawJob.(map[string]any)
 		label, _ := job["Label"].(string)
@@ -324,7 +334,7 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 			if isPackageJobKey(key) {
 				continue
 			}
-			if restoredOnDemand(job) {
+			if restoredOnDemand(job, duo) {
 				changed = true
 			}
 			have[label] = true
@@ -353,7 +363,7 @@ func syncRestoredJobs(root string, restored map[string]bool) error {
 			if !restored[label] || have[label] {
 				continue
 			}
-			restoredOnDemand(job)
+			restoredOnDemand(job, duo)
 			lds[key] = job
 			have[label] = true
 			changed = true

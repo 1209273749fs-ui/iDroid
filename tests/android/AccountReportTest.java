@@ -41,6 +41,14 @@ public final class AccountReportTest {
                 throw new AssertionError("missing store summary");
             Files.write(log, crash.replace("securityd", "other").getBytes(StandardCharsets.UTF_8));
             if (AccountReport.read(home.toFile()).securityCrash) throw new AssertionError("false crash");
+            String page = "ikernel: account error in AppStore: ";
+            Files.write(log, (store + "NSURLErrorDomain -1001\n"
+                    + page + "AMSErrorDomain 301\n" + page + "ASDErrorDomain 999\n"
+                    + page + "NSCocoaErrorDomain 4099\n" + page + "SKErrorDomain 7 private\n"
+                    + page + "NSURLErrorDomain -1001\n").getBytes(StandardCharsets.UTF_8));
+            if (!AccountReport.read(home.toFile()).storeCodes().equals(
+                    "\n商店页面 AMS 301\n商店页面 服务连接异常 4099\n商店页面 连接超时 -1001\n商店服务 连接超时 -1001"))
+                throw new AssertionError("foreground vs background");
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

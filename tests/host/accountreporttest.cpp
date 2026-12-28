@@ -16,6 +16,11 @@ int main() {
   assert(!report.take("com.apple.MobileActivation.ErrorDomain -1", 11));
   for (int i = 1; i < 16; ++i) assert(report.take("AKAnisetteError -8007", i * 5000 + 10));
   assert(!report.take("AKAnisetteError -8007", 1000000));
+  assert(report.take("kCFErrorDomainCFNetwork -1009", 10));
+  assert(!report.take("NSURLErrorDomain -1009", 11));
+  assert(!report.take("kCFErrorDomainCFNetwork 4099", 10));
+  assert(report.take("NSCocoaErrorDomain 4099", 10));
+  assert(!report.take("AMSErrorDomain 99999", 10));
   idroid::proc::AccountSamples fresh;
   for (auto text : fresh.pairs) assert(fresh.take(text, 0) == text);
   puts("Account sample checks passed");

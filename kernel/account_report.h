@@ -15,6 +15,12 @@ struct AccountSamples {
       "AKAnisetteError -8025", "AKUnderlyingADIErrors -43004", "AKUnderlyingADIErrors -45059",
       "NSOSStatusErrorDomain -25300", "NSOSStatusErrorDomain -26275", "NSOSStatusErrorDomain -26276",
       "CryptoTokenKit -2", "CryptoTokenKit -3", "com.apple.MobileActivation.ErrorDomain -1",
+      "NSCocoaErrorDomain 4097", "NSCocoaErrorDomain 4099",
+      "AMSErrorDomain 100", "AMSErrorDomain 301", "AMSErrorDomain 305",
+      "AMSErrorDomain 409", "AMSErrorDomain 500", "AMSErrorDomain 501",
+      "ASDErrorDomain 500", "ASDErrorDomain 509", "ASDErrorDomain 530",
+      "SKErrorDomain 7", "SKErrorDomain 8",
+      "NSURLErrorDomain -1011", "NSURLErrorDomain -1012", "NSURLErrorDomain -1013",
       "NSURLErrorDomain -1001", "NSURLErrorDomain -1003", "NSURLErrorDomain -1004",
       "NSURLErrorDomain -1005", "NSURLErrorDomain -1006", "NSURLErrorDomain -1009",
       "NSURLErrorDomain -1200", "NSURLErrorDomain -1201", "NSURLErrorDomain -1202",
@@ -26,6 +32,15 @@ struct AccountSamples {
   // Called under the daemon's logging lock. Normalize the short and long
   // domain spellings to the same slot so aliases cannot multiply the rate.
   const char* take(std::string_view pair, int64_t now_ms) {
+    constexpr std::string_view cf = "kCFErrorDomainCFNetwork ";
+    if (pair.starts_with(cf)) {
+      auto number = pair.substr(cf.size());
+      for (std::string_view known : pairs) {
+        if (known.starts_with("NSURLErrorDomain ") && known.substr(known.find(' ') + 1) == number)
+          return take(known, now_ms);
+      }
+      return nullptr;
+    }
     if (pair == "MobileActivationErrorDomain -1") pair = "com.apple.MobileActivation.ErrorDomain -1";
     const auto split = pair.find(' ');
     if (split == pair.npos) return nullptr;

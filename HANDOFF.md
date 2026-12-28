@@ -35,7 +35,7 @@
 
 ---
 
-## 3. 全版本迭代总表（`v1` → `v73`）
+## 3. 全版本迭代总表（`v1` → `v74`）
 
 | 版本 | 核心 Commit | CI Run ID | 核心改动 | 真机实测结果与状态 |
 | :--- | :--- | :--- | :--- | :--- |
@@ -109,10 +109,11 @@
 | **v71** | `285da13f` | [52143348277](https://github.com/1209273749fs-ui/iDroid/actions/runs/52143348277)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v71/iDroid-v71-285da13f.apk)，SHA-256 `9cabd4ff…2a94b3ad`，签名同 v70 | 苹果账号诊断区分首次检查后的新增码和再次出现的旧码，保留 v70。 | 02:20 截图确认新增分类可显示。商店无法连接，登录与下载**尚未验证** |
 | **v72** | `cf27cf2a` | [52146917819](https://github.com/1209273749fs-ui/iDroid/actions/runs/52146917819)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v72/iDroid-v72-cf27cf2a.apk)，SHA-256 `3bff08f7…48c43f79` | 补 en0 网络变化通知，现有诊断区分商店服务错误，保留 v70/v71 | 09:39 用户报告仍失败，见 5.55 |
 | **v73** | `ffe397b1` | [52197110036](https://github.com/1209273749fs-ui/iDroid/actions/runs/52197110036)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v73/iDroid-v73-ffe397b1.apk)，SHA-256 `3d431e94…c48492f7`，回下载核验同签名，2131 → 2133 | 修复同页并发写入可能导致的 securityd 崩溃，诊断优先显示商店与钥匙串记录 | 09:54 未见 securityd 信号 11，商店仍无法连接 |
+| **v74** | 本次提交 | 待构建 | Duo 按需恢复两个媒体服务，区分商店页面与后台错误 | 真机**尚未验证** |
 
 ---
 
-## 4. 当前功能与性能状态快照（v73 本轮未见钥匙串崩溃，商店仍无法连接，登录和下载尚未验证）
+## 4. 当前功能与性能状态快照（v74 商店兼容性待测，登录和下载尚未验证）
 
 - **已验证能力**：开机进桌面（~30s）、**纯原生 `3x` 全屏比例（内/外屏）**、动态折叠切换无横屏闪烁、液态玻璃/资源库/天气/设置/日历/时钟、设置与相册直接保存壁纸无假死、前后置拍照与录像实时取景、**放大镜实时可用（`command-buffers-failed=0`）**、**测距仪全程 0 崩溃稳定运行**、**开相机折叠/展开自动摆正方向**、蓝牙零重启可扫周边设备、原生 `H19` 下 `SwapEnd` 100% 单平面 `BGRA`、**`VK_ERROR_DEVICE_LOST = 0`**、**Mali-G2 `#4928` `VK_EXT_shader_tile_image` + `#5020` 64 帧释放** + **冷启动预读（`#5198`）+ 核热插拔 P 核绑定（`#5192`/`#5199`）+ 16 GB 大内存保活（`#5226`）+ 后台挂起/回收（`#4655`/`#5168`/`#4899`/`#5162`）** → **`v35` 纯原生 `3x` 全程活跃中位 `48.51 fps`（稳态第 2/3 分钟 `59.41 / 59.00 fps`、峰值 `61.39 fps`）、`pipeline-cache-misses=1`、桌面 `3.6W` / 待机 `1.4W`**。
 - **v31 实测**（2026-12-26 21:21:58，散热背夹）：`0xff1e` 在 seq=76、115 均成功，p0=2、scanning=0，seq=186 Classic Inquiry 成功。不要据此认定 BLE 已通或直接用 p0 开启扫描。相机 stream 5→7→5 后 display=0 收到 on→off，shown 仍为 1。安卓 logcat 仅最后 3.1 秒，无 Camera2 输出尺寸。
@@ -330,10 +331,11 @@
   - **真机 02:34 已完成脚本检查**。当前和备份均未缺所查任务标签，商店账号接口存在，未见明确禁用或匹配的崩溃。按首次匹配顺序，akd 的 -22410 在所见回收前。两次日志都有回收，缺时间和请求关联。Duo 前台可用内存 ≥900 MiB 已暂停强制回收空闲服务，不加常驻。不要重复跑脚本。
   - **v72 实现记录**。上游 [#5082](https://github.com/tiann/iDroid/pull/5082) 仍在审查，参考问题描述自行实现。v71 的路由查询正常也可能漏发网络变化通知。v72 为 PF_ROUTE 监听者补发实际变化，开发日志 5.54。未改认证流程，不能保证解决 -22410。保留原生 3x、自动刷新率和温控。
   - **构建核验**。已从直链下载，签名和包名同 v71，versionCode 2127 → 2131。核对提交及诊断标记通过，GPU 未变。另用本地模拟测试队列满后重试及一万次路由变更，未见重复通知或描述符泄漏。
-  - **v73 接手结论（最新，先看这里）**。v72 09:40 日志确认 securityd 启动时 signal 11，商店服务 itunesstored 有 -8004、-43004、-8007，amsaccountsd 有 CryptoTokenKit -3，akd 三次 -22410。日志截断且没有请求关联，不能认定崩溃导致所有错误。v73 修复已复现的内存写入竞争，保留 v72 及以前改动，详见开发日志 5.55。未更改认证和签名检查。
+  - **v73 修复记录**。v72 09:40 日志确认 securityd 启动时 signal 11，商店服务 itunesstored 有 -8004、-43004、-8007，amsaccountsd 有 CryptoTokenKit -3，akd 三次 -22410。日志截断且没有请求关联，不能认定崩溃导致所有错误。v73 修复已复现的内存写入竞争，保留 v72 及以前改动，详见开发日志 5.55。未更改认证和签名检查。
   - **v73 09:54 实测结论**。已核对 ffe397b1 的 ikernel.log。未见 securityd 信号 11，商店仍提示网络错误。itunesstored、amsaccountsd 的四类错误和记录次数与 v72 一致，akd 两版均有三组相邻 -8004、-43004、-22410。两条 -1001 在 MobileAsset 下载上下文，没有商店请求关联。09:53 首次检查已含四种商店码，09:54 无新增种类。不能归因于用户密码、网络中断或某一个认证码。
   - **10:02 日本区直达测试已完成**。用户从 Safari 跳入 App Store，微信详情也显示无法连接，未到获取。云端核验 [日本区页面](https://apps.apple.com/jp/app/id414478124) 跳到 /jp/app/wechat/id414478124，HTTP 200。不能由跳转推断手机 Safari 已加载网页。09:54 的日志早于本次操作。
-  - **下一步**。优先查原生商店列表和详情共用的内容请求及其错误来源。现有诊断只选取部分后台服务和固定错误码，未覆盖 AppStore 前台进程，不能把后台认证码当作页面失败原因。无需再测地区直链。不要为同一批错误单发诊断包，不重复试密码、清数据、改 DNS 或要求上传登录日志。
+  - **v74 接手结论（最新，先看这里）**。保留 v73。Duo 从固件备份按需恢复 itunescloudd、amsengagementd。没有证据表明两者一定被本机请求或可解决登录。App Store 进程的白名单错误单列“商店页面”，与“商店服务”区分。详见开发日志 5.57。
+  - **一次开机验证**。覆盖后启动 iOS，商店搜微信。能显示结果则点未装过的免费应用“获取”，只在系统提示时登录一次。失败只需“苹果账号诊断”顶部和卡住的步骤。无需重复测地区链接、改 DNS、清数据或上传登录日志。
   - **已复查**。fwprep 的 DNS、旧安装恢复、保留自有服务、手表策略隔离 4 组测试通过，不能替代商店实测。v71 的 tools/fwprep/launchd.go 已为手机按需保留账号服务和 amsaccountsd、appstored、itunesstored、jetpackassetd，且禁用列表已有 #4768 所述的 fmflocatord。v60 日志中这四个商店进程曾被内存回收，不能认定下载时中断。没有依据常驻保活。新版 [zygame/iauth v0.6.0-duo1 说明](https://github.com/zygame/iauth/blob/v0.6.0-duo1/README.md) 已确认在 O3 1513 的同款固件初始化，文档明确 iCloud 和商店全流程仍未验证，无法推及本分支。没有安装或打包第三方插件。
 - **v71 实现记录**。文档基线 `8d2b464`，保留 v70 的 IDREF 修复和真实 3x。开发日志 5.53。v61 的“无新增”只比较错误种类，内核对同种错误只记一次。v71 对 Duo 账号服务仅输出固定清单中的错误标签，每个进程同种码每 5 秒最多一条，最多 16 条。诊断以首次检查时日志末尾为界，区分新增和再次记录。同一轮始终和首次比，旧日志移出 2 MB 窗口可能漏报，长日志会提示。诊断不联网，不采集凭据。后台也会报错，不能据此判定密码、设备身份或登录结果。
   - **构建核验**。已回下载核验签名、包名及提交，versionCode 2125 → 2127，可覆盖安装。原生库只变 libikernel.so，GPU 文件一致。v70 IDREF 回归测试和 v71 账号清单、对比测试通过。
@@ -464,7 +466,7 @@
    - **严禁**在 `su -c` 内调用 `curl`（Android `/system/bin/sh` 无 `curl`）；先在 Termux 用户态 `curl -o ~/xxx.py`，再用 `su -mm -c 'LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib /data/data/com.termux/files/usr/bin/python3 /data/data/com.termux/files/home/xxx.py'` 执行；
    - 访问 `/data/user/0/dev.idroid.panel` **必须**用 `su -mm -c`（mount namespace 隔离）。
 5. **CI 构建与版本命名**：
-   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v73`）；
+   - 推送前先递增根目录 [`XRING_VERSION`](./XRING_VERSION)（当前为 `v74`）；
    - 通过 `gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring` 触发构建（`v36` 起 `ios` job 在 `macos-26-intel` + Xcode 26.6 上从源码编译小组件，实测约 2 分钟，之后有缓存。`xcode-27` 与 ARM 版 `macos-26` 在 2026-12-26 都排队 15 分钟后被 GitHub 取消，`cancelled` 表示没分到机器，不是代码报错）；
    - **严禁**使用 `gh run watch`（4 分钟会 401 断连），改用单次 `gh run view <ID>` 轮询；
    - 任何未真机实测的改动必须显式标注 **`尚未验证`**。

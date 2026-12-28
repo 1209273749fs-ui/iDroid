@@ -25,6 +25,9 @@ final class AccountReport {
     String storeCodes() {
         StringBuilder out = new StringBuilder();
         for (String label : last.keySet()) {
+            if (label.startsWith("商店页面 ")) out.append("\n").append(label);
+        }
+        for (String label : last.keySet()) {
             if (label.startsWith("商店服务 ")) out.append("\n").append(label);
         }
         return out.toString();
@@ -32,14 +35,25 @@ final class AccountReport {
 
     private static final Pattern EVENT = Pattern.compile(
             "ikernel: account error in (akd|adid|appleaccountd|accountsd|mobileactivationd"
-            + "|amsaccountsd|appstored|itunesstored|jetpackassetd): "
-            + "([a-zA-Z0-9._-]{1,64}) (-[0-9]{1,5})");
+            + "|amsaccountsd|appstored|itunesstored|jetpackassetd|AppStore|itunescloudd|amsengagementd): "
+            + "([a-zA-Z0-9._-]{1,64}) (-?[0-9]{1,5})");
 
-    // Only return fixed labels and known negative error numbers. A guest can write arbitrary
+    // Only return fixed labels and known error numbers. A guest can write arbitrary
     // stderr, so never display the line, an arbitrary domain or a user-supplied number.
     private static String known(String domain, String code) {
+        switch (domain + " " + code) {
+            case "NSCocoaErrorDomain 4097": case "NSCocoaErrorDomain 4099":
+                return "服务连接异常 " + code;
+            case "AMSErrorDomain 100": case "AMSErrorDomain 301": case "AMSErrorDomain 305":
+            case "AMSErrorDomain 409": case "AMSErrorDomain 500": case "AMSErrorDomain 501":
+                return "AMS " + code;
+            case "ASDErrorDomain 500": case "ASDErrorDomain 509": case "ASDErrorDomain 530":
+                return "ASD " + code;
+            case "SKErrorDomain 7": case "SKErrorDomain 8": return "StoreKit " + code;
+        }
         if (domain.equals("NSURLErrorDomain")) {
             switch (code) {
+                case "-1011": case "-1012": case "-1013": return "URL " + code;
                 case "-1001": return "连接超时 " + code;
                 case "-1003": case "-1006": return "找不到主机 " + code;
                 case "-1004": case "-1005": return "连接失败或中断 " + code;
@@ -123,6 +137,10 @@ final class AccountReport {
                         String entry = known(m.group(2), m.group(3));
                         if (entry != null) {
                             switch (m.group(1)) {
+                                case "AppStore":
+                                    entry = "商店页面 " + entry;
+                                    break;
+                                case "itunescloudd": case "amsengagementd":
                                 case "amsaccountsd": case "appstored": case "itunesstored": case "jetpackassetd":
                                     entry = "商店服务 " + entry;
                                     break;

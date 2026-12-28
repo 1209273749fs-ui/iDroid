@@ -11,6 +11,8 @@ import (
 )
 
 func TestCarPlayJobs(t *testing.T) {
+	const cloud = "com.apple.itunescloudd"
+	const engagement = "com.apple.amsengagementd"
 	const wc = "com.apple.wcd"
 	const kit = "com.apple.carkitd"
 	const accessory = "com.apple.caraccessoryd"
@@ -20,6 +22,7 @@ func TestCarPlayJobs(t *testing.T) {
 		name, product, machine string
 		phone                  bool
 	}{
+		{"Duo", "iPhone OS", "iPhone19,4", true},
 		{"default phone", "iPhone OS", "", true},
 		{"explicit phone", "iPhone OS", "iPhone14,7", true},
 		{"iPad", "iPhone OS", "iPad14,1", false},
@@ -58,15 +61,16 @@ func TestCarPlayJobs(t *testing.T) {
 
 			native := map[string]any{"Label": "com.apple.lsd"}
 			jobs := map[string]any{prefix + "com.apple.lsd.plist": native}
-			for _, label := range []string{kit, accessory, other, wc} {
+			for _, label := range []string{kit, accessory, other, wc, cloud, engagement} {
 				jobs[prefix+label+".plist"] = map[string]any{
 					"Label": label, "MachServices": map[string]any{label + ".service": true},
 					"RunAtLoad": true, "KeepAlive": true, "LaunchEvents": map[string]any{"example": true},
 				}
 			}
+			jobs[prefix+cloud+".plist"].(map[string]any)["MachServices"].(map[string]any)["com.apple.aps.itunescloudd"] = true
 			cache := put("System/Library/xpc/launchd.plist", map[string]any{"LaunchDaemons": jobs})
 			disabled := put("private/var/db/com.apple.xpc.launchd/disabled.plist",
-				map[string]any{kit: true, accessory: true, "org.example.preserved": true})
+				map[string]any{kit: true, accessory: true, cloud: true, engagement: true, "org.example.preserved": true})
 			orig, err := os.ReadFile(cache)
 			if err != nil {
 				t.Fatal(err)
@@ -99,6 +103,7 @@ func TestCarPlayJobs(t *testing.T) {
 					t.Fatal("unrelated override or job changed")
 				}
 				for label, enabled := range map[string]bool{
+					cloud: tc.name == "Duo", engagement: tc.name == "Duo",
 					wc:  isWatch(root) || companion && tc.phone,
 					kit: carPlay && tc.phone, accessory: carPlay && tc.phone, other: packages && !isWatch(root),
 				} {
@@ -116,6 +121,22 @@ func TestCarPlayJobs(t *testing.T) {
 			boot := func(carPlay, packages bool) { bootWith(carPlay, packages, false) }
 			if tc.name == "explicit phone" {
 				boot(true, false) // a fresh root with CarPlay from the first boot
+			}
+			if tc.name == "Duo" {
+				// Simulate a v73 cache with the current stamp, both media jobs
+				// pruned, and a populated icon cache. Upgrade in place.
+				if err := pruneLaunchdCache(root); err != nil {
+					t.Fatal(err)
+				}
+				live := readDict(t, cache)["LaunchDaemons"].(map[string]any)
+				if live[prefix+cloud+".plist"] != nil || live[prefix+engagement+".plist"] != nil {
+					t.Fatal("expected a pruned v73 cache")
+				}
+				marker := put("private/var/containers/Shared/SystemGroup/systemgroup.com.apple.lsd.iconscache/Library/Caches/com.apple.IconsCache/test.plist", map[string]any{"marker": true})
+				boot(false, false)
+				if _, err := os.Stat(marker); err != nil {
+					t.Fatal("Duo media service upgrade cleared icon cache")
+				}
 			}
 			boot(false, false) // an existing, pruned root
 			bootTwice := func(packages bool) {

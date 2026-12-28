@@ -642,13 +642,16 @@ void exec_affinity(const char* path) {
   if (active && !sched_setaffinity(0, sizeof original, &original)) active = nullptr;
 }
 
-// The daemons an Apple Account sign-in goes through, on iPhone Duo.
+// Duo account and store clients. Include the native storefront itself:
+// background service errors alone do not identify a page load failure.
 bool account_daemon(const char* gpath) {
   if (!identity::get().panel2_width) return false;
+  if (std::string_view(gpath).ends_with("/AppStore.app/AppStore")) return true;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
   for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
-                             "amsaccountsd", "appstored", "itunesstored", "jetpackassetd"})
+                             "amsaccountsd", "appstored", "itunesstored", "jetpackassetd",
+                             "itunescloudd", "amsengagementd"})
     if (!strcmp(name, daemon)) return true;
   return false;
 }
