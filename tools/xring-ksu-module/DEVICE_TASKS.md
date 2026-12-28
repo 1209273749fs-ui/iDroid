@@ -6,12 +6,12 @@
 ## 规矩
 
 - 只做这里写的事。会改设置的步骤，动手前先得到用户同意。
-- 不锁频、不写 `uclamp.min`、不停温控、不 `drop_caches`、不卸载 iDroid、不清它的数据、不重启手机。
+- 不锁频、不写 `uclamp.min`、不改温控的现状（用户决定暂不恢复 `mi_thermald`，不要启动也不要停止）、不 `drop_caches`、不卸载 iDroid、不清它的数据、不重启手机。
 - 不要加开机自动打开 iDroid 的脚本。不登录苹果账号，不读取与任务无关的私人文件。
 
 ## A. 录下桌面在算什么（装 v83 后做，只读）
 
-1. 手机完全展开，不充电，不用散热背夹，原彩关闭。打开 iDroid，进桌面后等 2 分钟，停在第 3 屏。
+1. 手机完全展开，不充电，原彩关闭，散热背夹按用户平时的用法并注明有没有用。打开 iDroid，进桌面后等 2 分钟，停在第 3 屏。
 2. 先开始自动滑动：`input swipe` 在第 3、4 屏之间来回，每次 200 ms，走屏幕中部，连续 60 秒。
 3. 滑动开始后立刻用 root 运行同目录的 `probe_v68_wait.py`（用 Termux 的 python3，`su -mm -c`，并设 `LD_LIBRARY_PATH=/data/data/com.termux/files/usr/lib`）。它先等 8 秒，再用系统自带的 `simpleperf` 录 12 秒，不改设置。
 4. 确认录制的 12 秒内一直在滑。交回“下载”里的 `idroid-wait.xz`，以及同一次运行的 `ikernel.log` 和 `gpu-host.log`。
@@ -42,10 +42,8 @@ v82 起改了做法：退回小米时停用 `HomeActivity`，进入 iOS 时再�
 
 报告 `getprop init.svc.mi_thermald`，以及三个 policy 的 `scaling_min_freq`、`scaling_max_freq`，注明 iDroid 是否在前台。上次结束时 policy0、policy4 的最低频率比任务前高，看是否已经恢复。
 
-## E. 恢复小米温控（最后做，必须用户明确同意）
-
-备份 powermod 的 `service.sh`，去掉停止 `mi_thermald` 的那一行，启动 `mi_thermald` 并确认在运行。此后每次测试都注明温控状态和电池温度。
-
 ## 交回
+
+每项注明电池温度、有没有用散热背夹、温控状态。电池到 42°C 就停。
 
 打成一个 zip，写清楚哪些没做、为什么。
