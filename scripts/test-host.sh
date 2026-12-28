@@ -112,6 +112,7 @@ HOST_TESTS="
   forklocktest
   knownfiletest
   sigwaittest
+  faultstatetest
   sysctltest
   framehinttest
   gpulocktest
@@ -320,6 +321,7 @@ if [ -x "$CXX" ]; then
   link_test codesigntest   tests/host/codesigntest.cpp
   link_test knownfiletest tests/host/knownfiletest.cpp
   link_test sigwaittest    tests/host/sigwaittest.cpp
+  link_test faultstatetest tests/host/faultstatetest.cpp "$OBJ/darwin.o"
   link_test sysctltest     tests/host/sysctltest.cpp kernel/entry.S
   link_test framehinttest  tests/host/framehinttest.cpp -ldl
   link_test gpulocktest    tests/host/gpulocktest.cpp kernel/gpu.cpp
@@ -556,6 +558,11 @@ if [ "$TARGET" = local ] && [ ! -x build/host/sigwaittest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
     tests/host/sigwaittest.cpp -o build/host/sigwaittest
 fi
+if [ "$TARGET" = local ] && [ ! -x build/host/faultstatetest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    tests/host/faultstatetest.cpp kernel/darwin.cpp -o build/host/faultstatetest
+fi
 if [ "$TARGET" = local ] && [ ! -x build/host/sysctltest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
@@ -693,6 +700,14 @@ if [ "$TARGET" = local ] && [ ! -x build/host/vmforktest ]; then
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
     tests/host/vmforktest.cpp kernel/vm.cpp kernel/shm.cpp kernel/counter.cpp -o build/host/vmforktest
 fi
+if [ "$TARGET" = local ] && [ ! -x build/host/forklocktest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    -Wl,--wrap=_ZN6idroid4wifi12on_fd_closedEi,--wrap=_ZN6idroid8fileport11before_forkEv \
+    tests/host/forklocktest.cpp kernel/fileport.cpp kernel/wifi.cpp kernel/bsd_net.cpp \
+    kernel/hostlink.cpp kernel/ipc.cpp kernel/shm.cpp kernel/counter.cpp kernel/log.cpp \
+    kernel/darwin.cpp kernel/commpage.cpp -o build/host/forklocktest
+fi
 if [ "$TARGET" = local ] && [ ! -x build/host/vmfixedclaimtest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
@@ -792,6 +807,11 @@ fi
 if [ "$TARGET" = local ] && [ ! -x build/host/mmaptailtest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti \
     tests/host/mmaptailtest.cpp -o build/host/mmaptailtest
+fi
+if [ "$TARGET" = local ] && [ ! -x build/host/workermasktest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
+    -ffunction-sections -fdata-sections -Wl,--gc-sections \
+    tests/host/workermasktest.cpp kernel/shm.cpp kernel/counter.cpp -o build/host/workermasktest
 fi
 # Portable pending-order regression; no firmware or full kernel needed.
 if [ "$TARGET" = local ] && [ ! -x build/host/workqueue_pending ]; then

@@ -69,6 +69,7 @@ EXPECTED_HOST_ORDER = [
     "forklocktest",
     "knownfiletest",
     "sigwaittest",
+    "faultstatetest",
     "sysctltest",
     "framehinttest",
     "gpulocktest",
@@ -273,7 +274,12 @@ class HostWrapperTest(unittest.TestCase):
 
     def test_missing_prebuilt_uses_native_fallback(self):
         root, log_path = self.make_workspace()
-        for name in ("keventwaitingtest", "memobjsparsetest", "tsdtest", "workqtest"):
+        # An older set of binaries passes for one with every test but those the script asks for.
+        script = TEST_HOST_SH.read_text(encoding="utf-8")
+        required = script.split('PREBUILT_TESTS="', 1)[1].split('"', 1)[0].split()
+        missing = set(EXPECTED_HOST_ORDER) - set(required)
+        self.assertIn("tsdtest", missing)
+        for name in missing:
             (root / "build" / "host" / name).unlink()
         # The workqtest fallback links objects from the caller's temporary directory.
         tmpdir = root / "Build Temp"
