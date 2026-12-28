@@ -12,6 +12,9 @@
 
 namespace idroid {
 void logf(const char*, ...) {}
+namespace shm {
+void futex_wake_all(std::atomic<uint32_t>*) {}
+}  // namespace shm
 }  // namespace idroid
 
 namespace cpu_topo = idroid::cpu_topo;
@@ -51,6 +54,41 @@ int main() {
     check(!home_cores::needs_watcher(true) && state.enabled, "reuse the watcher on exec");
     check(home_cores::before_clone().owns_lock(), "serialize main thread creation with placement");
     home_cores::owner = nullptr;
+  }
+  // An XRING O3's three clusters: the prime pair alone while a page slides, the P set otherwise.
+  {
+    const cpu_topo::Policy o3[] = {make_policy(3148800, "0-3"), make_policy(3686400, "4-7"),
+                                   make_policy(4358400, "8-9")};
+    const cpu_topo::Info info = cpu_topo::classify(10, o3, 3);
+    check(has_exact_cpus(info.prime_mask, {8, 9}), "the prime set is the fastest cluster");
+    const cpu_topo::Policy one[] = {make_policy(2000000, "0-3"), make_policy(2600000, "4-6"),
+                                    make_policy(3200000, "7")};
+    check(has_exact_cpus(cpu_topo::classify(8, one, 3).prime_mask, {4, 5, 6, 7}), "one prime CPU is no set");
+    cpu_set_t fast;
+    check(home_cores::choose(info, info.all_mask, &fast) && has_exact_cpus(fast, {4, 5, 6, 7, 8, 9}),
+          "home-cores takes the P set");
+    std::atomic<uint32_t> until{0};
+    home_cores::until = &until;
+    home_cores::on_touch_phase(1);
+    check(!until.load(), "a move alone starts nothing without --home-prime");
+    home_cores::sliding = true;
+    check(home_cores::choose(info, info.all_mask, &fast) && has_exact_cpus(fast, {8, 9}), "a slide takes the prime set");
+    home_cores::faster_now = [](const cpu_set_t&, const cpu_set_t&) { return false; };
+    check(home_cores::choose(info, info.all_mask, &fast) && has_exact_cpus(fast, {4, 5, 6, 7, 8, 9}),
+          "a capped prime set is not taken alone");
+    home_cores::faster_now = nullptr;
+    home_cores::on_touch_phase(0);
+    const uint32_t first = until.load();
+    home_cores::on_swap();
+    home_cores::on_touch_phase(1);
+    check(first && until.load() == first, "a swap or an early move leaves the slide's window");
+    until.store(home_cores::now_ms() + 100);
+    home_cores::on_touch_phase(1);
+    check(home_cores::remaining(until.load(), home_cores::now_ms()) > 700, "a later move renews it");
+    home_cores::on_touch_phase(3);
+    check(!until.load(), "a cancel ends it");
+    home_cores::sliding = false;
+    home_cores::until = nullptr;
   }
   // 1. parse_cpu_list: spaces, ranges, commas, duplicates, empty/whitespace
   {

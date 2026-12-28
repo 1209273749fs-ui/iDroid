@@ -59,7 +59,7 @@ final class BootStats {
                 || "--no-carplay".equals(arg)) return 1;
         return "--no-qos-nice".equals(arg) || "--packages".equals(arg)
                 || "--tweaks".equals(arg) || decoderFlag(arg) || "--pacga-trap".equals(arg)
-                || "--home-cores".equals(arg) || "--adaptive-phase".equals(arg)
+                || "--home-cores".equals(arg) || "--home-prime".equals(arg) || "--adaptive-phase".equals(arg)
                 || "--no-frame-pace".equals(arg) ? 1 : 2;
     }
 

@@ -104,7 +104,7 @@ public class BootStatsTest {
                 "--gpu", "@host", "/bin/example", "--packages")))
             throw new AssertionError("phone-only flags must not leak to iPad or consume option values");
         for (String flag : new String[]{"--avc-decoder", "--hevc-decoder", "--vp9-decoder", "--av1-decoder",
-                "--pacga-trap", "--home-cores"}) {
+                "--pacga-trap", "--home-cores", "--home-prime"}) {
             filtered = BootStats.withoutPhonePackageFlags(java.util.Arrays.asList(
                     flag, "--packages", "--tweaks", "--gpu", "@host"));
             if (!filtered.equals(java.util.Arrays.asList(flag, "--gpu", "@host")))

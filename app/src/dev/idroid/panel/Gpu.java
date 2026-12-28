@@ -821,7 +821,7 @@ final class Gpu {
         List<String> o = serviceOptions(home, socket, false, enableCamera);
         addRenderingEnvironment(o, device, a);
         if (device == Device.DUO) {
-            Collections.addAll(o, "--home-cores",
+            Collections.addAll(o, "--home-cores", "--home-prime",
                     "--gpu-not", "iconservicesagent", "--gpu-not", "MercuryPosterExtension");
         }
         // iOS draws as often as this screen refreshes, up to the rate the system allows.

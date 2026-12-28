@@ -27,6 +27,9 @@ struct Info {
   cpu_set_t all_mask;
   cpu_set_t p_mask;
   cpu_set_t e_mask;
+  // The fastest of the P set where they are two or more CPUs and at least 10% faster than the rest
+  // of it; the P set otherwise.
+  cpu_set_t prime_mask;
 };
 
 struct Policy {
@@ -122,6 +125,7 @@ inline Info classify(int ncpu, const Policy* policies, int npol, const cpu_set_t
   CPU_ZERO(&out.all_mask);
   CPU_ZERO(&out.p_mask);
   CPU_ZERO(&out.e_mask);
+  CPU_ZERO(&out.prime_mask);
   for (int i = 0; i < ncpu; ++i) CPU_SET(i, &out.all_mask);
 
   if (!policies || npol <= 0) return out;
@@ -196,6 +200,21 @@ inline Info classify(int ncpu, const Policy* policies, int npol, const cpu_set_t
     out.p_cpus = pc;
     out.e_cpus = ec;
     out.heterogeneous = true;
+    long rest_khz = 0;
+    for (int i = 0; i < npol; ++i) {
+      if (policies[i].max_khz <= 0) continue;
+      const bool prime =
+          static_cast<uint64_t>(max_khz - policies[i].max_khz) * 20 <= static_cast<uint64_t>(max_khz);
+      if (!prime) {
+        if (has_in_range_cpu(policies[i].mask) && policies[i].max_khz > rest_khz) rest_khz = policies[i].max_khz;
+        continue;
+      }
+      for (int c = 0; c < ncpu; ++c)
+        if (CPU_ISSET(c, &policies[i].mask)) CPU_SET(c, &out.prime_mask);
+    }
+    if (CPU_COUNT(&out.prime_mask) < 2 ||
+        static_cast<uint64_t>(max_khz - rest_khz) * 10 < static_cast<uint64_t>(rest_khz))
+      out.prime_mask = out.p_mask;
   } else {
     CPU_ZERO(&out.p_mask);
     CPU_ZERO(&out.e_mask);

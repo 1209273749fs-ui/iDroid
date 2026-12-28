@@ -1759,6 +1759,7 @@ static void clear_assumed_identity();
   publish_dyld(dyld, notify_exec);
   if (home_cores::until && home_cores::needs_watcher(
           !strcmp(resolved, "/System/Library/CoreServices/SpringBoard.app/SpringBoard"))) {
+    home_cores::faster_now = launch_boost::sys_p_faster_now;
     auto* placement = new home_cores::Placement;
     pthread_t thread;
     if (int err = create_host_thread(&thread, nullptr, home_cores::watch, placement)) {
