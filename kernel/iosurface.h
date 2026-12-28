@@ -84,7 +84,8 @@ void unhold(uint32_t id);
 // as whole pages. False for a surface that lies in none, or is not that. The surface's CPU
 // locks go to the GPU's host from here on. On success call registration_done
 // when the exchange ends, including on failure.
-bool pages_for_gpu(uint32_t id, uint64_t base, uint64_t length, uint64_t* at, uint64_t* pages_length);
+bool pages_for_gpu(uint32_t id, uint64_t base, uint64_t length, uint64_t* at, uint64_t* pages_length,
+                   bool* may_defer = nullptr);
 // Complete the pin taken by pages_for_gpu. If a submitted call lost its
 // reply, the shared range must also outlive that GPU client.
 void registration_done(uint32_t id, uint64_t unconfirmed_client);

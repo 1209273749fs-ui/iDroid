@@ -69,9 +69,11 @@ void release(uint64_t addr, uint64_t len) { munmap(reinterpret_cast<void*>(addr)
 }  // namespace vm
 namespace iosurface {
 std::atomic<uint64_t> unconfirmed{0};
-bool pages_for_gpu(uint32_t id, uint64_t, uint64_t, uint64_t* at, uint64_t* bytes) {
+std::atomic<bool> mock_may_defer{false};
+bool pages_for_gpu(uint32_t id, uint64_t, uint64_t, uint64_t* at, uint64_t* bytes, bool* may_defer) {
   *at = *bytes = 16384;
-  return id == 11;
+  if (may_defer) *may_defer = mock_may_defer.load(std::memory_order_acquire);
+  return id == 11 || id == 12;
 }
 void registration_done(uint32_t id, uint64_t client) {
   if (id == 11) unconfirmed = client;
@@ -163,6 +165,7 @@ struct MockHost {
   std::atomic<uint32_t> shm_v1_attaches{0};
   std::atomic<uint32_t> shm_v2_attaches{0};
   std::atomic<bool> registering{false}, complete{false}, drained{false};
+  std::atomic<uint64_t> last_surface_flags{UINT64_MAX};
   std::atomic<bool> stop{false};
   std::atomic<uint64_t> next_seqno{41};
   std::atomic<int> surface_hold_count{1};
@@ -255,6 +258,9 @@ struct MockHost {
             const auto deadline = now_ms() + 3000;
             while (!complete && !stop && now_ms() < deadline) usleep(1000);
             drained = true;
+          } else if (rq.selector == 0x109 && rq.scalars_in == 8 && rq.in[4] == 12) {
+            last_surface_flags.store(rq.in[5], std::memory_order_release);
+            rp.scalars_out = rq.scalars_out;
           }
           break;
         case gpulink::kMethodNoReply:
@@ -512,6 +518,31 @@ int main() {
   while (!host.drained && now_ms() - finishing < 2000) usleep(1000);
   check(gpu::surface_client_gone(1) && !gpu::surface_client_gone(2) && !gpu::surface_client_gone(3),
         "only the drained client releases its registration pin");
+
+  // SurfaceBlock defer bit: kernel sets kSurfaceBlockDefer only when cached AND may_defer,
+  // and strips any guest-supplied bit when may_defer is false.
+  check(gpu::open(gpu::kBundleClient) == 0, "open for surface block defer flag checks");
+  {
+    std::vector<uint64_t> out(5);
+    std::vector<uint8_t> bytes;
+    iosurface::mock_may_defer.store(true, std::memory_order_release);
+    const uint64_t cached_in[] = {0x4000, 16384, 16384, 1, 12, 1};
+    check(gpu::method(gpu::kBundleClient, 0x109, cached_in, "", 0, out, bytes) == 0 &&
+              host.last_surface_flags.load(std::memory_order_acquire) ==
+                  (1u | gpulink::kSurfaceBlockDefer),
+          "cached SurfaceBlock with may_defer sets kSurfaceBlockDefer");
+    const uint64_t uncached_in[] = {0x4000, 16384, 16384, 1, 12, 0};
+    check(gpu::method(gpu::kBundleClient, 0x109, uncached_in, "", 0, out, bytes) == 0 &&
+              host.last_surface_flags.load(std::memory_order_acquire) == 0,
+          "uncached SurfaceBlock does not set kSurfaceBlockDefer");
+    iosurface::mock_may_defer.store(false, std::memory_order_release);
+    const uint64_t spoof_in[] = {0x4000, 16384, 16384, 1, 12, 1u | gpulink::kSurfaceBlockDefer};
+    check(gpu::method(gpu::kBundleClient, 0x109, spoof_in, "", 0, out, bytes) == 0 &&
+              host.last_surface_flags.load(std::memory_order_acquire) == 1u,
+          "SurfaceBlock strips guest-supplied kSurfaceBlockDefer when may_defer is false");
+  }
+  gpu::close(gpu::kBundleClient);
+
   gpu::reset_after_fork();  // close cached idle plain connection
   host.stop.store(true, std::memory_order_release);
   host.thread.join();

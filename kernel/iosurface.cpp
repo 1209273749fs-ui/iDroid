@@ -53,8 +53,12 @@ constexpr uint64_t kStRegistryId = 0x0, kStSeed = 0xc, kStUseCount = 0x18,
                    kStAttachSeed = 0x20, kStAttachSize = 0x28, kStDisplayable = 0x2d,
                    kStBulk = 0x34,  // the bulk attachments: kBulkAttachments bytes
                    kStMatrix = kStBulk + 58;  // of them, the Y'CbCr matrix (1 byte)
-// ikernel's own word at the state page's end, which no client reads: nonzero once the GPU was
-// asked to work on the surface in place, so its CPU locks go to the GPU's host.
+// ikernel's own words at the state page's end, which no client reads: kStOnGpu is nonzero once
+// the GPU was asked to work on the surface in place (so its CPU locks go to the GPU's host), and
+// kStCpuWritten is nonzero once any CPU write lock or kernel CPU write has targeted the surface
+// (ordered seq_cst against kStOnGpu so a pre-existing writer never races with deferred zero-hole
+// GPU registration).
+constexpr uint64_t kStCpuWritten = kStatePage - 16;
 constexpr uint64_t kStOnGpu = kStatePage - 8;
 
 // Allocated only if a submitted registration loses its reply. Several
@@ -1823,7 +1827,12 @@ uint64_t trap(uint32_t index, const uint64_t* p) {
         if (!addr) return static_cast<uint32_t>(kIOReturnNotFound);
         // A surface the GPU works on in place: its pixels hold what the GPU drew once the lock
         // is given, and what a CPU writes under it the GPU reads at its next use.
-        if (index == 2 && word(addr, kStOnGpu)->load(std::memory_order_relaxed)) gpu::surface_lock(id, read_only);
+        // Record kStCpuWritten seq_cst before reading kStOnGpu so pages_for_gpu either observes
+        // it (disabling deferred registration) or this lock observes kStOnGpu (notifying host).
+        if (index == 2) {
+          if (!read_only) word(addr, kStCpuWritten)->store(1, std::memory_order_seq_cst);
+          if (word(addr, kStOnGpu)->load(std::memory_order_seq_cst)) gpu::surface_lock(id, read_only);
+        }
         seed = (index == 3 && !read_only) ? word(addr, kStSeed)->fetch_add(1) + 1 : word(addr, kStSeed)->load();
       }
       if (p[2] && !trap::copy_out(p[2], &seed, 4)) {
@@ -1909,7 +1918,8 @@ bool keep(uint32_t id) {
 
 void let_go(uint32_t id) { drop_global(id); }
 
-bool pages_for_gpu(uint32_t id, uint64_t base, uint64_t length, uint64_t* at, uint64_t* pages_length) {
+bool pages_for_gpu(uint32_t id, uint64_t base, uint64_t length, uint64_t* at, uint64_t* pages_length,
+                   bool* may_defer) {
   // Keep both the local state page and the global slot until the GPU host
   // has seen the request. A poll before the block is made would see a false
   // absence and could recycle the pixels while the request is in flight.
@@ -1925,7 +1935,8 @@ bool pages_for_gpu(uint32_t id, uint64_t base, uint64_t length, uint64_t* at, ui
       s->on_gpu = true;
     }
     ++l.refs, ++l.requests;
-    word(l, kStOnGpu)->store(1);
+    word(l, kStOnGpu)->store(1, std::memory_order_seq_cst);
+    if (may_defer) *may_defer = word(l, kStCpuWritten)->load(std::memory_order_seq_cst) == 0;
     *at = l.ram_at + kStatePage;
     *pages_length = l.len - kStatePage;
     return true;
@@ -1957,7 +1968,8 @@ void cpu_reads(uint32_t id) {
 void cpu_writes(uint32_t id) {
   SurfacePin pin(id, Access::Read);
   if (!pin.state_addr) return;
-  if (word(pin.state_addr, kStOnGpu)->load(std::memory_order_relaxed)) gpu::surface_lock(id, false);
+  word(pin.state_addr, kStCpuWritten)->store(1, std::memory_order_seq_cst);
+  if (word(pin.state_addr, kStOnGpu)->load(std::memory_order_seq_cst)) gpu::surface_lock(id, false);
   word(pin.state_addr, kStSeed)->fetch_add(1);
 }
 

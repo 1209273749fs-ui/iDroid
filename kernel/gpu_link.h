@@ -174,6 +174,11 @@ inline constexpr uint64_t kOpenShmRpcWatch = 4u;
 inline constexpr uint64_t kPresentHidden = 2u;
 // Passed in kPresent's optional in[5] when the kernel is pacing SwapEnd while hidden.
 inline constexpr uint64_t kPresentPaceHidden = 1u;
+// Optional bit in kRgfxSelSurfaceBlock in[5] (cacheable): the surface has had no CPU write
+// lock or kernel CPU write prior to GPU registration, so the host may register its zero-hole
+// pages deferred via RGFX_SURFACE_PAGES_DEFERRED. Older hosts check only in[5] != 0; older
+// kernels pass 1 without this bit so newer hosts fall back to immediate cached registration.
+inline constexpr uint64_t kSurfaceBlockDefer = 2u;
 inline constexpr unsigned kSurfacePolling = 1u;
 inline constexpr unsigned kTimeline = 1u, kTransit = 2u;
 inline constexpr unsigned kShownMax = (kScalars - 1) / 3;

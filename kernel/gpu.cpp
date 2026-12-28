@@ -1574,9 +1574,12 @@ int32_t host_method(uint32_t selector, std::span<const uint64_t> in, const std::
     // hears where the surface's pixels lie in the surface RAM. One that lies in none is copied.
     shm::QuiesceGuard quiesce;
     uint64_t at = 0, length = 0;
-    if (!iosurface::pages_for_gpu(static_cast<uint32_t>(in[4]), in[0], in[1], &at, &length))
+    bool may_defer = false;
+    if (!iosurface::pages_for_gpu(static_cast<uint32_t>(in[4]), in[0], in[1], &at, &length, &may_defer))
       return kIOReturnUnsupported;
-    const uint64_t more[] = {in[0], in[1], in[2], in[3], in[4], in[5], at, length};
+    const uint64_t cache_flags =
+        in[5] ? (uint64_t{1} | (may_defer ? gpulink::kSurfaceBlockDefer : 0)) : 0;
+    const uint64_t more[] = {in[0], in[1], in[2], in[3], in[4], cache_flags, at, length};
     uint64_t client = 0;
     const int32_t result = host_method(selector, more, struct_in, struct_out_max, out, struct_out,
                                        op, require_open, &client);
