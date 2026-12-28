@@ -59,6 +59,8 @@ func main() {
 		err = dmgCmd(os.Args[2:])
 	case "mac-apps":
 		err = macAppsCmd(os.Args[2:])
+	case "mac-password":
+		err = macPasswordCmd(os.Args[2:])
 	case "cache":
 		err = cacheCmd(os.Args[2:])
 	case "camera":
@@ -100,6 +102,7 @@ func usage() {
        fwprep tv-binary IOS.bin TV.bin
        fwprep dmg IMAGE DEST
        fwprep mac-apps HOME NAME.dmg
+       fwprep mac-password -root DIR
        fwprep decrypt IMAGE.aea OUT
        fwprep cache [-from SRC | -patch-only] [-ldar] [-nopauth] [-nolse2] DIR
        fwprep camera ROOT PROVIDER CAPABILITIES.json [-microphone]

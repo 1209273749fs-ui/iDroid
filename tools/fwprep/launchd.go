@@ -1195,6 +1195,15 @@ func jobCmd(args []string) (result error) {
 		if err := preferMacLoginJPEG(*root); err != nil {
 			return err
 		}
+		if err := refreshMacDarwinShadowHash(*root); err != nil {
+			return err
+		}
+		if err := refreshMacAdminGroup(*root); err != nil {
+			return err
+		}
+		if err := refreshMacDeveloperGroup(*root); err != nil {
+			return err
+		}
 		if err := refreshMacLoginHint(*root); err != nil {
 			return err
 		}

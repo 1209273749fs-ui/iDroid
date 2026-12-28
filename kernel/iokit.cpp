@@ -863,6 +863,37 @@ void add_virtual_services() {
     if (g_nodes[i].id > top) top = g_nodes[i].id;
   }
   if (platform < 0) return;
+  if (g_dt_root >= 0 && identity::mac()) {
+    auto data_cstr = [](const char* s) {
+      Value v;
+      v.t = Value::kData;
+      v.s.assign(s, strlen(s) + 1);
+      return v;
+    };
+    int rom_idx = -1;
+    for (int c : g_nodes[g_dt_root].children) {
+      if ((g_nodes[c].planes & 2) && (g_nodes[c].name == "rom" || g_nodes[c].name.rfind("rom@", 0) == 0)) {
+        rom_idx = c;
+        break;
+      }
+    }
+    if (rom_idx < 0) {
+      Node rom;
+      rom.name = "rom";
+      rom.cls = "IOPlatformDevice";
+      rom.chain = {"IOPlatformDevice", "IOService", "IORegistryEntry", "OSObject"};
+      rom.id = ++top;
+      rom.planes = 2;
+      rom.props.t = Value::kDict;
+      rom.props.dict = {{"name", data_cstr("rom")}, {"version", data_cstr("iBoot-13822.81.2")}};
+      rom.parent = g_dt_root;
+      g_nodes[g_dt_root].children.push_back(static_cast<int>(g_nodes.size()));
+      g_nodes.push_back(std::move(rom));
+    } else if (!g_nodes[rom_idx].props.get("version")) {
+      g_nodes[rom_idx].props.t = Value::kDict;
+      g_nodes[rom_idx].props.dict.emplace_back("version", data_cstr("iBoot-13822.81.2"));
+    }
+  }
   auto publish = [&](Node n) {
     n.id = ++top;
     n.planes = 1;

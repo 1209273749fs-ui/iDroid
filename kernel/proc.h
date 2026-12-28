@@ -302,6 +302,9 @@ trap::Sys getppid();
 // The process that answers for this one (libquarantine's responsible process): the one its
 // parent answers to, or itself where launchd started it or that one is gone. 0: no such process.
 int32_t responsible_of(int32_t pid);
+// Has `responsible` answer for pid from now on (0 or pid: itself). false, and nothing changed:
+// one of the two is no live process.
+bool set_responsible(int32_t pid, int32_t responsible);
 // The canonical guest path of a process's executable (false: no such process).
 bool path_of(int32_t pid, char* out, size_t cap);
 // The executable's path (as path_of) and the arguments of the process's exec (the first

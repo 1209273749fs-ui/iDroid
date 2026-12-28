@@ -946,7 +946,7 @@ void init_first(int32_t pid) {
   g->next_pid = pid + 1;
   g->pressure.store({80, false});  // until the first pressure sample
   shared_slot("personas", 32 * 1024);
-  shared_slot("audit", 16 * 1024);
+  shared_slot("audit", 32 * 1024);
   shared_slot("loopback", sizeof(shm::Lock));
   shared_slot("ptys", sizeof(uint32_t) * kMaxPtys);
   shared_slot("necp-offers", 72 * 1024);
@@ -5506,6 +5506,18 @@ int32_t responsible_of(int32_t pid) {
   shm::Hold h(g->lock);
   const Proc* r = responsible_locked(pid);
   return r ? r->pid : 0;
+}
+
+bool set_responsible(int32_t pid, int32_t responsible) {
+  shm::Hold h(g->lock);
+  Proc* p = by_pid(pid);
+  if (!p || p->exited) return false;
+  if (responsible && responsible != pid) {
+    const Proc* r = by_pid(responsible);
+    if (!r || r->exited) return false;
+  }
+  p->responsible = responsible == pid ? 0 : responsible;
+  return true;
 }
 
 bool responsible_process_of(int32_t pid, ResponsibleProcess* out) {
