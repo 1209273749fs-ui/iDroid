@@ -1,0 +1,447 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Mon, 28 Dec 2026 03:00:03 +0000
+Subject: [PATCH] Runtime: give a gone transient attachment's memory to the
+ next
+
+A standalone Memoryless render target in lazily allocated memory made a
+dedicated allocation of its own and freed it with the texture. Core
+Animation makes such targets again for frame after frame. On a phone
+with an XRING O3 (Mali-G2-Ultra), a profile of 12 s of swiping to the App
+Library showed the threads that answer the guest spending 45% of their
+time in the driver's allocation call, in 400 stretches of up to 7 ms, and
+the driver's own purging thread 2.3 G cycles in frees. Of the frames with
+no sample there 14% were late, of those with four or more over 74%.
+
+Keep a gone one's memory, dedicated to no image, for the next it fits: at
+most 192 MiB, 32 allocations and 3 s, given up when the device is quiet
+or short of memory.
+
+Upstream-Status: Pending
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/device.rs     |   3 +
+ crates/metal2vulkan-runtime/src/lazy.rs       | 141 ++++++++++++++++++
+ crates/metal2vulkan-runtime/src/lib.rs        |   1 +
+ crates/metal2vulkan-runtime/src/memory.rs     |  34 +++++
+ crates/metal2vulkan-runtime/src/reaper.rs     |   6 +
+ .../src/tests/memoryless.rs                   |  31 ++++
+ crates/metal2vulkan-runtime/src/texture.rs    |  65 +++++---
+ 7 files changed, 264 insertions(+), 17 deletions(-)
+ create mode 100644 crates/metal2vulkan-runtime/src/lazy.rs
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 7d9d43e967bf72ce614480073ed8b45ed58c46f5..9f21fe89706f03bf04206bcb3a4d1ecab7ca3adb 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -680,6 +680,8 @@ pub(crate) struct Core {
+     #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+     pub(crate) placed_past: u64,
+     pub(crate) pool: Pool,
++    /// The memory of gone transient attachments, kept for the next.
++    pub(crate) lazy: crate::lazy::Spares,
+     /// The runtime's `vkQueueSubmit2` calls inside the driver, which the block-maker thread waits
+     /// out after each of its memory calls.
+     pub(crate) submit_calls: Arc<SubmitCalls>,
+@@ -1750,6 +1752,7 @@ impl Device {
+             #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+             placed_past: options.placed_past,
+             pool,
++            lazy: crate::lazy::Spares::default(),
+             submit_calls,
+             imports,
+             settle: crate::settle::Settle::default(),
+diff --git a/crates/metal2vulkan-runtime/src/lazy.rs b/crates/metal2vulkan-runtime/src/lazy.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..d2fd176c6db6ebcef9221b69a6e7119af3eead7f
+--- /dev/null
++++ b/crates/metal2vulkan-runtime/src/lazy.rs
+@@ -0,0 +1,141 @@
++//! The lazily allocated memory of gone transient attachments (`crate::texture::Bind::Transient`),
++//! kept a short time for the next one.
++//!
++//! A compositor makes its `Memoryless` attachments again for frame after frame. Each is an
++//! allocation of its own, and on a driver whose allocations are system calls (Mali's) the make
++//! holds its thread for milliseconds and the free as long. So a gone attachment's memory is kept,
++//! and an image it fits takes it with no call. What the memory holds is undefined to that image,
++//! as a `Memoryless` texture's texels are before a pass writes them.
++//!
++//! What is kept is bounded in bytes ([`KEPT_BYTES`]), in number ([`KEPT`]) and in time
++//! ([`KEPT_NANOS`], weighed at each give-back), and goes when the device is quiet or short of
++//! memory (`crate::memory`).
++
++use ash::vk;
++use std::sync::{Mutex, PoisonError};
++
++/// The most bytes kept.
++const KEPT_BYTES: u64 = 192 << 20;
++
++/// The most allocations kept.
++const KEPT: usize = 32;
++
++/// How long an allocation no image takes is kept, in nanoseconds of
++/// [`host_time`](crate::host_time).
++const KEPT_NANOS: u64 = 3_000_000_000;
++
++/// An allocation of lazily allocated memory, dedicated to no image.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Lazy {
++    pub(crate) memory: vk::DeviceMemory,
++    pub(crate) bytes: u64,
++    /// The index of its memory type.
++    pub(crate) kind: u32,
++}
++
++/// The allocations kept, each with when it was given back, oldest first.
++#[derive(Default)]
++pub(crate) struct Spares(Mutex<Vec<(Lazy, u64)>>);
++
++impl Spares {
++    /// The smallest allocation kept of type `kind` that holds `bytes` and at most half as much
++    /// again, no longer kept.
++    pub(crate) fn take(&self, kind: u32, bytes: u64) -> Option<Lazy> {
++        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        let fits = |spare: &Lazy| {
++            spare.kind == kind && spare.bytes >= bytes && spare.bytes - bytes <= bytes / 2
++        };
++        let at = (kept.iter().enumerate())
++            .filter(|(_, (spare, _))| fits(spare))
++            .min_by_key(|(_, (spare, _))| spare.bytes)
++            .map(|(at, _)| at)?;
++        Some(kept.remove(at).0)
++    }
++
++    /// Keeps `spare`, which no image is bound to and no pending work uses, given back at `now`.
++    /// Returns what is no longer kept, for the caller to free: the oldest past each bound.
++    pub(crate) fn keep(&self, spare: Lazy, now: u64) -> Vec<Lazy> {
++        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        kept.push((spare, now));
++        let mut bytes: u64 = kept.iter().map(|(spare, _)| spare.bytes).sum();
++        let mut left = kept.len();
++        let past = (kept.iter())
++            .take_while(|(spare, since)| {
++                let goes =
++                    bytes > KEPT_BYTES || left > KEPT || now.saturating_sub(*since) > KEPT_NANOS;
++                if goes {
++                    bytes -= spare.bytes;
++                    left -= 1;
++                }
++                goes
++            })
++            .count();
++        kept.drain(..past).map(|(spare, _)| spare).collect()
++    }
++
++    /// For the device tests: whether nothing is kept.
++    #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
++    pub(crate) fn is_empty(&self) -> bool {
++        self.0.lock().unwrap_or_else(PoisonError::into_inner).is_empty()
++    }
++
++    /// Everything kept, for the caller to free.
++    pub(crate) fn clear(&self) -> Vec<Lazy> {
++        let mut kept = self.0.lock().unwrap_or_else(PoisonError::into_inner);
++        kept.drain(..).map(|(spare, _)| spare).collect()
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use ash::vk::Handle;
++
++    const MIB: u64 = 1 << 20;
++
++    fn lazy(memory: u64, mib: u64, kind: u32) -> Lazy {
++        Lazy {
++            memory: vk::DeviceMemory::from_raw(memory),
++            bytes: mib * MIB,
++            kind,
++        }
++    }
++
++    #[test]
++    fn takes_the_smallest_that_fits_of_the_type() {
++        let spares = Spares::default();
++        for spare in [
++            lazy(1, 40, 3),
++            lazy(2, 12, 3),
++            lazy(3, 10, 5),
++            lazy(4, 14, 3),
++        ] {
++            assert_eq!(spares.keep(spare, 0), []);
++        }
++        assert_eq!(spares.take(3, 10 * MIB), Some(lazy(2, 12, 3)));
++        assert_eq!(spares.take(3, 10 * MIB), Some(lazy(4, 14, 3)));
++        // 40 MiB is more than half as much again, and the other is of another type.
++        assert_eq!(spares.take(3, 10 * MIB), None);
++        assert_eq!(spares.take(3, 41 * MIB), None);
++        assert_eq!(spares.clear(), [lazy(1, 40, 3), lazy(3, 10, 5)]);
++        assert_eq!(spares.take(5, 10 * MIB), None);
++    }
++
++    #[test]
++    fn keeps_within_its_bytes_its_number_and_its_time() {
++        let spares = Spares::default();
++        assert_eq!(spares.keep(lazy(1, 100, 0), 0), []);
++        assert_eq!(spares.keep(lazy(2, 92, 0), 1), []);
++        assert_eq!(spares.keep(lazy(3, 1, 0), 2), [lazy(1, 100, 0)]);
++        assert_eq!(spares.keep(lazy(4, 1, 0), KEPT_NANOS + 2), [lazy(2, 92, 0)]);
++        // One longer than all the bytes is not kept at all, and nothing with it.
++        assert_eq!(
++            spares.keep(lazy(5, 193, 0), KEPT_NANOS + 2),
++            [lazy(3, 1, 0), lazy(4, 1, 0), lazy(5, 193, 0)]
++        );
++        for memory in 10..10 + KEPT as u64 {
++            assert_eq!(spares.keep(lazy(memory, 1, 0), 0), []);
++        }
++        assert_eq!(spares.keep(lazy(99, 1, 0), 0), [lazy(10, 1, 0)]);
++    }
++}
+diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
+index 5a1d3a9d7a84c0a627c87862aaeebded2bf6d15c..22fe5e6036ee023d31c677859861feaf35281d6d 100644
+--- a/crates/metal2vulkan-runtime/src/lib.rs
++++ b/crates/metal2vulkan-runtime/src/lib.rs
+@@ -54,6 +54,7 @@ mod indirect;
+ mod instance;
+ mod kept;
+ mod kernel_map;
++mod lazy;
+ mod memory;
+ mod mesh_draw;
+ mod over;
+diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
+index 6d491ac4db75fd44fcf3b21b6346ee277b40fe16..a7d19dfbab6c703bbe85231842b4c537cbc272b3 100644
+--- a/crates/metal2vulkan-runtime/src/memory.rs
++++ b/crates/metal2vulkan-runtime/src/memory.rs
+@@ -1507,6 +1507,15 @@ pub(crate) enum Loose {
+ }
+ 
+ impl Loose {
++    /// A gone transient attachment's memory, no longer kept (`crate::lazy`).
++    pub(crate) fn lazy(lazy: crate::lazy::Lazy) -> Loose {
++        Loose::Texture {
++            memory: lazy.memory,
++            bytes: lazy.bytes,
++            spilled: 0,
++        }
++    }
++
+     /// Its memory's bytes, which count in
+     /// [`Gauges::unfreed_bytes`](crate::Gauges::unfreed_bytes) from its give-back to its free.
+     fn bytes(&self) -> u64 {
+@@ -3998,6 +4007,19 @@ pub(crate) fn run(core: Arc<Core>) {
+             pool.changed.notify_all();
+             continue;
+         }
++        // Quiet or short of memory, no gone transient attachment's memory is kept.
++        if quiet || asked > state.free_answered {
++            let kept = core.lazy.clear();
++            if !kept.is_empty() {
++                drop(state);
++                for lazy in kept {
++                    // SAFETY: no image is bound to it and no work uses it, as it was kept.
++                    unsafe { pool.give_back_loose(Loose::lazy(lazy)) };
++                }
++                state = pool.lock();
++                continue;
++            }
++        }
+         // Whether the oldest imported block given back waits for its sparse bind ([`bound`]), or
+         // for the submission that settles it ([`crate::settle`]), which no retirement round may
+         // follow: the thread looks again within [`BIND_POLL_NANOS`].
+@@ -4548,6 +4570,14 @@ impl Pool {
+ fn free_idle_inline(core: &Core) {
+     let _paced = Paced::here(core);
+     let mut state = core.pool.lock();
++    for lazy in core.lazy.clear() {
++        let free = Freeing::begin(&core.pool, &mut state);
++        drop(state);
++        // SAFETY: no image is bound to it and no work uses it, as it was kept.
++        unsafe { free_loose(core, Loose::lazy(lazy)) };
++        free.ended();
++        state = core.pool.lock();
++    }
+     let mut held = false;
+     loop {
+         let step;
+@@ -5922,6 +5952,10 @@ pub(crate) fn free_all(core: &mut Core) {
+         core.counters.fall(Gauge::ReleasesWaiting);
+         core.counters.fall_by(Gauge::UnfreedBytes, len);
+     }
++    for lazy in core.lazy.clear() {
++        // SAFETY: no image is bound to it and no work uses it, as it was kept.
++        unsafe { free_loose(core, Loose::lazy(lazy)) };
++    }
+     for loose in loose {
+         let bytes = loose.bytes();
+         // SAFETY: as given back.
+diff --git a/crates/metal2vulkan-runtime/src/reaper.rs b/crates/metal2vulkan-runtime/src/reaper.rs
+index 68fcd12217037bf95378dda88a2b6dc31a9c7c17..26c75e2359173518f7dc684ef1e2bed7ffd7c2c6 100644
+--- a/crates/metal2vulkan-runtime/src/reaper.rs
++++ b/crates/metal2vulkan-runtime/src/reaper.rs
+@@ -260,6 +260,12 @@ pub(crate) unsafe fn free_backing(core: &Core, backing: Backing) {
+             // SAFETY: the caller's contract: no work uses the memory, and its image is destroyed.
+             unsafe { core.pool.give_back_loose(loose) };
+         }
++        Backing::Lazy(lazy) => {
++            for past in core.lazy.keep(lazy, crate::host_time()) {
++                // SAFETY: as above, for each one kept.
++                unsafe { core.pool.give_back_loose(Loose::lazy(past)) };
++            }
++        }
+         Backing::Import(memory, bytes) => {
+             // SAFETY: as above.
+             unsafe {
+diff --git a/crates/metal2vulkan-runtime/src/tests/memoryless.rs b/crates/metal2vulkan-runtime/src/tests/memoryless.rs
+index 8205a7d5ea74bdcd762788b6d1c436fda0562461..766a210a744db681f3ebd91b0109aa7778f0e8e5 100644
+--- a/crates/metal2vulkan-runtime/src/tests/memoryless.rs
++++ b/crates/metal2vulkan-runtime/src/tests/memoryless.rs
+@@ -1277,6 +1277,37 @@ define <{ <4 x i32> }> @fold_c4(<4 x i32> noundef %0) local_unnamed_addr {
+             drop(dp);
+             run(name, &cmd);
+ 
++            // The memory of one gone goes to the next with no allocation made, and a kept one goes
++            // where the device is asked for its idle memory (`crate::lazy`).
++            let made = || core.counters.metrics().texture_allocations.count;
++            let before = made();
++            assert!(before > 0, "{name}: the depth target's own allocation");
++            for _ in 0..8 {
++                let next = device.new_texture_for_views(&dtd).unwrap();
++                assert!(is_tr(&next), "{name}: the next depth target");
++                let mut dp = RenderPassDescriptor::default();
++                dp.color_attachments[0].texture = Some(output.clone());
++                dp.depth_attachment.texture = Some(next);
++                dp.depth_attachment.load_action = LoadAction::Clear;
++                dp.depth_attachment.store_action = StoreAction::DontCare;
++                let cmd = queue.command_buffer().unwrap();
++                let enc = cmd.render_command_encoder(&dp).unwrap();
++                enc.end_encoding();
++                drop(dp);
++                run(name, &cmd);
++                drop(cmd);
++                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
++                while core.lazy.is_empty() && std::time::Instant::now() < deadline {
++                    std::thread::sleep(std::time::Duration::from_millis(1));
++                }
++            }
++            assert!(!core.lazy.is_empty(), "{name}: the gone target's memory is kept");
++            assert!(
++                made() <= before + 1,
++                "{name}: {} allocations for 8 targets, one at a time",
++                made() - before
++            );
++
+             let scratch = device.new_texture(&td, Some(4097)).unwrap();
+             let may_transient = !core.feedback_loop || core.tile_image_color_read;
+             let scratch_is_tr = is_tr(&scratch);
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index b7fd163251b0164e8c83a05a3beb8a468d100a89..87e0b46fa29a07f78e7fd686308f107f3fcde63c 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -2059,6 +2059,10 @@ pub(crate) enum Backing {
+     /// An allocation of its own, its bytes, and its bytes where it spilled out of device-local
+     /// memory (else 0), counted in the textures' own bytes gauge.
+     Own(vk::DeviceMemory, u64, u64),
++    /// A transient attachment's lazily allocated memory, dedicated to no image, which the next
++    /// takes once this one is gone (`crate::lazy`); its bytes are counted as
++    /// [`Own`](Self::Own)'s are.
++    Lazy(crate::lazy::Lazy),
+     /// A place in a block the image holds: a heap's range ([`Device::new_heap_texture`]), or a
+     /// buffer's bytes ([`Buffer::new_texture`]).
+     InBlock,
+@@ -7360,7 +7364,8 @@ enum Explicit {
+ enum Bind {
+     /// A place in a texture block, or memory of its own.
+     Pooled,
+-    /// Dedicated `LAZILY_ALLOCATED` allocation for a transient `Memoryless` attachment.
++    /// A `LAZILY_ALLOCATED` allocation of its own for a transient `Memoryless` attachment: a gone
++    /// one's, or a new one, dedicated only where the device requires that (`crate::lazy`).
+     Transient,
+     /// A linear image, made preinitialized (made undefined for the import `handle`, where the
+     /// memory is an import's), at `at` in a block at `base` in the allocation `memory`, of a type
+@@ -7740,33 +7745,54 @@ impl Made {
+                 // device-local type.
+                 (prefer_local(bits, core.device_local), bits)
+             };
++            // A transient attachment's memory goes to the next, unless the device wants it
++            // dedicated to the one image.
++            let shared = is_transient && dedicated.requires_dedicated_allocation == vk::FALSE;
++            let spare = (shared)
++                .then(|| core.lazy.take(memory_type, requirements.size))
++                .flatten();
+             let mut own = vk::MemoryDedicatedAllocateInfo::default().image(image);
+-            let allocate = vk::MemoryAllocateInfo::default()
++            let mut allocate = vk::MemoryAllocateInfo::default()
+                 .allocation_size(requirements.size)
+-                .memory_type_index(memory_type)
+-                .push_next(&mut own);
++                .memory_type_index(memory_type);
++            if !shared {
++                allocate = allocate.push_next(&mut own);
++            }
+             // SAFETY: the type, and each a spill takes, is one the image's requirements allow, and
+             // the allocation its own. Its first type is device-local (or lazily allocated for a
+             // transient image, which never spills), so the allocation takes host charge only where
+             // it spills.
+-            let (memory, spilled) = unsafe {
+-                memory::allocate_spilling(
+-                    core,
+-                    MemoryClass::Private,
+-                    allowed,
+-                    &allocate,
+-                    requirements.size,
+-                    Some(Site::Texture),
+-                )
+-            }?;
++            let (memory, spilled) = match spare {
++                Some(spare) => (spare.memory, false),
++                None => unsafe {
++                    memory::allocate_spilling(
++                        core,
++                        MemoryClass::Private,
++                        allowed,
++                        &allocate,
++                        requirements.size,
++                        Some(Site::Texture),
++                    )
++                }?,
++            };
+             let spilled = match !is_transient && spilled {
+                 true => requirements.size,
+                 false => 0,
+             };
+             core.counters.rise_by(Gauge::SpilledBytes, spilled);
+-            core.counters
+-                .rise_by(Gauge::TextureOwnBytes, requirements.size);
+-            (Backing::Own(memory, requirements.size, spilled), memory, 0)
++            // A kept one's bytes never left the gauge.
++            if spare.is_none() {
++                (core.counters).rise_by(Gauge::TextureOwnBytes, requirements.size);
++            }
++            let backing = match shared {
++                true => Backing::Lazy(spare.unwrap_or(crate::lazy::Lazy {
++                    memory,
++                    bytes: requirements.size,
++                    kind: memory_type,
++                })),
++                false => Backing::Own(memory, requirements.size, spilled),
++            };
++            (backing, memory, 0)
+         };
+         self.backing = Some(backing);
+         // SAFETY: the place or allocation holds the image's size at its alignment, in memory of a
+@@ -7854,6 +7880,11 @@ impl Made {
+                     // The host charge of a spilled one; one in the Private type took none.
+                     core.counters.fall_by(Gauge::HostBytes, spilled);
+                 }
++                Some(Backing::Lazy(lazy)) => {
++                    device.free_memory(lazy.memory, None);
++                    core.counters.fall(Gauge::Blocks);
++                    core.counters.fall_by(Gauge::TextureOwnBytes, lazy.bytes);
++                }
+                 Some(Backing::Placed(place)) => core.places.release(core, place),
+                 Some(Backing::OverImport(memory)) => {
+                     device.free_memory(memory, None);
