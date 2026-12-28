@@ -41,4 +41,6 @@
     <string name="account_scope">Offline check of the last 2 MB. Background errors and suppressed repeats limit what can be inferred about sign-in. No account names or verification codes are shown.</string>
     <string name="account_no_codes">No known codes found. Network diagnostics can check whether iOS sees DNS on its network path.</string>
     <string name="account_no_log">No readable log. Start iOS first.</string>
+    <string name="account_crash">Keychain service crash (signal 11) in recent log</string>
+    <string name="account_no_crash">No keychain service signal 11 seen in recent log</string>
 </resources>

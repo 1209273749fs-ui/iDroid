@@ -901,6 +901,12 @@
 - 账号诊断增加四个商店后台服务和 11 项固定 NSURLErrorDomain 码。只输出白名单标签，沿用限频和本地读取，商店服务也可能被其他应用调用。未修改登录协议、证书校验、内存策略、GPU 或 RUNTIME_VERSION。
 - ARM64 netiftest 覆盖上下线、去重、别名、替换后不误投和原路由查询。账号采样 C++ 和 Android Java 测试通过。测试不代表真机已登录。
 
+### 5.55 v73 修复代码页并发写入崩溃（真机尚未验证）
+
+- 基线 e5309c5。v72 cf27cf2a 的 09:40 日志中 securityd 启动时 host signal 11，原版 APK 符号定位 PC 0x438504 为 memcpy，LR 前一条 0x277c9c 指向 vm.cpp:668，0x299a2c 来自 isa_compat.cpp:279。此后商店服务报认证相关码。出现先后不能证明因果，App Store 被 runningboardd 以信号 9 结束的原因也未知。
+- 不同写入者各自切页权限，一方提前恢复 RX 会使另一方复制时崩溃。vm::write_code 用独立锁串行化改权限、写入、恢复及缓存刷新，也覆盖复制重映射和 fork 边界。不改指令转换结果、账号逻辑或密钥。诊断首屏展示固定的 securityd 信号 11 提示和已知商店码，未见记录只说明最近日志未捕获。
+- 旧版同页并发写入测试在主机和 ARM64 QEMU 都触发信号 11，修后主机连续 10 次通过，ARM64 vmforktest 通过（含并发写入时 fork 10 次）。Android AccountReportTest 及用户日志本地回放通过。额外 shareabletest 的 ANYWHERE 映射失败回滚项在 v72 基线和 v73 的 QEMU 下均失败，未计为通过。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：

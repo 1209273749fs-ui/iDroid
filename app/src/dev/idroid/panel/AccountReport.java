@@ -19,6 +19,17 @@ import java.util.regex.Pattern;
 /** On-demand Duo account diagnostics. No previous boot, raw log excerpts or account data. */
 final class AccountReport {
     private static final int LIMIT = 2 * 1024 * 1024;
+    private static final Pattern SECURITY_CRASH = Pattern.compile(
+            "ikernel: pid [0-9]+ \\(/usr/libexec/securityd, host [0-9]+\\) ended without notice: host signal 11");
+    boolean securityCrash;
+    String storeCodes() {
+        StringBuilder out = new StringBuilder();
+        for (String label : last.keySet()) {
+            if (label.startsWith("商店服务 ")) out.append("\n").append(label);
+        }
+        return out.toString();
+    }
+
     private static final Pattern EVENT = Pattern.compile(
             "ikernel: account error in (akd|adid|appleaccountd|accountsd|mobileactivationd"
             + "|amsaccountsd|appstored|itunesstored|jetpackassetd): "
@@ -105,7 +116,9 @@ final class AccountReport {
             for (int i = 0; i < n; ++i) {
                 if (tail[i] != '\n') continue;
                 if (start >= 0 && i - start <= 160 && tail[start] == 'i') {
-                    Matcher m = EVENT.matcher(new String(tail, start, i - start, StandardCharsets.US_ASCII));
+                    String line = new String(tail, start, i - start, StandardCharsets.US_ASCII);
+                    if (SECURITY_CRASH.matcher(line).matches()) results.securityCrash = true;
+                    Matcher m = EVENT.matcher(line);
                     if (m.matches()) {
                         String entry = known(m.group(2), m.group(3));
                         if (entry != null) {

@@ -33,6 +33,14 @@ public final class AccountReportTest {
             if (!AccountReport.read(home.toFile()).codes().equals(
                     "商店服务 连接超时 -1001\n商店服务 安全连接失败 -1202\n网络离线 -1009"))
                 throw new AssertionError("store codes");
+            String crash = "ikernel: pid 81 (/usr/libexec/securityd, host 13064) ended without notice: host signal 11\n";
+            Files.write(log, (crash + store + "AKUnderlyingADIErrors -43004\n"
+                    + prefix + "AKAnisetteError -8001\n").getBytes(StandardCharsets.UTF_8));
+            AccountReport report = AccountReport.read(home.toFile());
+            if (!report.securityCrash || !report.storeCodes().equals("\n商店服务 ADI -43004"))
+                throw new AssertionError("missing store summary");
+            Files.write(log, crash.replace("securityd", "other").getBytes(StandardCharsets.UTF_8));
+            if (AccountReport.read(home.toFile()).securityCrash) throw new AssertionError("false crash");
             String raw = prefix + "AKAnisetteErrorDomain -8001\n" + prefix + "AKAnisetteErrorDomain -8001\n"
                     + "akd: example@example.com\n" + prefix + "Unknown -12345\n"
                     + prefix + "NSOSStatusErrorDomain -25300 extra\n"

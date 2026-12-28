@@ -142,7 +142,52 @@ static bool child_shares() {
   return m[0] == 0x11 && m[1] == 0x22;
 }
 
+// Two independent instruction writers may share a single VM protection page.
+// Only use dummy words here. The test never executes them.
+static uint64_t page;
+static std::atomic<bool> write_failed{false};
+
+static bool write_word(unsigned offset, uint32_t value) {
+  return vm::write_code(page + offset, &value, sizeof value) &&
+         *reinterpret_cast<volatile uint32_t*>(page + offset) == value;
+}
+
+static void* writer(void*) {
+  uint32_t i = 0;
+  while (!g_stop.load(std::memory_order_relaxed)) {
+    if (!write_word(0, ++i)) write_failed = true;
+  }
+  return nullptr;
+}
+
+static bool child_writes() { return write_word(4, 42); }
+
+static void concurrent_writes() {
+  void* base = mmap(nullptr, 2 * vm::kPage, PROT_READ | PROT_EXEC,
+                    MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (base == MAP_FAILED) {
+    check(false, "map test page");
+    return;
+  }
+  page = (reinterpret_cast<uint64_t>(base) + vm::kPage - 1) & ~(vm::kPage - 1);
+  pthread_t t;
+  g_stop = false;
+  if (pthread_create(&t, nullptr, writer, nullptr)) {
+    check(false, "create writer");
+    munmap(base, 2 * vm::kPage);
+    return;
+  }
+  for (unsigned i = 0; i < 2000; ++i)
+    if (!write_word(4, i)) write_failed = true;
+  g_stop = true;
+  pthread_join(t, nullptr);
+  check(!write_failed, "two writers publish different words in the same RX page");
+  check(fork_during(writer, 10, child_writes) == 0, "fork during code writes");
+  munmap(base, 2 * vm::kPage);
+}
+
 int main() {
+  concurrent_writes();
   constexpr int kRounds = 40;
   int bad = fork_during(mark_loop, kRounds, child_marks);
   printf("  allocator: %d of %d children stopped or failed\n", bad, kRounds);

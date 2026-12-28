@@ -41,4 +41,6 @@
     <string name="account_scope">仅在本机读取最近 2 MB 日志。后台也会报错，相同错误会合并。仅凭这些记录无法判断登录结果。不联网，不显示账号或验证码。</string>
     <string name="account_no_codes">未发现已知错误码。可先用“网络诊断”检查 iOS 网络路径 DNS。</string>
     <string name="account_no_log">没有可读取的日志，请先启动 iOS。</string>
+    <string name="account_crash">近期日志中有钥匙串服务崩溃记录（信号 11）</string>
+    <string name="account_no_crash">近期日志中未见钥匙串服务信号 11 崩溃</string>
 </resources>

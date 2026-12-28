@@ -36,6 +36,10 @@ struct ReclaimRing {
 };
 ReclaimRing g_reclaim;
 Lock g_reclaim_lock;
+// Different instruction emulators can write different words on the same
+// protection page. Serialize the entire write window, including the fallback
+// copy/remap, so a peer cannot restore RX mid-copy or lose an earlier edit.
+Lock g_code_write_lock;
 
 constexpr uint64_t kMaxPages = (kGuestHiMax - kGuestLo) / kPage;
 uint64_t g_bits[kMaxPages / 64];  // 1 = used
@@ -662,6 +666,7 @@ int deallocate(uint64_t a, uint64_t size) {
 bool write_code(uint64_t addr, const void* bytes, size_t n, bool cache_kept) {
   uint64_t page = round_down(addr), len = round_up(addr + n) - page;
   memobj::prepare_write(page, len);
+  Hold writing(g_code_write_lock);
   if (!cache_kept) note_ro_cache_write(page, len);
   void* at = reinterpret_cast<void*>(page);
   if (mprotect(at, len, PROT_READ | PROT_WRITE | PROT_EXEC) == 0) {
@@ -1042,9 +1047,16 @@ int reclaim_update_accounting(uint64_t* bytes_reclaimed_out, uint64_t* timestamp
   return 0;
 }
 
-void before_fork() { g_lock.lock(); }
+void before_fork() {
+  // A child must not inherit a half-written page or an orphaned writer lock.
+  g_code_write_lock.lock();
+  g_lock.lock();
+}
 
-void after_fork() { g_lock.unlock(); }
+void after_fork() {
+  g_lock.unlock();
+  g_code_write_lock.unlock();
+}
 
 void reset_reclaim_lock_after_fork() { new (&g_reclaim_lock) Lock(); }
 

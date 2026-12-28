@@ -3624,7 +3624,9 @@ public final class SettingsActivity extends Activity {
                 String codes = snapshot.codes();
                 String all = codes.isEmpty() ? getString(R.string.account_no_codes)
                         : getString(R.string.account_current, codes);
-                dialog.setMessage(note + "\n\n" + getString(R.string.account_scope) + "\n\n" + all);
+                String summary = getString(snapshot.securityCrash ? R.string.account_crash
+                        : R.string.account_no_crash) + snapshot.storeCodes();
+                dialog.setMessage(summary + "\n\n" + note + "\n\n" + getString(R.string.account_scope) + "\n\n" + all);
             });
         }, "account-report").start();
     }
