@@ -60,7 +60,7 @@ Besides the device and build requirements ([README.md](../README.md),
   `v1.r56p0`, Android 17). A watch's system draws with less: where no driver's device is
   over the floor, the app starts its host once more under the small floor
   (`M2V_SMALL_FLOOR`; floor.rs, `small`: `shaderOutputLayer` not required, compute
-  workgroups of 512), and the GPU then draws for the apps alone, the window server
+  workgroups of 384), and the GPU then draws for the apps alone, the window server
   compositing on the CPU (`--gpu-not backboardd`, with fwprep's `idroid-restore-apps`).
   On ARM Mali-G78 (Google Pixel 6 / Tensor, driver `v1.r54p3`, Vulkan 1.4.305),
   apps and wallpaper extensions can use Metal under the small floor while
@@ -187,7 +187,7 @@ same standard-gamut PNG snapshots in adapted mode as in services-only mode.
 On Vulkan 1.1 and 1.2, the adapter implements the Vulkan 1.3 operations used by
 metal2vulkan through extensions or equivalent older commands. Device creation
 still checks features such as buffer device addresses, timeline semaphores
-and descriptor indexing, and the small floor still needs 512 invocations per
+and descriptor indexing, and the small floor still needs 384 invocations per
 compute workgroup. A version number alone cannot establish compatibility.
 
 ## The development boot
