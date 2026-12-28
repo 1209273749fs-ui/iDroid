@@ -261,6 +261,17 @@ int main() {
           "a long gap is a stall where Home worked through it, and a rest where it did not");
     check(!t.stalled(3000 * kMs, at(3000, 4)) && !t.stalled(150 * kMs, {}) && !t.stalled(150 * kMs, at(1, 0)),
           "nor is it one over a second, or with Home's clock missing or another's");
+    using idroid::TouchPhases;
+    TouchPhases p;
+    p.frame(TouchPhases::of(500 * kMs, true, 490 * kMs), true);
+    p.frame(TouchPhases::of(530 * kMs, false, 500 * kMs), true);
+    p.frame(TouchPhases::of(550 * kMs, false, 500 * kMs), false);
+    p.frame(TouchPhases::of(550 * kMs, false, 0), true);
+    check(p[TouchPhases::kDown].late == 1 && p[TouchPhases::kLifted].late == 1 && p[TouchPhases::kLifted].frames == 1 &&
+              p[TouchPhases::kGone].late == 1 && p[TouchPhases::kGone].frames == 2,
+          "late frames are told apart by the finger: down, just lifted, gone");
+    p.clear();
+    check(!p[TouchPhases::kGone].frames, "and start again with the window");
 #ifdef __linux__
     const auto mine = SwapTiming::read(getpid());
     printf("this thread: known %d, ran %llu ns\n", mine.ok, static_cast<unsigned long long>(mine.ran));

@@ -4091,6 +4091,10 @@ void touches_note(uint64_t arrived, uint64_t stamped) {
   moves = 0;
 }
 
+// Whether the first finger is on the glass and when it last left, for note_swap_rhythm.
+std::atomic<bool> g_touch_down{false};
+std::atomic<uint64_t> g_touch_lifted_ns{0};
+
 // The service's queue (data_queue_put). Lock held. Nothing before the client has given its
 // port: the reader is only told when the queue goes from empty to not, so an event queued
 // before then would leave every later one unread.
@@ -4165,7 +4169,11 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   auto* fingers = car ? g_car_fingers : g_fingers;
   auto& f = fingers[finger];
   if ((phase == 0) == f.down) return;  // a second down, or a move or up with no contact
-  if (!car && !finger) home_cores::on_touch_phase(phase);
+  if (!car && !finger) {
+    home_cores::on_touch_phase(phase);
+    if (phase >= 2) g_touch_lifted_ns.store(now_ns(), std::memory_order_relaxed);
+    g_touch_down.store(phase < 2, std::memory_order_relaxed);
+  }
   f.x = x < 0 ? 0 : x > 1 ? 1 : x;
   f.y = y < 0 ? 0 : y > 1 ? 1 : y;
   f.down = phase < 2;
@@ -5439,6 +5447,7 @@ void note_swap_rhythm() {
   static uint32_t stalls, stall_us;  // longer than a frame can count for, Home at work in them
   static bool tinted;
   static SwapTiming timing;
+  static TouchPhases phases;
   static int32_t home;  // the host's id of Home's main thread, which is its process's
   static uint64_t home_at;
   const uint64_t now = now_ns();
@@ -5460,12 +5469,17 @@ void note_swap_rhythm() {
              ms(k.swapper.ready, k.swapper.n), k.swapper.n, ms(k.home.ran, k.home.n),
              ms(k.home.ready, k.home.n), k.home.n);
       }
+    if (count >= 60 && lines <= 300)
+      logf("ikernel: late frames by touch: %u of %u with the finger down, %u of %u within 50 ms of its lift, %u of %u after",
+           phases[TouchPhases::kDown].late, phases[TouchPhases::kDown].frames, phases[TouchPhases::kLifted].late,
+           phases[TouchPhases::kLifted].frames, phases[TouchPhases::kGone].late, phases[TouchPhases::kGone].frames);
     static unsigned outer_before = 0;
     const unsigned outer = g_outer_swaps.load(std::memory_order_relaxed);
     if (outer != outer_before && lines <= 300)
       logf("ikernel: the outer display drew %u frames meanwhile, which nothing shows", outer - outer_before);
     outer_before = outer;
     timing.clear();
+    phases.clear();
     count = halfway = worst_us = stalls = stall_us = 0;
     moving_ns = 0;
     memset(by_beats, 0, sizeof by_beats);
@@ -5488,6 +5502,9 @@ void note_swap_rhythm() {
   moving_ns += gap;
   worst_us = std::max(worst_us, static_cast<uint32_t>(gap / 1000));
   const uint64_t beats = (gap + 4166666) / 8333333;  // of 120 Hz
+  phases.frame(TouchPhases::of(now, g_touch_down.load(std::memory_order_relaxed),
+                               g_touch_lifted_ns.load(std::memory_order_relaxed)),
+               beats > 1);
   ++by_beats[beats <= 1 ? 0 : beats >= 5 ? 4 : beats - 1];
   // 80 frames a second, which iOS picks of its own on a panel of 240ths of a second.
   halfway += gap > 11500000 && gap < 13500000;

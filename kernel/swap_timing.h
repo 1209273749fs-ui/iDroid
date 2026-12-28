@@ -95,4 +95,29 @@ class SwapTiming {
   Kind late_, in_time_;
 };
 
+// Late frames told apart by what the finger does: on the glass, just lifted (what moves goes
+// from following the finger to a spring), or gone for longer (it coasts and settles).
+class TouchPhases {
+ public:
+  static constexpr uint64_t kLiftNs = 50000000;
+  enum Phase { kDown, kLifted, kGone, kPhases };
+  struct Count {
+    uint32_t frames = 0, late = 0;
+  };
+
+  static Phase of(uint64_t now, bool down, uint64_t lifted_at) {
+    if (down) return kDown;
+    return lifted_at && now >= lifted_at && now - lifted_at < kLiftNs ? kLifted : kGone;
+  }
+  void frame(Phase p, bool late) {
+    ++count_[p].frames;
+    count_[p].late += late;
+  }
+  const Count& operator[](Phase p) const { return count_[p]; }
+  void clear() { *this = {}; }
+
+ private:
+  Count count_[kPhases];
+};
+
 }  // namespace idroid
