@@ -137,4 +137,7 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* word, u
                      int64_t* timeout_ns, const std::atomic<uint32_t>* line = nullptr,
                      uint32_t place = 0);
 
+// How the core of a thread that watches spends the watch, for the log.
+const char* watch_rests();
+
 }  // namespace idroid::shm

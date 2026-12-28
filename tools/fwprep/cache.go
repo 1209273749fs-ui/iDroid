@@ -1149,6 +1149,22 @@ var duoCodePatches = []codePatch{
 	// scroll ends, still out of sight. Keep them, hidden, as the other pages keep theirs: a nop
 	// for the call that hides all icons of its lists.
 	{addr: 0x1C4E95EDC, expect: []uint32{0x94C82CA1}, words: []uint32{0xD503201F}},
+	// SpringBoardHome -[SBFolderView additionalScrollWidthToKeepVisibleInBothDirections] again:
+	// two screens' width instead of the one above. With three pages the first one was still
+	// beyond it at the App Library, and Home made its icons and widgets anew on the way back. In
+	// words the patch above does not touch, as a phone's cache has that one already: x19 and lr
+	// are kept in one pair and fp is left alone, which frees a word for fadd d0, d0, d0.
+	{addr: 0x1C4E26E24,
+		expect: []uint32{0xA9014FF4, 0xA9027BFD, 0x910083FD},
+		words:  []uint32{0xA9017BF3, 0xA9027BFD, 0xD503201F}},
+	{addr: 0x1C4E26E48,
+		expect: []uint32{0xA9427BFD, 0xA9414FF4},
+		words:  []uint32{0xA9417BF3, 0x1E602800}},
+	// SpringBoardHome -[SBHLibraryViewController updateIconVisibility], its block (V68AP /
+	// 24B91034): the App Library drops every icon of its groups as it leaves the screen and makes
+	// them all anew as it comes back, on the main thread. Keep them: ret for the b to
+	// hideAllIcons. They are still made as the library is first shown.
+	{addr: 0x1C4E7B0DC, expect: []uint32{0x14C8D889}, words: []uint32{0xD65F03C0}},
 }
 
 // The patches of the caches that have their own, by the UUID in the main file's header;
@@ -1916,7 +1932,7 @@ var syncCache = func(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-15\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has; 13: missing poster staging URL; 14: Vision subject masks on CPU; 15: H.264 export frame rate hint
-	duoCachePatchVersion   = "duo-16\n"   // 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-17\n"   // 17: Home keeps the App Library's icons and two screens of pages; 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

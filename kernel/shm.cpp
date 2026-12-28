@@ -12,6 +12,7 @@
 #include <sys/syscall.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <cstdio>
 #include <cstdlib>
@@ -392,7 +393,30 @@ bool wait(std::atomic<uint32_t>* w, uint32_t expect, int64_t timeout_ns, bool* i
   return wait_raw(w, expect, timeout_ns, interrupted);
 }
 
+namespace {
+
+enum class Rest { kNone, kEvents, kTimed };
+
+// How a watching thread can rest its core and be sure to go on: WFET ends at a time it is given;
+// WFE needs the timer's event stream (one 100 us apart or less), which a kernel may not have.
+Rest rest_kind() {
+  static const Rest kind = (getauxval(AT_HWCAP2) & HWCAP2_WFXT)    ? Rest::kTimed
+                           : (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) ? Rest::kEvents
+                                                                   : Rest::kNone;
+  return kind;
+}
+
+}  // namespace
+
 uint32_t g_spin_cap_us = 200;
+
+const char* watch_rests() {
+  switch (rest_kind()) {
+    case Rest::kTimed: return "at rest, by WFET";
+    case Rest::kEvents: return "at rest, by WFE";
+    default: return "at work: this kernel reports neither WFXT nor the event stream";
+  }
+}
 
 bool SpinBudget::watch() {
   if (found >= kWatchMin) return true;
@@ -417,18 +441,24 @@ struct SpinSlot {
 };
 thread_local SpinSlot t_spin[8];
 
-// Whether this kernel's timer sends every core an event now and then (100 us apart or less),
-// so that a WFE always ends.
-bool event_stream() {
-  static const bool on = (getauxval(AT_HWCAP) & HWCAP_EVTSTRM) != 0;
-  return on;
-}
-
 // Rests the core until another one may have written *w, if it still holds expect: the exclusive
-// load has a write to it end the WFE at once. So do a return from the kernel (a signal's handler
-// ran, or the thread was preempted) and the event stream.
-inline void rest_until_written(std::atomic<uint32_t>* w, uint32_t expect) {
+// load has a write to it end the rest at once. So does a return from the kernel (a signal's
+// handler ran, or the thread was preempted), and until, a time of the counter, or an event.
+inline void rest_until_written(std::atomic<uint32_t>* w, uint32_t expect, Rest kind, uint64_t until) {
   uint32_t v;
+  if (kind == Rest::kTimed) {
+    register uint64_t at asm("x8") = until;
+    asm volatile(
+        "ldaxr %w0, %1\n"
+        "cmp %w0, %w2\n"
+        "b.ne 1f\n"
+        ".inst 0xd5031008\n"  // wfet x8
+        "1: clrex\n"
+        : "=&r"(v)
+        : "Q"(*w), "r"(expect), "r"(at)
+        : "cc", "memory");
+    return;
+  }
   asm volatile(
       "ldaxr %w0, %1\n"
       "cmp %w0, %w2\n"
@@ -459,9 +489,12 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   const uint64_t limit = ns_to_ticks(limit_ns, rate);
   // A load and a yield over and over keep the core as busy as real work: a sixth of the CPU's
   // cycles while Home scrolled on the XRING O3. Only the watched word ends the rest at once, so
-  // the line and the limit may be seen up to one event late, and a wait with a timeout of its
-  // own shorter than the cap does not rest.
-  const bool rest = limit_ns == cap * 1000ull && event_stream();
+  // the line may be seen up to kRestNs or one event late. An event may also come after the
+  // limit, so a wait with a timeout of its own shorter than the cap rests by time alone.
+  constexpr uint64_t kRestNs = 50000;
+  const Rest can = rest_kind();
+  const Rest rest = can == Rest::kEvents && limit_ns != cap * 1000ull ? Rest::kNone : can;
+  const uint64_t slice = ns_to_ticks(kRestNs, rate);
   const uint32_t signals = t_signals.load(std::memory_order_relaxed);
   const uint64_t t0 = ticks();
   uint64_t spent;
@@ -472,7 +505,7 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
     }
     if (t_signals.load(std::memory_order_relaxed) != signals) return true;
     if (line && line->load(std::memory_order_relaxed) > place) return false;
-    if (rest) rest_until_written(w, expect);
+    if (rest != Rest::kNone) rest_until_written(w, expect, rest, std::min(ticks() + slice, t0 + limit));
     else asm volatile("yield");
   } while ((spent = ticks() - t0) < limit);
   slot.budget.watched(false);
