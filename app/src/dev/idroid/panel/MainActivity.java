@@ -516,7 +516,7 @@ public class MainActivity extends Activity {
         else if (device == Device.MAC) LocationLink.askWifi(this);  // real SSID in macOS Wi-Fi
         if (device.ios()) {
             homeReady = new HomeReady(this, panel, new GuestShare(this, device.home(this),
-                    () -> runOnUiThread(this::leaveToAndroid)), () -> {
+                    () -> runOnUiThread(this::leaveByIcon)), () -> {
                 if (orientationLock != null) orientationLock.onHomeReady();
                 int boot = Kernel.generation();
                 runOnUiThread(() -> {
@@ -950,7 +950,17 @@ public class MainActivity extends Activity {
         return am != null && am.getLockTaskModeState() != android.app.ActivityManager.LOCK_TASK_MODE_NONE;
     }
 
-    /** Unpins if pinned so separate-affinity activities like SettingsActivity can launch. */
+    /**
+     * iOS's icon for it (guest/home). Its app is an empty page that asks iOS to put it away, which
+     * iOS did not do on the Duo, and the page was what iOS showed from then on: go Home first.
+     */
+    private void leaveByIcon() {
+        if (!resumed || isFinishing()) return;
+        // Over before Android's Home Screen covers iOS, which then draws little or nothing.
+        panel.home();
+        panel.postDelayed(this::leaveToAndroid, 500);
+    }
+
     /** iOS's icon for it, or the quick action: to the phone's own Home Screen (AndroidHome). */
     void leaveToAndroid() {
         if (!resumed || isFinishing()) return;
@@ -959,6 +969,7 @@ public class MainActivity extends Activity {
             android.widget.Toast.makeText(this, R.string.android_home_none, android.widget.Toast.LENGTH_LONG).show();
     }
 
+    /** Unpins if pinned so separate-affinity activities like SettingsActivity can launch. */
     void unpinIfPinned() {
         if (!isScreenPinned()) return;
         try {

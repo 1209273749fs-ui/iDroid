@@ -60,7 +60,8 @@ final class AndroidHome {
 
     static void enable(Context c, boolean on) {
         SharedPreferences.Editor e = prefs(c).edit().clear();
-        if (on) e.putBoolean(WANTED, true);
+        // In use from now on: Android starts HomeActivity as soon as the user has chosen it.
+        if (on) e.putBoolean(WANTED, true).putInt(BOOT, boot(c));
         e.commit();
         component(c, on);
     }

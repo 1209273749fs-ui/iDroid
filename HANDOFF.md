@@ -118,7 +118,8 @@
 | **v80** | [52220448208](https://github.com/1209273749fs-ui/iDroid/actions/runs/52220448208) | **没有出包**：苹果构建机 40 多分钟没有开始，已取消，内容并入 v81 | **所有图片的显存循环使用**（metal2vulkan `Runtime-keep-every-gone-image-s-memory…`）；`passes over` 再加“创建图片”的次数和时间。真机**`尚未验证`** |
 | **v81** | `a2f95065` | [52226179016](https://github.com/1209273749fs-ui/iDroid/actions/runs/52226179016)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v81/iDroid-v81-a2f95065.apk)，SHA-256 `e51213e638dbf8c775f62a75cc156d50e9a76117d43430622dcd8dd16b688da2` | v80 的显存循环使用 + **iOS 作为手机默认桌面**（`HomeActivity`、`AndroidHome`、`AndroidHomeState`）+ iOS 里的“返回安卓”图标（`guest/home`）。真机（DeepSeek，2026-12-28，自动滑动）：**显存修复有效**；**默认桌面退不回小米，会死循环**，v82 修复 |
 | **v82** | `b0b36f3d` | [52286332806](https://github.com/1209273749fs-ui/iDroid/actions/runs/52286332806)，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v82/iDroid-v82-b0b36f3d.apk)，SHA-256 `f570eef9add428f0c9251ba41fff91f44c8df9b5828bb291d53f5541e61cdc2e` | 修复默认桌面退回小米时的死循环；设为默认桌面后划掉任务不再重启 iOS。流畅度没有改动。真机**`尚未验证`** |
-| **v83** | `3cd42539` | [52291440098](https://github.com/1209273749fs-ui/iDroid/actions/runs/52291440098)（苹果机器第一次没排到，重跑成功），[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v83/iDroid-v83-3cd42539.apk)，SHA-256 `4fba43e44d71f2a23b47edeab84991ca8039660db540f449400cb9aaa7799a5f` | 合并上游 main 到 `9eb0a1de`（118 个改动），含 v82 的默认桌面修复。重点：原彩/夜览颜色并入 iOS 画面，减少重复复制，显卡程序常驻内存，藏起来的画面限速。真机**`尚未验证`** |
+| **v83** | `3cd42539` | [52291440098](https://github.com/1209273749fs-ui/iDroid/actions/runs/52291440098)（苹果机器第一次没排到，重跑成功），[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v83/iDroid-v83-3cd42539.apk)，SHA-256 `4fba43e44d71f2a23b47edeab84991ca8039660db540f449400cb9aaa7799a5f` | 合并上游 main 到 `9eb0a1de`（118 个改动），含 v82 的默认桌面修复。重点：原彩/夜览颜色并入 iOS 画面，减少重复复制，显卡程序常驻内存，藏起来的画面限速。真机（DeepSeek，2026-12-28）：滑动稳定段约 95–102 帧、慢帧 9–11%；全段平均 65 帧（两份日志含开机后头几段）；相机、网络、定位通过；默认桌面来回切正常，但点“返回安卓”再回来是黑页，v84 修 |
+| **v84** | 见发布页 | 构建中 | 翻页时不再拆掉重建小组件（共享缓存补丁 `duo-16`）；“返回安卓”先让 iOS 回主屏幕，修黑页；首次选定默认桌面直接进 iOS。真机**`尚未验证`** |
 
 ---
 
@@ -363,6 +364,11 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
+- **v84 翻页重建小组件（最新，`尚未验证`）**：依据见 [开发日志 5.72](./DEVELOPMENT_LOG.md)。
+  - 装上后第一次启动会重打共享缓存补丁。看 `swap timing` 里慢帧的 `Home ran`：v83 稳定段是 17–22 ms，应明显下降；`swap rhythm` 的 `more`（5 拍以上）每 5 秒 7–12 次，也应减少。
+  - 要核对：小组件翻走再翻回有没有空白、停在旧内容、重影；打开应用再回桌面、合上再展开后是否正常；屏幕外小组件有没有让静止功耗上升。
+  - 出问题就从 `duoCodePatches` 删掉 `0x1C4E990EC`、`0x1C4E95EDC` 两条并把 `duoCachePatchVersion` 加一。
+- **#5405 对我们无效**：v83 每分钟仍约 4.6 万次影子复制（5.3 GiB）、7,278 次显存申请。申请耗时 1 秒/分钟，不是长停顿的来源，但是后续省电的目标。
 - **v83 上游同步（2026-12-28，到 `9eb0a1de`）**：过程见 [开发日志 5.71](./DEVELOPMENT_LOG.md)。
   - **看什么**：v83 与 v81 的 `passes over`（影子复制次数、显存申请）、`swap timing`、`swap rhythm`；开原彩后安卓是否不再每帧多画一遍（`probe_v68_frames.py`）。
   - **双屏与上游的接缝**：`kPresent` 的 `in[5]` 是我们的屏幕尺寸，上游的“隐藏限速”标志改放 `in[6]`；`show_colour` 把当前屏的颜色同时发给安卓和显卡进程；不显示的那块屏处理完一帧必须 `mark_done`，否则 `SwapEnd` 会等满 2 秒。
