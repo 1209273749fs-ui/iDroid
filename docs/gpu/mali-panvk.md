@@ -58,8 +58,10 @@ the user chooses PanVK over a working vendor driver.
    ring, put `--env` and `IDROID_PRESENT_RING=1` in `files/gpu-host.args`, a line each; `0`
    gives any other driver the image reader.
 4. **Runtime tuning (`app/src/dev/idroid/panel/Gpu.java`):**
-   - Keeps refresh rate at 60 Hz only when running under `M2V_SMALL_FLOOR=1` (e.g. 2-core
-     Mali-G57); GPUs that pass the standard floor keep native high refresh rates (e.g. 120 Hz).
+   - Caps Auto refresh rate at 60 Hz on `M2V_SMALL_FLOOR=1` GPUs (e.g. 2-core Mali-G57) and
+     low-RAM devices (<= 6.5 GiB usable RAM) so high-refresh panels do not saturate GPU
+     bandwidth or swap; full-floor PanVK GPUs with > 6.5 GiB RAM keep native high refresh
+     rates (e.g. 120 Hz).
    - Enables Mesa's size-bounded disk shader cache (`MESA_SHADER_CACHE_DIR`, 512 MiB) and
      async submit thread (`MESA_VK_ENABLE_SUBMIT_THREAD=1`).
 5. **Present wait ceiling (`gpu/host/gpu-host.cpp`):**
