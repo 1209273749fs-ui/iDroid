@@ -213,7 +213,7 @@ reclaim_ram_once_for_pid() {
 }
 
 # The installed apps not to stop: those that Android, Root or iOS's own network need. By what they
-# do and not by name where Android says it: a VPN that runs, the keyboard, accessibility, and the
+# do and not by name where Android says it: a VPN that runs, accessibility, and the
 # holders of the phone, SMS and Home roles. Fails where Android does not answer, to stop nothing.
 apps_to_keep() {
   services=$(dumpsys activity services 2>/dev/null)
@@ -226,11 +226,10 @@ apps_to_keep() {
       pkg = ""
       for (i = 1; i <= NF; i++) if ($i ~ /^[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+/) { pkg = $i; sub("/.*", "", pkg); break }
     }
-    /BIND_(VPN_SERVICE|INPUT_METHOD|ACCESSIBILITY_SERVICE)/ { if (pkg != "") print pkg }'
+    /BIND_(VPN_SERVICE|ACCESSIBILITY_SERVICE)/ { if (pkg != "") print pkg }'
   for role in DIALER SMS HOME; do
     cmd role get-role-holders "android.app.role.$role" 2>/dev/null
   done
-  settings get secure default_input_method 2>/dev/null | sed 's#/.*##'
   settings get secure enabled_accessibility_services 2>/dev/null | tr ':' '\n' | sed 's#/.*##'
   settings get secure always_on_vpn_app 2>/dev/null
   # Root's and the shells this module and the tests are run from.
@@ -243,6 +242,8 @@ apps_to_keep() {
 # Stops the apps the user installed that have a process: iOS has its own of each. Never one of the
 # system's (the phone, messages, alarms). `am stop-app` is what swiping an app away does: its alarms
 # and jobs stay, unlike after force-stop, so it can still wake up by itself later.
+# The keyboard goes too, one of the system's as well: iOS has its own, it stays the chosen one, and
+# Android starts it again at the next text field.
 stop_android_apps() {
   if ! am help 2>&1 | grep -q 'stop-app'; then
     log "这个系统没有 am stop-app，不停安卓应用"
@@ -250,6 +251,12 @@ stop_android_apps() {
   fi
   keep=$(apps_to_keep) || { log "查不到需要保留的应用，这次一个都不停"; return; }
   installed=$(pm list packages -3 2>/dev/null | sed 's/^package://')
+  ime=$(settings get secure default_input_method 2>/dev/null)
+  case "$ime" in
+    */*) ime=${ime%%/*}; installed="$installed
+$ime" ;;
+    *) ime="" ;;
+  esac
   before=$(mem_avail_kb)
   stopped=0
   for app in $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u); do
@@ -261,6 +268,10 @@ stop_android_apps() {
     am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1))
   done
   log "已停止 ${stopped} 个安卓应用，可用内存 $(kb_to_gb "$before") GB -> $(kb_to_gb "$(mem_avail_kb)") GB"
+  if [ -n "$ime" ]; then
+    sleep 3
+    pidof "$ime" >/dev/null 2>&1 && log "输入法 $ime 仍在运行（被保留，或系统又拉起了它）"
+  fi
 }
 
 # Lightweight in-foreground thermal + power + top-CPU profiler (~2s delta over /proc/*/stat)
