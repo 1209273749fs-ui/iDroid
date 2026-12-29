@@ -6,8 +6,8 @@ Subject: [PATCH] reims-vgpu: log page faults and CPU wait on slow staged fills
 
 ---
  crates/reims-vgpu/Cargo.toml                  |   5 +
- .../src/graphics/decode/surface_cache.rs      | 135 +++++++++++++++---
- 2 files changed, 123 insertions(+), 17 deletions(-)
+ .../src/graphics/decode/surface_cache.rs      | 138 +++++++++++++++---
+ 2 files changed, 126 insertions(+), 17 deletions(-)
 
 diff --git a/crates/reims-vgpu/Cargo.toml b/crates/reims-vgpu/Cargo.toml
 index 32baa007c602b0d8f9ec4c42e2beae64a05eec9d..84da449dfa5ff5f86ee2e34326c53318dc87cac3 100644
@@ -26,10 +26,10 @@ index 32baa007c602b0d8f9ec4c42e2beae64a05eec9d..84da449dfa5ff5f86ee2e34326c53318
  # and the lines a fault writes (`faults.rs`): its exception handler, the loader's and the unwind's
  # queries, the thread's name and stderr.
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb00944cde9 100644
+index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-@@ -15220,6 +15220,72 @@ impl FillShape {
+@@ -15220,6 +15220,75 @@ impl FillShape {
      }
  }
  
@@ -46,8 +46,11 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
 +    fn now() -> Self {
 +        #[cfg(any(target_os = "linux", target_os = "android"))]
 +        unsafe {
++            // Linux UAPI `<uapi/linux/resource.h>`: `#define RUSAGE_THREAD 1`
++            // (`libc` omits this constant on `target_os = "android"`).
++            const RUSAGE_THREAD: libc::c_int = 1;
 +            let mut ru: libc::rusage = std::mem::zeroed();
-+            if libc::getrusage(libc::RUSAGE_THREAD, &mut ru) == 0 {
++            if libc::getrusage(RUSAGE_THREAD, &mut ru) == 0 {
 +                let tv_us = |tv: libc::timeval| -> u64 {
 +                    (tv.tv_sec.max(0) as u64)
 +                        .saturating_mul(1_000_000)
@@ -102,7 +105,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
  struct OwedRead<P: Platform> {
      from: ReadFrom,
      places: Vec<Place>,
-@@ -15230,6 +15296,7 @@ struct OwedRead<P: Platform> {
+@@ -15230,6 +15299,7 @@ struct OwedRead<P: Platform> {
      shape: FillShape,
      /// CPU time spent setting up/encoding this deferred fill before `OwedRead::drop`, in ns.
      setup_ns: u64,
@@ -110,7 +113,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
      made: Arc<Landing>,
  }
  
-@@ -15256,6 +15323,7 @@ impl<P: Platform> OwedRead<P> {
+@@ -15256,6 +15326,7 @@ impl<P: Platform> OwedRead<P> {
              timed: timed.cloned(),
              shape,
              setup_ns: 0,
@@ -118,7 +121,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
              made: Landing::new(),
          }
      }
-@@ -15266,6 +15334,7 @@ impl<P: Platform> Drop for OwedRead<P> {
+@@ -15266,6 +15337,7 @@ impl<P: Platform> Drop for OwedRead<P> {
      /// lets what waits for it go on.
      fn drop(&mut self) {
          let at = self.timed.as_ref().map(|now| now());
@@ -126,7 +129,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
          let spans: Vec<(Range<u64>, *mut u8)> = (self.places.iter())
              .map(|place| {
                  let base = self.pieces[place.piece].contents().as_ptr::<u8>();
-@@ -15340,7 +15409,9 @@ impl<P: Platform> Drop for OwedRead<P> {
+@@ -15340,7 +15412,9 @@ impl<P: Platform> Drop for OwedRead<P> {
              }
          }
          if let (Some(now), Some(at)) = (&self.timed, at) {
@@ -137,7 +140,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
          }
          self.made.land();
      }
-@@ -16141,14 +16212,27 @@ impl StagedCodes {
+@@ -16141,14 +16215,27 @@ impl StagedCodes {
  
      /// The host's CPU's part of a staged fill, also updating `rt-fills-cache-view-cpu-max-ns` with
      /// the complete single-fill CPU duration (`prior_ns + this_ns`) and logging size/dimensions on
@@ -169,7 +172,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
              let kib = shape.bytes.div_ceil(1024);
              let split = if prior_ns > 0 {
                  format!(
-@@ -16159,23 +16243,34 @@ impl StagedCodes {
+@@ -16159,23 +16246,34 @@ impl StagedCodes {
              } else {
                  String::new()
              };
@@ -215,7 +218,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
              }
          }
      }
-@@ -16338,6 +16433,7 @@ fn copy_on<P: Platform>(
+@@ -16338,6 +16436,7 @@ fn copy_on<P: Platform>(
              moved = true;
          }
          let at = timed.map(|now| now());
@@ -223,7 +226,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
          // A staged copy out's bytes, the CPU's and the GPU's ([`SurfaceCache::out_bytes`]).
          // A straight download's are its dirty shapes' rows, and the extent the GPU writes them
          // in ("Straight downloads").
-@@ -16498,14 +16594,17 @@ fn copy_on<P: Platform>(
+@@ -16498,14 +16597,17 @@ fn copy_on<P: Platform>(
                      }
                      None => {
                          FILLS.copied_fill(cache.length);
@@ -241,7 +244,7 @@ index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb0
                              );
                          }
                      }
-@@ -16576,10 +16675,12 @@ fn copy_on<P: Platform>(
+@@ -16576,10 +16678,12 @@ fn copy_on<P: Platform>(
              cache.staged = true;
              if let (Some(now), Some(at)) = (timed, at) {
                  FILLS.copied_fill(from);
