@@ -411,12 +411,17 @@ constexpr size_t kDarwinPathMax = 1024;
 int copy_in_path(uint64_t p, char* out) { return copy_in_str(p, out, kDarwinPathMax); }
 
 int at_path(int64_t dirfd, const char* g, bool follow, char* host_out, char* guest_out = nullptr,
-            bool no_link_anywhere = false) {
-  if (g[0] == '/' || static_cast<int32_t>(dirfd) == d::AT_FDCWD_)
-    return path::resolve(g, follow, host_out, guest_out, nullptr, no_link_anywhere);
+            bool no_link_anywhere = false, struct stat* st = nullptr, bool* have_st = nullptr) {
   char base[path::kMax];
-  if (int e = fd_guest_path(static_cast<int>(dirfd), base)) return e;
-  return path::resolve(g, follow, host_out, guest_out, base, no_link_anywhere);
+  const char* b = nullptr;
+  if (g[0] != '/' && static_cast<int32_t>(dirfd) != d::AT_FDCWD_) {
+    if (int e = fd_guest_path(static_cast<int>(dirfd), base)) return e;
+    b = base;
+  }
+  if (have_st) *have_st = false;
+  if (follow && !no_link_anywhere && st && have_st)
+    return path::resolve_stat(g, true, host_out, st, have_st, b, guest_out);
+  return path::resolve(g, follow, host_out, guest_out, b, no_link_anywhere);
 }
 
 int at(int64_t dirfd, uint64_t p, bool follow, char* host_out, char* guest_out = nullptr,
@@ -941,8 +946,21 @@ bool folds_names(const char* host_path, int fd, const struct stat& st, bool* kno
   return ok && (flags & FS_CASEFOLD_FL);
 }
 
+// Keep the final component's metadata only for this getattrlist(at) call.
+struct AttrLookup {
+  struct stat st;
+  bool have_st, dir_only;
+
+  int resolve(int64_t dirfd, const char* name, uint64_t options, char* host, char* guest) {
+    // A trailing slash requires a directory: follow a final link unless links are forbidden.
+    dir_only = name[0] && name[strlen(name) - 1] == '/';
+    const bool follow = dir_only || !(options & (kFsoptNoFollow | kFsoptNoFollowAny));
+    return at_path(dirfd, name, follow, host, guest, options & kFsoptNoFollowAny, &st, &have_st);
+  }
+};
+
 Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist, uint64_t buf,
-                   uint64_t size, uint64_t options, int fd = -1, bool dir_only = false,
+                   uint64_t size, uint64_t options, int fd = -1, const AttrLookup* lookup = nullptr,
                    BulkDirectory* bulk = nullptr) {
   if (!bulk && size && !vm::range_in_guest(buf, size)) return Sys::fail(d::EFAULT_);
   uint32_t single[6];  // bitmapcount|reserved, common, vol, dir, file, fork
@@ -955,6 +973,7 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
     return Sys::fail(d::EINVAL_);
   ILOG(kTrap, "  getattrlist %s common %#x vol %#x dir %#x file %#x fork %#x opts %#llx size %llu", guest_path, common,
        vol, dir, file, fork, (unsigned long long)options, (unsigned long long)size);
+  const bool dir_only = lookup && lookup->dir_only;
   const bool nofollow = !dir_only && (options & (kFsoptNoFollow | kFsoptNoFollowAny)) != 0;
   // A name can be replaced between stat and the document ID query. Pin
   // the same inode for both, including no-follow bulk directory entries.
@@ -972,8 +991,10 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
   struct stat st;
   const char* name = strrchr(guest_path, '/');
   name = name && name[1] ? name + 1 : guest_path;
-  int r;
+  // A descriptor (including a document ID pin) takes precedence over the path walk.
+  int r = 0;
   if (fd >= 0) r = fstat(fd, &st);
+  else if (lookup && lookup->have_st) st = lookup->st;
   else r = nofollow ? lstat(host_path, &st) : stat(host_path, &st);
   if (r != 0) return Sys::fail(d::err(errno));
   if (dir_only && !S_ISDIR(st.st_mode)) return Sys::fail(d::ENOTDIR_);
@@ -3713,16 +3734,13 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       uint64_t opts = isat ? a[5] : a[4];
       char raw[kDarwinPathMax];
       if ((e = copy_in_path(a[isat ? 1 : 0], raw))) { *out = Sys::fail(e); return true; }
-      size_t len = strlen(raw);
-      // A path that ends in a slash names a directory: a link there must be followed (and
-      // fails with ELOOP under "/.nofollow/" or FSOPT_NOFOLLOW_ANY).
-      const bool dir_only = len > 0 && raw[len - 1] == '/';
-      const bool follow = dir_only || !(opts & (kFsoptNoFollow | kFsoptNoFollowAny));
-      const bool no_links = (opts & kFsoptNoFollowAny) != 0;
-      if ((e = at_path(isat ? static_cast<int64_t>(a[0]) : d::AT_FDCWD_, raw, follow, hp,
-                       gpath, no_links))) { *out = Sys::fail(e); return true; }
+      AttrLookup lookup;
+      if ((e = lookup.resolve(isat ? static_cast<int64_t>(a[0]) : d::AT_FDCWD_, raw, opts, hp, gpath))) {
+        *out = Sys::fail(e);
+        return true;
+      }
       if (sandbox::host_path_denied(hp, false)) { *out = Sys::fail(d::EPERM_); return true; }
-      *out = do_getattrlist(hp, gpath, a[isat ? 2 : 1], a[isat ? 3 : 2], a[isat ? 4 : 3], opts, -1, dir_only);
+      *out = do_getattrlist(hp, gpath, a[isat ? 2 : 1], a[isat ? 3 : 2], a[isat ? 4 : 3], opts, -1, &lookup);
       return true;
     }
     case B_setattrlist: case B_setattrlistat: case B_fsetattrlist: {
@@ -3881,7 +3899,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
           Sys r = do_getattrlist(ch, cg, a[1], reinterpret_cast<uint64_t>(rec), sizeof rec - 8,
                                  kFsoptNoFollow | kFsoptCmnExtended |
                                      (a[4] & (0x8 /*FSOPT_PACK_INVAL_ATTRS*/ | kFsoptReturnRealDev)),
-                                 -1, false, &bulk);
+                                 -1, nullptr, &bulk);
           if (r.err) {
             // A failed document lookup must not silently hide a Mac file.
             // Return completed records first, then retry from this entry.
@@ -4300,11 +4318,9 @@ bool apfs_fsctl(int fd, uint64_t path_addr, uint32_t req, uint64_t data, uint64_
 
 Sys getattrlist_path(const char* guest_path, uint64_t alist, uint64_t buf, size_t size, uint64_t options) {
   char hp[path::kMax], gpath[path::kMax];
-  const bool no_links = (options & kFsoptNoFollowAny) != 0;
-  const bool dir_only = guest_path[0] && guest_path[strlen(guest_path) - 1] == '/';
-  const bool follow = dir_only || !(options & (kFsoptNoFollow | kFsoptNoFollowAny));
-  if (int e = path::resolve(guest_path, follow, hp, gpath, nullptr, no_links)) return Sys::fail(e);
-  return do_getattrlist(hp, gpath, alist, buf, size, options, -1, dir_only);
+  AttrLookup lookup;
+  if (int e = lookup.resolve(d::AT_FDCWD_, guest_path, options, hp, gpath)) return Sys::fail(e);
+  return do_getattrlist(hp, gpath, alist, buf, size, options, -1, &lookup);
 }
 
 Sys fsetattrlist_fd(int fd, uint64_t alist, uint64_t buf, size_t size, uint64_t options) {
