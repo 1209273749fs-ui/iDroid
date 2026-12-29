@@ -1437,7 +1437,7 @@
    - `cargo test -p metal2vulkan-runtime --lib lazy::tests`：9/9 通过（含新增的 `records_wait_time_by_miss_reason` 与 `parses_keep_nanos_and_honours_ten_second_limit`）。
    - `cargo check -p reims-vgpu --lib` 零警告通过；`cargo test -p reims-vgpu --features reims-vgpu-video/testkit --lib staged_copies` 通过。
    - `IDROID_GPU_SRC=/tmp/gpu-src bash scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（118 patches）与 `reims-vgpu`（69 patches）均 `matches`。
-   - 未改版本号，带 `[skip ci]` 推送，待复核确认后即可触发 **v94** 构建。
+   - **v94 已构建发布**：Codex 对 `82d37a8` 二次静态复核全部通过后，递增 `XRING_VERSION=v94`（提交 `bc37221`，CI Run `52522390760`），已自动发布直装 APK `iDroid-v94-bc372210.apk`（`xring-v94`）并附带给小鱼的一次性 A/B 合并测试交接档案（真机 `尚未验证`）。
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
