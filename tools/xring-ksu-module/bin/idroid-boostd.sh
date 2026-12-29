@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.3 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.4 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.4 changes:
+# - Android's WeChat, which starts itself again within 3 s of a stop, is force-stopped, and
+#   may start by itself again once iOS is left.
 # v1.3 changes:
 # - Stops the Android apps the user installed while iOS is in use (stop_android_apps): at once
 #   as iDroid starts, and after a minute in iOS when it is come back to.
@@ -21,6 +24,8 @@ THERMALLOG="/data/local/tmp/idroid-thermal.log"
 STATEFILE="/data/local/tmp/idroid-boost.state"
 WHITELIST="/data/adb/idroid-boost-whitelist.txt"
 KEEPLIST="/data/adb/idroid-keep.txt"  # packages never stopped, one a line, exact names
+FORCE_APPS="com.tencent.mm"  # those that start themselves again after a plain stop
+FORCED="/data/local/tmp/idroid-boost.forced"  # those force-stopped now, one a line
 STOP_AFTER_TICKS=30       # 30 ticks * 2s: a short look at iOS stops nothing
 TARGET_AVAIL_KB=8388608   # 8.0 GiB target MemAvailable
 LEAVE_DEBOUNCE=3          # 3 ticks * 2s = 6s grace period for Control Center / notifications
@@ -266,6 +271,14 @@ $ime" ;;
     case "$app" in
       com.termux.*) continue ;;
     esac
+    case " $FORCE_APPS " in
+      *" $app "*)
+        # Noted first, so that a daemon that dies here leaves it to the next one to undo.
+        grep -qxF "$app" "$FORCED" 2>/dev/null || printf '%s\n' "$app" >> "$FORCED"
+        am force-stop "$app" >/dev/null 2>&1 && stopped=$((stopped + 1)) && names="$names $app"
+        continue
+        ;;
+    esac
     am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1)) && names="$names $app"
   done
   log "已停止 ${stopped} 个安卓应用，可用内存 $(kb_to_gb "$before") GB -> $(kb_to_gb "$(mem_avail_kb)") GB"
@@ -276,6 +289,21 @@ $ime" ;;
     pidof "$app" >/dev/null 2>&1 && again="$again $app"
   done
   [ -n "$again" ] && log "停止后又被拉起:$again"
+}
+
+# Lets the force-stopped apps start by themselves again, as before iOS. Where Android has no
+# `pm unstop`, opening the app does it.
+allow_forced_apps() {
+  [ -s "$FORCED" ] || return
+  while IFS= read -r app; do
+    [ -n "$app" ] || continue
+    if pm unstop "$app" </dev/null >/dev/null 2>&1; then
+      log "已允许 $app 重新自启"
+    else
+      log "$app 要手动打开一次才会恢复后台"
+    fi
+  done < "$FORCED"
+  rm -f "$FORCED"
 }
 
 # Lightweight in-foreground thermal + power + top-CPU profiler (~2s delta over /proc/*/stat)
@@ -388,6 +416,7 @@ enter_boost() {
 }
 
 leave_boost() {
+  allow_forced_apps
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
     BOOSTED=0
@@ -408,7 +437,8 @@ settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1
 device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
-log "idroid-boostd v1.3 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+allow_forced_apps  # what a daemon that was killed left
+log "idroid-boostd v1.4 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
