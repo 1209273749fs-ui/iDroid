@@ -2266,6 +2266,24 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         }
     }
 
+    /**
+     * Left-edge equivalent of atRim(): snaps a real finger's first sample within RIM_MM of the
+     * left glass edge to screen.left when swiping inward horizontally, so iOS's
+     * UIScreenEdgePanGestureRecognizer recognizes real-finger back swipes.
+     */
+    private float atLeftRim(float px) {
+        if (mac || watch) return px;
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        float dpi = m.xdpi >= 100 && m.xdpi <= 1000 ? m.xdpi : m.densityDpi;
+        float band = RIM_MM / 25.4f * dpi;
+        synchronized (lock) {
+            boolean leftRim = nativeSizeLayout ? screen.left <= band
+                    : (zoomButton == null || screen.left <= band);
+            if (leftRim && px <= screen.left + band) return screen.left;
+            return px;
+        }
+    }
+
     /** Maps each sample directly into this finger's portrait panel coordinates. */
     private void send(long nanos, int finger, int phase, float px, float py) {
         float u, v;
@@ -3093,7 +3111,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     sendStylusSample(timeOf(e), PanelLink.STYLUS_DOWN, true, true, e, i, -1);
                 } else {
                     int f = slots.fingerOf(e.getPointerId(i), true);
-                    if (f >= 0) rim.begin(f, timeOf(e), e.getX(i), e.getY(i), atRim(e.getY(i)),
+                    if (f >= 0) rim.begin(f, timeOf(e), e.getX(i), e.getY(i),
+                            atLeftRim(e.getX(i)), atRim(e.getY(i)),
                             ViewConfiguration.get(getContext()).getScaledTouchSlop(), slots.alone(f));
                 }
                 break;

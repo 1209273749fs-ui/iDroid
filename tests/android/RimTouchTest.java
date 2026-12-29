@@ -127,6 +127,31 @@ public final class RimTouchTest extends RimTouch {
         expect("", true);
         up(2);
         expect("d2@80:100,40 ", false);
+
+        // Left-edge inward horizontal swipe snaps down to screen.left (0).
+        begin(0, 90, 55, 836, 0, 836, 24, true);
+        expect("", true);
+        if (move(0, 65, 836)) throw new AssertionError("within slop on left edge");
+        if (!move(0, 110, 840)) throw new AssertionError("past slop inward on left edge");
+        expect("d0@90:0,836 ", false);
+
+        // Left-edge vertical scroll stays at original x (does not hijack into back swipe).
+        begin(0, 91, 55, 836, 0, 836, 24, true);
+        if (!move(0, 60, 750)) throw new AssertionError("past slop vertically near left edge");
+        expect("d0@91:55,836 ", false);
+
+        // Left-edge tap lands at original x.
+        begin(0, 92, 55, 836, 0, 836, 24, true);
+        lift(0);
+        expect("d0@92:55,836 u0 ", false);
+
+        // Top-left corner: horizontal inward swipe snaps x, vertical downward swipe snaps y.
+        begin(0, 93, 45, 45, 0, 0, 24, true);
+        if (!move(0, 110, 50)) throw new AssertionError("corner horizontal swipe");
+        expect("d0@93:0,45 ", false);
+        begin(0, 94, 45, 45, 0, 0, 24, true);
+        if (!move(0, 50, 110)) throw new AssertionError("corner vertical swipe");
+        expect("d0@94:45,0 ", false);
     }
 
     public static void main(String[] args) {

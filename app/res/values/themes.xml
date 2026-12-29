@@ -3,6 +3,8 @@
     <!-- The panel: black, the whole screen. It still hosts dialogs (restart, network check),
          so give them the same theme the settings use instead of the old black theme's default. -->
     <style name="Panel" parent="@android:style/Theme.Black.NoTitleBar.Fullscreen">
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:alertDialogTheme">@style/Idroid.Dialog</item>
         <item name="android:dialogTheme">@style/Idroid.Dialog</item>
     </style>
