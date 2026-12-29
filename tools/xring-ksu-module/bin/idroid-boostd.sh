@@ -233,7 +233,7 @@ apps_to_keep() {
   settings get secure enabled_accessibility_services 2>/dev/null | tr ':' '\n' | sed 's#/.*##'
   settings get secure always_on_vpn_app 2>/dev/null
   # Root's and the shells this module and the tests are run from.
-  printf '%s\n' "$PKG" com.dsharnessmobile.shell me.weishu.kernelsu com.rifsxd.ksunext \
+  printf '%s\n' "$PKG" com.dsharnessmobile.shell io.github.ccch1mneyyy.dsh_app dev.dsh.widget me.weishu.kernelsu com.rifsxd.ksunext \
     com.termux moe.shizuku.privileged.api org.lsposed.manager
   [ -r "$KEEPLIST" ] && grep -v '^#' "$KEEPLIST"
   return 0
@@ -259,19 +259,23 @@ $ime" ;;
   esac
   before=$(mem_avail_kb)
   stopped=0
+  names=""
   for app in $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u); do
     printf '%s\n' "$installed" | grep -qxF "$app" || continue
     printf '%s\n' "$keep" | grep -qxF "$app" && continue
     case "$app" in
       com.termux.*) continue ;;
     esac
-    am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1))
+    am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1)) && names="$names $app"
   done
   log "已停止 ${stopped} 个安卓应用，可用内存 $(kb_to_gb "$before") GB -> $(kb_to_gb "$(mem_avail_kb)") GB"
-  if [ -n "$ime" ]; then
-    sleep 3
-    pidof "$ime" >/dev/null 2>&1 && log "输入法 $ime 仍在运行（被保留，或系统又拉起了它）"
-  fi
+  [ "$stopped" -gt 0 ] || return
+  sleep 3
+  again=""
+  for app in $names; do
+    pidof "$app" >/dev/null 2>&1 && again="$again $app"
+  done
+  [ -n "$again" ] && log "停止后又被拉起:$again"
 }
 
 # Lightweight in-foreground thermal + power + top-CPU profiler (~2s delta over /proc/*/stat)
@@ -395,7 +399,7 @@ leave_boost() {
 
 cleanup() {
   leave_boost
-  rm -f "$PIDFILE"
+  [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"
   exit 0
 }
 trap cleanup TERM INT EXIT

@@ -53,8 +53,14 @@ PIDFILE="/data/local/tmp/idroid-boostd.pid"
 if [ -f "$PIDFILE" ]; then
   OLD_PID=$(cat "$PIDFILE" 2>/dev/null)
   if [ -n "$OLD_PID" ] && [ -d "/proc/$OLD_PID" ]; then
+    # It restores the settings and removes its PID file as it ends, once its present step is over:
+    # started before that, the new one would lose its file and take the tuned values for Android's.
     kill "$OLD_PID" 2>/dev/null
-    sleep 1
+    n=0
+    while [ -d "/proc/$OLD_PID" ] && [ "$n" -lt 20 ]; do
+      sleep 1
+      n=$((n + 1))
+    done
   fi
   rm -f "$PIDFILE"
 fi
