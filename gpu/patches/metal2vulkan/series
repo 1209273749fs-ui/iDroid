@@ -108,3 +108,5 @@ Runtime-bound-in-process-render-compilation-per-devi.patch
 Refresh-shader-API-and-runtime-records-for-the-rebas.patch
 Runtime-allow-view-format-list-on-swapchain-drawable.patch
 Runtime-tighten-Private-pool-policy-on-low-RAM-Andro.patch
+Runtime-keep-Mesa-PanVK-on-a-single-Vulkan-queue-on-.patch
+Runtime-probe-coherent-Shared-DMA_BUF-pool-on-non-co.patch
