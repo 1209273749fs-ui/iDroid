@@ -34,7 +34,7 @@
 - **尝试内容**：打包 `idroid-xring-boost-v1.0.zip`（Commit `58c166a`）让用户直接在 KernelSU App 里刷入。
 - **失败表现**：`KernelSU_install_log_2026-12-25-00-19-34-0hp3df.log` 报错退出，模块无法安装。
 - **更正（2026-12-28）**：原先写的“临时 Root 环境不支持 ZIP”**不成立**。用户用别的工具做的几个模块包，在同一台手机上都能刷入和使用。
-- **现在的判断**：KernelSU 源码里，元模块（metamodule）处于“已停用”或“有改动待重启”时，会拒绝安装**任何**普通模块，这是当时的临时状态，不是包或 Root 的限制。原日志已不在手边，这一点是从旧记录里的“Metamodule 未启用”加源码推断的，**没有直接证实**。
+- **现在的判断**：KernelSU 源码里，元模块（metamodule）处于“已停用”或“有改动待重启”时，会拒绝安装**任何**普通模块，这是当时的临时状态，不是包或 Root 的限制。原日志已不在手边，这一点是从旧记录里的“Metamodule 未启用”加源码推断的，当时没有直接证实。**2026-12-29 已证实**：用户刷 v1.3 的安装日志写明“A metamodule with custom installer is active / Current state: Disabled”，对应 `metamodule.rs` 的 `check_install_safety`；与包的内容无关，任何普通模块此时都刷不进。它要求重新启用或卸载元模块再重启，而重启会丢临时 Root，所以改用 `tools/xring-ksu-module/start-without-install.sh` 直接启动，不改动任何模块。
 - **当时包里确实缺的**：没有申请 KernelSU 的免重启安装（`MODULE_HOT_INSTALL_REQUEST`）。v1.2 已补上。用 KernelSU 当前源码里的 `installer.sh` 在电脑上模拟安装通过，真机 `尚未验证`，也还没有打成新的 ZIP。
 - **结论**：**ZIP 禁令解除**，以后的专用模块可以做成 ZIP；Termux 部署保留作备用。再失败时先要安装日志，不要直接归因于环境。
 
