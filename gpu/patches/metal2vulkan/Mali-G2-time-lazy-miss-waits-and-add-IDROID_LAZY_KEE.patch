@@ -7,8 +7,9 @@ Subject: [PATCH] Mali-G2: time lazy miss waits and add IDROID_LAZY_KEEP_MS
 ---
  crates/metal2vulkan-runtime/src/lazy.rs    | 122 +++++++++++++++++++--
  crates/metal2vulkan-runtime/src/memory.rs  |  26 +++--
+ crates/metal2vulkan-runtime/src/reaper.rs  |   3 +
  crates/metal2vulkan-runtime/src/texture.rs |  38 ++++---
- 3 files changed, 156 insertions(+), 30 deletions(-)
+ 4 files changed, 159 insertions(+), 30 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/lazy.rs b/crates/metal2vulkan-runtime/src/lazy.rs
 index 1487b8e560b055ef79ff98bc329f9ca8794f6c27..cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f 100644
@@ -289,6 +290,20 @@ index d5ec70360f362306a526b6b23579dc286e9ea6c8..9bc2e8e28593351defe00686333053e7
          // The event that reaches the count wakes the thread; one counted before the store, which
          // read no count, is read here.
          if let Some(due) = wake.events {
+diff --git a/crates/metal2vulkan-runtime/src/reaper.rs b/crates/metal2vulkan-runtime/src/reaper.rs
+index 3b3b2d7ce5151bf500b5a0cfc3b474541c07502b..2bda4af8aad01382f6fcc2025db892930ae23f95 100644
+--- a/crates/metal2vulkan-runtime/src/reaper.rs
++++ b/crates/metal2vulkan-runtime/src/reaper.rs
+@@ -265,6 +265,9 @@ pub(crate) unsafe fn free_backing(core: &Core, backing: Backing) {
+                 // SAFETY: as above, for each one kept.
+                 unsafe { core.pool.give_back_loose(Loose::lazy(past)) };
+             }
++            // If the device was already quiet (maker thread asleep with an empty lazy pool),
++            // nudge it so it re-arms `lazy_quiet_at` (or clears immediately if past it).
++            core.pool.idled();
+         }
+         Backing::Import(memory, bytes) => {
+             // SAFETY: as above.
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
 index 3b31077a81a3c6df2c8f79c2df919f2095939be0..ebd19f13cb03440a760885815768451608c437fc 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs

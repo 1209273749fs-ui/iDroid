@@ -5,11 +5,11 @@ Subject: [PATCH] reims-vgpu: track rt-fills-cache-view max CPU duration and
  size
 
 ---
- .../src/graphics/decode/surface_cache.rs      | 115 ++++++++++++++++--
- 1 file changed, 102 insertions(+), 13 deletions(-)
+ .../src/graphics/decode/surface_cache.rs      | 168 +++++++++++++++---
+ 1 file changed, 147 insertions(+), 21 deletions(-)
 
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590cedc5aaf24 100644
+index 432be796ef8bab20916577eb6d6ac90d7bb4119d..1c002ccbe07854d6d85fa99a3bf3444eabff4bb3 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 @@ -15197,6 +15197,29 @@ impl<P: Platform> OwedReads<P> {
@@ -42,15 +42,17 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
  struct OwedRead<P: Platform> {
      from: ReadFrom,
      places: Vec<Place>,
-@@ -15204,6 +15227,7 @@ struct OwedRead<P: Platform> {
+@@ -15204,6 +15227,9 @@ struct OwedRead<P: Platform> {
      pieces: Vec<P::Buffer>,
      /// Where the caches' copies are staged, the clock that times the read ([`FILLS`]).
      timed: Option<Now>,
 +    shape: FillShape,
++    /// CPU time spent setting up/encoding this deferred fill before `OwedRead::drop`, in ns.
++    setup_ns: u64,
      made: Arc<Landing>,
  }
  
-@@ -15216,12 +15240,19 @@ enum ReadFrom {
+@@ -15216,12 +15242,20 @@ enum ReadFrom {
  
  impl<P: Platform> OwedRead<P> {
      /// The read `from` into `pieces` at `places` ([`pack`]), timed by `timed`.
@@ -68,19 +70,20 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
              pieces: pieces.iter().map(|piece| (**piece).clone_ref()).collect(),
              timed: timed.cloned(),
 +            shape,
++            setup_ns: 0,
              made: Landing::new(),
          }
      }
-@@ -15306,7 +15337,7 @@ impl<P: Platform> Drop for OwedRead<P> {
+@@ -15306,7 +15340,7 @@ impl<P: Platform> Drop for OwedRead<P> {
              }
          }
          if let (Some(now), Some(at)) = (&self.timed, at) {
 -            FILLS.took(now, at);
-+            FILLS.took_fill(now, at, self.shape);
++            FILLS.took_fill(now, at, self.shape, self.setup_ns);
          }
          self.made.land();
      }
-@@ -16068,6 +16099,13 @@ fn piece_made(first: bool, took: std::time::Duration, length: u64) {
+@@ -16068,6 +16102,13 @@ fn piece_made(first: bool, took: std::time::Duration, length: u64) {
      reims_vgpu_vulkan::answer::count_kind_by(longest, took.saturating_sub(was));
  }
  
@@ -94,10 +97,12 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
  impl StagedCodes {
      /// One copy of `bytes` bytes.
      fn copied(&self, bytes: u64) {
-@@ -16075,12 +16113,51 @@ impl StagedCodes {
+@@ -16075,11 +16116,68 @@ impl StagedCodes {
          reims_vgpu_vulkan::answer::count_kind_by(self.kib, bytes.div_ceil(1024));
      }
  
+-    /// The host's CPU's part of one, from `at` to `now`.
+-    fn took(&self, now: &Now, at: MonoTime) {
 +    /// One staged fill of `bytes` bytes, also updating `rt-fills-cache-view-max-kib`.
 +    fn copied_fill(&self, bytes: u64) {
 +        self.copied(bytes);
@@ -108,55 +113,90 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
 +        }
 +    }
 +
-     /// The host's CPU's part of one, from `at` to `now`.
-     fn took(&self, now: &Now, at: MonoTime) {
++    /// The host's CPU's part of one, from `at` to `now`, returning elapsed nanoseconds.
++    fn took_ns(&self, now: &Now, at: MonoTime) -> u64 {
          let took = now().saturating_duration_since(at).as_nanos();
          let took = u64::try_from(took).unwrap_or(u64::MAX);
          reims_vgpu_vulkan::answer::count_kind_by(self.cpu_ns, took);
-     }
++        took
++    }
 +
-+    /// The host's CPU's part of a staged fill, also updating `rt-fills-cache-view-cpu-max-ns` and
-+    /// logging the size/dimensions whenever a new longest fill is observed.
-+    fn took_fill(&self, now: &Now, at: MonoTime, shape: FillShape) {
-+        let took = now().saturating_duration_since(at).as_nanos();
-+        let took = u64::try_from(took).unwrap_or(u64::MAX);
-+        reims_vgpu_vulkan::answer::count_kind_by(self.cpu_ns, took);
-+        let was = FILL_CPU_MAX_NS.fetch_max(took, Ordering::Relaxed);
-+        if took > was {
-+            reims_vgpu_vulkan::answer::count_kind_by(FILL_CPU_MAX_NS_CODE, took - was);
++    /// The host's CPU's part of one, from `at` to `now`.
++    fn took(&self, now: &Now, at: MonoTime) {
++        let _ = self.took_ns(now, at);
++    }
++
++    /// The host's CPU's part of a staged fill, also updating `rt-fills-cache-view-cpu-max-ns` with
++    /// the complete single-fill CPU duration (`prior_ns + this_ns`) and logging size/dimensions on
++    /// a new record. `prior_ns` was already added to `self.cpu_ns` during deferred setup, so only
++    /// `this_ns` is added to `self.cpu_ns`.
++    fn took_fill(&self, now: &Now, at: MonoTime, shape: FillShape, prior_ns: u64) {
++        let this_ns = self.took_ns(now, at);
++        let total = prior_ns.saturating_add(this_ns);
++        let was = FILL_CPU_MAX_NS.fetch_max(total, Ordering::Relaxed);
++        if total > was {
++            reims_vgpu_vulkan::answer::count_kind_by(FILL_CPU_MAX_NS_CODE, total - was);
 +            let kib = shape.bytes.div_ceil(1024);
++            let split = if prior_ns > 0 {
++                format!(
++                    " (setup {:.2} + copy {:.2})",
++                    prior_ns as f64 / 1e6,
++                    this_ns as f64 / 1e6
++                )
++            } else {
++                String::new()
++            };
 +            match shape.plane0 {
 +                Some((row_bytes, rows)) => eprintln!(
-+                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms, {} KiB (planes {}, row_bytes={} rows={})",
-+                    took as f64 / 1e6,
++                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms{}, {} KiB (planes {}, row_bytes={} rows={})",
++                    total as f64 / 1e6,
++                    split,
 +                    kib,
 +                    shape.planes,
 +                    row_bytes,
 +                    rows
 +                ),
 +                None => eprintln!(
-+                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms, {} KiB (planes {}, layout unknown)",
-+                    took as f64 / 1e6,
++                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms{}, {} KiB (planes {}, layout unknown)",
++                    total as f64 / 1e6,
++                    split,
 +                    kib,
 +                    shape.planes
 +                ),
 +            }
 +        }
-+    }
+     }
  }
  
- /// Encodes on `cb` a copy of `cache`'s bytes `way`, between the cache and its pages, of the block
-@@ -16310,7 +16387,8 @@ fn copy_on<P: Platform>(
+@@ -16306,20 +16404,23 @@ fn copy_on<P: Platform>(
+             && let Some(packed) = &packed
+             && let Some(pieces) = pieces.take()
+         {
+-            match (way, read_out.take()) {
++            let deferred_out = match (way, read_out.take()) {
                  // The caller makes the read with the caches' lock let go of, before the commit.
                  (Way::In, Some(out)) => {
                      let from = ReadFrom::Pages(Arc::clone(copied));
 -                    *out = Some(OwedRead::new(from, &packed.places, &pieces, timed));
 +                    let shape = FillShape::from_cache(cache, cache.length);
 +                    *out = Some(OwedRead::new(from, &packed.places, &pieces, timed, shape));
++                    Some(out)
                  }
                  (Way::In, None) => {
                      let spans = addresses::<P>(&packed.places, &pieces);
-@@ -16390,17 +16468,16 @@ fn copy_on<P: Platform>(
+                     // SAFETY: each place's bytes of its new piece's Shared bytes, which no GPU
+                     // work uses yet; the pages are named, so wired.
+                     unsafe { copied.copy(&spans, false) };
++                    None
+                 }
+-                (Way::Out, _) => {}
+-            }
++                (Way::Out, _) => None,
++            };
+             // A straight fill's shapes take their bytes from the pieces, the buffer none.
+             let into_shapes = straight.filter(|_| way == Way::In);
+             if let Some(pick) = into_shapes {
+@@ -16390,17 +16491,25 @@ fn copy_on<P: Platform>(
              moved = true;
              cache.staged = true;
              if let (Some(now), Some(at)) = (timed, at) {
@@ -171,7 +211,16 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
 -                        FILLS.copied(cache.length);
 -                        &FILLS
 +                        FILLS.copied_fill(cache.length);
-+                        FILLS.took_fill(now, at, FillShape::from_cache(cache, cache.length));
++                        if let Some(owed) = deferred_out.and_then(|out| out.as_mut()) {
++                            owed.setup_ns = FILLS.took_ns(now, at);
++                        } else {
++                            FILLS.took_fill(
++                                now,
++                                at,
++                                FillShape::from_cache(cache, cache.length),
++                                0,
++                            );
++                        }
                      }
 -                };
 -                codes.took(now, at);
@@ -179,7 +228,7 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
              }
              let timed = timed.cloned();
              staged = Some(Staging {
-@@ -16418,11 +16495,17 @@ fn copy_on<P: Platform>(
+@@ -16418,15 +16527,22 @@ fn copy_on<P: Platform>(
              && let Some(packed) = &packed
              && let Some(pieces) = pieces.take()
          {
@@ -189,27 +238,39 @@ index 432be796ef8bab20916577eb6d6ac90d7bb4119d..0afd569c646f07e6c2425d9e93e590ce
 +                .map(|place| place.bytes.end - place.bytes.start)
 +                .sum();
              // The caller makes the read with the caches' lock let go of, before the commit.
-             let deferred = match read_out.take() {
+-            let deferred = match read_out.take() {
++            let deferred_out = match read_out.take() {
                  Some(out) => {
                      let from = ReadFrom::Carried(Arc::clone(carried));
 -                    *out = Some(OwedRead::new(from, &packed.places, &pieces, timed));
+-                    true
 +                    let shape = FillShape::from_cache(cache, carried_bytes);
 +                    *out = Some(OwedRead::new(from, &packed.places, &pieces, timed, shape));
-                     true
++                    Some(out)
                  }
-                 None => false,
-@@ -16459,8 +16542,8 @@ fn copy_on<P: Platform>(
+-                None => false,
++                None => None,
+             };
++            let deferred = deferred_out.is_some();
+             let mut from = 0u64;
+             for place in &packed.places {
+                 let (run, host, _) = carried.runs[place.of];
+@@ -16459,8 +16575,12 @@ fn copy_on<P: Platform>(
              moved = true;
              cache.staged = true;
              if let (Some(now), Some(at)) = (timed, at) {
 -                FILLS.copied(from);
 -                FILLS.took(now, at);
 +                FILLS.copied_fill(from);
-+                FILLS.took_fill(now, at, FillShape::from_cache(cache, from));
++                if let Some(owed) = deferred_out.and_then(|out| out.as_mut()) {
++                    owed.setup_ns = FILLS.took_ns(now, at);
++                } else {
++                    FILLS.took_fill(now, at, FillShape::from_cache(cache, from), 0);
++                }
              }
              staged = Some(Staging {
                  pieces,
-@@ -25119,7 +25202,13 @@ pub(super) mod tests {
+@@ -25119,7 +25239,13 @@ pub(super) mod tests {
                  of: 0,
              }];
              let from = ReadFrom::Pages(Arc::new(from));

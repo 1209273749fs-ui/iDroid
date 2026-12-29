@@ -1430,11 +1430,14 @@
 3. **`rt-fills-cache-view` 最长耗时与尺寸**（[`reims-vgpu-track-rt-fills-cache-view-max-CPU-duratio.patch`](gpu/patches/reims-vgpu/reims-vgpu-track-rt-fills-cache-view-max-CPU-duratio.patch)）：
    - `surface_cache.rs` 新增单调峰值计数 `rt-fills-cache-view-cpu-max-ns`（最长单次填充 CPU 耗时）与 `rt-fills-cache-view-max-kib`（最大单次填充 KiB），覆盖同步填充与 `OwedRead::drop` 延迟填充两路。
    - 每次刷新最长单次填充记录时，额外输出一行 `reims-vgpu: rt-fills-cache-view new max: X.XX ms, Y KiB (planes N, row_bytes=... rows=...)`（或 `layout unknown`），可直接定位打开应用时的最大单次拷贝尺寸。
-4. **本地验证**：
+4. **Codex 静态复核修订（两处已一并修完）**：
+   - **修复安静休眠后归还 `lazy` 的漏唤醒边界**（`reaper.rs:264`）：沿 `reaper.rs → lazy.rs → memory.rs` 核查确认漏洞存在——若 maker 线程在 `quiet == true && core.lazy.is_empty()` 时进入无限 `pool.wait()`，随后异步 reaper 归还新块且未触发淘汰（`keep()` 返回空），不会调 `give_back_loose()` 也不会唤醒 maker 线程。现已在 `reaper.rs` `core.lazy.keep(...)` 之后调用与 `Recorders::give_back` 同源的 `core.pool.idled()`（设备活跃时仅 1 次 `SeqCst` load 零开销；设备已 `quiet` 时立即 `nudge()` 唤醒 maker 线程重挂 `lazy_quiet_at` 或立即清空）。
+   - **统一延迟填充的单次最长耗时口径**（`surface_cache.rs`）：延迟填充（`OwedRead`）原逻辑在编排段与 `OwedRead::drop` 拷贝段分别比较 `FILL_CPU_MAX_NS`，会低估单次完整填充耗时。现改为编排段仅累计 `cpu-ns` 并将耗时存入 `OwedRead.setup_ns`，在 `OwedRead::drop` 拷贝完成后按 `setup_ns + copy_ns` 更新 `rt-fills-cache-view-cpu-max-ns`（`cpu-ns` 总和不重复记），日志同步标出 `(setup X.XX + copy Y.YY)`。
+5. **本地验证**：
    - `cargo test -p metal2vulkan-runtime --lib lazy::tests`：9/9 通过（含新增的 `records_wait_time_by_miss_reason` 与 `parses_keep_nanos_and_honours_ten_second_limit`）。
    - `cargo check -p reims-vgpu --lib` 零警告通过；`cargo test -p reims-vgpu --features reims-vgpu-video/testkit --lib staged_copies` 通过。
    - `IDROID_GPU_SRC=/tmp/gpu-src bash scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（118 patches）与 `reims-vgpu`（69 patches）均 `matches`。
-   - 未改版本号，带 `[skip ci]` 推送，待 Astra 复核通过后再触发 **v94** 构建。
+   - 未改版本号，带 `[skip ci]` 推送，待复核确认后即可触发 **v94** 构建。
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
