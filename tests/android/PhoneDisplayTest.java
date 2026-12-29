@@ -132,7 +132,12 @@ public final class PhoneDisplayTest {
         if (!razrAutoOff.spec().equals("1170x2532@3")
                 || razrAutoOff.autoFit() != PhoneDisplay.AutoFit.FALLBACK)
             throw new AssertionError("Razr Auto off " + razrAutoOff.spec());
-        // Auto width + Auto quality: 3x normally (360 pt on 1080p), 2x under Battery Saver (390 pt).
+        // Defaults are Auto for both interface size and rendering quality.
+        if (PhoneDisplay.DEFAULT_WIDTH != PhoneDisplay.AUTO
+                || PhoneDisplay.DEFAULT_SCALE != PhoneDisplay.AUTO)
+            throw new AssertionError("defaults must be AUTO");
+        // Auto width + Auto quality: 3x normally (360 pt native 1:1 on 1080p, 390 pt on QHD),
+        // 2x on mid/low-tier or Battery Saver (390 pt on 1080p, 360 pt native 1:1 on 720p).
         PhoneDisplay autoBothNormal = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, false, 1080, 2340);
         if (autoBothNormal.quality != PhoneDisplay.AUTO || !autoBothNormal.spec().equals("1080x2340@3")
                 || autoBothNormal.autoFit() != PhoneDisplay.AutoFit.NATIVE)
@@ -141,6 +146,18 @@ public final class PhoneDisplayTest {
         if (autoBothSaver.quality != PhoneDisplay.AUTO || !autoBothSaver.spec().equals("780x1692@2")
                 || autoBothSaver.autoFit() != PhoneDisplay.AutoFit.FITS)
             throw new AssertionError(autoBothSaver.spec());
+        PhoneDisplay autoBothXaga = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, true, 1080, 2460);
+        if (!autoBothXaga.spec().equals("780x1776@2")
+                || autoBothXaga.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError(autoBothXaga.spec());
+        PhoneDisplay autoBoth720p = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, true, 720, 1600);
+        if (!autoBoth720p.spec().equals("720x1600@2")
+                || autoBoth720p.autoFit() != PhoneDisplay.AutoFit.NATIVE)
+            throw new AssertionError(autoBoth720p.spec());
+        PhoneDisplay autoBothQhd = new PhoneDisplay(PhoneDisplay.AUTO, PhoneDisplay.AUTO, false, 1440, 3120);
+        if (!autoBothQhd.spec().equals("1170x2538@3")
+                || autoBothQhd.autoFit() != PhoneDisplay.AutoFit.FITS)
+            throw new AssertionError(autoBothQhd.spec());
         // Stock aspect-ratio fallback below 844/390 (e.g. 1080x2280): uses 390 pt neutral FALLBACK, not MIN_WIDTH.
         PhoneDisplay shortAspectAuto = new PhoneDisplay(PhoneDisplay.AUTO, 3, false, 1080, 2280);
         if (shortAspectAuto.points != 390 || !shortAspectAuto.standard()

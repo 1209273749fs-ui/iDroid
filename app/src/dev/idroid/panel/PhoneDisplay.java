@@ -7,6 +7,7 @@ final class PhoneDisplay {
     static final String PIXEL_PERFECT = "pixel-perfect", IMMERSIVE = "immersive";
     static final float TALL_MAX = 5f / 2;
     static final int AUTO = -1, IPHONE_14 = -2;
+    static final int DEFAULT_WIDTH = AUTO, DEFAULT_SCALE = AUTO;
     // 360 pt at 3x is 1080 pixels wide: on the many 1080 x 2340 (19.5:9) phones, such as the
     // Galaxy A56, the tall-screen height below makes it exactly the panel's resolution, so iOS
     // draws no more pixels than the screen has. kernel/identity.cpp accepts the same widths.
@@ -19,19 +20,19 @@ final class PhoneDisplay {
         this(requested, quality, false);
     }
 
-    PhoneDisplay(int requested, int quality, boolean saving) {
-        this(requested, quality, saving, 0, 0);
+    PhoneDisplay(int requested, int quality, boolean prefer2x) {
+        this(requested, quality, prefer2x, 0, 0);
     }
 
-    PhoneDisplay(int requested, int quality, boolean saving, int shortSide, int longSide) {
-        this(requested, quality, saving, shortSide, longSide, 0);
+    PhoneDisplay(int requested, int quality, boolean prefer2x, int shortSide, int longSide) {
+        this(requested, quality, prefer2x, shortSide, longSide, 0);
     }
 
-    PhoneDisplay(int requested, int quality, boolean saving, int shortSide, int longSide, int navigation) {
-        this(requested, quality, saving, shortSide, longSide, navigation, false);
+    PhoneDisplay(int requested, int quality, boolean prefer2x, int shortSide, int longSide, int navigation) {
+        this(requested, quality, prefer2x, shortSide, longSide, navigation, false);
     }
 
-    PhoneDisplay(int requested, int quality, boolean saving, int shortSide, int longSide,
+    PhoneDisplay(int requested, int quality, boolean prefer2x, int shortSide, int longSide,
                  int navigation, boolean fillTall) {
         this.shortSide = shortSide;
         this.longSide = longSide;
@@ -43,7 +44,7 @@ final class PhoneDisplay {
         usableHeight = navigationRoom(shortSide, longSide, navigation, fillTall)
                 ? longSide - navigation : longSide;
         this.quality = quality == AUTO || quality == 2 ? quality : 3;
-        scale = this.quality == AUTO ? (saving ? 2 : 3) : this.quality;
+        scale = this.quality == AUTO ? (prefer2x ? 2 : 3) : this.quality;
         if (requested == IPHONE_14) {
             // Some apps estimate keyboard height from a table of known screen sizes.
             // A 390 pt width alone can still be taller than the iPhone 14 (#3834).
