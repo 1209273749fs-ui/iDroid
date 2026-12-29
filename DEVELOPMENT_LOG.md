@@ -1415,6 +1415,27 @@
 - 包：`idroid-xring-boost-v1.4.zip`，SHA-256 `90d4e888f414c723a089b998c667a62bd01f09f27dc386d6e3988692fee870d9`；免刷入仍用 `start-without-install.sh`。v1.3 的包已撤下。
 - **不要指望它解决卡顿**。它的意义只是腾一点内存；真正大的一项是系统界面近 1 GB，要等关美化模块时对照。
 
+### 5.92 v94 轨道 B 预备提交（基于 `c25733e7`，含 `82e25e6` 原样，未构建，待 Astra 复核）
+
+按 5.91 第三节在 `82e25e6` 基础上补齐三项（不碰 `RUNTIME_VERSION`，热着色器缓存不受影响；384 MiB / 256 块上限与两条内存不足立即清空路径不变）：
+
+1. **每类没命中等待毫秒**（[`Mali-G2-time-lazy-miss-waits-and-add-IDROID_LAZY_KEE.patch`](gpu/patches/metal2vulkan/Mali-G2-time-lazy-miss-waits-and-add-IDROID_LAZY_KEE.patch)）：
+   - `lazy.rs` 新增 `Miss::{Empty, Kind, Size}`、`Spares::take_counted()` 与 `Spares::record_miss_wait()`。
+   - `texture.rs` 仅在 `shared == true` 且 `take_counted` 未命中时，于 `memory::allocate_spilling(...)` 前后取 `host_time()`，按没命中类别累加等待纳秒（不另增日志行，直接在原有 `m2v-lazy cumulative` 行追加 `empty-ms=.. type-ms=.. size-ms=.. keep-ms=..`）。
+2. **运行时开关 `IDROID_LAZY_KEEP_MS` + `lazy_quiet_at` 唤醒**（同上补丁）：
+   - `lazy::keep_nanos()` 通过 `OnceLock` 读取环境变量 `IDROID_LAZY_KEEP_MS`（毫秒；未设/非法/0 时默认 `3000 ms` = 3 秒；设为 `10000` 时为 10 秒）。
+   - `lazy.rs` 的 `keep()` 淘汰超龄阈值与 `memory.rs` 的 `lazy_quiet_at` 同步使用 `crate::lazy::keep_nanos()`；常规缓冲/staging 池继续沿用 `QUIET_NANOS = 3s`。
+   - `memory.rs` maker 线程休眠定时处补上 `lazy_quiet_at.filter(|_| !lazy_quiet && !core.lazy.is_empty())` 唤醒（`Spares::is_empty()` 去掉 `#[cfg(test)]` 限制），确保 3 秒常规池休眠后第 10 秒仍会准时醒来清空 `lazy` 并彻底休眠。
+   - 两条内存不足路径（maker 线程 `asked > state.free_answered` 与同步 OOM `free_idle_inline()`）仍立即执行 `Clear::Short`，优先级高于安静超时。
+3. **`rt-fills-cache-view` 最长耗时与尺寸**（[`reims-vgpu-track-rt-fills-cache-view-max-CPU-duratio.patch`](gpu/patches/reims-vgpu/reims-vgpu-track-rt-fills-cache-view-max-CPU-duratio.patch)）：
+   - `surface_cache.rs` 新增单调峰值计数 `rt-fills-cache-view-cpu-max-ns`（最长单次填充 CPU 耗时）与 `rt-fills-cache-view-max-kib`（最大单次填充 KiB），覆盖同步填充与 `OwedRead::drop` 延迟填充两路。
+   - 每次刷新最长单次填充记录时，额外输出一行 `reims-vgpu: rt-fills-cache-view new max: X.XX ms, Y KiB (planes N, row_bytes=... rows=...)`（或 `layout unknown`），可直接定位打开应用时的最大单次拷贝尺寸。
+4. **本地验证**：
+   - `cargo test -p metal2vulkan-runtime --lib lazy::tests`：9/9 通过（含新增的 `records_wait_time_by_miss_reason` 与 `parses_keep_nanos_and_honours_ten_second_limit`）。
+   - `cargo check -p reims-vgpu --lib` 零警告通过；`cargo test -p reims-vgpu --features reims-vgpu-video/testkit --lib staged_copies` 通过。
+   - `IDROID_GPU_SRC=/tmp/gpu-src bash scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（118 patches）与 `reims-vgpu`（69 patches）均 `matches`。
+   - 未改版本号，带 `[skip ci]` 推送，待 Astra 复核通过后再触发 **v94** 构建。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
