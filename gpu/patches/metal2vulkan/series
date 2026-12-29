@@ -114,3 +114,4 @@ Runtime-name-the-largest-shadow-copies-and-the-most-.patch
 Runtime-give-a-gone-transient-attachment-s-memory-to.patch
 Runtime-keep-every-gone-image-s-memory-where-no-text.patch
 Mali-G2-tighten-idle-GPU-pool-reclamation-128-MiB-lo.patch
+Runtime-count-image-spare-misses-and-quiet-cold-star.patch
