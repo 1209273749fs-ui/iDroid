@@ -1691,6 +1691,10 @@ Sys rename_files(const char* from, const char* to, unsigned flags) {
 
 namespace {
 
+// A file with one of these flags has nothing else of it changed: UF_IMMUTABLE, UF_APPEND,
+// SF_IMMUTABLE, SF_APPEND.
+constexpr uint32_t kNoChange = 0x2u | 0x4u | 0x20000u | 0x40000u;
+
 // setattrlist, fsetattrlist and setattrlistat, in the order of XNU's setattrlist_internal:
 // the file is found first, then the list is validated and the buffer unpacked, the caller
 // is authorized for all of it (vnode_authattr's rules), and only then is anything changed.
@@ -1858,10 +1862,9 @@ Sys do_setattrlist(int held, uint64_t alist, uint64_t buf, uint64_t size, uint64
     new_mode = st.st_mode & 07777u & ~static_cast<uint32_t>(S_ISUID | S_ISGID);
     has_mode = true;
   }
-  // A file that is immutable or append-only (UF_IMMUTABLE, UF_APPEND, SF_IMMUTABLE,
-  // SF_APPEND) has nothing else changed, the superuser's or not, except by the call that
-  // changes one of those flags. The host knows nothing of them: they are checked here.
-  constexpr uint32_t kNoChange = 0x2u | 0x4u | 0x20000u | 0x40000u;
+  // A file that is immutable or append-only (kNoChange) has nothing else changed, the
+  // superuser's or not, except by the call that changes one of those flags. The host knows
+  // nothing of them: they are checked here.
   if ((old_flags & kNoChange) && !(has_flags && ((new_flags ^ old_flags) & kNoChange)) &&
       (has_times || has_mode || has_uid || has_gid || has_flags || has_acl))
     return Sys::fail(d::EPERM_);
@@ -2911,16 +2914,25 @@ int32_t volume_dev(int fd) {
   return volume_dev(host_path);
 }
 
-// fchmod_extended(fd, uid, gid, mode, xsecurity): the owner and the mode of a descriptor in
-// one call, as chmod_extended() does for a path. An id or a mode of -1 leaves it alone, and
-// ACLs are not kept. 0 or a Darwin errno.
-int fchmod_extended(int fd, uint32_t uid, uint32_t gid, int32_t mode) {
+// fchmod_extended(fd, uid, gid, mode, xsecurity): the owner, the mode and the ACL of a
+// descriptor in one call, as chmod_extended() does for a path. An id of -1 or of kAuthIdNone
+// (libSystem's "no id"), or a mode of -1, leaves it alone, and so does an `acl` of null (a
+// length of 0 removes the ACL). The ACL is the owner's and root's to change, and not while the
+// file may not change. The file is read, authorized and changed as in do_setattrlist: through
+// the name of `held`, which no other thread may close. 0 or a Darwin errno.
+int fchmod_extended(int held, uint32_t uid, uint32_t gid, int32_t mode, const void* acl, size_t acl_len) {
+  if (uid == proc::kAuthIdNone) uid = 0xffffffffu;
+  if (gid == proc::kAuthIdNone) gid = 0xffffffffu;
   struct stat st;
-  if (fstat(fd, &st) != 0) return d::err(errno);
+  if (fstat(held, &st) != 0) return d::err(errno);
   // Nothing asked for: no attribute is set and none is authorized, so this succeeds for
   // anyone with the descriptor.
-  if (uid == 0xffffffffu && gid == 0xffffffffu && mode == -1) return 0;
-  d::apply_guest_mode(st, nullptr, fd);
+  if (uid == 0xffffffffu && gid == 0xffffffffu && mode == -1 && !acl) return 0;
+  if (d::is_read_only_fd(held)) return d::EROFS_;
+  char file[32];
+  path::format_proc_self_fd(file, sizeof file, held);
+  AttrHold attr_hold(st);
+  d::apply_guest_mode(st, file, -1);
   const proc::Cred& cr = proc::cred();
   // As fchown()'s and setattrlist's: the owner is the superuser's to move, and the group is
   // the owner's to move, to one of its own.
@@ -2928,12 +2940,45 @@ int fchmod_extended(int fd, uint32_t uid, uint32_t gid, int32_t mode) {
   if (gid != 0xffffffffu && gid != st.st_gid && cr.euid != 0 &&
       (st.st_uid != cr.euid || gid != cr.egid))
     return d::EPERM_;
-  int r = 0;
-  if (uid != 0xffffffffu || gid != 0xffffffffu)
-    r = d::set_owner(nullptr, fd, uid == 0xffffffffu ? st.st_uid : uid,
+  if (acl && ((cr.euid != 0 && st.st_uid != cr.euid) || (d::get_guest_flags(file, -1) & kNoChange)))
+    return d::EPERM_;
+  int r = acl ? d::set_guest_acl(file, -1, true, acl, acl_len) : 0;
+  if (!r && (uid != 0xffffffffu || gid != 0xffffffffu))
+    r = d::set_owner(file, -1, uid == 0xffffffffu ? st.st_uid : uid,
                      gid == 0xffffffffu ? st.st_gid : gid);
-  if (!r && mode != -1) r = d::set_guest_mode(nullptr, fd, static_cast<uint32_t>(mode));
+  if (!r && mode != -1) r = d::set_guest_mode(file, -1, static_cast<uint32_t>(mode));
   return r;
+}
+
+// [f]chmod_extended(path or fd, uid, gid, mode, xsecurity): by path the ids are ignored. A
+// function of its own for the ACL on its stack.
+__attribute__((noinline)) static int chmod_extended_call(bool by_fd, const uint64_t* a) {
+  constexpr uint64_t kRemoveAcl = 1;  // _FILESEC_REMOVE_ACL
+  uint8_t acl[d::kAclMaxSize];
+  size_t acl_len = 0;
+  int e;
+  if (a[4] != kRemoveAcl && (e = copy_in_filesec(a[4], acl, sizeof acl, &acl_len))) return e;
+  const uint8_t* const new_acl = a[4] ? acl : nullptr;
+  // The file itself, held from here to the last change (fchmod_extended).
+  int held;
+  if (by_fd) {
+    held = hold_file(static_cast<int>(a[0]));
+    if (held < 0) return d::EBADF_;
+  } else {
+    char gpath[kDarwinPathMax], hp[path::kMax];
+    if ((e = copy_in_path(a[0], gpath)) || (e = at_path(d::AT_FDCWD_, gpath, true, hp))) return e;
+    if (sandbox::host_path_denied(hp, true)) return d::EPERM_;
+    if (d::is_read_only_host_path(hp)) return d::EROFS_;
+    held = open(hp, O_PATH | O_CLOEXEC | (path::names_directory(gpath) ? O_DIRECTORY : 0));
+    if (held < 0) return d::err(errno);
+  }
+  e = sandbox::fd_denied(held, true)
+          ? d::EPERM_
+          : fchmod_extended(held, by_fd ? static_cast<uint32_t>(a[1]) : proc::kAuthIdNone,
+                            by_fd ? static_cast<uint32_t>(a[2]) : proc::kAuthIdNone,
+                            static_cast<int32_t>(a[3]), new_acl, acl_len);
+  close(held);
+  return e;
 }
 
 namespace {
@@ -3249,14 +3294,8 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       }
       return true;
     }
-    case B_chmod_extended: {
-      // (path, uid, gid, mode, xsecurity): -1 leaves an id or the mode alone; ACLs are
-      // not kept.
-      if ((e = at(d::AT_FDCWD_, a[0], true, hp))) { *out = Sys::fail(e); return true; }
-      if (sandbox::host_path_denied(hp, true)) { *out = Sys::fail(d::EPERM_); return true; }
-      if (d::is_read_only_host_path(hp)) { *out = Sys::fail(d::EROFS_); return true; }
-      int r = 0;
-      if (static_cast<int32_t>(a[3]) != -1) r = d::set_guest_mode(hp, -1, static_cast<uint32_t>(a[3]));
+    case B_chmod_extended: case B_fchmod_extended: {
+      const int r = chmod_extended_call(n == B_fchmod_extended, a);
       *out = r ? Sys::fail(r) : Sys::ok();
       return true;
     }
@@ -3284,14 +3323,6 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
     case B_fchmod: {
       if (sandbox::fd_denied(static_cast<int>(a[0]), true)) { *out = Sys::fail(d::EPERM_); return true; }
       int r = d::set_guest_mode(nullptr, static_cast<int>(a[0]), static_cast<uint32_t>(a[1]));
-      *out = r ? Sys::fail(r) : Sys::ok();
-      return true;
-    }
-    case B_fchmod_extended: {
-      // (fd, uid, gid, mode, xsecurity): chmod_extended() on a descriptor.
-      if (sandbox::fd_denied(static_cast<int>(a[0]), true)) { *out = Sys::fail(d::EPERM_); return true; }
-      int r = fchmod_extended(static_cast<int>(a[0]), static_cast<uint32_t>(a[1]),
-                              static_cast<uint32_t>(a[2]), static_cast<int32_t>(a[3]));
       *out = r ? Sys::fail(r) : Sys::ok();
       return true;
     }
