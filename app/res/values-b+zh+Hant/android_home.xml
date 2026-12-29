@@ -2,6 +2,7 @@
 <resources>
     <string name="android_home_title">將 iOS 設為手機桌面</string>
     <string name="android_home_off">上次使用的是 iOS 時，按安卓的主畫面鍵會回到 iOS。會在 iOS 中放一個「返回安卓」圖示。手機重新啟動後先進入原本的桌面。需要 Shizuku 或 Root，否則每次返回安卓後都要重新選擇 iDroid。</string>
+    <string name="android_home_own">在 iOS 中放一個「返回安卓」圖示，點一下直接回到手機桌面。預設桌面保持為系統內建的，否則系統會將全螢幕手勢換成導覽鍵。再次進入 iOS 時開啟 iDroid。</string>
     <string name="android_home_pick">尚未生效：點這裡，將預設桌面選為 iDroid</string>
     <string name="android_home_on">已生效。在 iOS 中點「返回安卓」圖示，或用安卓的回桌面手勢，即可回到原本的桌面</string>
     <string name="android_home_pending">正在 iOS 中安裝「返回安卓」圖示</string>

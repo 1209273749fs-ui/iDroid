@@ -15,6 +15,16 @@ final class AndroidHomeState {
     private AndroidHomeState() {}
 
     /**
+     * Whether the phone's own Home app `own` (its package) stays the default one while iOS is in
+     * use. HyperOS's has to: with another the system puts away gesture navigation (**measured**,
+     * navigation_mode 2 to 0 within 9 ms of the role's move) and the Home app ends itself, so each
+     * way back to it was a move of the role, two seconds long, that the buttons could outlast.
+     */
+    static boolean staysDefault(String own) {
+        return "com.miui.home".equals(own);
+    }
+
+    /**
      * Whether Home goes to iOS. `usedBoot`: the boot iOS was last entered in, -1 where the
      * phone's own Home Screen was used since; `sincePaused`: how long ago the panel in front
      * was paused, -1 where it was not in front; `tries`: its starts by Home since it last stayed.

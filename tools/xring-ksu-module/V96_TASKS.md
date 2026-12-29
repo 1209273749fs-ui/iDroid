@@ -9,6 +9,10 @@
 4. 再依次打开 6 个用户平时常用的应用，各停 4 秒、回桌面，同样记时间，另存 `timestamps_more.txt`。只记第几个，不要记应用名，不要读应用内容。
 5. 静置 15 秒，停掉自己启动的采样进程，导出 `gpu-host.log`、`ikernel.log`。再用 root 运行 `logcat -b all -d -T "<起点时间>" | grep -E "lowmemorykiller|lmkd|am_kill|am_low_memory" > kills.txt`，只留时间、进程名和原因。
 6. 看照片、App Store、小组件、相机预览有没有花屏、错位、残影或闪退；看安卓侧有没有应用因内存不足被杀。
-7. 发回 `gpu-host.log`、`ikernel.log`、`gpumem.tsv`、`kills.txt`、两份时间戳和第 6 步结论（不要带照片的截图）。
+7. “返回安卓”图标（第一次进 iOS 会自动更新图标，等 1 分钟再测）：
+   - 先看 `settings get secure navigation_mode`；若是 0，请用户在小米设置里改回全面屏手势一次。不要用命令改默认桌面或导航方式。
+   - 连点 5 次（每次从 iDroid 重新进入）。每次记：是否闪白、是否先回 iOS 桌面、约多久到小米桌面、返回后 `navigation_mode`。
+   - 确认重新进 iOS 时停在 iOS 桌面，不是空白页；再试 iOS 底边上滑回桌面是否正常。
+8. 发回 `gpu-host.log`、`ikernel.log`、`gpumem.tsv`、`kills.txt`、两份时间戳和第 6 步结论（不要带照片的截图）。
 
 出问题（花屏、闪退、`MemAvailable` 低于 1 GB）：先导出日志，再覆盖装回 v95。

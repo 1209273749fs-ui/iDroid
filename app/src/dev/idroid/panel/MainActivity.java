@@ -531,6 +531,7 @@ public class MainActivity extends Activity {
                 int boot = Kernel.generation();
                 runOnUiThread(() -> {
                     bluetooth.reconcile();
+                    if (iphonePanel() && AndroidHome.iconDue(this)) Installer.installHome(this, device);
                     if (device == Device.PHONE) {
                         watchReadyBoot = boot;
                         floatWatchIfReady();
@@ -961,14 +962,11 @@ public class MainActivity extends Activity {
     }
 
     /**
-     * iOS's icon for it (guest/home). Its app is an empty page that asks iOS to put it away, which
-     * iOS did not do on the Duo, and the page was what iOS showed from then on: go Home first.
+     * iOS's icon for it (guest/home), whose app asks as it starts and ends itself right after, so
+     * that iOS is on its Home Screen again by the next time: nothing to wait for here.
      */
     private void leaveByIcon() {
-        if (!resumed || isFinishing()) return;
-        // Over before Android's Home Screen covers iOS, which then draws little or nothing.
-        panel.home();
-        panel.postDelayed(this::leaveToAndroid, 500);
+        leaveToAndroid();
     }
 
     /** iOS's icon for it, or the quick action: to the phone's own Home Screen (AndroidHome). */

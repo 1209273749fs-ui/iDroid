@@ -2,6 +2,7 @@
 <resources>
     <string name="android_home_title">iOS as the phone\'s Home Screen</string>
     <string name="android_home_off">Android\'s Home key returns to iOS when iOS was the last Home Screen in use. Puts an icon in iOS that goes back to Android. After a restart the phone starts with its own Home Screen. Needs Shizuku or root: without them, choose iDroid again after each time you go back to Android.</string>
+    <string name="android_home_own">Puts an icon in iOS that goes straight back to the phone\'s Home Screen. The phone\'s own Home app stays the default one: with another this system replaces gesture navigation with buttons. Open iDroid to enter iOS again.</string>
     <string name="android_home_pick">Not in use yet: tap here and choose iDroid as the default Home app</string>
     <string name="android_home_on">In use. In iOS, tap the Android icon or use Android\'s Home gesture to go back to the phone\'s Home Screen</string>
     <string name="android_home_pending">Installing the Android icon in iOS</string>

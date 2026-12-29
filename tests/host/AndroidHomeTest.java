@@ -23,6 +23,9 @@ public final class AndroidHomeTest {
         bounce(true, 900, 1, "and once more");
         bounce(false, 900, 4, "not for ever");
         bounce(false, 5_000, 0, "the user came back");
+        if (!AndroidHomeState.staysDefault("com.miui.home")) throw new AssertionError("HyperOS's stays the default");
+        if (AndroidHomeState.staysDefault("com.google.android.apps.nexuslauncher") || AndroidHomeState.staysDefault(null))
+            throw new AssertionError("another's need not");
         System.out.println("AndroidHomeTest: ok");
     }
 }

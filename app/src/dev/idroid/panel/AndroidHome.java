@@ -24,7 +24,7 @@ import android.util.Log;
  * privilege; getting the role back does (Shizuku or root), or the user's choice in Settings.
  */
 final class AndroidHome {
-    private static final String BOOT = "boot", TRIES = "tries", WANTED = "wanted";
+    private static final String BOOT = "boot", TRIES = "tries", WANTED = "wanted", ICON = "icon";
     /** Android moves the role a moment after HomeActivity is off; HomeActivity must not wait longer. */
     private static final long ROLE_MS = 2000;
     /**
@@ -67,12 +67,32 @@ final class AndroidHome {
             pm.setComponentEnabledSetting(self(c), want, PackageManager.DONT_KILL_APP);
     }
 
+    /** Whether the phone's own Home app stays the default one (AndroidHomeState.staysDefault). */
+    static boolean staysDefault(Context c) {
+        ComponentName own = own(c);
+        return own != null && AndroidHomeState.staysDefault(own.getPackageName());
+    }
+
+    /** Whether iOS's icon is to be brought up to date: once for each version of the app. */
+    static boolean iconDue(Context c) {
+        if (!enabled(c)) return false;
+        long version;
+        try {
+            version = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+        } catch (PackageManager.NameNotFoundException e) {
+            return false;
+        }
+        if (prefs(c).getLong(ICON, 0) == version) return false;
+        prefs(c).edit().putLong(ICON, version).apply();
+        return true;
+    }
+
     static void enable(Context c, boolean on) {
         SharedPreferences.Editor e = prefs(c).edit().clear();
         // In use from now on: Android starts HomeActivity as soon as the user has chosen it.
         if (on) e.putBoolean(WANTED, true).putInt(BOOT, boot(c));
         e.commit();
-        component(c, on);
+        component(c, on && !staysDefault(c));
     }
 
     private static Intent home() {
@@ -113,6 +133,15 @@ final class AndroidHome {
     static boolean entered(Context c) {
         paused = -1;
         if (!enabled(c)) return false;
+        if (staysDefault(c)) {
+            // An earlier version took the role: give it back, once.
+            prefs(c).edit().putBoolean(WANTED, true).apply();
+            ComponentName own = own(c);
+            boolean had = chosen(c) || holdsRole(c);
+            component(c, false);
+            if (had && own != null) giveRole(c.getApplicationContext(), own);
+            return false;
+        }
         if (AndroidHomeState.bounced(left < 0 ? -1 : SystemClock.elapsedRealtime() - left, bounces)) {
             ++bounces;
             Log.w("iDroid", "back in iOS by itself (" + bounces + "): Home key " + chosen(c) + ", role " + holdsRole(c));

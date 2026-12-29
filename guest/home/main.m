@@ -1,12 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The icon on iOS's Home Screen that goes back to Android's: it asks iDroid to
-// (AndroidHome.java, by GuestShare), then leaves iOS on its Home Screen, where it is found
-// the next time.
+// (AndroidHome.java, by GuestShare) before it has a window, then ends, which leaves iOS on its
+// Home Screen, where it is found the next time.
 #import <UIKit/UIKit.h>
-
-@interface UIApplication (Suspend)
-- (void)suspend;
-@end
 
 static NSString *const shareDir = @"/private/var/mobile/Media/iDroidShare";
 
@@ -21,6 +17,13 @@ static BOOL ask(void) {
   if ([files moveItemAtPath:part toPath:made error:nil]) return YES;
   [files removeItemAtPath:part error:nil];
   return NO;
+}
+
+static BOOL asked;  // by this start of the app
+
+// Android's Home Screen is over this page by then.
+static void endSoon(void) {
+  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC * 2 / 5), dispatch_get_main_queue(), ^{ exit(0); });
 }
 
 @interface HomeDelegate : UIResponder <UIApplicationDelegate>
@@ -50,16 +53,19 @@ static BOOL ask(void) {
   [self.window makeKeyAndVisible];
 }
 - (void)sceneDidBecomeActive:(UIScene *)scene {
-  if (!(failed.hidden = ask())) return;
-  // Android's Home Screen is over this by then.
-  dispatch_after(dispatch_time(DISPATCH_TIME_NOW, NSEC_PER_SEC / 2), dispatch_get_main_queue(), ^{
-    UIApplication *app = UIApplication.sharedApplication;
-    if ([app respondsToSelector:@selector(suspend)]) [app suspend];
-  });
+  if (asked) return;
+  asked = ask();
+  failed.hidden = asked;
+  if (asked) endSoon();
 }
 - (void)sceneDidDisconnect:(UIScene *)scene { self.window = nil; }
 @end
 
 int main(int argc, char **argv) {
-  @autoreleasepool { return UIApplicationMain(argc, argv, nil, NSStringFromClass(HomeDelegate.class)); }
+  @autoreleasepool {
+    // iOS may start an app ahead of its use: nobody touched the icon then.
+    if (!getenv("ActivePrewarm")) asked = ask();
+    if (asked) endSoon();
+    return UIApplicationMain(argc, argv, nil, NSStringFromClass(HomeDelegate.class));
+  }
 }

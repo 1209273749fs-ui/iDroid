@@ -2296,16 +2296,17 @@ public final class SettingsActivity extends Activity {
         if (current.phone() && current.installed(this)) {
             boolean on = AndroidHome.enabled(this), chosen = on && AndroidHome.chosen(this);
             homeChosenShown = chosen;
-            ui.switchRow(g, getString(R.string.android_home_title), getString(R.string.android_home_off), on,
+            ui.switchRow(g, getString(R.string.android_home_title),
+                    getString(AndroidHome.staysDefault(this) ? R.string.android_home_own : R.string.android_home_off), on,
                     (button, checked) -> {
                         AndroidHome.enable(this, checked);
                         if (checked) {
                             Installer.installHome(this, current);
-                            AndroidHome.choose(this);
+                            if (!AndroidHome.staysDefault(this)) AndroidHome.choose(this);
                         }
                         button.post(this::render);
                     });
-            if (on) row(g, getString(R.string.android_home_default),
+            if (on && !AndroidHome.staysDefault(this)) row(g, getString(R.string.android_home_default),
                     getString(chosen ? R.string.android_home_on : R.string.android_home_pick),
                     v -> AndroidHome.choose(this));
         }
