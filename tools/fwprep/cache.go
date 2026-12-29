@@ -993,6 +993,12 @@ var macCodePatches = []codePatch{
 const duoCacheUUID = "fc6d6d5139133c879f9daff2afe3e936"
 
 var duoCodePatches = []codePatch{
+	// libsystem_trace os_log_set_client_type (V68AP / 24B91034): it ends a process whose logging
+	// has begun already. GSSCred calls it first in main, and here logging has begun by then, so
+	// it ended at every start, some 14 times in 4 minutes. Skip the two checks of that (cbnz x8,
+	// cbnz w8 -> nop); the ones for a process with threads stay.
+	{addr: 0x18E695638, expect: []uint32{0xB5000228}, words: []uint32{0xD503201F}},
+	{addr: 0x18E695644, expect: []uint32{0x35000248}, words: []uint32{0xD503201F}},
 	{addr: 0x204098AD8, expect: []uint32{0x52800060}, words: []uint32{0x52800120}},
 	// QuartzCore query_displays (V68AP / 24B91034): 40 s for its retries, not 5, as the iPhone's
 	// cache has (0x1843D6800, #1847). Every boot of the Duo ended chronod here: it asks for the

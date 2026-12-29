@@ -370,7 +370,8 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v95 已构建发布，待小鱼一次性 A/B 合测（最新，先看这里）**。见开发日志 5.93–5.95。**测试以 `tools/xring-ksu-module/V95_TASKS.md` 为准**，原交接包里的显存采集命令采不到数据。
+- **v96 构建中（最新，先看这里）**，见开发日志 5.96。v95 的按档取整无效，已默认关闭。v96：① 画面复制不再等没醒的帮手线程；② 备用显存上限随可用内存在 384 MiB–1.5 GiB 间变化，空闲 3 秒全部归还；③ 修 `bird`、`GSSCred` 反复崩溃。真机 `尚未验证`，测试单 `tools/xring-ksu-module/V96_TASKS.md`。用户要求：**可以更激进，过头再回调，改动合并成一个包**。
+- **v95 已测完**。见开发日志 5.93–5.95。**测试以 `tools/xring-ksu-module/V95_TASKS.md` 为准**，原交接包里的显存采集命令采不到数据。
   - **版本与产物**：`v95`（提交 `c7bd9cc`，CI Run `52541894840`，直装 APK：`https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v95/iDroid-v95-c7bd9cc4.apk`）。
   - **合并内容**：① `lazy.rs` 对 `>= 1 MiB` 按每二倍区间 8 档取整（≤ +12.5%）并将适配上限放宽到 2×（`< 1 MiB` 保持 64 KiB 步进与 1.5× 上限不变），默认开启，`IDROID_LAZY_CLASSES=0` 可恢复 v94 显存复用策略；② `surface_cache.rs` 单次拷贝 > 16 ms 时通过 `getrusage(RUSAGE_THREAD)` 与 `CLOCK_MONOTONIC` 输出缺页（`majflt/minflt`）与调度等待（`nivcsw` / `cpu vs wall`）。默认 3 秒、384 MiB / 256 块上限、两条内存不足立即清空、小纹理复制、帧步调与 `RUNTIME_VERSION` 均不变。
   - **验收线**：每次打开新分配 MiB 与等待毫秒至少降 30%、迟到帧不变多，且 `dumpsys gpu --gpumem` 增量 ≤ 150 MiB；同时看 `rt-fills-cache-view slow` 行定位 99–154 ms 长停顿是换入解压还是调度抢占。

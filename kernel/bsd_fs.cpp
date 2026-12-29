@@ -3419,6 +3419,30 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       if (S_ISSOCK(st.st_mode) || (S_ISFIFO(st.st_mode) && is_anonymous_pipe(fd))) { *out = Sys::fail(d::ENOTSUP_); return true; }
       if (!lock) { *out = Sys::fail(d::EBADF_); return true; }
       threads::BlockingGuard bg(lock != LOCK_UN && !(op & LOCK_NB));
+      // XNU locks the vnode of an O_EVTONLY descriptor too. It is an O_PATH one here
+      // (darwin.cpp), which Linux does not lock (EBADF): bird, which locks iCloud Drive's folder
+      // through one, ended at each start. The lock lives as long as an open description, so a
+      // folder's descriptor becomes a readable one of the same folder, whose read() fails as well.
+      if (const int flags = fcntl(fd, F_GETFL); flags >= 0 && (flags & O_PATH) && S_ISDIR(st.st_mode)) {
+        if (lock == LOCK_UN) { *out = Sys::ok(); return true; }  // none was taken through it
+        char name[32];
+        snprintf(name, sizeof name, "/proc/self/fd/%d", fd);
+        const int folder = open(name, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+        if (folder < 0) { *out = Sys::fail(d::err(errno)); return true; }
+        if (flock(folder, lock | (op & LOCK_NB))) {
+          *out = Sys::fail(d::err(errno));
+          close(folder);
+          return true;
+        }
+        // The number may have been closed, or be another file's, while the lock was waited for.
+        struct stat now;
+        const int cloexec = fcntl(fd, F_GETFD);
+        const bool same = cloexec >= 0 && !fstat(fd, &now) && now.st_dev == st.st_dev && now.st_ino == st.st_ino;
+        const bool taken = same && dup3(folder, fd, (cloexec & FD_CLOEXEC) ? O_CLOEXEC : 0) == fd;
+        close(folder);
+        *out = taken ? Sys::ok() : Sys::fail(d::EBADF_);
+        return true;
+      }
       *out = host(flock(fd, lock | (op & LOCK_NB)));
       return true;
     }

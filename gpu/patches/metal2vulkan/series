@@ -117,3 +117,4 @@ Mali-G2-tighten-idle-GPU-pool-reclamation-128-MiB-lo.patch
 Runtime-count-image-spare-misses-and-quiet-cold-star.patch
 Mali-G2-time-lazy-miss-waits-and-add-IDROID_LAZY_KEE.patch
 Mali-G2-bucket-lazy-image-allocations-8-octave-2x-fi.patch
+Mali-G2-keep-more-image-memory-while-the-host-has-it.patch

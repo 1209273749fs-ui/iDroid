@@ -1,0 +1,236 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 15:47:25 +0000
+Subject: [PATCH] Mali-G2: keep more image memory while the host has it to
+ spare
+
+Up to 1.5 GiB, half of what the host has available past 1.5 GiB, read at most
+twice a second; 384 MiB as before where it has less. IDROID_LAZY_MIB fixes the
+bound. Size classes are off by default: they saved no allocation on the phone.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/lazy.rs | 123 +++++++++++++++++++++---
+ 1 file changed, 111 insertions(+), 12 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/lazy.rs b/crates/metal2vulkan-runtime/src/lazy.rs
+index f90ad4672763f0b1a10c27cdc08b003f65f33f54..84c3ef691851e5919ce40879f0ca8b6f34e86d2a 100644
+--- a/crates/metal2vulkan-runtime/src/lazy.rs
++++ b/crates/metal2vulkan-runtime/src/lazy.rs
+@@ -9,7 +9,8 @@
+ //! fits takes it with no call. What the memory holds is undefined to that image, as in a used place
+ //! of a texture block.
+ //!
+-//! What is kept is bounded in bytes ([`KEPT_BYTES`]), in number ([`KEPT`]) and in time
++//! What is kept is bounded in bytes ([`KEPT_BYTES`], more where the host has memory to spare:
++//! [`room`]), in number ([`KEPT`]) and in time
+ //! ([`KEPT_NANOS`], weighed at each give-back), and goes when the device is quiet or short of
+ //! memory (`crate::memory`).
+ 
+@@ -20,9 +21,49 @@ use std::sync::{Mutex, OnceLock, PoisonError};
+ /// on a 2007 x 2853 display, give back before the next takes them, and a quarter more.
+ const KEPT_BYTES: u64 = 384 << 20;
+ 
+-/// The most allocations kept.
++/// The most bytes kept where the host has memory to spare ([`room`]). An app that opens on a
++/// 2007 x 2853 display makes and drops targets of over 1 GiB within its animation (**measured** on
++/// a Mali-G2-Ultra phone), which passed through [`KEPT_BYTES`] before anything took them again:
++/// some 3.4 GiB allocated anew for each opening.
++const KEPT_BYTES_MOST: u64 = 1536 << 20;
++
++/// What is left of the host's available memory before more than [`KEPT_BYTES`] is kept.
++const HOST_LEFT: u64 = 1536 << 20;
++
++/// How often the host's available memory is read, in nanoseconds.
++const ROOM_NANOS: u64 = 500_000_000;
++
++/// The most allocations kept, for each [`KEPT_BYTES`] of the bound.
+ const KEPT: usize = 256;
+ 
++/// The most bytes kept while the host has `available` bytes besides the `kept` ones: half of what
++/// is past [`HOST_LEFT`], within [`KEPT_BYTES`] and [`KEPT_BYTES_MOST`]. The kept ones count as
++/// available, so that keeping them does not lower the bound that keeps them.
++fn room(available: Option<u64>, kept: u64) -> u64 {
++    available.map_or(KEPT_BYTES, |available| {
++        (available.saturating_add(kept).saturating_sub(HOST_LEFT) / 2)
++            .clamp(KEPT_BYTES, KEPT_BYTES_MOST)
++    })
++}
++
++/// `MemAvailable` of a `/proc/meminfo`, in bytes.
++fn available(meminfo: &str) -> Option<u64> {
++    let line = meminfo.lines().find_map(|l| l.strip_prefix("MemAvailable:"))?;
++    let kib: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
++    kib.checked_mul(1024)
++}
++
++/// `IDROID_LAZY_MIB`: a fixed bound in MiB in place of [`room`]'s, such as 384 for the former one.
++fn fixed_bound() -> Option<u64> {
++    static FIXED: OnceLock<Option<u64>> = OnceLock::new();
++    *FIXED.get_or_init(|| parse_bound(std::env::var("IDROID_LAZY_MIB").ok().as_deref()))
++}
++
++fn parse_bound(raw: Option<&str>) -> Option<u64> {
++    let mib = raw?.trim().parse::<u64>().ok()?;
++    (1..=4096).contains(&mib).then(|| mib << 20)
++}
++
+ /// Default time an allocation no image takes is kept, in nanoseconds of
+ /// [`host_time`](crate::host_time): 3 seconds. Overridable at runtime via `IDROID_LAZY_KEEP_MS`.
+ const KEPT_NANOS: u64 = 3_000_000_000;
+@@ -53,7 +94,8 @@ const CLASS_FLOOR: u64 = 1 << 20;
+ const CLASS_SHIFT: u32 = 3;
+ 
+ /// Runtime switch for size-class rounding and 2x fit tolerance.
+-/// Enabled by default; set `IDROID_LAZY_CLASSES=0` to revert to 64 KiB stepping and 1.5x fit.
++/// Off by default: on a Mali-G2-Ultra phone it saved no allocation and raised the peak of the
++/// device's memory. `IDROID_LAZY_CLASSES=1` turns it on.
+ pub(crate) fn classes_enabled() -> bool {
+     static ENABLED: OnceLock<bool> = OnceLock::new();
+     *ENABLED.get_or_init(|| {
+@@ -62,7 +104,7 @@ pub(crate) fn classes_enabled() -> bool {
+ }
+ 
+ fn parse_classes_enabled(raw: Option<&str>) -> bool {
+-    !matches!(raw.map(str::trim), Some("0"))
++    matches!(raw.map(str::trim), Some("1"))
+ }
+ 
+ fn length_with(bytes: u64, classes: bool) -> u64 {
+@@ -145,10 +187,10 @@ struct Counts {
+ }
+ 
+ impl Counts {
+-    fn report(self, now: u64) {
++    fn report(self, now: u64, bound: u64) {
+         crate::pass_trace::say(&format!(
+             "m2v-lazy cumulative at {} ms (blocks/bytes): hit={} empty={} type={} size={} \
+-             empty-ms={:.1} type-ms={:.1} size-ms={:.1} keep-ms={} classes={} \
++             empty-ms={:.1} type-ms={:.1} size-ms={:.1} keep-ms={} classes={} bound-mib={} \
+              drop-bytes={} drop-count={} drop-age={} drop-quiet={} drop-short={} \
+              quiet-clears={} first={} cold={} cold-fit-before-10s={}",
+             now / 1_000_000,
+@@ -161,6 +203,7 @@ impl Counts {
+             self.size_wait_ns as f64 / 1e6,
+             keep_nanos() / 1_000_000,
+             u8::from(classes_enabled()),
++            bound >> 20,
+             self.bytes,
+             self.limit,
+             self.age,
+@@ -182,6 +225,9 @@ struct State {
+     reported: u64,
+     calm: u64,
+     released: Vec<(u32, u64)>,
++    /// The bytes kept at most, as last read ([`Spares::bound`]), and when.
++    bound: u64,
++    bound_at: u64,
+ }
+ 
+ fn fits_with(length: u64, bytes: u64, classes: bool) -> bool {
+@@ -289,10 +335,39 @@ impl Spares {
+     /// Keeps `spare`, which no image is bound to and no pending work uses, given back at `now`.
+     /// Returns what is no longer kept, for the caller to free: the oldest past each bound.
+     pub(crate) fn keep(&self, spare: Lazy, now: u64) -> Vec<Lazy> {
+-        self.keep_with_limit(spare, now, keep_nanos())
++        self.keep_within(spare, now, keep_nanos(), self.bound(now))
++    }
++
++    /// The bytes kept at most at `now`; the host's memory is read outside the lock, which the
++    /// makes of images take.
++    fn bound(&self, now: u64) -> u64 {
++        if cfg!(test) {
++            return KEPT_BYTES;
++        }
++        if let Some(fixed) = fixed_bound() {
++            return fixed;
++        }
++        let kept = {
++            let mut state = self.lock();
++            if state.bound != 0 && now.saturating_sub(state.bound_at) < ROOM_NANOS {
++                return state.bound;
++            }
++            state.bound_at = now;
++            state.kept.iter().map(|(spare, _)| spare.bytes).sum()
++        };
++        let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
++        let bound = room(meminfo.as_deref().and_then(available), kept);
++        self.lock().bound = bound;
++        bound
+     }
+ 
++    #[cfg(test)]
+     fn keep_with_limit(&self, spare: Lazy, now: u64, max_age_nanos: u64) -> Vec<Lazy> {
++        self.keep_within(spare, now, max_age_nanos, KEPT_BYTES)
++    }
++
++    fn keep_within(&self, spare: Lazy, now: u64, max_age_nanos: u64, bound: u64) -> Vec<Lazy> {
++        let most = KEPT * usize::try_from(bound.div_ceil(KEPT_BYTES)).unwrap_or(1);
+         let mut state = self.lock();
+         let State { kept, counts, .. } = &mut *state;
+         kept.push((spare, now));
+@@ -301,9 +376,9 @@ impl Spares {
+         let past = (kept.iter())
+             .take_while(|(spare, since)| {
+                 // Exclusive reasons, in the order of the original checks.
+-                let reason = if bytes > KEPT_BYTES {
++                let reason = if bytes > bound {
+                     &mut counts.bytes
+-                } else if left > KEPT {
++                } else if left > most {
+                     &mut counts.limit
+                 } else if now.saturating_sub(*since) > max_age_nanos {
+                     &mut counts.age
+@@ -324,7 +399,7 @@ impl Spares {
+             state.reported = now;
+             let report = state.counts;
+             drop(state);
+-            report.report(now);
++            report.report(now, bound);
+         }
+         gone
+     }
+@@ -565,6 +640,30 @@ mod tests {
+         );
+     }
+ 
++    #[test]
++    fn keeps_more_while_the_host_has_memory_to_spare() {
++        let gib = 1024 * MIB;
++        assert_eq!(room(None, 0), KEPT_BYTES);
++        assert_eq!(room(Some(gib), 0), KEPT_BYTES);
++        assert_eq!(room(Some(3 * gib), 0), 768 * MIB);
++        // What is kept does not lower its own bound.
++        assert_eq!(room(Some(3 * gib - 700 * MIB), 700 * MIB), 768 * MIB);
++        assert_eq!(room(Some(u64::MAX), 1), KEPT_BYTES_MOST);
++        assert_eq!(available("MemFree: 1 kB\nMemAvailable:    2048 kB\n"), Some(2 * MIB));
++        assert_eq!(available("MemFree: 1 kB\n"), None);
++        assert_eq!(parse_bound(Some(" 384 ")), Some(KEPT_BYTES));
++        for wrong in [None, Some(""), Some("0"), Some("99999"), Some("x")] {
++            assert_eq!(parse_bound(wrong), None);
++        }
++
++        let s = Spares::default();
++        for i in 0..7 {
++            assert_eq!(s.keep_within(lazy(i + 1, 100, 1), 1, KEPT_NANOS, 768 * MIB), []);
++        }
++        // The host ran short: the next give-back brings what is kept under the lower bound.
++        assert_eq!(s.keep_within(lazy(8, 100, 1), 2, KEPT_NANOS, KEPT_BYTES).len(), 5);
++    }
++
+     #[test]
+     fn length_classes_keep_sub_mib_unchanged_and_never_overflow() {
+         // Below 1 MiB, class bucketing matches plain 64 KiB stepping identically.
+@@ -583,9 +682,9 @@ mod tests {
+ 
+     #[test]
+     fn two_x_fit_boundary_and_toggle() {
+-        assert!(parse_classes_enabled(None));
++        assert!(!parse_classes_enabled(None));
+         assert!(parse_classes_enabled(Some("1")));
+-        assert!(parse_classes_enabled(Some("true")));
++        assert!(!parse_classes_enabled(Some("true")));
+         assert!(!parse_classes_enabled(Some("0")));
+         assert!(!parse_classes_enabled(Some(" 0 ")));
+ 

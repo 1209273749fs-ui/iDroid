@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Tue, 29 Dec 2026 15:47:24 +0000
+Subject: [PATCH] Page copies: do not wait for workers that have not begun
+
+A split copy waited until every worker it woke had run, also when its caller had
+copied all of it, so a busy scheduler held a fill of 4.5 ms for 67 ms. Take the
+job back from the workers that have not claimed it, and split it smaller, so that
+a stopped worker holds one small chunk.
+
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ .../src/graphics/decode/surface_cache.rs      | 23 +++++++++++++++----
+ 1 file changed, 19 insertions(+), 4 deletions(-)
+
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+index 9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a..5fcbab480a2cf650dd0d215a920db8caf034102e 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+@@ -2668,6 +2668,17 @@ const PARALLEL_COPY_MIN_CHUNK: u64 = 256 << 10;
+ /// The most worker threads (including the caller) [`CopiedPages::copy`] uses at once.
+ const PARALLEL_COPY_MAX_THREADS: usize = 4;
+ 
++/// How many chunks a split copy makes for each of its threads, at least
++/// [`PARALLEL_COPY_MIN_CHUNK`] bytes each: each thread takes the next as it is done with one, so
++/// a thread the scheduler stops holds the copy for one small chunk, not for its whole share.
++const PARALLEL_COPY_CHUNKS_A_THREAD: usize = 8;
++
++/// How many chunks a copy of `total` bytes across `threads` threads splits into.
++fn copy_chunks(total: u64, threads: usize) -> usize {
++    let most = usize::try_from(total / PARALLEL_COPY_MIN_CHUNK).unwrap_or(usize::MAX);
++    (threads * PARALLEL_COPY_CHUNKS_A_THREAD).min(most).max(threads)
++}
++
+ /// How many threads, the caller's among them, a copy of `total` bytes splits across: one, the
+ /// caller's alone, below [`PARALLEL_COPY_BYTES`]; else one for each [`PARALLEL_COPY_MIN_CHUNK`]
+ /// of its bytes, at most the host's parallelism and [`PARALLEL_COPY_MAX_THREADS`].
+@@ -2760,13 +2771,17 @@ impl Drop for CopyWorkerGuard<'_> {
+     }
+ }
+ 
+-/// Held by [`CopyPool::dispatch`] while its workers may use its job: dropped, it waits until
+-/// every worker that claimed the job is done with it.
++/// Held by [`CopyPool::dispatch`] while its workers may use its job: dropped, it takes the job
++/// back from the workers that have not claimed it yet, and waits until every one that did is done
++/// with it. A worker not yet awake has no chunk left to copy once the caller drained them: waiting
++/// for it held a frame's fill for as long as the scheduler left it asleep (**measured** on a
++/// Mali-G2-Ultra phone with busy CPUs: 67 ms for a fill of 4.5 ms of its thread's CPU time).
+ struct DispatchWait<'a>(&'a CopyPoolShared);
+ 
+ impl Drop for DispatchWait<'_> {
+     fn drop(&mut self) {
+         let mut g = self.0.state.lock();
++        g.remaining = g.remaining.saturating_sub(std::mem::take(&mut g.to_claim));
+         while g.remaining > 0 {
+             self.0.done.wait(&mut g);
+         }
+@@ -3162,7 +3177,7 @@ impl CopiedPages {
+             unsafe { copy_run_spans(&self.runs, &self.prefix_ends, spans, into) };
+             return;
+         }
+-        let chunks = split_copy_chunks(spans, total, workers);
++        let chunks = split_copy_chunks(spans, total, copy_chunks(total, workers));
+         // SAFETY: `chunks` partitions `spans` into strictly disjoint, ascending ranges; `try_run`
+         // blocks until all participating pool workers complete. On contention or spawn failure,
+         // execute inline without spawning threads or blocking behind another copy.
+@@ -15400,7 +15415,7 @@ impl<P: Platform> Drop for OwedRead<P> {
+                             })
+                         })
+                         .collect();
+-                    let chunks = split_direct_chunks(&entries, total, workers);
++                    let chunks = split_direct_chunks(&entries, total, copy_chunks(total, workers));
+                     // SAFETY: `chunks` partitions strictly disjoint staging destinations;
+                     // `try_run_direct` blocks until all participating workers finish.
+                     if !unsafe { CopyPool::global().try_run_direct(&chunks) } {
