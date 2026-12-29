@@ -2725,6 +2725,22 @@ IdleExitPolicy idle_exit_policy(int64_t uptime_ns, int64_t hidden_for_ns, int li
   return p;
 }
 
+void trim_early(SwapPressurePolicy& p, IdleExitPolicy& idle, long avail_kb) {
+  constexpr int64_t kSec = 1000000000LL;
+  if (avail_kb < 0 || avail_kb >= 2048L * 1024) return;
+  const bool tight = avail_kb < 1300L * 1024;
+  const int keep = tight ? 2 : 3;
+  const int64_t age = (tight ? 30 : 60) * kSec;
+  if (p.keep_suspended_apps < 0 || p.keep_suspended_apps > keep) p.keep_suspended_apps = keep;
+  p.keep_suspended_helpers = 0;
+  if (p.min_suspended_ns <= 0 || p.min_suspended_ns > age) p.min_suspended_ns = age;
+  // One app a second while there is headroom: the next look sees what it gave back.
+  if (avail_kb >= 900L * 1024 && !p.shed_idle_daemons) p.swap_budget = 1;
+  else p.swap_budget = std::max(p.swap_budget, 1);
+  if (idle.min_idle_ns <= 0 || idle.min_idle_ns > age) idle.min_idle_ns = age;
+  idle.budget = std::max(idle.budget, tight ? 4 : 3);
+}
+
 bool is_reapable_idle_exit(const char* path, const DirtyState& dirty, const MemoryStatus& memstat,
                            int64_t now_ns, int64_t min_idle_ns, bool allow_early_appex) {
   if (!path || !*path || min_idle_ns <= 0) return false;
@@ -3141,6 +3157,51 @@ void watch_busy_launchd() {
   busy.store(false, std::memory_order_release);
 }
 
+// Who holds the memory, once a minute while it is short: private pages and swap. VmRSS counts the
+// shared cache and the arena again in every process, and says nothing of what a kill gives back.
+void log_memory_use(int64_t now, long avail_kb, long swap_used_kb) {
+  static int64_t last = 0;  // by the one caller, which samples once a second
+  if (last && now - last < 60000000000LL) return;
+  last = now;
+  struct Use { pid_t host; bool held; long anon, swap; char name[sizeof(Proc::comm)]; };
+  static Use use[kMaxProcs];
+  int n = 0;
+  {
+    shm::Hold h(g->lock);
+    for (const auto& p : g->procs) {
+      if (!p.used || p.exited || p.host_pid <= 0) continue;
+      use[n].host = p.host_pid;
+      use[n].held = __atomic_load_n(&p.hold.held, __ATOMIC_ACQUIRE) != 0;
+      use[n].anon = use[n].swap = 0;
+      snprintf(use[n].name, sizeof use[n].name, "%s", p.comm);
+      ++n;
+    }
+  }
+  long anon = 0, swap = 0;
+  for (int i = 0; i < n; ++i) {
+    char line[128];
+    snprintf(line, sizeof line, "/proc/%d/status", use[i].host);
+    FILE* f = fopen(line, "re");
+    if (!f) continue;
+    while (fgets(line, sizeof line, f)) {
+      sscanf(line, "RssAnon: %ld", &use[i].anon);
+      if (sscanf(line, "VmSwap: %ld", &use[i].swap) == 1) break;
+    }
+    fclose(f);
+    anon += use[i].anon;
+    swap += use[i].swap;
+  }
+  const int top = std::min(n, 10);
+  std::partial_sort(use, use + top, use + n, [](const Use& a, const Use& b) {
+    return a.anon + a.swap > b.anon + b.swap;
+  });
+  logf("ikernel: memory use: available %ld MB, swap %ld MB; %d processes hold %ld MB and %ld MB in swap",
+       avail_kb / 1024, swap_used_kb / 1024, n, anon / 1024, swap / 1024);
+  for (int i = 0; i < top; ++i)
+    logf("ikernel: memory use: %s %ld MB, %ld MB in swap%s", use[i].name, use[i].anon / 1024,
+         use[i].swap / 1024, use[i].held ? ", suspended" : "");
+}
+
 void shed_under_pressure() {
   static std::atomic<int64_t> last_ns{0};
   const int64_t now = std::chrono::duration_cast<std::chrono::nanoseconds>(
@@ -3213,7 +3274,12 @@ void shed_under_pressure() {
                                                      hidden_for, is_mac, live_procs)
                               : SwapPressurePolicy{};
   hold_daemons_on_screen(sp, duo_headroom, hidden_for);
-  const IdleExitPolicy iep = idle_exit_policy(uptime_ns, hidden_for, live_procs, is_mac);
+  IdleExitPolicy iep = idle_exit_policy(uptime_ns, hidden_for, live_procs, is_mac);
+  // Not in the first 90 s, as the reaper: a boot starts more than it keeps.
+  if (identity::get().panel2_width && uptime_ns >= 90000000000LL) {
+    trim_early(sp, iep, avail_kb);
+    if (avail_kb < 2048L * 1024) log_memory_use(now, avail_kb, swap_total_kb - swap_free_kb);
+  }
   const int orig_budget =
       duo_headroom ? 0 : shed_budget(total_kb, avail_kb, swap_total_kb, swap_free_kb, early_appex);
   const int swap_tier0_cap =

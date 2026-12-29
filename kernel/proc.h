@@ -466,6 +466,11 @@ struct IdleExitPolicy {
 };
 IdleExitPolicy idle_exit_policy(int64_t uptime_ns, int64_t hidden_for_ns, int live_procs,
                                 bool is_mac);
+// iPhone Duo: between Android's normal headroom and the 900 MB where jetsam proper starts, nothing
+// but the limits of a 16 GB host applied (5 to 12 suspended apps), and the way down ended in a
+// swap storm. Below 2 GB keeps fewer suspended apps, and ends sooner what says itself that it is
+// idle; never what is on screen or in use. By MemAvailable alone: 6 GB of swap is normal here.
+void trim_early(SwapPressurePolicy& p, IdleExitPolicy& idle, long avail_kb);
 bool is_reapable_idle_exit(const char* path, const DirtyState& dirty, const MemoryStatus& memstat,
                            int64_t now_ns, int64_t min_idle_ns, bool allow_early_appex = true);
 // True when a RunningBoard-managed .appex extension (which does not use DirtyState::kIdleExit)

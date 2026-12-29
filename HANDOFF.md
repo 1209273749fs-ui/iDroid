@@ -370,7 +370,8 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v90 接手结论（最新，先看这里）**。详见开发日志 5.84。03:33–03:34 真机图显示 jetpackassetd 已提示换用 TCP 且收到 TCP443 数据。itunesstored、appstored、itunescloudd 查找失败指向 #103 com.apple.CommCenter，AppStore 指向 #79 com.apple.ap.promotedcontentd。编号按 788566c4 的 launchdDisabledLabels 从 1 数，代表所属任务。没有页面、登录或下载结果。
+- **轨道 A：Duo 提前收内存（最新，已合入，未构建，`尚未验证`）**。Claude 认领轨道 A；轨道 B、C 和 v93 构建归 Antigravity，v93 从最新提交构建即可带上。只看 `MemAvailable`，**不要改成 `SwapUsed > 5.5 GB` 触发**：平时就有 6 GB 以上，会一直杀进程。数据、参数和验收见开发日志 5.85。
+- **v90 接手结论**。详见开发日志 5.84。03:33–03:34 真机图显示 jetpackassetd 已提示换用 TCP 且收到 TCP443 数据。itunesstored、appstored、itunescloudd 查找失败指向 #103 com.apple.CommCenter，AppStore 指向 #79 com.apple.ap.promotedcontentd。编号按 788566c4 的 launchdDisabledLabels 从 1 数，代表所属任务。没有页面、登录或下载结果。
   - **下一步只研究，用户要求暂不构建**。先核实 registry.go 移除 baseband 后预期的非蜂窝任务与实际裁剪是否冲突。区分可选查询与阻断页面请求的错误，不凭 4099 全量恢复服务。若确认页面仍失败，撤回 jetpackassetd 的 UDP443 试验，不扩大限制。
 - **v89 真机 03:22**。AppStore 与 appstored、amsaccountsd、jetpackassetd、itunescloudd、amsengagementd 互发；AppStore、amsaccountsd、itunesstored、amsengagementd、akd 收到 TCP443 数据。jetpackassetd 只记录到 UDP443 尝试和内部互发。四个来源的 4099 均为服务未收录，未证实目标相同。页面是否恢复未反馈。03:21 图没有阶段记录，不能默认两次属于同一启动。
 - **v89 背景**。v88 仍无法连接。03:07 检查未发现插件安装记录，别名表 69 行。20 项通过，installd 无对应原厂标签但有退出记录。atc 被回收，devicecheckd 空闲退出。四个进程合计 5 条 4099。勿重复检查配置或猜测恢复服务。
