@@ -3157,8 +3157,9 @@ void watch_busy_launchd() {
   busy.store(false, std::memory_order_release);
 }
 
-// Who holds the memory, once a minute while it is short: private pages and swap. VmRSS counts the
-// shared cache and the arena again in every process, and says nothing of what a kill gives back.
+// Who holds the memory, once a minute while it is short: each one's share of its own pages and of
+// swap (Pss_Anon, SwapPss). RssAnon and VmSwap count what fork left shared again in every process,
+// three times too much in all, so they only choose the ten to look at.
 void log_memory_use(int64_t now, long avail_kb, long swap_used_kb) {
   static int64_t last = 0;  // by the one caller, which samples once a second
   if (last && now - last < 60000000000LL) return;
@@ -3177,9 +3178,8 @@ void log_memory_use(int64_t now, long avail_kb, long swap_used_kb) {
       ++n;
     }
   }
-  long anon = 0, swap = 0;
+  char line[128];
   for (int i = 0; i < n; ++i) {
-    char line[128];
     snprintf(line, sizeof line, "/proc/%d/status", use[i].host);
     FILE* f = fopen(line, "re");
     if (!f) continue;
@@ -3188,18 +3188,29 @@ void log_memory_use(int64_t now, long avail_kb, long swap_used_kb) {
       if (sscanf(line, "VmSwap: %ld", &use[i].swap) == 1) break;
     }
     fclose(f);
-    anon += use[i].anon;
-    swap += use[i].swap;
   }
   const int top = std::min(n, 10);
   std::partial_sort(use, use + top, use + n, [](const Use& a, const Use& b) {
     return a.anon + a.swap > b.anon + b.swap;
   });
-  logf("ikernel: memory use: available %ld MB, swap %ld MB; %d processes hold %ld MB and %ld MB in swap",
-       avail_kb / 1024, swap_used_kb / 1024, n, anon / 1024, swap / 1024);
-  for (int i = 0; i < top; ++i)
+  logf("ikernel: memory use: available %ld MB, swap %ld MB, all of Android's; %d iOS processes",
+       avail_kb / 1024, swap_used_kb / 1024, n);
+  for (int i = 0; i < top; ++i) {
+    snprintf(line, sizeof line, "/proc/%d/smaps_rollup", use[i].host);
+    FILE* f = fopen(line, "re");
+    if (!f) continue;
+    long anon = -1, swap = -1;
+    while (fgets(line, sizeof line, f)) {
+      sscanf(line, "Pss_Anon: %ld", &anon);
+      sscanf(line, "SwapPss: %ld", &swap);
+    }
+    fclose(f);
+    if (anon < 0 || swap < 0) continue;
+    use[i].anon = anon;
+    use[i].swap = swap;
     logf("ikernel: memory use: %s %ld MB, %ld MB in swap%s", use[i].name, use[i].anon / 1024,
          use[i].swap / 1024, use[i].held ? ", suspended" : "");
+  }
 }
 
 void shed_under_pressure() {
