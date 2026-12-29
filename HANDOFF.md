@@ -370,7 +370,8 @@
   - 日志看 `backlight property`、`swap brightness`、`the backlight driver is withdrawn`。出现最后一条说明背光设备会让 `backboardd` 崩溃，已自动撤掉，等于退回 v39。
   - `als` 在 v44 接回（真机未见崩溃，但没有取样，见「原彩无效的根因」）。v4–v5 去掉背光后仍有 floatValue 崩溃，去掉 `als` 才停，确切原因未定，所以加了自动撤除。接回后 iOS 的自动亮度也会真正起作用。
 - **相机双屏的可行路线（未动工）**：标准接口再次返回不支持，不要重复探测。iOS 在内屏显示时确实还在提交外屏画面。小米自带相机靠系统状态 `5 OPENED_PRESENTATION`，普通应用无权申请，用户手机有 root，可评估由 root 临时申请该状态，再用安卓 `Presentation` 在外屏显示第二路画面，退出时必须恢复。先做测试色块。
-- **v94 已构建发布，待小鱼一次性 A/B 合测（最新，先看这里）**。见开发日志 5.91、5.92。
+- **v94 A/B 已测完，v95 方案已定，等反重力实现（最新，先看这里）**。见开发日志 5.93。保留 3 秒还是 10 秒没有区别，**不要再调保留时间**。没命中 99% 是尺寸不合适：打开应用的动画里尺寸逐帧变大。v95 改为按档取整并放宽到 2 倍，不加大 384 MiB；另外查清画面复制最长 99–154 ms 的停顿是换入还是没抢到处理器。
+- **v94 已构建发布**。见开发日志 5.91、5.92。
   - **版本与产物**：`v94`（提交 `bc37221`，CI Run `52522390760`，直装 APK：`https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v94/iDroid-v94-bc372210.apk`）。
   - **合并内容**：`82e25e6`（`lazy.rs` 复用分桶计数）+ `82d37a8`（每类没命中等待毫秒 `empty-ms/type-ms/size-ms`、运行时开关 `IDROID_LAZY_KEEP_MS` 默认 3 秒 / 设 `10000` 同步切 10 秒含 `lazy_quiet_at` 与 `reaper -> pool.idled()` 唤醒、`rt-fills-cache-view` 合并两段耗时后的单次最长耗时与尺寸）+ `88199b84` 内存日志修正。Codex 二次静态复核全部通过；384 MiB / 256 块上限、两条内存不足立即清空、小纹理复制、帧步调与 `RUNTIME_VERSION` 均未动。
   - **真机合测方式**：同一 APK 测 A 组（默认 3 秒，`keep-ms=3000`）与 B 组（`gpu-host.args` 加 `--env` + `IDROID_LAZY_KEEP_MS=10000`，核对 `keep-ms=10000`），固定顺序打开照片和 App Store，停手 1 / 5 / 12 秒各两遍并记 `CLOCK_MONOTONIC` 毫秒时间戳，收集完整 `gpu-host.log`、`ikernel.log` 与 `MemAvailable` 最低值（模块 v1.4 如开启则两组保持一致）。
