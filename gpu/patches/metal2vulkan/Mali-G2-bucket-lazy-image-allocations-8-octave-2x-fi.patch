@@ -5,11 +5,11 @@ Subject: [PATCH] Mali-G2: bucket lazy image allocations (8/octave, 2x fit,
  IDROID_LAZY_CLASSES=0 toggle)
 
 ---
- crates/metal2vulkan-runtime/src/lazy.rs | 105 ++++++++++++++++++++++--
- 1 file changed, 99 insertions(+), 6 deletions(-)
+ crates/metal2vulkan-runtime/src/lazy.rs | 114 ++++++++++++++++++++++--
+ 1 file changed, 108 insertions(+), 6 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/lazy.rs b/crates/metal2vulkan-runtime/src/lazy.rs
-index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce1765ce9ceae 100644
+index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..f90ad4672763f0b1a10c27cdc08b003f65f33f54 100644
 --- a/crates/metal2vulkan-runtime/src/lazy.rs
 +++ b/crates/metal2vulkan-runtime/src/lazy.rs
 @@ -46,9 +46,38 @@ fn parse_keep_nanos(raw: Option<&str>) -> u64 {
@@ -69,12 +69,16 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
              self.bytes,
              self.limit,
              self.age,
-@@ -154,8 +184,13 @@ struct State {
+@@ -154,8 +184,17 @@ struct State {
      released: Vec<(u32, u64)>,
  }
  
 +fn fits_with(length: u64, bytes: u64, classes: bool) -> bool {
-+    let slack = if classes { bytes } else { bytes / 2 };
++    let slack = if classes && bytes >= CLASS_FLOOR {
++        bytes
++    } else {
++        bytes / 2
++    };
 +    length >= bytes && length - bytes <= slack
 +}
 +
@@ -84,7 +88,7 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
  }
  
  impl State {
-@@ -399,7 +434,7 @@ mod tests {
+@@ -399,7 +438,7 @@ mod tests {
          s.keep(lazy(1, 4, 1), 1);
          assert_eq!(s.take(2, 4 * MIB), None);
          s.keep(lazy(2, 6, 2), 1);
@@ -93,7 +97,7 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
          assert_eq!(s.take(2, 7 * MIB), None);
          assert_eq!(s.take(2, 4 * MIB), Some(lazy(2, 6, 2)));
          let c = s.lock().counts;
-@@ -409,7 +444,7 @@ mod tests {
+@@ -409,7 +448,7 @@ mod tests {
          );
          assert_eq!(
              (c.empty.bytes, c.kind.bytes, c.size.bytes, c.hit.bytes),
@@ -102,7 +106,7 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
          );
      }
  
-@@ -495,7 +530,7 @@ mod tests {
+@@ -495,7 +534,7 @@ mod tests {
          assert_eq!(s.take_counted(2, 4 * MIB), Err(Miss::Kind));
          s.record_miss_wait(Miss::Kind, 2_250_000);
          s.keep(lazy(2, 6, 2), 1);
@@ -111,7 +115,7 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
          s.record_miss_wait(Miss::Size, 3_750_000);
          let c = s.lock().counts;
          assert_eq!(
-@@ -525,4 +560,62 @@ mod tests {
+@@ -525,4 +564,67 @@ mod tests {
              [old]
          );
      }
@@ -149,6 +153,11 @@ index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce176
 +        assert!(fits_with(req + req / 2, req, false));
 +        assert!(!fits_with(req + req / 2 + 1, req, false));
 +        assert!(!fits_with(2 * req, req, false));
++        // Sub-1 MiB requests keep the original 1.5x fit limit even when classes=true.
++        let small = 512 << 10;
++        assert!(fits_with(small + small / 2, small, true));
++        assert!(!fits_with(small + small / 2 + 1, small, true));
++        assert!(!fits_with(2 * small, small, true));
 +        // No overflow when req > u64::MAX / 2.
 +        assert!(fits_with(u64::MAX, (u64::MAX / 2) + 1, true));
 +    }
