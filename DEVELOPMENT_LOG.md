@@ -1496,7 +1496,7 @@
    - `cargo test -p metal2vulkan-runtime --lib lazy::tests`：**12/12 通过**（含 `< 1 MiB` 1.5 倍上限、`>= 1 MiB` 2 倍边界、逐帧放大复用、溢出安全与开关单测）。
    - `cargo check -p reims-vgpu --lib` 零警告通过；`cargo test -p reims-vgpu --features reims-vgpu-video/testkit --lib staged_copies` 通过。
    - `scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（119 patches）与 `reims-vgpu`（70 patches）均 `matches`。
-   - 递增 `XRING_VERSION=v95` 并派发 `apk.yml` 构建发布。
+   - **v95 已构建发布**：修复 Android 目标 `libc` 缺少 `RUSAGE_THREAD` 常量（改为 Linux UAPI `const RUSAGE_THREAD: libc::c_int = 1`），提交 `c7bd9cc`（CI Run `52541894840`）已自动发布直装 APK `iDroid-v95-c7bd9cc4.apk`（`xring-v95`）并附带给小鱼的 A/B 测试交接包（真机 `尚未验证`）。
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
