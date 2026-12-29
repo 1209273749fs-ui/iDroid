@@ -1,0 +1,257 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 13:50:14 +0000
+Subject: [PATCH] reims-vgpu: log page faults and CPU wait on slow staged fills
+ (>16 ms)
+
+---
+ crates/reims-vgpu/Cargo.toml                  |   5 +
+ .../src/graphics/decode/surface_cache.rs      | 135 +++++++++++++++---
+ 2 files changed, 123 insertions(+), 17 deletions(-)
+
+diff --git a/crates/reims-vgpu/Cargo.toml b/crates/reims-vgpu/Cargo.toml
+index 32baa007c602b0d8f9ec4c42e2beae64a05eec9d..84da449dfa5ff5f86ee2e34326c53318dc87cac3 100644
+--- a/crates/reims-vgpu/Cargo.toml
++++ b/crates/reims-vgpu/Cargo.toml
+@@ -42,6 +42,11 @@ reims-vgpu-vulkan.workspace = true
+ # The platform's runtime, metal2vulkan-runtime: the pool's block source over it (`pool::rt_blocks`).
+ metal2vulkan-runtime.workspace = true
+ 
++# On Linux/Android, per-thread page-fault / scheduling telemetry (`getrusage(RUSAGE_THREAD)`) and
++# `CLOCK_MONOTONIC` timestamps for slow staged fills (`surface_cache.rs`).
++[target.'cfg(unix)'.dependencies]
++libc.workspace = true
++
+ # On Windows, a file's ID and times, which name the library's build (`graphics/answers/windows.rs`),
+ # and the lines a fault writes (`faults.rs`): its exception handler, the loader's and the unwind's
+ # queries, the thread's name and stderr.
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+index 1c002ccbe07854d6d85fa99a3bf3444eabff4bb3..6e205cfcf4e2979dfc8dc7f65838fdb00944cde9 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+@@ -15220,6 +15220,72 @@ impl FillShape {
+     }
+ }
+ 
++/// Per-thread CPU time, page faults, and involuntary context switches (`getrusage(RUSAGE_THREAD)`).
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++struct ThreadUsage {
++    cpu_us: u64,
++    majflt: i64,
++    minflt: i64,
++    nivcsw: i64,
++}
++
++impl ThreadUsage {
++    fn now() -> Self {
++        #[cfg(any(target_os = "linux", target_os = "android"))]
++        unsafe {
++            let mut ru: libc::rusage = std::mem::zeroed();
++            if libc::getrusage(libc::RUSAGE_THREAD, &mut ru) == 0 {
++                let tv_us = |tv: libc::timeval| -> u64 {
++                    (tv.tv_sec.max(0) as u64)
++                        .saturating_mul(1_000_000)
++                        .saturating_add(tv.tv_usec.max(0) as u64)
++                };
++                return Self {
++                    cpu_us: tv_us(ru.ru_utime).saturating_add(tv_us(ru.ru_stime)),
++                    majflt: ru.ru_majflt as i64,
++                    minflt: ru.ru_minflt as i64,
++                    nivcsw: ru.ru_nivcsw as i64,
++                };
++            }
++        }
++        Self::default()
++    }
++
++    fn since(self, earlier: Self) -> Self {
++        Self {
++            cpu_us: self.cpu_us.saturating_sub(earlier.cpu_us),
++            majflt: (self.majflt - earlier.majflt).max(0),
++            minflt: (self.minflt - earlier.minflt).max(0),
++            nivcsw: (self.nivcsw - earlier.nivcsw).max(0),
++        }
++    }
++
++    fn add(self, other: Self) -> Self {
++        Self {
++            cpu_us: self.cpu_us.saturating_add(other.cpu_us),
++            majflt: self.majflt.saturating_add(other.majflt),
++            minflt: self.minflt.saturating_add(other.minflt),
++            nivcsw: self.nivcsw.saturating_add(other.nivcsw),
++        }
++    }
++}
++
++fn monotonic_ms() -> u64 {
++    #[cfg(any(target_os = "linux", target_os = "android"))]
++    unsafe {
++        let mut ts = libc::timespec {
++            tv_sec: 0,
++            tv_nsec: 0,
++        };
++        if libc::clock_gettime(libc::CLOCK_MONOTONIC, &mut ts) == 0 {
++            return (ts.tv_sec.max(0) as u64)
++                .saturating_mul(1_000)
++                .saturating_add((ts.tv_nsec.max(0) as u64) / 1_000_000);
++        }
++    }
++    0
++}
++
+ struct OwedRead<P: Platform> {
+     from: ReadFrom,
+     places: Vec<Place>,
+@@ -15230,6 +15296,7 @@ struct OwedRead<P: Platform> {
+     shape: FillShape,
+     /// CPU time spent setting up/encoding this deferred fill before `OwedRead::drop`, in ns.
+     setup_ns: u64,
++    setup_usage: ThreadUsage,
+     made: Arc<Landing>,
+ }
+ 
+@@ -15256,6 +15323,7 @@ impl<P: Platform> OwedRead<P> {
+             timed: timed.cloned(),
+             shape,
+             setup_ns: 0,
++            setup_usage: ThreadUsage::default(),
+             made: Landing::new(),
+         }
+     }
+@@ -15266,6 +15334,7 @@ impl<P: Platform> Drop for OwedRead<P> {
+     /// lets what waits for it go on.
+     fn drop(&mut self) {
+         let at = self.timed.as_ref().map(|now| now());
++        let usage_at = at.is_some().then(ThreadUsage::now);
+         let spans: Vec<(Range<u64>, *mut u8)> = (self.places.iter())
+             .map(|place| {
+                 let base = self.pieces[place.piece].contents().as_ptr::<u8>();
+@@ -15340,7 +15409,9 @@ impl<P: Platform> Drop for OwedRead<P> {
+             }
+         }
+         if let (Some(now), Some(at)) = (&self.timed, at) {
+-            FILLS.took_fill(now, at, self.shape, self.setup_ns);
++            let copy_usage = usage_at.map_or_default(|u| ThreadUsage::now().since(u));
++            let usage = self.setup_usage.add(copy_usage);
++            FILLS.took_fill(now, at, self.shape, self.setup_ns, usage);
+         }
+         self.made.land();
+     }
+@@ -16141,14 +16212,27 @@ impl StagedCodes {
+ 
+     /// The host's CPU's part of a staged fill, also updating `rt-fills-cache-view-cpu-max-ns` with
+     /// the complete single-fill CPU duration (`prior_ns + this_ns`) and logging size/dimensions on
+-    /// a new record. `prior_ns` was already added to `self.cpu_ns` during deferred setup, so only
+-    /// `this_ns` is added to `self.cpu_ns`.
+-    fn took_fill(&self, now: &Now, at: MonoTime, shape: FillShape, prior_ns: u64) {
++    /// a new record, plus thread fault/scheduling telemetry whenever a single fill exceeds 16 ms.
++    /// `prior_ns` was already added to `self.cpu_ns` during deferred setup, so only `this_ns` is
++    /// added to `self.cpu_ns`.
++    fn took_fill(
++        &self,
++        now: &Now,
++        at: MonoTime,
++        shape: FillShape,
++        prior_ns: u64,
++        usage: ThreadUsage,
++    ) {
++        const SLOW_FILL_NS: u64 = 16_000_000;
+         let this_ns = self.took_ns(now, at);
+         let total = prior_ns.saturating_add(this_ns);
+         let was = FILL_CPU_MAX_NS.fetch_max(total, Ordering::Relaxed);
+-        if total > was {
++        let new_max = total > was;
++        let slow = total > SLOW_FILL_NS;
++        if new_max {
+             reims_vgpu_vulkan::answer::count_kind_by(FILL_CPU_MAX_NS_CODE, total - was);
++        }
++        if new_max || slow {
+             let kib = shape.bytes.div_ceil(1024);
+             let split = if prior_ns > 0 {
+                 format!(
+@@ -16159,23 +16243,34 @@ impl StagedCodes {
+             } else {
+                 String::new()
+             };
+-            match shape.plane0 {
+-                Some((row_bytes, rows)) => eprintln!(
+-                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms{}, {} KiB (planes {}, row_bytes={} rows={})",
++            let dims = match shape.plane0 {
++                Some((row_bytes, rows)) => {
++                    format!("planes {}, row_bytes={} rows={}", shape.planes, row_bytes, rows)
++                }
++                None => format!("planes {}, layout unknown", shape.planes),
++            };
++            if new_max {
++                eprintln!(
++                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms{}, {} KiB ({})",
+                     total as f64 / 1e6,
+                     split,
+                     kib,
+-                    shape.planes,
+-                    row_bytes,
+-                    rows
+-                ),
+-                None => eprintln!(
+-                    "reims-vgpu: rt-fills-cache-view new max: {:.2} ms{}, {} KiB (planes {}, layout unknown)",
++                    dims
++                );
++            }
++            if slow {
++                eprintln!(
++                    "reims-vgpu: rt-fills-cache-view slow at {} ms: wall {:.2} ms{}, cpu {:.2} ms, {} KiB, majflt {}, minflt {}, nivcsw {} ({})",
++                    monotonic_ms(),
+                     total as f64 / 1e6,
+                     split,
++                    usage.cpu_us as f64 / 1000.0,
+                     kib,
+-                    shape.planes
+-                ),
++                    usage.majflt,
++                    usage.minflt,
++                    usage.nivcsw,
++                    dims
++                );
+             }
+         }
+     }
+@@ -16338,6 +16433,7 @@ fn copy_on<P: Platform>(
+             moved = true;
+         }
+         let at = timed.map(|now| now());
++        let usage_at = (way == Way::In && at.is_some()).then(ThreadUsage::now);
+         // A staged copy out's bytes, the CPU's and the GPU's ([`SurfaceCache::out_bytes`]).
+         // A straight download's are its dirty shapes' rows, and the extent the GPU writes them
+         // in ("Straight downloads").
+@@ -16498,14 +16594,17 @@ fn copy_on<P: Platform>(
+                     }
+                     None => {
+                         FILLS.copied_fill(cache.length);
++                        let usage = usage_at.map_or_default(|u| ThreadUsage::now().since(u));
+                         if let Some(owed) = deferred_out.and_then(|out| out.as_mut()) {
+                             owed.setup_ns = FILLS.took_ns(now, at);
++                            owed.setup_usage = usage;
+                         } else {
+                             FILLS.took_fill(
+                                 now,
+                                 at,
+                                 FillShape::from_cache(cache, cache.length),
+                                 0,
++                                usage,
+                             );
+                         }
+                     }
+@@ -16576,10 +16675,12 @@ fn copy_on<P: Platform>(
+             cache.staged = true;
+             if let (Some(now), Some(at)) = (timed, at) {
+                 FILLS.copied_fill(from);
++                let usage = usage_at.map_or_default(|u| ThreadUsage::now().since(u));
+                 if let Some(owed) = deferred_out.and_then(|out| out.as_mut()) {
+                     owed.setup_ns = FILLS.took_ns(now, at);
++                    owed.setup_usage = usage;
+                 } else {
+-                    FILLS.took_fill(now, at, FillShape::from_cache(cache, from), 0);
++                    FILLS.took_fill(now, at, FillShape::from_cache(cache, from), 0, usage);
+                 }
+             }
+             staged = Some(Staging {

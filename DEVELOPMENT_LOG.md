@@ -1476,6 +1476,27 @@
 
 **六、模块 v1.4**：`force-stop` 后 3 秒内安卓微信仍被拉起，说明有别的程序在主动启动它（是谁没查）。**到此为止，不再追**：它只占约 0.3 GB，且 5.91 已看到腾内存没让分配变快。可用内存最低值 1983 对 2277 MB 是不同冷启动，不能算开关的功劳。
 
+### 5.94 v95 预备提交（基于 `a64fa7a3`，未构建，待 Astra 复核）
+
+按 5.93 第五节完成两项代码改动与一项只读排查（保留默认 3 秒、384 MiB / 256 块上限、两条内存不足立即清空、未改 `RUNTIME_VERSION`）：
+
+1. **`lazy.rs` 按档取整 + 2 倍适配上限 + `IDROID_LAZY_CLASSES=0` 开关**（[`Mali-G2-bucket-lazy-image-allocations-8-octave-2x-fi.patch`](gpu/patches/metal2vulkan/Mali-G2-bucket-lazy-image-allocations-8-octave-2x-fi.patch)）：
+   - `length()` 对 `>= 1 MiB` 的申请按每二倍区间 8 档（`step = octave >> 3`，最多多占 12.5%）向上取整；`< 1 MiB` 保持 64 KiB 步进不变；溢出安全（`checked_next_multiple_of`）；不满足 `shared` 的图像在 `texture.rs` 原本就不走 `lazy::length()`。
+   - `fits()` 适配上限从 1.5 倍放宽到 2 倍（`length >= bytes && length - bytes <= bytes`，无加法溢出）。
+   - 运行时开关 `IDROID_LAZY_CLASSES` **默认开启**，设为 `0` 时恢复 64 KiB 步进与 1.5 倍上限；`m2v-lazy cumulative` 行内追加 `classes=1/0` 便于日志核对。
+2. **`surface_cache.rs` 单次填充 > 16 ms 缺页与调度等待诊断**（[`reims-vgpu-log-page-faults-and-CPU-wait-on-slow-stag.patch`](gpu/patches/reims-vgpu/reims-vgpu-log-page-faults-and-CPU-wait-on-slow-stag.patch)）：
+   - 通过 `getrusage(RUSAGE_THREAD)`（`crates/reims-vgpu/Cargo.toml` Unix 依赖 `libc.workspace = true`，`Cargo.lock` 零变动）与 `clock_gettime(CLOCK_MONOTONIC)` 采样单次填充（延迟填充合并 `setup + copy` 两段）的线程 CPU 毫秒、`ru_majflt`、`ru_minflt`、`ru_nivcsw`。
+   - 仅当完整单次填充墙钟耗时 **> 16 ms** 时输出一行 `reims-vgpu: rt-fills-cache-view slow at <mono_ms> ms: wall <ms>, cpu <ms>, <KiB> KiB, majflt <n>, minflt <n>, nivcsw <n> (...)`，平时不打印。
+3. **`4032×3776` 画面来源排查（只查不改）**：
+   - 宿主/Panel/Guest 仓内均无 `4032` 或 `3776` 硬编码，**100% 由 iOS 侧主动申请**。
+   - 在 v93 `gpu-host.log` 中同时出现 `R4029x3771 BGRA8Unorm Clear` 与 `R4032x3776 BGRA8Unorm Load`：`4029×3771` 恰好是 3x 逻辑尺寸 `1343×1257 pt`，按 32 像素 tile 向上对齐即 **`4032×3776`**（`126×32` × `118×32`，约 58 MiB），宽高分别约为内屏 `2007×2853` 的 `2.01×` 与 `1.32×`，属于 Core Animation / RenderBox（典型如 SpringBoard/PosterBoard 壁纸视差画布或离屏组栅格化）的中间渲染目标。
+   - `m2v-costs` 不记录客户端进程名，故日志无法直接点名具体 iOS 进程；宿主侧**不能**直接强行缩裁（iOS 渲染通道按原像素坐标绘制）。若后续确需追查具体调用者，需在 `reims-vgpu` 创建 `>= 4000` 宽纹理时打一次客端进程标识。
+4. **本地验证**：
+   - `cargo test -p metal2vulkan-runtime --lib lazy::tests`：**12/12 通过**（含新增的 `growing_window_targets_reuse_within_size_class`、`length_classes_keep_sub_mib_unchanged_and_never_overflow`、`two_x_fit_boundary_and_toggle`）。
+   - `cargo check -p reims-vgpu --lib` 零警告通过；`cargo test -p reims-vgpu --features reims-vgpu-video/testkit --lib staged_copies` 通过。
+   - `scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（119 patches）与 `reims-vgpu`（70 patches）均 `matches`。
+   - 未改版本号，带 `[skip ci]` 推送，待 Astra 复核通过后再构建 **v95**。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：

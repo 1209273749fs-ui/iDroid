@@ -1,0 +1,176 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 13:50:14 +0000
+Subject: [PATCH] Mali-G2: bucket lazy image allocations (8/octave, 2x fit,
+ IDROID_LAZY_CLASSES=0 toggle)
+
+---
+ crates/metal2vulkan-runtime/src/lazy.rs | 105 ++++++++++++++++++++++--
+ 1 file changed, 99 insertions(+), 6 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/lazy.rs b/crates/metal2vulkan-runtime/src/lazy.rs
+index cc81b1ba7bc6959bb62a8c28eb43db0cb6f39f3f..ca0dfa09bf28669d788cc1b4888ce1765ce9ceae 100644
+--- a/crates/metal2vulkan-runtime/src/lazy.rs
++++ b/crates/metal2vulkan-runtime/src/lazy.rs
+@@ -46,9 +46,38 @@ fn parse_keep_nanos(raw: Option<&str>) -> u64 {
+ /// What an allocation's length is a multiple of, so that images of near sizes take each other's.
+ const STEP: u64 = 64 << 10;
+ 
++/// Minimum size (1 MiB) at which 8-per-octave size-class rounding applies.
++const CLASS_FLOOR: u64 = 1 << 20;
++
++/// 8 size classes per power-of-two octave (`step = octave >> 3`, at most +12.5% slack).
++const CLASS_SHIFT: u32 = 3;
++
++/// Runtime switch for size-class rounding and 2x fit tolerance.
++/// Enabled by default; set `IDROID_LAZY_CLASSES=0` to revert to 64 KiB stepping and 1.5x fit.
++pub(crate) fn classes_enabled() -> bool {
++    static ENABLED: OnceLock<bool> = OnceLock::new();
++    *ENABLED.get_or_init(|| {
++        parse_classes_enabled(std::env::var("IDROID_LAZY_CLASSES").ok().as_deref())
++    })
++}
++
++fn parse_classes_enabled(raw: Option<&str>) -> bool {
++    !matches!(raw.map(str::trim), Some("0"))
++}
++
++fn length_with(bytes: u64, classes: bool) -> u64 {
++    let stepped = bytes.checked_next_multiple_of(STEP).unwrap_or(bytes);
++    if !classes || stepped < CLASS_FLOOR {
++        return stepped;
++    }
++    let octave = 1u64 << (u64::BITS - 1 - stepped.leading_zeros());
++    let step = octave >> CLASS_SHIFT;
++    stepped.checked_next_multiple_of(step).unwrap_or(stepped)
++}
++
+ /// The length of the allocation made for an image of `bytes`.
+ pub(crate) fn length(bytes: u64) -> u64 {
+-    bytes.checked_next_multiple_of(STEP).unwrap_or(bytes)
++    length_with(bytes, classes_enabled())
+ }
+ 
+ /// An allocation dedicated to no image.
+@@ -119,7 +148,7 @@ impl Counts {
+     fn report(self, now: u64) {
+         crate::pass_trace::say(&format!(
+             "m2v-lazy cumulative at {} ms (blocks/bytes): hit={} empty={} type={} size={} \
+-             empty-ms={:.1} type-ms={:.1} size-ms={:.1} keep-ms={} \
++             empty-ms={:.1} type-ms={:.1} size-ms={:.1} keep-ms={} classes={} \
+              drop-bytes={} drop-count={} drop-age={} drop-quiet={} drop-short={} \
+              quiet-clears={} first={} cold={} cold-fit-before-10s={}",
+             now / 1_000_000,
+@@ -131,6 +160,7 @@ impl Counts {
+             self.kind_wait_ns as f64 / 1e6,
+             self.size_wait_ns as f64 / 1e6,
+             keep_nanos() / 1_000_000,
++            u8::from(classes_enabled()),
+             self.bytes,
+             self.limit,
+             self.age,
+@@ -154,8 +184,13 @@ struct State {
+     released: Vec<(u32, u64)>,
+ }
+ 
++fn fits_with(length: u64, bytes: u64, classes: bool) -> bool {
++    let slack = if classes { bytes } else { bytes / 2 };
++    length >= bytes && length - bytes <= slack
++}
++
+ fn fits(length: u64, bytes: u64) -> bool {
+-    length >= bytes && length - bytes <= bytes / 2
++    fits_with(length, bytes, classes_enabled())
+ }
+ 
+ impl State {
+@@ -399,7 +434,7 @@ mod tests {
+         s.keep(lazy(1, 4, 1), 1);
+         assert_eq!(s.take(2, 4 * MIB), None);
+         s.keep(lazy(2, 6, 2), 1);
+-        assert_eq!(s.take(2, 3 * MIB), None);
++        assert_eq!(s.take(2, 2 * MIB), None);
+         assert_eq!(s.take(2, 7 * MIB), None);
+         assert_eq!(s.take(2, 4 * MIB), Some(lazy(2, 6, 2)));
+         let c = s.lock().counts;
+@@ -409,7 +444,7 @@ mod tests {
+         );
+         assert_eq!(
+             (c.empty.bytes, c.kind.bytes, c.size.bytes, c.hit.bytes),
+-            (MIB, 4 * MIB, 10 * MIB, 4 * MIB)
++            (MIB, 4 * MIB, 9 * MIB, 4 * MIB)
+         );
+     }
+ 
+@@ -495,7 +530,7 @@ mod tests {
+         assert_eq!(s.take_counted(2, 4 * MIB), Err(Miss::Kind));
+         s.record_miss_wait(Miss::Kind, 2_250_000);
+         s.keep(lazy(2, 6, 2), 1);
+-        assert_eq!(s.take_counted(2, 3 * MIB), Err(Miss::Size));
++        assert_eq!(s.take_counted(2, 2 * MIB), Err(Miss::Size));
+         s.record_miss_wait(Miss::Size, 3_750_000);
+         let c = s.lock().counts;
+         assert_eq!(
+@@ -525,4 +560,62 @@ mod tests {
+             [old]
+         );
+     }
++
++    #[test]
++    fn length_classes_keep_sub_mib_unchanged_and_never_overflow() {
++        // Below 1 MiB, class bucketing matches plain 64 KiB stepping identically.
++        for b in [0, 1, STEP - 1, STEP, STEP + 1, 512 << 10, MIB - 1] {
++            assert_eq!(length_with(b, true), length_with(b, false));
++        }
++        // At and above 1 MiB: 8 classes per octave (step = octave / 8, <= +12.5%).
++        assert_eq!(length_with(MIB, true), MIB);
++        assert_eq!(length_with(MIB + 1, true), MIB + (128 << 10));
++        assert_eq!(length_with(16 * MIB + 1, true), 18 * MIB);
++        assert_eq!(length_with(16 * MIB + 1, false), 16 * MIB + STEP);
++        // Overflow safety near u64::MAX.
++        assert_eq!(length_with(u64::MAX, true), u64::MAX);
++        assert_eq!(length_with(u64::MAX - STEP, true), u64::MAX - STEP + 1);
++    }
++
++    #[test]
++    fn two_x_fit_boundary_and_toggle() {
++        assert!(parse_classes_enabled(None));
++        assert!(parse_classes_enabled(Some("1")));
++        assert!(parse_classes_enabled(Some("true")));
++        assert!(!parse_classes_enabled(Some("0")));
++        assert!(!parse_classes_enabled(Some(" 0 ")));
++
++        let req = 10 * MIB;
++        assert!(fits_with(req, req, true));
++        assert!(fits_with(2 * req, req, true));
++        assert!(!fits_with(2 * req + 1, req, true));
++        assert!(!fits_with(req - 1, req, true));
++        // Old 1.5x boundary when IDROID_LAZY_CLASSES=0.
++        assert!(fits_with(req + req / 2, req, false));
++        assert!(!fits_with(req + req / 2 + 1, req, false));
++        assert!(!fits_with(2 * req, req, false));
++        // No overflow when req > u64::MAX / 2.
++        assert!(fits_with(u64::MAX, (u64::MAX / 2) + 1, true));
++    }
++
++    #[test]
++    fn growing_window_targets_reuse_within_size_class() {
++        let s = Spares::default();
++        // Simulated app-open resize animation: width grows by 32 px each frame (2080..2208 x 2080 BGRA).
++        let widths = [2080u64, 2112, 2144, 2176, 2208];
++        let first_len = length_with(widths[0] * 2080 * 4, true);
++        let blk = Lazy {
++            memory: vk::DeviceMemory::from_raw(42),
++            bytes: first_len,
++            kind: 8,
++        };
++        assert_eq!(s.keep(blk, 1), []);
++        for (i, &w) in widths[1..].iter().enumerate() {
++            let req = length_with(w * 2080 * 4, true);
++            assert_eq!(req, first_len, "frame {} stays in the same 18 MiB class", i + 1);
++            let got = s.take_counted(8, req).expect("growing frame must reuse");
++            assert_eq!(got, blk);
++            assert_eq!(s.keep(got, 2 + i as u64), []);
++        }
++    }
+ }

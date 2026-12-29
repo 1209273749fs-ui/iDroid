@@ -67,3 +67,4 @@ Android-a-replaced-window-gives-the-direct-AHB-ring-.patch
 Say-in-the-passes-line-what-memory-allocations-held-.patch
 Say-in-the-passes-line-how-long-the-image-makes-took.patch
 reims-vgpu-track-rt-fills-cache-view-max-CPU-duratio.patch
+reims-vgpu-log-page-faults-and-CPU-wait-on-slow-stag.patch
