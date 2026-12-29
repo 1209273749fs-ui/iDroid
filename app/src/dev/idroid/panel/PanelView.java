@@ -3204,17 +3204,21 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                         float x = last ? e.getX(i) : e.getHistoricalX(i, h);
                         float y = last ? e.getY(i) : e.getHistoricalY(i, h);
                         if (rightBackPointerId >= 0 && e.getPointerId(i) == rightBackPointerId) {
+                            float mirroredX;
+                            synchronized (lock) {
+                                mirroredX = screen.left + Math.max(0f, rightBackStartX - x);
+                            }
                             if (rightBackActive) {
-                                if (last) backMove(x, y);
+                                if (last) backMove(mirroredX, y);
                                 continue;
                             }
                             float dx = x - rightBackStartX, dy = y - rightBackStartY;
                             if (dx * dx + dy * dy <= rightBackSlop * rightBackSlop) continue;
                             removeCallbacks(rightBackTimeout);
                             if (dx < 0f && Math.abs(dx) >= Math.abs(dy)
-                                    && backStart(rightBackStartX, rightBackStartY, true)) {
+                                    && backStart(mirroredX, rightBackStartY, false)) {
                                 rightBackActive = true;
-                                backMove(x, y);
+                                backMove(mirroredX, y);
                                 continue;
                             }
                             flushRightBackAsTouch();

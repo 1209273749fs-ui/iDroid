@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Tue, 29 Dec 2026 09:20:23 +0000
+Subject: [PATCH] Mali-G2: tighten idle GPU pool reclamation (128 MiB long
+ bound, 3s quiet, 2048 events)
+
+---
+ crates/metal2vulkan-runtime/src/memory.rs | 14 +++++++-------
+ 1 file changed, 7 insertions(+), 7 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
+index b2e9ced91511b18e4481358876489bc881f6310f..b902cc51f46e2efca0b6f0d6406d7c6de7d7e32f 100644
+--- a/crates/metal2vulkan-runtime/src/memory.rs
++++ b/crates/metal2vulkan-runtime/src/memory.rs
+@@ -99,9 +99,9 @@ pub(crate) const IDLE_AGE_NANOS: u64 = 250_000_000;
+ /// 4,096: keeps recently freed unit allocations warm across active multi-frame bursts (such as
+ /// 120 Hz app-launch/home animations) while `QUIET_NANOS` still reclaims idle allocations once the
+ /// device becomes quiet.
+-pub(crate) const IDLE_EVENTS: u64 = 4096;
++pub(crate) const IDLE_EVENTS: u64 = 2048;
+ 
+-/// The quiet time, in nanoseconds of [`host_time`](crate::host_time): 10 seconds. Once the device
++/// The quiet time, in nanoseconds of [`host_time`](crate::host_time): 3 seconds. Once the device
+ /// has had no command buffer in flight and no event ([`IDLE_EVENTS`]) for this long, it is quiet:
+ /// the block-maker thread frees everything it keeps idle, the further staging regions and the
+ /// parameter ring's blocks past the first included, cuts the idle recorders to 32 command buffers
+@@ -111,20 +111,20 @@ pub(crate) const IDLE_EVENTS: u64 = 4096;
+ /// block of the pool, so the take and copy that end the quiet make nothing on their threads. A
+ /// class's reserve goes once the device is quiet and the class holds no block, and the first region
+ /// once the device holds none. So a program that stops and gives its blocks back gives back what it
+-/// held after 10 quiet seconds; the clock runs only while nothing is in flight, so no device's
++/// held after 3 quiet seconds; the clock runs only while nothing is in flight, so no device's
+ /// frame time starts it. The price: the first take of a class that held no block, after a quiet
+ /// interval, and the first copy after one with no block held, make their memory on their own
+ /// thread. A further staging region goes once no span of it has been live for this long, whether or
+ /// not the device is in use ([`crate::submit::Work::idle_region`]).
+-pub(crate) const QUIET_NANOS: u64 = 10_000_000_000;
++pub(crate) const QUIET_NANOS: u64 = 3_000_000_000;
+ 
+ /// The long bound: the bytes a class's idle long allocations, each made for a take longer than
+ /// [`ALLOCATION_LEN`], hold at most while the device is in use. Past it the idle rule frees the
+ /// oldest of them but the newest, whatever its age, once the work committed before it went idle
+ /// retired ([`Cause::OverBound`]), one a pass; the newest goes only as the rule frees any, so a
+-/// program that takes one long length again each frame keeps it whatever its length. 256 MiB,
+-/// sixteen units.
+-pub(crate) const IDLE_LONG_BYTES: u64 = 256 << 20;
++/// program that takes one long length again each frame keeps it whatever its length. 128 MiB,
++/// eight units (tightened for unified-memory Mali-G2 Android devices).
++pub(crate) const IDLE_LONG_BYTES: u64 = 128 << 20;
+ 
+ /// How soon the block-maker thread reads again a sparse bind that an imported block given back
+ /// waits for ([`bound`]), or the submission that settles an import of host memory given back
