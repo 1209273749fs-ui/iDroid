@@ -68,6 +68,12 @@ uint64_t allocate(uint64_t len, uint64_t, uint64_t, bool) {
 void release(uint64_t addr, uint64_t len) { munmap(reinterpret_cast<void*>(addr), len); }
 }  // namespace vm
 namespace iosurface {
+int32_t event_token(uint32_t id, bool exporting, std::span<const uint64_t> in, std::span<uint64_t> out) {
+  if (id != 7 || in.size() != 3 || in[2] != 9 || out.size() != (exporting ? 1u : 2u)) return -1;
+  out[0] = 0;
+  if (!exporting) out[1] = 42;
+  return 0;
+}
 std::atomic<uint64_t> unconfirmed{0};
 bool retain_texture_token(uint32_t, bool) { return false; }
 void release_texture_token(uint32_t) {}
@@ -453,6 +459,18 @@ int main() {
         "pci_ids parses vendor and device from architecture_name");
   check(gpu::open(gpu::kBundleClient) == 0, "open of the accelerator client");
 
+  {
+    const uint64_t args[] = {1, 2, 9, 7}, too_wide[] = {1, 2, 9, (1ull << 32) | 7};
+    uint64_t exported[1] = {1}, imported[2] = {1, 0};
+    std::vector<uint8_t> reply;
+    check(!gpu::method(gpu::kBundleClient, 28, args, "", 0, exported, reply) && !exported[0],
+          "export an event through the bundle's IOSurface token selector");
+    check(!gpu::method(gpu::kBundleClient, 29, args, "", 0, imported, reply) &&
+              !imported[0] && imported[1] == 42, "import an event and its initial value");
+    check(gpu::method(gpu::kBundleClient, 29, too_wide, "", 0, imported, reply) != 0 &&
+              gpu::method(gpu::kBundleClient, 28, args, "", 0, imported, reply) != 0,
+          "event token calls reject a truncated surface id and wrong reply count");
+  }
   int32_t call_result = 0;
   std::atomic<int64_t> call_done{0};
   std::thread call([&] {
@@ -533,11 +551,19 @@ int main() {
               host.last_surface_flags.load(std::memory_order_acquire) ==
                   (1u | gpulink::kSurfaceBlockDefer),
           "cached SurfaceBlock with may_defer sets kSurfaceBlockDefer");
+    const uint64_t lists_in[] = {0x4000, 16384, 16384, 1, 12, 2};  // kRgfxSurfaceCacheableLists
+    check(gpu::method(gpu::kBundleClient, 0x109, lists_in, "", 0, out, bytes) == 0 &&
+              host.last_surface_flags.load(std::memory_order_acquire) ==
+                  (1u | gpulink::kSurfaceBlockDefer),
+          "a resident-list offer allows caching and eligible deferral");
     const uint64_t uncached_in[] = {0x4000, 16384, 16384, 1, 12, 0};
     check(gpu::method(gpu::kBundleClient, 0x109, uncached_in, "", 0, out, bytes) == 0 &&
               host.last_surface_flags.load(std::memory_order_acquire) == 0,
           "uncached SurfaceBlock does not set kSurfaceBlockDefer");
     iosurface::mock_may_defer.store(false, std::memory_order_release);
+    check(gpu::method(gpu::kBundleClient, 0x109, lists_in, "", 0, out, bytes) == 0 &&
+              host.last_surface_flags.load(std::memory_order_acquire) == 1u,
+          "a resident-list offer alone does not authorize deferral");
     const uint64_t spoof_in[] = {0x4000, 16384, 16384, 1, 12, 1u | gpulink::kSurfaceBlockDefer};
     check(gpu::method(gpu::kBundleClient, 0x109, spoof_in, "", 0, out, bytes) == 0 &&
               host.last_surface_flags.load(std::memory_order_acquire) == 1u,
