@@ -337,5 +337,30 @@ public final class PhoneDisplayTest {
                 || PhoneDisplay.cameraHole(1080, 2400, 3, 0, 0, 1080, 2400, 495, 12, 585, 126) != null
                 || PhoneDisplay.cameraHole(1080, 2400, 3, 0, 1, 2400, 1080, 0, 470, 126, 610) != null)
             throw new AssertionError("oversized or top-pinned cutout must not override island");
+        // A hole whose own outline is a window in the panel's top edge: 68 x 144 px centred in a
+        // 1200 x 2608 px panel at 480 dpi, drawn as 1170 x 2544 px at 3x (Xiaomi 17 Max, #5583).
+        // The camera is the middle of the window's depth, 72 px down, so the bar and the island sit
+        // 23.41 pt from the top instead of at the window's bottom, 35.77 pt.
+        String window = PhoneDisplay.cameraHole(1170, 2544, 3, 0, 0, 1200, 2608, 566, 0, 634, 144, true);
+        if (!"23.41,22.11,22.11".equals(window))
+            throw new AssertionError("a window in the top edge " + window);
+        // The same shape known only as Android's bounding rectangle ends at the camera.
+        String reported = PhoneDisplay.cameraHole(1170, 2544, 3, 0, 0, 1200, 2608, 566, 0, 634, 144);
+        if (!"35.77,22.11,22.11".equals(reported))
+            throw new AssertionError("a rectangle up to the top edge " + reported);
+        // A teardrop in the edge is no rectangle, so its camera is the round end, 84 px down.
+        String drop = PhoneDisplay.cameraHole(1080, 2400, 3, 0, 0, 1080, 2400, 504, 0, 576, 120);
+        if (!"28.00,24.00,24.00".equals(drop))
+            throw new AssertionError("a teardrop in the top edge " + drop);
+        // An outline that is a wide notch in the edge is not a window, and one whose window is too
+        // deep for the island to cover stays stock.
+        if (PhoneDisplay.cameraHole(1170, 2544, 3, 0, 0, 1200, 2608, 480, 0, 720, 120, true) != null
+                || PhoneDisplay.cameraHole(1170, 2544, 3, 0, 0, 1200, 2608, 566, 0, 634, 300, true) != null)
+            throw new AssertionError("a notch or a window too deep to line up with");
+        // The window turned like the panel: the same answer on every quarter.
+        if (!window.equals(PhoneDisplay.cameraHole(1170, 2544, 3, 0, 1, 2608, 1200, 0, 566, 144, 634, true))
+                || !window.equals(PhoneDisplay.cameraHole(1170, 2544, 3, 0, 2, 1200, 2608, 566, 2464, 634, 2608, true))
+                || !window.equals(PhoneDisplay.cameraHole(1170, 2544, 3, 0, 3, 2608, 1200, 2464, 566, 2608, 634, true)))
+            throw new AssertionError("a window turned with the panel");
     }
 }
