@@ -1548,6 +1548,41 @@
 - 动态备用池：有条件通过。每 0.5 秒采样、只在归还时收缩，突发内存压力可能来不及反应。因此任务单第 2、5 步增加安卓杀进程记录；若确有增加，用 `IDROID_LAZY_MIB=384` 对照。
 - `B_flock`：正常路径不影响 `kqueue`（用独立的 inotify）。`fstat` 核对与 `dup3` 之间有极短的并发窗口：别的线程恰好关闭并复用同一个描述符时会换错文件。**认可，留到下一版处理**，触发需要程序在自己上锁的同时关闭该描述符，`bird` 没有这样做的迹象。
 
+### 5.97 只读调查：开机 24 fps 桌面重画与开应用管线/合成等待
+
+> **数据范围声明**：本环境未上传 v95 原始日志文件，本次只读调查基于最新源码（`4c91f7a`，含 `reims-vgpu` / `metal2vulkan` 补丁后源码）、本环境留存的 v92 / v93 真机 `gpu-host.log`，以及 5.95 / 5.96 已记录的 v95 指标（`pipeline-create-reply` 最长 421 ms、`rt-render-content-make` 最长 365 ms）。下面每条均标明**源码证实 / v92–v93 日志证实 / 推断**；未修改任何代码，未触发构建。
+
+#### 一、刚启动、手指还没滑动时，桌面为什么持续以约 24 fps 重画？是谁触发的？能不能停掉省电？
+
+1. **现象复核（v92–v93 日志证实）**：
+   - 刚开机、尚未触控前，`v93 gpu-host.log`（L111–L234，持续约 15–20 秒）与 `v92 gpu-host-rc789p.log`（L51–L111+）均出现连续 **`24–27 frames to the app in 1.00–1.07 s`**（`24–25 presents asked, 0 dropped, 0 waits`，`live refresh 120.0 Hz`）。
+   - 但这段时间的单帧 GPU 渲染极轻（约 `0.5–1.5 ms/帧`，低到未跨过 `m2v-costs` 每 5 秒 20 ms 的打印门槛）。
+   - 系统落稳静置后（`v93 gpu-host.log` L315–L323），桌面会**自行降到 `2 frames in 2.00 s`（1.0 fps）**（状态栏/时钟秒针心跳）。
+2. **谁触发的（源码证实 + 推断）**：
+   - **源码证实**：`kernel/display_link.h` 与 Android Panel 侧没有任何 24/25 fps 定时重绘逻辑；`gpu-host` 仅被动响应客端 `backboardd` 显式提交的 `present` 请求（`24–25 presents asked`）。
+   - **推断**：`24 Hz`（`120 Hz / 5`，41.67 ms/帧）是 iOS ProMotion 120 Hz 屏上 `CAAnimation` 的标准低速刷新档位。开机落稳前的 15–20 秒内，iOS 侧某个动画图层（典型如锁屏/主屏过渡微光、动态壁纸、天气/时钟小组件或开机后台活动指示）以 24 Hz 标记脏区，驱动 `backboardd` 持续合成。`gpu-host.log` 不记录单个脏区对应的 iOS 进程/图层名，因此无法单凭宿主日志点名具体进程。
+3. **能不能停掉来省电（源码证实 + v92–v93 日志证实 + 推断）**：
+   - **宿主侧不能安全硬停（源码证实/架构约束）**：`gpu-host` 无法区分“桌面 24 fps 动效”与“正常 24 fps 视频播放”，在宿主侧强行丢帧或限频会破坏视频播放。
+   - **省电收益极低（v92–v93 日志证实 + 推断）**：开机落稳后本就会自动降回 1 fps（5.39 实测静置整机功耗仅 1.2–1.7 W）；开机前 15–20 秒的 24 fps 单帧 GPU 仅 0.5–1.5 ms（GPU 占空比约 1.2%–3.5%），相对开机百毫秒级着色器编译与后台拉起几乎可以忽略。
+   - **若 v95 日志中落稳后仍长期维持 24 fps（推断/排查方向）**：应从 **iOS 侧**停掉源头（换静态壁纸、移除天气/时钟动态小组件、或开启 iOS「减弱动态效果」），而非在宿主侧硬截。
+
+#### 二、打开应用时，除显存申请和画面复制外，合成/渲染链路还在等什么？
+
+1. **`pipeline-create-reply`（v95 最长 421 ms）与 `rt-render-content-make`（v95 最长 365 ms）的关系与拆解（源码证实 + 推断）**：
+   - **管线创建两步机制（源码证实，`reims-vgpu/src/graphics/compile.rs` `GraphicsControl::settle`）**：
+     - **第一步（`pipeline-create-reply`，客端同步阻塞）**：从 host 取出 `RENDER / MESH_RENDER / COMPUTE_PIPELINE_CREATE` 命令到回复写回客端的墙钟时间（`create_waits.rs`）。客端调用 `newRenderPipelineStateWithDescriptor:` 等接口的线程在此**同步干等**。耗时包含：`CompilePool` 排队等待 +（可选）等待未就绪的 shader library + 平台侧状态构建（其中直接调用 **`rt-render-content-make`**）+ 写回回复。源码注释同时指出 Android 驱动上回复阶段本身也可能进入驱动编译器（`compile.rs:35`）。
+     - **`rt-render-content-make`（源码证实，`metal2vulkan-runtime/src/render.rs:1796/1965/3601`）**：统计制作渲染管线编译内容的墙钟时间，主体是 **Metal AIR → SPIR-V 翻译（`rt-render-translation-ns`）+ 片元降级（`rt-fragment-lowering-ns`）** 与翻译缓存读写。若磁盘翻译缓存未命中（新 APK 首次冷启或首次打开某应用），单条复杂着色器翻译即可耗时数百毫秒。另外，若命令缓冲编码阶段临时需要新变体，也会在编码线程同步调用它并计入 `rt-translation-at-encode`。
+     - **第二步（`CompileKind::Finish`，后台异步）**：回复发回后，Vulkan 驱动侧 `vkCreateGraphicsPipelines` / GPL 链接（`rt-pipeline-creation-ns`）交回 `CompilePool` 异步完成；但如果客端马上发起绘制时第二步还没完，宿主命令缓冲编码线程就会**同步阻塞等待**（见下 `rt-first-use-unfinished-wait`）。
+   - **对 v95 极值 `421 ms` / `365 ms` 的解释（推断，基于源码结构 + v93 实测）**：
+     - `rt-render-content-make` 直接嵌套在 `pipeline-create-reply` 的第一步内，单次 `365 ms` 的冷着色器翻译/片元降级，叠加 `CompilePool` 排队等待或同阶段驱动开销（约 `56 ms`），即可将客端同步等待的 `pipeline-create-reply` 拉到 `421 ms`。
+     - **冷热差距极大（v93 日志证实）**：在 `v93 gpu-host.log` 中，开机期（`L305`）`rt-render-content-make` 累计 `27.87 s`（2962 次，最大 `208.8 ms`，其中 `rt-render-translation-ns = 24.26 s` 占 **87%**、`rt-fragment-lowering-ns = 6.15 s`）；而落稳后约 10 分钟开应用操作（`L305 → L1045`）仅新增 `147` 次 / `+567.8 ms`（新冷翻译仅 `+19` 次，其余 `+142` 次直接命中磁盘翻译缓存 `rt-translations-loaded`），`pipeline-create-replies` 新增 `607` 次 / `+860.7 ms`（其中超 16 ms 仅 `+4` 次，客端阻塞 `waiting-ns` 占回复总耗时 73%）。这与 5.95 记录的“新包先测组吃首次编译的亏（2363 ms vs 950 ms）”一致。
+2. **合成/渲染链路上的其他等待项（源码证实 + v93 日志证实）**：
+   - **GPU 队列背压（`rt-held-for-room` / `rt-unsubmitted-ns-most`）**：`v93` 开机后到结束，`rt-held-for-room` 从 `180` 次增至 **`6672` 次**，已提交但尚未送入 `VkQueue` 的最长等待 `rt-unsubmitted-ns-most` 从 `15.5 ms` 升至 **`72.35 ms`**——说明 Mali GPU 队列满载时，提交端也在等空位。
+   - **首次绘制等待后台驱动编译完成（`rt-first-use-unfinished-wait`）**：`v93` 从开机 `51` 次 / `10.9 ms`（最大 `2.3 ms`）升至结束 `130` 次 / **`118.4 ms`（最大 `18.9 ms`）**，直接阻塞在命令缓冲编码线程上。
+   - **驱动管线编译（`rt-pipeline-creation-ns` / `pipeline-finish-failed`）**：`v93` 开机后新增 `320` 次 / `+155.0 ms`（缓存命中 `4982`、未命中仅 `+8` 次，开机期单次最大 `159.7 ms`）；`pipeline-finish-failed = 6` 均发生在开机期，开应用阶段 0 新增。
+   - **释放表面视图等宿主欠读回写（`views-let-go-answer-held-most-ns`）**：`v93` 最大 `8.76 ms`（开机期产生，后续未刷新）。
+   - **编码期临时翻译与管线缓存锁（`rt-translation-at-encode` / `pipeline-cache-lock-wait`）**：在 `v93` 日志中均为 **0**（未出现）；若 v95 原始日志中这两项非零，需以 v95 原始日志为准补充复核。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
