@@ -1103,6 +1103,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (link == null) {
             slots.reset();
             rim.reset();
+            resetRightBack(false);
             return;
         }
         slots.cancelAll(now, flushEndingBack);
@@ -2177,6 +2178,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         pen.reset();  // a pen's stroke or click was the last connection's
         slots.reset();
         rim.reset();  // a finger held was the last connection's: its slot may be another's now
+        resetRightBack(false);
         waking = false;
         wakingPressed = false;
         if (!watch && !mac) {
@@ -2282,6 +2284,57 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (leftRim && px <= screen.left + band) return screen.left;
             return px;
         }
+    }
+
+    // ---- Right-edge real-finger interactive iOS back ----
+    // When Android gesture navigation is disabled (e.g. nav=0), users accustomed to Android's
+    // right-edge swipe-in Back still swipe leftward from the physical right bezel. Hold a single
+    // touch within RIGHT_BACK_MM of screen.right until slop: a horizontal leftward swipe drives
+    // iDroid's existing mirrored interactive iOS back (backStart(..., true) / backMove / backEnd),
+    // while taps, vertical scrolls, holds (>150ms), or multi-touch flush untouched to iOS.
+    private static final float RIGHT_BACK_MM = 6.5f;
+    private int rightBackPointerId = -1;
+    private boolean rightBackActive;
+    private long rightBackDownNanos;
+    private float rightBackStartX, rightBackStartY, rightBackSlop;
+    private final Runnable rightBackTimeout = () -> {
+        if (rightBackPointerId >= 0 && !rightBackActive) flushRightBackAsTouch();
+    };
+
+    private boolean isAtRightBackEdge(float px, float py) {
+        if (mac || watch || !showsIos()) return false;
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        float xdpi = m.xdpi >= 100 && m.xdpi <= 1000 ? m.xdpi : m.densityDpi;
+        float ydpi = m.ydpi >= 100 && m.ydpi <= 1000 ? m.ydpi : m.densityDpi;
+        float xBand = RIGHT_BACK_MM / 25.4f * xdpi;
+        float yBand = RIM_MM / 25.4f * ydpi;
+        synchronized (lock) {
+            boolean rightRim = nativeSizeLayout ? screen.right >= getWidth() - xBand
+                    : (zoomButton == null || screen.right >= getWidth() - xBand);
+            if (!rightRim || px < screen.right - xBand) return false;
+            // Keep top/bottom corners for Control Center / Home swipes.
+            return py > screen.top + yBand && py < screen.bottom - yBand;
+        }
+    }
+
+    private void resetRightBack(boolean cancelActive) {
+        removeCallbacks(rightBackTimeout);
+        boolean wasActive = rightBackActive;
+        rightBackPointerId = -1;
+        rightBackActive = false;
+        if (cancelActive && wasActive) backEnd(false);
+    }
+
+    private void flushRightBackAsTouch() {
+        removeCallbacks(rightBackTimeout);
+        int pid = rightBackPointerId;
+        long nanos = rightBackDownNanos;
+        float sx = rightBackStartX, sy = rightBackStartY, slop = rightBackSlop;
+        rightBackPointerId = -1;
+        rightBackActive = false;
+        if (pid < 0) return;
+        int f = slots.fingerOf(pid, true);
+        if (f >= 0) rim.begin(f, nanos, sx, sy, atLeftRim(sx), atRim(sy), slop, slots.alone(f));
     }
 
     /** Maps each sample directly into this finger's portrait panel coordinates. */
@@ -3095,11 +3148,16 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         int action = e.getActionMasked();
         switch (action) {
             case MotionEvent.ACTION_DOWN:
+                resetRightBack(true);
                 slots.onPrimaryDown(timeOf(e));
                 reconcileStaleStylus(timeOf(e), e.getPointerCount() > 0 && isStylus(e, 0));
                 // fall through
             case MotionEvent.ACTION_POINTER_DOWN: {
                 int i = e.getActionIndex();
+                if (action == MotionEvent.ACTION_POINTER_DOWN && rightBackPointerId >= 0) {
+                    if (rightBackActive) resetRightBack(true);
+                    else flushRightBackAsTouch();
+                }
                 if (penMouse && isStylus(e, i) && pen.strokeBegins(e.getPointerId(i), penButton(e))) {
                     penPointer(e, i, PenState.RIGHT);  // a right click where the pen is, held to its end
                 } else if (!penMouse && isStylus(e, i)) {
@@ -3109,6 +3167,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     }
                     stylusPointerId = pid;
                     sendStylusSample(timeOf(e), PanelLink.STYLUS_DOWN, true, true, e, i, -1);
+                } else if (action == MotionEvent.ACTION_DOWN && slots.isEmpty()
+                        && isAtRightBackEdge(e.getX(i), e.getY(i))) {
+                    rightBackPointerId = e.getPointerId(i);
+                    rightBackActive = false;
+                    rightBackDownNanos = timeOf(e);
+                    rightBackStartX = e.getX(i);
+                    rightBackStartY = e.getY(i);
+                    rightBackSlop = ViewConfiguration.get(getContext()).getScaledTouchSlop();
+                    postDelayed(rightBackTimeout, RimTouch.HOLD_MS);
                 } else {
                     int f = slots.fingerOf(e.getPointerId(i), true);
                     if (f >= 0) rim.begin(f, timeOf(e), e.getX(i), e.getY(i),
@@ -3134,10 +3201,26 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                             }
                             continue;
                         }
-                        int f = slots.fingerOf(e.getPointerId(i), false);
-                        if (f < 0) continue;
                         float x = last ? e.getX(i) : e.getHistoricalX(i, h);
                         float y = last ? e.getY(i) : e.getHistoricalY(i, h);
+                        if (rightBackPointerId >= 0 && e.getPointerId(i) == rightBackPointerId) {
+                            if (rightBackActive) {
+                                if (last) backMove(x, y);
+                                continue;
+                            }
+                            float dx = x - rightBackStartX, dy = y - rightBackStartY;
+                            if (dx * dx + dy * dy <= rightBackSlop * rightBackSlop) continue;
+                            removeCallbacks(rightBackTimeout);
+                            if (dx < 0f && Math.abs(dx) >= Math.abs(dy)
+                                    && backStart(rightBackStartX, rightBackStartY, true)) {
+                                rightBackActive = true;
+                                backMove(x, y);
+                                continue;
+                            }
+                            flushRightBackAsTouch();
+                        }
+                        int f = slots.fingerOf(e.getPointerId(i), false);
+                        if (f < 0) continue;
                         if (rim.move(f, x, y)) send(at, f, PanelLink.MOVE, x, y);
                     }
                 }
@@ -3147,6 +3230,24 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 int i = e.getActionIndex();
                 // Palm rejection can cancel just this pointer while the others keep drawing.
                 boolean canceled = (e.getFlags() & MotionEvent.FLAG_CANCELED) != 0;
+                if (rightBackPointerId >= 0 && e.getPointerId(i) == rightBackPointerId) {
+                    if (rightBackActive) {
+                        boolean commit = !canceled && (rightBackStartX - e.getX(i)) >= rightBackSlop * 2f;
+                        resetRightBack(false);
+                        backEnd(commit);
+                    } else if (canceled) {
+                        resetRightBack(false);
+                    } else {
+                        flushRightBackAsTouch();
+                        int f = slots.fingerOf(e.getPointerId(i), false);
+                        if (f >= 0) {
+                            rim.up(f);
+                            send(timeOf(e), f, PanelLink.UP, e.getX(i), e.getY(i));
+                            slots.release(f);
+                        }
+                    }
+                    break;
+                }
                 if (pen.strokeEnds(e.getPointerId(i))) {
                     penPointer(e, i, 0);
                 } else if (!penMouse && isStylus(e, i)) {
@@ -3170,6 +3271,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 break;
             }
             case MotionEvent.ACTION_CANCEL:
+                resetRightBack(true);
                 reconcileStaleStylus(timeOf(e), false);
                 slots.cancelPhysical(timeOf(e));
                 break;

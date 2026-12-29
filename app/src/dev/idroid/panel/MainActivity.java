@@ -25,7 +25,7 @@ import android.window.OnBackInvokedDispatcher;
 public class MainActivity extends Activity {
     static final String ACTION_MAC_RESTARTED = "dev.idroid.panel.MAC_RESTARTED";
     /** Wait before re-hiding unexpectedly visible bars so transient swipe peeks are not fought. */
-    private static final long IMMERSIVE_REHIDE_DELAY_MS = 500;
+    private static final long IMMERSIVE_REHIDE_DELAY_MS = 50;
 
     private final android.os.Handler volumeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private final Gamepad gamepad = new Gamepad(volumeHandler);
@@ -1113,7 +1113,10 @@ public class MainActivity extends Activity {
     private void applyImmersiveApi30() {
         WindowInsetsController c = getWindow().getInsetsController();
         if (c == null) return;
-        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+        // Use BEHAVIOR_DEFAULT instead of BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE: Android/HyperOS
+        // SystemUI paints a hardcoded 40% black scrim (MODE_SEMI_TRANSPARENT) over transient bars
+        // regardless of transparent statusBarColor/navigationBarColor and enforceContrast=false.
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_DEFAULT);
         int hide = hiddenBars();
         c.hide(hide);
         if (hide != WindowInsets.Type.systemBars()) c.show(WindowInsets.Type.navigationBars());
