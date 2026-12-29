@@ -1498,6 +1498,17 @@
    - `scripts/gpu-sources.sh save` 与校验：`metal2vulkan`（119 patches）与 `reims-vgpu`（70 patches）均 `matches`。
    - **v95 已构建发布**：修复 Android 目标 `libc` 缺少 `RUSAGE_THREAD` 常量（改为 Linux UAPI `const RUSAGE_THREAD: libc::c_int = 1`），提交 `c7bd9cc`（CI Run `52541894840`）已自动发布直装 APK `iDroid-v95-c7bd9cc4.apk`（`xring-v95`）并附带给小鱼的 A/B 测试交接包（真机 `尚未验证`）。
 
+### 5.95 v95 独立评审与测试步骤修订
+
+- **代码**：两份补丁逐行看过，没有发现错误。关掉开关时取整与适配走的就是 v94 的式子；`do_swap_page` 对 zram 换入也计入 `ru_majflt`，诊断能分辨。
+- **安装包**：`b3bdca13…8142` 与发布页一致，签名与 v94 相同，文件没有增减，新开关和慢拷贝日志都在 `libreims_vgpu.so` 里。真机 `尚未验证`。
+- **原测试步骤改了这几处**，修订版是 `tools/xring-ksu-module/V95_TASKS.md`：
+  1. **显存采集命令会得到空文件**：安卓原样输出只有 `Global total` 和 `Proc <PID> total`，没有进程名，原来的 `grep "libgpuhost|dev\.idroid|Total|Process"` 一行都匹配不到，显存红线就无从判断。小鱼上次文件里的名字是她脱敏时补的。改用 `sample_mem.sh` 按 PID 取，并每 5 秒采一次：单次数值随画面起伏很大，不能拿来卡 150 MiB。
+  2. **补一轮预热**：v94 的 A 组管线等待 2363 ms，B 组 950 ms，先测的那组吃了新版本首次编译的亏。
+  3. **固定为照片和 App Store 各 6 次**：原稿写四个应用“或与 v94 相同”“正常间隔即可”，两组会不可比。
+  4. **补时间戳**：原稿没要求，慢拷贝那行就对不上是哪次打开。
+  5. 写 `gpu-host.args` 改为“已存在就停下”，不追加也不备份覆盖。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
