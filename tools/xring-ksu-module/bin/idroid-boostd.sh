@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.2 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.3 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.3 changes:
+# - Stops the Android apps the user installed while iOS is in use (stop_android_apps): at once
+#   as iDroid starts, and after a minute in iOS when it is come back to.
 # v1.2 changes:
 # - Thermal profiler resolves /proc/<pid>/comm for libikernel.so so exact iOS guest process
 #   names (e.g. iOS:SpringBoard, iOS:photoanalysisd) appear in TOP CPU%.
@@ -17,6 +20,8 @@ LOGFILE="/data/local/tmp/idroid-boost.log"
 THERMALLOG="/data/local/tmp/idroid-thermal.log"
 STATEFILE="/data/local/tmp/idroid-boost.state"
 WHITELIST="/data/adb/idroid-boost-whitelist.txt"
+KEEPLIST="/data/adb/idroid-keep.txt"  # packages never stopped, one a line, exact names
+STOP_AFTER_TICKS=30       # 30 ticks * 2s: a short look at iOS stops nothing
 TARGET_AVAIL_KB=8388608   # 8.0 GiB target MemAvailable
 LEAVE_DEBOUNCE=3          # 3 ticks * 2s = 6s grace period for Control Center / notifications
 
@@ -174,6 +179,8 @@ reclaim_ram_once_for_pid() {
   # and NEVER drop_caches which would evict iOS's hot dyld_shared_cache!).
   [ "$RECLAIMED_PID" = "$IDROID_PID" ] && return
   RECLAIMED_PID="$IDROID_PID"
+  stop_android_apps
+  STOPPED=1
 
   before=$(mem_avail_kb)
   am kill-all >/dev/null 2>&1
@@ -203,6 +210,57 @@ reclaim_ram_once_for_pid() {
 
   after=$(mem_avail_kb)
   log "首次启动清理完成 (PID $IDROID_PID): $(kb_to_gb "$before") GB -> $(kb_to_gb "$after") GB (清理空闲包 ${killed} 个)"
+}
+
+# The installed apps not to stop: those that Android, Root or iOS's own network need. By what they
+# do and not by name where Android says it: a VPN that runs, the keyboard, accessibility, and the
+# holders of the phone, SMS and Home roles. Fails where Android does not answer, to stop nothing.
+apps_to_keep() {
+  services=$(dumpsys activity services 2>/dev/null)
+  case "$services" in
+    *"ServiceRecord{"*) ;;
+    *) return 1 ;;
+  esac
+  printf '%s\n' "$services" | awk '
+    /ServiceRecord\{/ {
+      pkg = ""
+      for (i = 1; i <= NF; i++) if ($i ~ /^[A-Za-z0-9_.]+\/[A-Za-z0-9_.$]+/) { pkg = $i; sub("/.*", "", pkg); break }
+    }
+    /BIND_(VPN_SERVICE|INPUT_METHOD|ACCESSIBILITY_SERVICE)/ { if (pkg != "") print pkg }'
+  for role in DIALER SMS HOME; do
+    cmd role get-role-holders "android.app.role.$role" 2>/dev/null
+  done
+  settings get secure default_input_method 2>/dev/null | sed 's#/.*##'
+  settings get secure enabled_accessibility_services 2>/dev/null | tr ':' '\n' | sed 's#/.*##'
+  settings get secure always_on_vpn_app 2>/dev/null
+  # Root's and the shells this module and the tests are run from.
+  printf '%s\n' "$PKG" com.dsharnessmobile.shell me.weishu.kernelsu com.rifsxd.ksunext \
+    com.termux moe.shizuku.privileged.api org.lsposed.manager
+  [ -r "$KEEPLIST" ] && grep -v '^#' "$KEEPLIST"
+  return 0
+}
+
+# Stops the apps the user installed that have a process: iOS has its own of each. Never one of the
+# system's (the phone, messages, alarms). `am stop-app` is what swiping an app away does: its alarms
+# and jobs stay, unlike after force-stop, so it can still wake up by itself later.
+stop_android_apps() {
+  if ! am help 2>&1 | grep -q 'stop-app'; then
+    log "这个系统没有 am stop-app，不停安卓应用"
+    return
+  fi
+  keep=$(apps_to_keep) || { log "查不到需要保留的应用，这次一个都不停"; return; }
+  installed=$(pm list packages -3 2>/dev/null | sed 's/^package://')
+  before=$(mem_avail_kb)
+  stopped=0
+  for app in $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u); do
+    printf '%s\n' "$installed" | grep -qxF "$app" || continue
+    printf '%s\n' "$keep" | grep -qxF "$app" && continue
+    case "$app" in
+      com.termux.*) continue ;;
+    esac
+    am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1))
+  done
+  log "已停止 ${stopped} 个安卓应用，可用内存 $(kb_to_gb "$before") GB -> $(kb_to_gb "$(mem_avail_kb)") GB"
 }
 
 # Lightweight in-foreground thermal + power + top-CPU profiler (~2s delta over /proc/*/stat)
@@ -298,8 +356,10 @@ IDROID_PID=""
 RECLAIMED_PID=""
 TICKS=0
 AWAY_TICKS=0
+STOPPED=0  # whether this stay in iOS has stopped Android's apps
 
 enter_boost() {
+  STOPPED=0
   save_originals
   apply_xring_tuning
   reclaim_ram_once_for_pid
@@ -333,7 +393,7 @@ settings put global settings_enable_monitor_phantom_procs false >/dev/null 2>&1
 device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2>&1
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
-log "idroid-boostd v1.2 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.3 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -342,6 +402,10 @@ while true; do
       enter_boost
     else
       TICKS=$((TICKS + 1))
+      if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
+        STOPPED=1
+        stop_android_apps
+      fi
       # Every ~16s while iDroid is on screen, record live Watts + temps + top-8 CPU% processes
       if [ "$((TICKS % 8))" -eq 0 ]; then
         sample_thermal_profile
