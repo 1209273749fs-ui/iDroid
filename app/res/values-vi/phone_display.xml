@@ -4,7 +4,6 @@
     <string name="display_next_boot">Áp dụng ở lần khởi động iPhone tiếp theo.</string>
     <string name="phone_zoom">Kích thước giao diện</string>
     <string name="phone_quality">Chất lượng kết xuất</string>
-    <string name="phone_quality_no_clock">không có đồng hồ trên thanh trạng thái</string>
     <string name="phone_pixel_perfect">Hiển thị chuẩn điểm ảnh</string>
     <string name="phone_pixel_perfect_detail">Căn giữa màn hình iPhone tỉ lệ 1:1 với viền đen khi đủ chỗ. Thu nhỏ để vừa với cửa sổ nhỏ hơn.</string>
     <string name="phone_points">Rộng %1$d pt · ít point hơn sẽ phóng to giao diện</string>

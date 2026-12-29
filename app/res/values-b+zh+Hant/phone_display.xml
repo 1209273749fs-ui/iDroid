@@ -4,7 +4,6 @@
     <string name="display_next_boot">下次在 iPhone 上啟動時生效。</string>
     <string name="phone_zoom">介面大小</string>
     <string name="phone_quality">渲染質量</string>
-    <string name="phone_quality_no_clock">狀態列不顯示時間</string>
     <string name="phone_pixel_perfect">像素對點顯示</string>
     <string name="phone_pixel_perfect_detail">視窗夠大時，iPhone 畫面會以 1:1 比例置中顯示，周圍留黑邊。視窗較小時，畫面會縮小以符合視窗大小。</string>
     <string name="phone_points">寬 %1$d 點 · 點數越少，介面越大</string>

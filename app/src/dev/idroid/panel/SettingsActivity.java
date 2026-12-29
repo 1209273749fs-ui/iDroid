@@ -3151,13 +3151,12 @@ public final class SettingsActivity extends Activity {
                 ? R.string.phone_points_native : R.string.phone_points, requested);
     }
 
-    /** A backing scale and its pixels; Auto shows the resolved scale without the stale 2× clock note. */
+    /** A backing scale and its pixels; Auto shows the resolved scale. */
     private String qualityLabel(PhoneDisplay mode) {
         if (mode.quality == PhoneDisplay.AUTO) {
             return getString(R.string.phone_quality_auto_resolved, mode.scale, mode.mode());
         }
-        String label = mode.scale + "× · " + mode.mode();
-        return mode.scale == 2 ? label + " · " + getString(R.string.phone_quality_no_clock) : label;
+        return mode.scale + "× · " + mode.mode();
     }
 
     private void chooseDisplay(android.content.SharedPreferences prefs, PhoneDisplay current, boolean zoom) {
