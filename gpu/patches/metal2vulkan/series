@@ -111,3 +111,4 @@ Runtime-tighten-Private-pool-policy-on-low-RAM-Andro.patch
 Runtime-keep-Mesa-PanVK-on-a-single-Vulkan-queue-on-.patch
 Runtime-probe-coherent-Shared-DMA_BUF-pool-on-non-co.patch
 Runtime-allow-transient-Memoryless-colour-attachment.patch
+Runtime-prefer-samples_beside-over-feedback-loop-in-.patch
