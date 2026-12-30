@@ -81,6 +81,14 @@ final class DisplayLink {
         return LOADED && listeningNative(path);
     }
 
+    /**
+     * Whether no process has this abstract SOCK_SEQPACKET socket ("@name") any more: a GPU host's,
+     * which is not disturbed by the question. False where that cannot be told.
+     */
+    static boolean nobodyListens(String name) {
+        return LOADED && name.startsWith("@") && nobodyListensNative(name);
+    }
+
     /** How many frames the layer has been given, all told (0 where there is no layer). */
     static long frames() {
         return LOADED ? frameCount() : 0;
@@ -196,6 +204,8 @@ final class DisplayLink {
     private static native float[] bakedColorNative();
 
     private static native boolean listeningNative(String path);
+
+    private static native boolean nobodyListensNative(String name);
 
     private static native void setPanel(int left, int top, int width, int height, int quarterTurns, boolean on);
 

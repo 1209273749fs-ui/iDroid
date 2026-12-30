@@ -1935,6 +1935,28 @@ JNIEXPORT jboolean JNICALL Java_dev_idroid_panel_DisplayLink_listeningNative(JNI
   return answers;
 }
 
+// Whether nobody has the abstract socket "@name", a SOCK_SEQPACKET one. Asked by
+// taking the name for a moment: a socket that has it keeps it (EADDRINUSE) and sees nothing, where a
+// connection would be one more client to serve. A socket of another type is not found either way.
+JNIEXPORT jboolean JNICALL Java_dev_idroid_panel_DisplayLink_nobodyListensNative(JNIEnv* env, jclass cls,
+                                                                                jstring name) {
+  (void)cls;
+  struct sockaddr_un addr = {.sun_family = AF_UNIX};
+  const char* chars = (*env)->GetStringUTFChars(env, name, NULL);
+  if (!chars) return JNI_FALSE;
+  const size_t n = strlen(chars);
+  const int fits = n > 1 && n <= sizeof addr.sun_path;
+  if (fits) memcpy(addr.sun_path + 1, chars + 1, n - 1);  // the first byte stays 0
+  (*env)->ReleaseStringUTFChars(env, name, chars);
+  if (!fits) return JNI_FALSE;
+  int fd = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+  if (fd < 0) return JNI_FALSE;
+  const socklen_t len = (socklen_t)(offsetof(struct sockaddr_un, sun_path) + n);
+  const jboolean gone = bind(fd, (struct sockaddr*)&addr, len) == 0;
+  close(fd);
+  return gone;
+}
+
 // Live presented refresh rate of the physical Android display (bounded by its active mode),
 // used to relax ADPF targets under thermal or power caps without reacting to idle LTPO dips.
 JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setDisplayRefreshRate(

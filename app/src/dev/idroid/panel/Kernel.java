@@ -443,6 +443,7 @@ final class Kernel {
         }
         try {
             LogShare.beforeBoot(home);
+            BootRecord.write(home, versionCode(c), BootRecord.host(cmd));
             Pin.wrap(cmd);  // S20: keep ikernel and its guests off the M5 cores (#1961)
             ProcessBuilder builder = new ProcessBuilder(cmd);
             String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
@@ -1213,7 +1214,22 @@ final class Kernel {
         Reattached known = reattached;
         if (known != null && known.boot == generation && known.launchd != null
                 && !initialIkernelAlive((int) known.launchd[0], known.launchd[1])) return false;
-        return panelAnswers(c);
+        if (!panelAnswers(c)) return false;
+        // What answers may be a system nobody can see or use any more: boot ends it (stopForBoot)
+        // and starts anew. The Duo's is also ended where another version of the app booted it.
+        String why = BootRecord.unusable(home(c), versionCode(c), Device.current(c) == Device.DUO,
+                DisplayLink::nobodyListens);
+        if (why != null) Log.w(TAG, "not going on with the system that runs: " + why);
+        return why == null;
+    }
+
+    private static long versionCode(Context c) {
+        try {
+            android.content.pm.PackageInfo info = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+            return android.os.Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return 0;
+        }
     }
 
     /** Watches that system, for as long as it runs: a later start finds it already watched. */
