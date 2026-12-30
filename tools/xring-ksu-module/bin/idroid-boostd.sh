@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.9 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.10 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.10 changes:
+# - The GPU's floor did not work in the test of v2.0.1: its reader was not there in any recording,
+#   and no one was told. The pipe is now also looked for through iDroid's own process, the log says
+#   when the reader stands ready or why not, and each raise is counted in a file.
+# - The floor is the clock's whole ceiling: the GPU was busy all through every opening, and at
+#   1392 MHz a frame still took it 10 ms of the 8.3 there are.
 # v1.9 changes:
 # - As an iOS app opens or closes, and for 1.5 s, the GPU's clock has a floor: left alone it took
 #   0.6 s to follow the work, most of the animation (v2.0 recordings). The user asked for it, for
@@ -93,10 +99,14 @@ kb_to_gb() {
 SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
 DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
-FLOOR_CORE=1392000000
+FLOOR_CORE=1593600000
 FLOOR_TOP=748800000
 FLOOR_FOR=1.5
 FLOOR_PID=""
+FIFO=""         # where the pipe was found
+FIFO_MISSED=0   # looks in a row that found none
+# For a test to compare before and after: raises, failures, and the last one's clock before and after.
+FLOOR_COUNT="${FLOOR_COUNT:-/data/local/tmp/idroid-floor.count}"
 
 # The lowest floors seen, which is what is put back: a touch makes HyperOS raise them for a moment
 # too, so what stood there as an app opened may be no one's wish 1.5 s later. The third is 1 while
@@ -110,10 +120,10 @@ floor_of() {
   floor=${v:-0}
 }
 
-# $1: a floor read. Fails for one that was never read.
+# $1: a floor read. Fails for one that was never read.  This shell counts in 32 bits.
 is_floor() {
   case "$1" in ''|*[!0-9]*) return 1 ;; esac
-  [ "$1" -gt 0 ] && [ "$1" -lt 9999999999 ]
+  [ "$1" -gt 0 ] && [ "$1" -lt 2147483647 ]
 }
 
 set_floor() { is_floor "$2" && echo "$2" 2>/dev/null > "$DEVFREQ/$1/min_freq"; }
@@ -155,12 +165,13 @@ switch_floor() {
   trap '' HUP
   trap 'lower_floor; exit 0' TERM INT
   trap - EXIT
-  exec 3<> "$SWITCH_FIFO" || exit 1
-  core=9999999999; top=9999999999; raised=0; times=0; failed=0; told=0
+  exec 3<> "$FIFO" || exit 1
+  core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
   note_floors
   while :; do
     if ! read -t 10 -r word <&3; then
       [ -d "/proc/$$" ] || exit 0  # the daemon was killed: the next one starts its own
+      [ "$FIFO" -ef /proc/self/fd/3 ] || exit 0  # another pipe stands there now: the daemon looks again
       note_floors
       continue
     fi
@@ -179,6 +190,7 @@ switch_floor() {
     floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
     lower_floor
+    echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
       log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))），已还原到 $((core / 1000000))"
@@ -186,13 +198,29 @@ switch_floor() {
   done
 }
 
+# A root shell that an app started may have that app's view of /data/data, which has no other app's
+# files; iDroid's own process always sees its own.
+find_fifo() {
+  for FIFO in "$SWITCH_FIFO" "/proc/$IDROID_PID/root$SWITCH_FIFO"; do
+    [ -p "$FIFO" ] && return
+  done
+  return 1
+}
+
 start_floor() {
   [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && return
-  [ -p "$SWITCH_FIFO" ] || return  # an iDroid before v2.0.1
+  if ! find_fifo; then
+    FIFO_MISSED=$((FIFO_MISSED + 1))
+    [ "$FIFO_MISSED" = 10 ] && log "【提速没有启动】找不到 iDroid 的开关通知管道 $SWITCH_FIFO"
+    return
+  fi
+  FIFO_MISSED=0
   heal_floor
+  echo "0 0 0 0" > "$FLOOR_COUNT"
   switch_floor &
   FLOOR_PID=$!
   renice -n -10 -p "$FLOOR_PID" >/dev/null 2>&1
+  log "提速已就位 (PID $FLOOR_PID, 管道 $FIFO)"
 }
 
 stop_floor() {
@@ -640,7 +668,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.9 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.10 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then

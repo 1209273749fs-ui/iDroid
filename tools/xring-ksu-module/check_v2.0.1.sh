@@ -43,7 +43,7 @@ check() {
     grep -a "^m2v-costs.*of all," $g.gpu.log 2>/dev/null | sed 's/.*of all, //' | awk -v g=$g '{p += $1; j += $3; n += $5} END {if (p) printf "信息：%s 组共 %d 段绘制，合并 %d 段（%.0f%%），挨着却没合并 %d 段\n", g, p, j, j * 100 / p, n; else printf "信息：%s 组没有合并计数\n", g}'
   done
   for g in A C; do
-    grep -a "^rvg-fuse over" $g.gpu.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($(i+1) == "command") b += $i; if ($(i+1) == "passes") j += $i; if ($(i+1) == "kept" && $(i+4) ~ /^unknown/) u += $i; if ($(i+1) == "kept" && $(i+4) ~ /^what/) s += $i}} END {printf "信息：%s 组合并记录：看了 %d 批，合并 %d 段，因不明没动 %d，因共享没动 %d\n", g, b, j, u, s}'
+    grep -a "^rvg-fuse over" $g.gpu.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($(i+1) == "command") b += $i; if ($(i+1) == "passes") j += $i; if ($(i+1) == "kept" && $(i+4) ~ /^unknown/) u += $i; if ($(i+1) == "kept" && $(i+3) == "what") s += $i}} END {printf "信息：%s 组合并记录：看了 %d 批，合并 %d 段，因不明没动 %d，因共享没动 %d\n", g, b, j, u, s}'
   done
   for g in A B C; do
     grep -a "^m2v-share over" $g.gpu.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($i == "display" && $(i+1) ~ /,$/) d += $(i+1); if ($i == "guests") a += $(i+1); if ($(i+1) == "groups") n += $i; if ($i == "longest" && $(i+1) + 0 > m) m = $(i+1) + 0}} END {printf "信息：%s 组显卡用时：系统画面 %d 毫秒，应用 %d 毫秒；应用让路 %d 次，最久 %.1f 毫秒\n", g, d, a, n, m}'
