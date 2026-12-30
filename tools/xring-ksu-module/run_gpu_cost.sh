@@ -25,4 +25,4 @@ clocks() {
   echo "end of file"
 } > "$OUT" 2>&1
 rm -f "$BIN" "$BIN.clocks"
-if [ "$(grep -c '^done: 21 cases' "$OUT")" = 3 ] && ! grep -q '^FAILED' "$OUT"; then echo "通过：三遍都跑完，结果在 $OUT"; else echo "没通过：把 $OUT 原样发回，不要写结论"; fi
+if [ "$(grep -c '^done: 30 cases' "$OUT")" = 3 ] && ! grep -q '^FAILED' "$OUT"; then echo "通过：三遍都跑完，结果在 $OUT"; else echo "没通过：把 $OUT 原样发回，不要写结论"; fi

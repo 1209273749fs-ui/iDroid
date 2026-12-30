@@ -11,6 +11,9 @@ layout(location = 0) out vec4 color;
 layout(set = 0, binding = 0) uniform sampler2D tex;
 layout(set = 0, binding = 1, std140) uniform U { vec4 v[16]; } u;
 layout(set = 0, binding = 2, std430) readonly buffer S { vec4 v[16]; } s;
+#ifdef FETCH
+layout(input_attachment_index = 0, set = 0, binding = 3) uniform subpassInput under;
+#endif
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer One { vec4 v; };
 layout(buffer_reference, std430, buffer_reference_align = 16) readonly buffer All { vec4 v[16]; };
 layout(push_constant) uniform P { uvec2 at; uvec2 below; vec4 v[7]; } p;
@@ -44,4 +47,7 @@ void main() {
   c += sum * 0.01;
 #endif
   color = vec4(c.rgb * 0.5, 0.5);
+#ifdef FETCH
+  color += subpassLoad(under) * 0.5;
+#endif
 }

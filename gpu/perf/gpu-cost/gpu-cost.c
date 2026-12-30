@@ -31,7 +31,8 @@ enum { W = 2007, H = 2853, ROUNDS = 7, LAYERS = 8 };
   X(AllocateDescriptorSets) X(UpdateDescriptorSets) X(CreateShaderModule)                          \
   X(CreateGraphicsPipelines) X(CmdBeginRendering) X(CmdEndRendering) X(CmdBindPipeline)            \
   X(CmdBindDescriptorSets) X(CmdPushConstants) X(CmdSetViewport) X(CmdSetScissor) X(CmdDraw)       \
-  X(CmdPipelineBarrier2)
+  X(CmdPipelineBarrier2) X(GetPhysicalDeviceProperties2) X(CreateRenderPass) X(CreateFramebuffer)   \
+  X(CmdBeginRenderPass) X(CmdEndRenderPass)
 #define X(n) static PFN_vk##n n;
 FUNCS(X)
 #undef X
@@ -39,7 +40,8 @@ FUNCS(X)
 static VkPhysicalDevice phys;
 static VkDevice dev;
 static VkPhysicalDeviceMemoryProperties mem;
-static VkBool32 controls;
+static VkBool32 controls, orders, loops;
+static PFN_vkGetImageSubresourceLayout2EXT layout_of;
 
 static void check(VkResult r, const char* what) {
   if (r == VK_SUCCESS) return;
@@ -65,12 +67,23 @@ typedef struct {
   VkImage image;
   VkImageView view;
 } Image;
-enum { PLAIN, STORED, UNPACKED };
+// What a target is made for: STORED is storage, mutable and extended use together, LISTED is mutable
+// with its formats named, as the translator makes most of its own, INPUT and LOOP are read by the
+// draws of the pass that renders to them.
+enum { PLAIN, STORED, UNPACKED, STORAGE, MUTABLE, LISTED, INPUT, LOOP, KINDS };
+static const char* const kinds[KINDS] = {"plain",   "storable", "uncompressed", "storage alone",
+                                         "mutable", "mutable, formats listed", "input attachment",
+                                         "input and feedback loop"};
+static int offered(int kind) {
+  return kind == UNPACKED ? (int)controls : kind == LOOP ? (int)loops : 1;
+}
 static Image image(VkFormat format, uint32_t w, uint32_t h, int kind) {
   VkImageCompressionControlEXT none = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_CONTROL_EXT, 0,
                                        VK_IMAGE_COMPRESSION_DISABLED_EXT, 0, 0};
   VkImageCreateInfo info = {VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO};
-  info.pNext = kind == UNPACKED ? &none : NULL;
+  VkFormat both[2] = {VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_B8G8R8A8_SRGB};
+  VkImageFormatListCreateInfo list = {VK_STRUCTURE_TYPE_IMAGE_FORMAT_LIST_CREATE_INFO, 0, 2, both};
+  info.pNext = kind == UNPACKED ? (void*)&none : kind == LISTED ? (void*)&list : NULL;
   info.imageType = VK_IMAGE_TYPE_2D;
   info.format = format;
   info.extent = (VkExtent3D){w, h, 1};
@@ -82,6 +95,12 @@ static Image image(VkFormat format, uint32_t w, uint32_t h, int kind) {
     info.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT;
     info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
   }
+  VkImageUsageFlags read = 0;
+  if (kind == STORAGE) info.usage |= VK_IMAGE_USAGE_STORAGE_BIT;
+  if (kind == MUTABLE || kind == LISTED) info.flags = VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT;
+  if (kind == INPUT || kind == LOOP) read = VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
+  if (kind == LOOP) read |= VK_IMAGE_USAGE_ATTACHMENT_FEEDBACK_LOOP_BIT_EXT;
+  info.usage |= read;
   Image made;
   check(CreateImage(dev, &info, NULL, &made.image), "image");
   VkMemoryRequirements need;
@@ -90,7 +109,7 @@ static Image image(VkFormat format, uint32_t w, uint32_t h, int kind) {
         "image memory");
   VkImageViewUsageCreateInfo usage = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO, 0,
                                       VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
-                                          VK_IMAGE_USAGE_SAMPLED_BIT};
+                                          VK_IMAGE_USAGE_SAMPLED_BIT | read};
   VkImageViewCreateInfo view = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, &usage, 0, made.image,
                                 VK_IMAGE_VIEW_TYPE_2D, format};
   view.subresourceRange =
@@ -101,6 +120,7 @@ static Image image(VkFormat format, uint32_t w, uint32_t h, int kind) {
 
 enum { BGRA = VK_FORMAT_B8G8R8A8_UNORM, HALF = VK_FORMAT_R16G16B16A16_SFLOAT };
 enum { FULL, SMALL, NARROW };
+enum { DYNAMIC, OBJECT, ORDERED, FETCHED };  // FETCHED blends in the shader, over what it reads
 typedef struct {
   const char* name;
   const uint32_t* code;  // none: a pass without a draw
@@ -109,6 +129,7 @@ typedef struct {
   VkFormat format;
   int kind;  // the target's
   int area;  // SMALL draws 64x64 of it, NARROW the same in a render area as small
+  int over;  // the pass is a render pass object, its draws in raster order from ORDERED on
   int second;  // a half-float attachment no draw writes and nothing keeps
 } Case;
 #define S(n) n, sizeof(n)
@@ -132,10 +153,20 @@ static const Case cases[] = {
     {"8 passes, a layer each", S(frag_text), 8, 1, BGRA, PLAIN},
     {"8 passes, a layer each, storable target", S(frag_text), 8, 1, BGRA, STORED},
     {"8 passes, a layer each, uncompressed target", S(frag_text), 8, 1, BGRA, UNPACKED},
-    {"8 passes, a layer each, unused half-float", S(frag_text), 8, 1, BGRA, PLAIN, FULL, 1},
+    {"8 passes, a layer each, unused half-float", S(frag_text), 8, 1, BGRA, PLAIN, FULL, DYNAMIC, 1},
     {"8 passes, a layer each, half-float target", S(frag_text), 8, 1, HALF, PLAIN},
+    {"8 passes, a layer each, storage alone", S(frag_text), 8, 1, BGRA, STORAGE},
+    {"8 passes, a layer each, mutable", S(frag_text), 8, 1, BGRA, MUTABLE},
+    {"8 passes, a layer each, mutable, listed", S(frag_text), 8, 1, BGRA, LISTED},
+    {"8 passes, a layer each, input attachment", S(frag_text), 8, 1, BGRA, INPUT},
+    {"8 passes, a layer each, input and loop", S(frag_text), 8, 1, BGRA, LOOP},
+    {"8 layers, render pass object", S(frag_text), 1, LAYERS, BGRA, INPUT, FULL, OBJECT},
+    {"8 layers, raster order", S(frag_text), 1, LAYERS, BGRA, INPUT, FULL, ORDERED},
+    {"8 layers, blended in the shader", S(frag_fetch), 1, LAYERS, BGRA, INPUT, FULL, FETCHED},
+    {"8 passes, a layer each, blended in the shader", S(frag_fetch), 8, 1, BGRA, INPUT, FULL, FETCHED},
 };
 enum { CASES = sizeof(cases) / sizeof(cases[0]) };
+static int runs(const Case* c) { return offered(c->kind) && (c->over < ORDERED || orders); }
 
 static VkCommandBuffer cb;
 static void barrier(VkImage image, VkImageLayout from) {
@@ -181,24 +212,59 @@ int main(int argc, char** argv) {
   static VkExtensionProperties ext[512];
   n = 512;
   EnumerateDeviceExtensionProperties(phys, NULL, &n, ext);
-  for (uint32_t i = 0; i < n; i++)
-    controls |= !strcmp(ext[i].extensionName, VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME);
+  for (uint32_t i = 0; i < n; i++) {
+    const char* name = ext[i].extensionName;
+    controls |= !strcmp(name, VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME);
+    orders |= !strcmp(name, VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME);
+    loops |= !strcmp(name, VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME);
+  }
   VkPhysicalDeviceImageCompressionControlFeaturesEXT fc = {
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT};
   VkPhysicalDeviceVulkan13Features f13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
   VkPhysicalDeviceVulkan12Features f12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                           &f13};
   VkPhysicalDeviceFeatures2 f2 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2, &f12};
-  if (controls) f13.pNext = &fc;
+  VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT fo = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT};
+  VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT fl = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT};
+  void** tail = &f13.pNext;
+  if (controls) *tail = &fc, tail = &fc.pNext;
+  if (orders) *tail = &fo, tail = &fo.pNext;
+  if (loops) *tail = &fl;
   GetPhysicalDeviceFeatures2(phys, &f2);
   controls = controls && fc.imageCompressionControl;
-  printf("device: %s, driver %#x; compression control %d\n", props.deviceName, props.driverVersion,
-         controls);
+  orders = orders && fo.rasterizationOrderColorAttachmentAccess;
+  loops = loops && fl.attachmentFeedbackLoopLayout;
+  VkPhysicalDeviceDriverProperties driver = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_DRIVER_PROPERTIES};
+  VkPhysicalDeviceProperties2 more = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2, &driver};
+  GetPhysicalDeviceProperties2(phys, &more);
+  printf("device: %s, driver %#x %s; compression control %d, raster order %d, feedback loop %d\n",
+         props.deviceName, props.driverVersion, driver.driverInfo, controls, orders, loops);
   // Only what is used: robustness asked for would be a cost of its own.
   VkPhysicalDeviceImageCompressionControlFeaturesEXT wc = {
       VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_IMAGE_COMPRESSION_CONTROL_FEATURES_EXT, 0, VK_TRUE};
   VkPhysicalDeviceVulkan13Features w13 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES};
-  w13.pNext = controls ? &wc : NULL;
+  VkPhysicalDeviceRasterizationOrderAttachmentAccessFeaturesEXT wo = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_FEATURES_EXT, 0,
+      VK_TRUE};
+  VkPhysicalDeviceAttachmentFeedbackLoopLayoutFeaturesEXT wl = {
+      VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_FEATURES_EXT, 0, VK_TRUE};
+  const char* names[3];
+  uint32_t named = 0;
+  tail = &w13.pNext;
+  if (controls) {
+    names[named++] = VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME;
+    *tail = &wc, tail = &wc.pNext;
+  }
+  if (orders) {
+    names[named++] = VK_EXT_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_EXTENSION_NAME;
+    *tail = &wo, tail = &wo.pNext;
+  }
+  if (loops) {
+    names[named++] = VK_EXT_ATTACHMENT_FEEDBACK_LOOP_LAYOUT_EXTENSION_NAME;
+    *tail = &wl;
+  }
   w13.dynamicRendering = w13.synchronization2 = VK_TRUE;
   VkPhysicalDeviceVulkan12Features w12 = {VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES,
                                           &w13};
@@ -207,11 +273,12 @@ int main(int argc, char** argv) {
   want.features.independentBlend = VK_TRUE;
   float one = 1;
   VkDeviceQueueCreateInfo qi = {VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO, 0, 0, 0, 1, &one};
-  const char* names[] = {VK_EXT_IMAGE_COMPRESSION_CONTROL_EXTENSION_NAME};
   VkDeviceCreateInfo di = {VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO, &want, 0, 1, &qi};
-  di.enabledExtensionCount = controls;
+  di.enabledExtensionCount = named;
   di.ppEnabledExtensionNames = names;
   check(CreateDevice(phys, &di, NULL, &dev), "device");
+  if (controls)
+    layout_of = (PFN_vkGetImageSubresourceLayout2EXT)get(inst, "vkGetImageSubresourceLayout2EXT");
   VkQueue queue;
   GetDeviceQueue(dev, 0, 0, &queue);
 
@@ -237,10 +304,21 @@ int main(int argc, char** argv) {
   push.below = push.at - 0x80000000u;
   memcpy(push.v, data, sizeof(push.v));
 
-  Image targets[2][3];
+  Image targets[2][KINDS];
   memset(targets, 0, sizeof(targets));
-  for (int kind = 0; kind < 3; kind++)
-    if (kind != UNPACKED || controls) targets[0][kind] = image(BGRA, W, H, kind);
+  for (int kind = 0; kind < KINDS; kind++) {
+    if (!offered(kind)) continue;
+    targets[0][kind] = image(BGRA, W, H, kind);
+    if (!layout_of) continue;
+    // What the driver made of it, in its own words: 0 is its lossless default, 4 is none.
+    VkImageCompressionPropertiesEXT is = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_PROPERTIES_EXT};
+    VkSubresourceLayout2EXT is_laid = {VK_STRUCTURE_TYPE_SUBRESOURCE_LAYOUT_2_EXT, &is};
+    VkImageSubresource2EXT of = {VK_STRUCTURE_TYPE_IMAGE_SUBRESOURCE_2_EXT, 0,
+                                 {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0}};
+    layout_of(dev, targets[0][kind].image, &of, &is_laid);
+    printf("compression of %s: %#x%s\n", kinds[kind], is.imageCompressionFlags,
+           is.imageCompressionFlags & VK_IMAGE_COMPRESSION_DISABLED_EXT ? " (disabled)" : "");
+  }
   targets[1][PLAIN] = image(HALF, W, H, PLAIN);
   Image source = image(BGRA, W, H, PLAIN), spare = image(HALF, W, H, PLAIN);
 
@@ -248,15 +326,16 @@ int main(int argc, char** argv) {
                             VK_FILTER_LINEAR};
   VkSampler sampler;
   check(CreateSampler(dev, &si, NULL, &sampler), "sampler");
-  VkDescriptorType types[3] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
-                               VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER};
-  VkDescriptorSetLayoutBinding binds[3];
-  VkDescriptorPoolSize sizes[3];
-  for (uint32_t i = 0; i < 3; i++) {
+  VkDescriptorType types[4] = {VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER,
+                               VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER,
+                               VK_DESCRIPTOR_TYPE_INPUT_ATTACHMENT};
+  VkDescriptorSetLayoutBinding binds[4];
+  VkDescriptorPoolSize sizes[4];
+  for (uint32_t i = 0; i < 4; i++) {
     binds[i] = (VkDescriptorSetLayoutBinding){i, types[i], 1, VK_SHADER_STAGE_FRAGMENT_BIT, 0};
     sizes[i] = (VkDescriptorPoolSize){types[i], 1};
   }
-  VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, 0, 0, 3,
+  VkDescriptorSetLayoutCreateInfo li = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, 0, 0, 4,
                                         binds};
   VkDescriptorSetLayout layout;
   check(CreateDescriptorSetLayout(dev, &li, NULL, &layout), "set layout");
@@ -265,7 +344,7 @@ int main(int argc, char** argv) {
                                    1, &range};
   VkPipelineLayout pipe_layout;
   check(CreatePipelineLayout(dev, &pi, NULL, &pipe_layout), "layout");
-  VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, 0, 0, 1, 3, sizes};
+  VkDescriptorPoolCreateInfo dpi = {VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO, 0, 0, 1, 4, sizes};
   VkDescriptorPool dpool;
   check(CreateDescriptorPool(dev, &dpi, NULL, &dpool), "set pool");
   VkDescriptorSetAllocateInfo dai = {VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO, 0, dpool, 1,
@@ -273,12 +352,33 @@ int main(int argc, char** argv) {
   VkDescriptorSet set;
   check(AllocateDescriptorSets(dev, &dai, &set), "set");
   VkDescriptorImageInfo dii = {sampler, source.view, VK_IMAGE_LAYOUT_GENERAL};
+  VkDescriptorImageInfo own = {0, targets[0][INPUT].view, VK_IMAGE_LAYOUT_GENERAL};
   VkDescriptorBufferInfo dbi = {buffer, 0, 256};
-  VkWriteDescriptorSet writes[3];
-  for (uint32_t i = 0; i < 3; i++)
+  VkWriteDescriptorSet writes[4];
+  for (uint32_t i = 0; i < 4; i++)
     writes[i] = (VkWriteDescriptorSet){VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, 0, set, i, 0, 1,
-                                       types[i], &dii, &dbi, 0};
-  UpdateDescriptorSets(dev, 3, writes, 0, NULL);
+                                       types[i], i == 3 ? &own : &dii, &dbi, 0};
+  UpdateDescriptorSets(dev, 4, writes, 0, NULL);
+
+  // One subpass that renders to the target and may read it: without and with raster order.
+  VkRenderPass object[2] = {0};
+  VkFramebuffer frame[2] = {0};
+  for (uint32_t ordered = 0; ordered < 1u + orders; ordered++) {
+    VkAttachmentDescription ad = {0, BGRA, VK_SAMPLE_COUNT_1_BIT, VK_ATTACHMENT_LOAD_OP_LOAD,
+                                  VK_ATTACHMENT_STORE_OP_STORE, VK_ATTACHMENT_LOAD_OP_DONT_CARE,
+                                  VK_ATTACHMENT_STORE_OP_DONT_CARE, VK_IMAGE_LAYOUT_GENERAL,
+                                  VK_IMAGE_LAYOUT_GENERAL};
+    VkAttachmentReference ref = {0, VK_IMAGE_LAYOUT_GENERAL};
+    VkSubpassDescription sub = {0};
+    sub.flags = ordered ? VK_SUBPASS_DESCRIPTION_RASTERIZATION_ORDER_ATTACHMENT_COLOR_ACCESS_BIT_EXT : 0;
+    sub.inputAttachmentCount = sub.colorAttachmentCount = 1;
+    sub.pInputAttachments = sub.pColorAttachments = &ref;
+    VkRenderPassCreateInfo rpi = {VK_STRUCTURE_TYPE_RENDER_PASS_CREATE_INFO, 0, 0, 1, &ad, 1, &sub};
+    check(CreateRenderPass(dev, &rpi, NULL, &object[ordered]), "render pass");
+    VkFramebufferCreateInfo fbi = {VK_STRUCTURE_TYPE_FRAMEBUFFER_CREATE_INFO, 0, 0, object[ordered],
+                                   1, &targets[0][INPUT].view, W, H, 1};
+    check(CreateFramebuffer(dev, &fbi, NULL, &frame[ordered]), "framebuffer");
+  }
 
   VkPipeline pipes[CASES];
   VkShaderModuleCreateInfo vi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, 0, 0, sizeof(vert),
@@ -288,7 +388,7 @@ int main(int argc, char** argv) {
   for (int i = 0; i < CASES; i++) {
     const Case* c = &cases[i];
     pipes[i] = VK_NULL_HANDLE;
-    if (!c->code) continue;
+    if (!c->code || !runs(c)) continue;
     VkShaderModuleCreateInfo fi = {VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO, 0, 0, c->size,
                                    c->code};
     check(CreateShaderModule(dev, &fi, NULL, &fs), c->name);
@@ -313,18 +413,23 @@ int main(int argc, char** argv) {
     VkPipelineColorBlendAttachmentState blend[2] = {
         {VK_TRUE, VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD,
          VK_BLEND_FACTOR_ONE, VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, VK_BLEND_OP_ADD, 15}};
+    if (c->over == FETCHED) blend[0].blendEnable = VK_FALSE;
     blend[1] = blend[0];
     blend[1].colorWriteMask = 0;
     VkPipelineColorBlendStateCreateInfo bs = {
         VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO, 0, 0, 0, 0, 1u + !!c->second,
         blend};
+    if (c->over >= ORDERED)
+      bs.flags = VK_PIPELINE_COLOR_BLEND_STATE_CREATE_RASTERIZATION_ORDER_ATTACHMENT_ACCESS_BIT_EXT;
     VkDynamicState dyn[2] = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
     VkPipelineDynamicStateCreateInfo ds = {VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO, 0,
                                            0, 2, dyn};
     VkFormat formats[2] = {c->format, HALF};
     VkPipelineRenderingCreateInfo ri = {VK_STRUCTURE_TYPE_PIPELINE_RENDERING_CREATE_INFO, 0, 0,
                                         1u + !!c->second, formats};
-    VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO, &ri};
+    VkGraphicsPipelineCreateInfo gi = {VK_STRUCTURE_TYPE_GRAPHICS_PIPELINE_CREATE_INFO,
+                                       c->over ? NULL : &ri};
+    if (c->over) gi.renderPass = object[c->over >= ORDERED];
     gi.stageCount = 2;
     gi.pStages = stages;
     gi.pVertexInputState = &in;
@@ -360,7 +465,7 @@ int main(int argc, char** argv) {
     for (int at = 0; at < CASES; at++) {
       int i = round & 1 ? CASES - 1 - at : at;
       const Case* c = &cases[i];
-      if (c->kind == UNPACKED && !controls) continue;
+      if (!runs(c)) continue;
       Image to = targets[c->format == HALF][c->kind];
       double best = 1e18;
       for (int again = 0; again < (quick ? 1 : 4); again++) {
@@ -386,7 +491,10 @@ int main(int argc, char** argv) {
           VkRect2D whole = {{0, 0}, {W, H}}, small = {{512, 512}, {64, 64}};
           VkRenderingInfo ri = {VK_STRUCTURE_TYPE_RENDERING_INFO, 0, 0,
                                 c->area == NARROW ? small : whole, 1, 0, 1u + !!c->second, a};
-          CmdBeginRendering(cb, &ri);
+          VkRenderPassBeginInfo rb = {VK_STRUCTURE_TYPE_RENDER_PASS_BEGIN_INFO, 0,
+                                      object[c->over >= ORDERED], frame[c->over >= ORDERED], whole};
+          if (c->over) CmdBeginRenderPass(cb, &rb, VK_SUBPASS_CONTENTS_INLINE);
+          else CmdBeginRendering(cb, &ri);
           if (c->code) {
             VkViewport v = {0, 0, W, H, 0, 1};
             CmdSetViewport(cb, 0, 1, &v);
@@ -397,7 +505,8 @@ int main(int argc, char** argv) {
             CmdPushConstants(cb, pipe_layout, VK_SHADER_STAGE_FRAGMENT_BIT, 0, 128, &push);
             for (int d = 0; d < c->draws; d++) CmdDraw(cb, 3, 1, 0, 0);
           }
-          CmdEndRendering(cb);
+          if (c->over) CmdEndRenderPass(cb);
+          else CmdEndRendering(cb);
         }
         barrier(to.image, VK_IMAGE_LAYOUT_GENERAL);
         CmdWriteTimestamp2(cb, VK_PIPELINE_STAGE_2_ALL_COMMANDS_BIT, times, 1);
@@ -416,7 +525,7 @@ int main(int argc, char** argv) {
   }
   printf("%-46s %8s %8s %8s\n", "case (ms for all of it)", "median", "least", "most");
   for (int i = 0; i < CASES; i++) {
-    if (cases[i].kind == UNPACKED && !controls) {
+    if (!runs(&cases[i])) {
       printf("%-46s not available\n", cases[i].name);
       continue;
     }

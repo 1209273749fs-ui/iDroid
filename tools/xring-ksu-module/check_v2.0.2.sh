@@ -32,6 +32,8 @@ check() {
     n=$(grep -c . $g.clocks 2>/dev/null); [ "${n:-0}" -ge 100 ] || bad "$g.clocks 只有 ${n:-0} 行，至少 100 行"
     awk -v g=$g 'NR > 1 && $2 >= 700 {n++; c += $2} END {if (n) printf "信息：%s 组显卡忙时核心平均 %d MHz\n", g, c / n}' $g.clocks 2>/dev/null
   done
+  [ "$(grep -c '^done: 30 cases' gpu_cost2.txt 2>/dev/null)" = 3 ] && ! grep -q '^FAILED' gpu_cost2.txt || bad "gpu_cost2.txt 没有完整跑完三遍"
+  grep '^compression of' gpu_cost2.txt 2>/dev/null | sort -u | sed 's/^/信息：/'
   need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
   [ -e /data/adb/idroid-no-gpu-floor ] && bad "/data/adb/idroid-no-gpu-floor 没有删掉"
   for f in args gpuargs; do

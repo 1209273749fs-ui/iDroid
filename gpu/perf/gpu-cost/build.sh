@@ -12,6 +12,7 @@ mkdir -p "$out/gen"
   }
   sh vert draw.vert
   sh frag_text draw.frag -DFROM=0 -DREADS=0
+  sh frag_fetch draw.frag -DFROM=0 -DREADS=0 -DFETCH
   for from in 0 1 2 3 4; do sh frag_c$from draw.frag -DFROM=$from -DREADS=16; done
   for from in 1 3 5; do sh frag_s$from draw.frag -DFROM=$from -DREADS=6; done
   for n in 1 16; do sh frag_t$n draw.frag -DFROM=0 -DREADS=0 -DSAMPLES=$n; done
