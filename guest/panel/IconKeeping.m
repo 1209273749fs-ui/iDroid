@@ -3,6 +3,7 @@
 #import <objc/message.h>
 #import <objc/runtime.h>
 #include <dispatch/dispatch.h>
+#include <stdlib.h>
 #include <string.h>
 
 // A page of the Home Screen and Today View takes away the views of what scrolls out of it, and
@@ -117,6 +118,9 @@ static Method typed(Class owner, const char *name, const char *type) {
 }
 
 __attribute__((constructor)) static void installIconKeeping(void) {
+  // --guest-env IDROID_ICON_KEEPING=0: SpringBoard's own way.
+  const char *asked = getenv("IDROID_ICON_KEEPING");
+  if (asked && !strcmp(asked, "0")) return;
   @autoreleasepool {
     Class list = NSClassFromString(@"SBIconListView");
     Method set = typed(list, "setCellVisibility:visibleGridCellIndexes:prefetchedGridCellIndexes:", "v40@0:8q16@24@32");

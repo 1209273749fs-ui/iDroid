@@ -54,7 +54,7 @@ for p in $(pgrep -x 'kswapd0|kcompactd0|zram_copy_worker'); do echo "$(cat /proc
 cat $F/ikernel.args > $D/args.after 2>/dev/null || : > $D/args.after
 ```
 
-**S07 快速看一眼**：照片放大一张大图、控制中心开合一次、播放一段视频 10 秒，看有没有花屏、绿屏、画面顺序错乱。
+**S07 快速看一眼**：照片放大一张大图、控制中心开合一次、播放一段视频 10 秒，看有没有花屏、绿屏、画面顺序错乱。再左右滑动桌面各 5 次（含负一屏和 App 资源库），看图标、小组件有没有空白、重影或不更新。
 
 ## 交结果
 运行 `sh check_v107.sh $D`。不合格就补做，不许改文件凑数。通过后写 `结论.md` 并打包整个目录：
