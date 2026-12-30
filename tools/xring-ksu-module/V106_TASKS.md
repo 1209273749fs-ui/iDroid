@@ -11,7 +11,7 @@
 不许做：清数据、卸载、重启手机、退出账号、登录、购买、改默认桌面和导航方式、停 `heatguard`、锁频、关温控。不记应用名、账号、消息内容；不要带照片或个人信息的截图。折叠和内外屏切换这次不测，**不要请用户动手**。
 
 ## 准备
-下文 `D` 是结果目录。四个脚本（`step.sh`、`check_v106.sh`、`sample_mem.sh`、`record_opens.sh` 都在压缩包里）和 `D` 放在一起，全部用 root 运行。
+下文 `D` 是结果目录。五个脚本（`step.sh`、`check_v106.sh`、`sample_mem.sh`、`record_opens.sh`、`account_state.sh` 都在压缩包里）和 `D` 放在一起，除 `account_state.sh` 外都用 root 运行。
 ```
 D=/data/local/tmp/v106_test; mkdir -p $D
 F=/data/data/dev.idroid.panel/files/duo
@@ -21,7 +21,7 @@ F=/data/data/dev.idroid.panel/files/duo
 sh step.sh $D C01 正常 "照片打开三张不同的大图并放大，没有色块和残影"
 ```
 
-## 第一部分：按顺序做（S01–S10）
+## 第一部分：按顺序做（S01–S11）
 
 **S01 装好并确认版本**
 直接覆盖安装 v106，不要点更新提示。打开 iDroid，第一次会预热显卡程序，等它自己做完进桌面。然后：
@@ -73,6 +73,15 @@ for p in $(pgrep -f dev.idroid.panel); do echo "$p $(cat /proc/$p/comm) $(grep C
 for n in SpringBoard backboardd Photos AppStore; do for p in $(pgrep -x $n); do for t in /proc/$p/task/*; do echo "$n $(awk '/Cpus_allowed_list/{print $2}' $t/status) $(cut -d')' -f2 $t/stat | cut -d' ' -f18,40)"; done; done; done | sort | uniq -c > $D/threads.txt
 for n in kswapd0 kcompactd0 zram_copy_worker; do for p in $(pgrep -x $n); do echo "$n $(grep Cpus_allowed_list /proc/$p/status)"; done; done > $D/reclaim.txt
 ```
+
+**S11 账号插件状态**（录制后做，全程只读）
+用户的现象：App Store 点“获取”，输完密码输入框抖一下；“设置”里反复要密码并显示“验证失败”；音乐一直转圈。密码是对的。**不要替用户输密码、不要问密码、不要登录或退出任何账号。**
+1. 用普通终端（不加 su）：`sh account_state.sh > account.txt`，再复制到 `$D/account.txt`。它只输出状态，不含账号。
+2. 插件版本（root）：
+```
+R=/data/data/dev.idroid.panel/files; find $R -path '*dpkg/status' -type f 2>/dev/null | while read s; do awk '/^Package:/{p=$2} /^Version:/{print p, $2}' "$s"; done | grep -iE "auth|ellekit|injector|roothide" > $D/plugin.txt; cat $D/plugin.txt
+```
+3. 你以前为苹果账号装过、改过什么（插件名、版本、来源、改了哪些文件或设置），写进 `$D/account_history.md`。**只写你确实做过的；不记得就写“不记得”。** 不写账号、密码、序列号等任何编号。
 
 ## 第二部分：逐项检查功能（C01–C20）
 每项真的操作一遍，做完立刻记一次。

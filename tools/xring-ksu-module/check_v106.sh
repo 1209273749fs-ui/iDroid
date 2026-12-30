@@ -19,6 +19,9 @@ check() {
   need idroid-boost.log 20 "第 S02 步"
   need top_idle.txt 200 "第 S07 步"
   need counts.txt 20 "第 S08 步"
+  need account.txt 60 "第 S11 步"
+  need account_history.md 20 "第 S11 步"
+  [ -f plugin.txt ] || bad "plugin.txt 缺失：第 S11 步（没查到也要有空文件）"
   need ikernel2.log 20000 "第 C20 项"
   need services.txt 10 "第 C20 项"
   [ -f kills.txt ] || bad "kills.txt 缺失（内容可以是空的，但文件要有）"
@@ -65,7 +68,7 @@ check() {
 
   # 每一项都要有记录，而且不能是一口气补出来的
   if [ -f results.tsv ]; then
-    for id in S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 C01 C02 C03 C04 C05 C06 C07 C08 C09 C10 C11 C12 C13 C14 C15 C16 C17 C18 C19 C20; do
+    for id in S01 S02 S03 S04 S05 S06 S07 S08 S09 S10 S11 C01 C02 C03 C04 C05 C06 C07 C08 C09 C10 C11 C12 C13 C14 C15 C16 C17 C18 C19 C20; do
       line=$(awk -F'\t' -v id="$id" '$1 == id {l = $0} END {print l}' results.tsv)
       if [ -z "$line" ]; then bad "$id 没有记录"
       else case "$line" in *"	没测	"*) echo "没测：$id $(printf %s "$line" | cut -f5)"; SKIP=$((SKIP + 1)) ;; esac; fi
