@@ -28,9 +28,9 @@ Signed-off-by: Claude <noreply@anthropic.com>
  .../src/rt_platform/texture.rs                |   10 +
  .../reims-vgpu/src/graphics/decode/cmdbuf.rs  |  170 ++-
  .../reims-vgpu/src/graphics/decode/early.rs   |  160 ++-
- crates/reims-vgpu/src/graphics/decode/fuse.rs | 1223 +++++++++++++++++
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 1264 +++++++++++++++++
  crates/reims-vgpu/src/graphics/decode/mod.rs  |    5 +
- 12 files changed, 1629 insertions(+), 11 deletions(-)
+ 12 files changed, 1670 insertions(+), 11 deletions(-)
  create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
@@ -792,10 +792,10 @@ index 1fb30c43bd099458499414980be142064c8d5d68..8f2b578edc2606477032c5bcb7dd862c
      /// queue's given back; and the queue's next buffer is recorded in its turn. A queue records one
 diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9ecee27c25
+index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4cd61eeee
 --- /dev/null
 +++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
-@@ -0,0 +1,1223 @@
+@@ -0,0 +1,1264 @@
 +//! A command buffer's encoders put in an order in which the render passes of one target follow each
 +//! other, where nothing can tell.
 +//!
@@ -839,7 +839,7 @@ index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9e
 +use reims_vgpu_graphics::ops::render::{
 +    RGFX_OP_RENDER_UPDATE_FENCE, RGFX_OP_RENDER_USE_HEAPS, RGFX_OP_RENDER_USE_HEAPS_STAGES,
 +    RGFX_OP_RENDER_USE_RESOURCES, RGFX_OP_RENDER_USE_RESOURCES_STAGES,
-+    RGFX_OP_RENDER_WAIT_FOR_FENCE, RgfxOpFenceStages,
++    RGFX_OP_RENDER_WAIT_FOR_FENCE, RgfxOpFenceStages, RgfxOpUseResources,
 +};
 +use reims_vgpu_graphics::ops::{
 +    RGFX_OP_COMMIT_ORDER, RGFX_OP_ENCODER_BEGIN_BLIT, RGFX_OP_ENCODER_BEGIN_COMPUTE,
@@ -1143,11 +1143,14 @@ index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9e
 +        }
 +        match tag {
 +            // The pipelines reach what the slots hold alone, so a resource made resident for them
-+            // beside the slots is one they do not reach.
++            // beside the slots is one they do not reach. But one made resident to be written the
++            // host takes for written, and a heap's textures it may move to their layout there.
 +            RGFX_OP_RENDER_USE_RESOURCES
 +            | RGFX_OP_RENDER_USE_RESOURCES_STAGES
 +            | RGFX_OP_RENDER_USE_HEAPS
-+            | RGFX_OP_RENDER_USE_HEAPS_STAGES => return Some(()),
++            | RGFX_OP_RENDER_USE_HEAPS_STAGES => {
++                return only_read(tag, body).or_else(|| Unknown::Op.told());
++            }
 +            RGFX_OP_RENDER_UPDATE_FENCE | RGFX_OP_RENDER_WAIT_FOR_FENCE => {
 +                let Ok((m, _)) = RgfxOpFenceStages::read_from_prefix(body) else {
 +                    return Unknown::Op.told();
@@ -1242,6 +1245,24 @@ index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9e
 +        say(&fused);
 +        out
 +    }
++}
++
++/// `MTLResourceUsageWrite`.
++const RESOURCE_USAGE_WRITE: u64 = 2;
++
++/// Whether the op `tag` of `body` makes resources resident to be read alone.
++fn only_read(tag: u16, body: &[u8]) -> Option<()> {
++    if ![
++        RGFX_OP_RENDER_USE_RESOURCES,
++        RGFX_OP_RENDER_USE_RESOURCES_STAGES,
++    ]
++    .contains(&tag)
++    {
++        return None; // heaps
++    }
++    // Both forms begin with these.
++    let (m, _) = RgfxOpUseResources::read_from_prefix(body).ok()?;
++    (m.usage & RESOURCE_USAGE_WRITE == 0).then_some(())
 +}
 +
 +/// Adds `fused` to what was done since the last line, and writes one on stderr, at most each 5
@@ -1845,6 +1866,26 @@ index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9e
 +        let scratch = body[at + len..at + 2 * len].to_vec();
 +        body[at..at + len].copy_from_slice(&scratch);
 +        assert!(Pass::of(&body).is_none());
++    }
++
++    #[test]
++    fn resources_made_resident_to_be_written_and_heaps_are_not_known() {
++        let of = |tag, usage: u64| {
++            let mut m = RgfxOpUseResources::read_from_bytes(&[0; 16]).expect("a body");
++            m.usage = usage;
++            only_read(tag, m.as_bytes()).is_some()
++        };
++        for tag in [
++            RGFX_OP_RENDER_USE_RESOURCES,
++            RGFX_OP_RENDER_USE_RESOURCES_STAGES,
++        ] {
++            // Read, sampled; and written beside them.
++            assert!(of(tag, 1) && of(tag, 4) && of(tag, 5));
++            assert!(!of(tag, 2) && !of(tag, 3) && !of(tag, 7));
++            assert!(only_read(tag, &[0; 8]).is_none());
++        }
++        assert!(!of(RGFX_OP_RENDER_USE_HEAPS, 1));
++        assert!(!of(RGFX_OP_RENDER_USE_HEAPS_STAGES, 1));
 +    }
 +
 +    #[test]

@@ -15,11 +15,11 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
 ---
  crates/metal2vulkan-runtime/src/lib.rs        |   2 +
- crates/metal2vulkan-runtime/src/queue.rs      |  18 ++-
- crates/metal2vulkan-runtime/src/share.rs      | 139 ++++++++++++++++++
- crates/metal2vulkan-runtime/src/submit.rs     | 120 +++++++++++++--
- .../metal2vulkan-runtime/src/tests/command.rs |  55 +++++++
- 5 files changed, 324 insertions(+), 10 deletions(-)
+ crates/metal2vulkan-runtime/src/queue.rs      |  18 +-
+ crates/metal2vulkan-runtime/src/share.rs      | 145 ++++++++++++++++
+ crates/metal2vulkan-runtime/src/submit.rs     | 155 +++++++++++++++++-
+ .../metal2vulkan-runtime/src/tests/command.rs | 101 ++++++++++++
+ 5 files changed, 411 insertions(+), 10 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/share.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
@@ -101,10 +101,10 @@ index f6941bb0cbe2cf5b6a4a720f044e95bf5c256d64..484ad58cedd91455d5cf0778646b8222
      /// One of its command buffers is committed untimed, so its retirement tells no run: where none
 diff --git a/crates/metal2vulkan-runtime/src/share.rs b/crates/metal2vulkan-runtime/src/share.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..4b856d679dc644d07e01fe790a1240285fecf55b
+index 0000000000000000000000000000000000000000..e8274db4e63d40a46a2019d407f57f74d0ddd6f0
 --- /dev/null
 +++ b/crates/metal2vulkan-runtime/src/share.rs
-@@ -0,0 +1,139 @@
+@@ -0,0 +1,145 @@
 +//! The display's work first: what the other processes' queues may put on the device while the
 +//! compositor draws.
 +//!
@@ -150,6 +150,9 @@ index 0000000000000000000000000000000000000000..4b856d679dc644d07e01fe790a124028
 +/// Hz.
 +pub(crate) const DRAWS_FOR: Duration = Duration::from_millis(50);
 +
++/// The longest a guest's queue is kept for the display, looked at as submissions complete.
++pub(crate) const KEPT_FOR: Duration = Duration::from_millis(20);
++
 +/// The expected GPU run, in nanoseconds, that the guests' queues together may keep behind what runs
 +/// while the display draws: `M2V_DISPLAY_FIRST` in milliseconds, 5 unset, 0 for no such bound.
 +pub(crate) fn share() -> Option<u64> {
@@ -185,6 +188,9 @@ index 0000000000000000000000000000000000000000..4b856d679dc644d07e01fe790a124028
 +/// A group went that was held for the display for `held`.
 +pub(crate) fn held(held: Duration) {
 +    let nanos = held.as_nanos() as u64;
++    if nanos < 100_000 {
++        return; // a look, not a wait
++    }
 +    HELD[0].fetch_add(1, Relaxed);
 +    HELD[1].fetch_add(nanos, Relaxed);
 +    HELD[2].fetch_max(nanos, Relaxed);
@@ -245,7 +251,7 @@ index 0000000000000000000000000000000000000000..4b856d679dc644d07e01fe790a124028
 +    }
 +}
 diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
-index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895ff9b6e8fb 100644
+index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e7597487ae6a 100644
 --- a/crates/metal2vulkan-runtime/src/submit.rs
 +++ b/crates/metal2vulkan-runtime/src/submit.rs
 @@ -74,6 +74,7 @@ use crate::over::{self, Leans, PrivateOvers, Sides};
@@ -346,13 +352,15 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
              .min()
              .unwrap_or(u64::MAX)
      }
-@@ -3219,6 +3249,50 @@ impl WorkState {
+@@ -3219,6 +3249,85 @@ impl WorkState {
          })
      }
  
 +    /// Notes for each queue of a guest what the guests' queues have on the device, where the display
 +    /// draws now: it has something committed or in flight, or submitted within
-+    /// [`DRAWS_FOR`](crate::share::DRAWS_FOR). Where it does not, none is held for it.
++    /// [`DRAWS_FOR`](crate::share::DRAWS_FOR). Where it does not, none is held for it; nor is a
++    /// queue that signals an event the display waits for, or one kept for
++    /// [`KEPT_FOR`](crate::share::KEPT_FOR).
 +    fn share(&mut self) {
 +        let Some(share) = crate::share::share() else {
 +            return;
@@ -361,9 +369,17 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
 +        if !self.fifos.iter().any(|fifo| is(fifo, QueueClass::Guest)) {
 +            return;
 +        }
++        // A head of the display's that waits for an event draws nothing yet.
++        let waits = |fifo: &Fifo| {
++            let head = fifo.head()?;
++            let segment = head.gpu.segments.get(head.next)?;
++            unmet(segment).map(|wait| segment.waits[wait].clone())
++        };
 +        let draws = |fifo: &Fifo| {
 +            is(fifo, QueueClass::Display)
-+                && (fifo.group.is_some() || !fifo.in_flight.is_empty() || fifo.head().is_some())
++                && (fifo.group.is_some()
++                    || !fifo.in_flight.is_empty()
++                    || fifo.head().is_some() && waits(fifo).is_none())
 +        };
 +        let draws = self.fifos.iter().any(draws)
 +            || (self.displayed).is_some_and(|at| at.elapsed() < crate::share::DRAWS_FOR);
@@ -374,12 +390,37 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
 +            }
 +            in_flight.sort_unstable_by_key(|&(value, _)| value);
 +        }
++        // What the display waits for goes at once, as do those ahead of it in its queue.
++        let awaited: Vec<_> = (self.fifos.iter())
++            .filter(|fifo| is(fifo, QueueClass::Display))
++            .filter_map(waits)
++            .collect();
++        let signals = |pending: &Pending| {
++            let mut all = (pending.gpu.segments.iter()).flat_map(|segment| &segment.signals);
++            all.any(|(event, value)| {
++                (awaited.iter()).any(|(on, from)| Arc::ptr_eq(on, event) && value >= from)
++            })
++        };
 +        for fifo in &mut self.fifos {
-+            fifo.shares = (draws && is(fifo, QueueClass::Guest)).then(|| Shares {
++            let bound = draws
++                && is(fifo, QueueClass::Guest)
++                // One kept long goes as with no display: short work of others' may leave none ever.
++                && !(fifo.kept_since)
++                    .is_some_and(|since| since.elapsed() >= crate::share::KEPT_FOR)
++                && !(!awaited.is_empty()
++                    && ((fifo.entries.iter()).any(|entry| entry.pending().is_some_and(signals))
++                        || (fifo.group.iter())
++                            .any(|group| group.finished.iter().any(|(_, p)| signals(p)))));
++            fifo.shares = bound.then(|| Shares {
 +                share,
 +                in_flight: in_flight.clone(),
 +            });
-+            let run = fifo.group.as_ref().map(|group| group.run);
++            let run = match &fifo.group {
++                Some(group) => Some(group.run),
++                None => (fifo.head())
++                    .filter(|head| head.next == 0 && head.gpu.segments.first().is_some_and(ready))
++                    .map(|head| expects(&self.changes.captured, fifo, head).unwrap_or(u64::MAX)),
++            };
 +            let kept = run.is_some_and(|run| fifo.may_go_alone_with(run) && !fifo.has_room(run));
 +            match kept {
 +                true => {
@@ -397,7 +438,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
      /// Forgets the submissions seen complete by `completed`, and the FIFOs left with nothing.
      fn settle(&mut self, completed: u64) {
          self.fifos.retain_mut(|fifo| {
-@@ -3306,6 +3380,7 @@ impl WorkState {
+@@ -3306,6 +3415,7 @@ impl WorkState {
          }
          let run = (fifo.head()).and_then(|head| expects(&self.changes.captured, fifo, head));
          let by_room = (fifo.head()).is_some_and(|head| takes_piece(&self.changes.captured, head));
@@ -405,7 +446,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
          let Some(entry) = fifo.entries.front_mut() else {
              return Step::Idle;
          };
-@@ -3345,7 +3420,7 @@ impl WorkState {
+@@ -3345,7 +3455,7 @@ impl WorkState {
          let leads = pending.next == 0;
          if let (true, Some(group)) = (leads, &fifo.group) {
              let after = group.leads.last().copied().unwrap_or(0);
@@ -414,7 +455,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
                  || (!group.wrote.is_empty()
                      && (self.changes.captured).names_written(
                          after,
-@@ -3552,6 +3627,7 @@ impl WorkState {
+@@ -3552,6 +3662,7 @@ impl WorkState {
              && group.takes(
                  expects(&self.changes.captured, fifo, pending),
                  fifo.queue.retired(),
@@ -422,7 +463,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
              )
              && self.next_ready() == Some((index, false))
      }
-@@ -3580,7 +3656,7 @@ impl WorkState {
+@@ -3580,7 +3691,7 @@ impl WorkState {
          batch.apart = apart(batch.starts.len() as u64, fifo.queue.expected_run());
          // A group held that goes with room goes as a completion left it, whatever else would have
          // sent it now.
@@ -431,7 +472,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
          if batch.held {
              core.counters.count(Metric::HeldStarts);
          }
-@@ -3719,6 +3795,11 @@ impl WorkState {
+@@ -3719,6 +3830,11 @@ impl WorkState {
              false => value,
          };
          fifo.in_flight.push_back((value, batch.run));
@@ -443,7 +484,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
          // The events it signals are at their values once it completes (`crate::event`).
          for (event, _) in batch.segments.iter().flat_map(|staged| &staged.counted) {
              event.submitted_at(value);
-@@ -3801,9 +3882,11 @@ impl Batch {
+@@ -3801,9 +3917,11 @@ impl Batch {
      /// Whether a command buffer of its queue that leads joins it, the queue's expected run being
      /// `run` and `retired` of its command buffers retired: while it holds fewer than [`GROUP`],
      /// as [`joins`] answers.
@@ -457,7 +498,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
      }
  
      /// The copies between Managed buffers' device copies and the textures over them that go ahead
-@@ -3883,6 +3966,24 @@ fn lies_over(texture: &Arc<TextureInner>, buffer: u32, range: (u64, u64)) -> boo
+@@ -3883,6 +4001,24 @@ fn lies_over(texture: &Arc<TextureInner>, buffer: u32, range: (u64, u64)) -> boo
  }
  
  impl Fifo {
@@ -482,7 +523,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
      /// Its head's pending part, where its head is committed.
      fn head(&self) -> Option<&Pending> {
          self.entries.front().and_then(Entry::pending)
-@@ -3902,7 +4003,7 @@ impl Fifo {
+@@ -3902,7 +4038,7 @@ impl Fifo {
      fn goes(&self, stop: bool) -> bool {
          self.group.as_ref().is_some_and(|group| {
              let through = self.through(group.by_room);
@@ -491,7 +532,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
          })
      }
  
-@@ -4274,6 +4375,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+@@ -4274,6 +4410,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          }
          let now = times::host_time();
          state.busy_until(now);
@@ -500,10 +541,10 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895f
              Some(index) => Step::Goes(index),
              None => state.step(now, core, &mut joined, &mut ended),
 diff --git a/crates/metal2vulkan-runtime/src/tests/command.rs b/crates/metal2vulkan-runtime/src/tests/command.rs
-index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..19faedb3c6c9fad07bfc97825983d8371619e9d0 100644
+index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..e4fba588741c4616b5544ebd31c1a579edb2bb0c 100644
 --- a/crates/metal2vulkan-runtime/src/tests/command.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/command.rs
-@@ -7374,6 +7374,61 @@ pub(crate) mod on_device {
+@@ -7374,6 +7374,107 @@ pub(crate) mod on_device {
          drop((first, second, once, warm, arena, device));
      }
  
@@ -556,6 +597,52 @@ index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..19faedb3c6c9fad07bfc97825983d837
 +                }
 +                busy.open();
 +                for command_buffer in [&long, &shown, &short] {
++                    finished(name, command_buffer);
++                }
++            }
++        });
++    }
++
++    /// What the display waits for is not held for it: a guest's long command buffer that signals an
++    /// event goes once one of the display's waits for the event, and that one behind it; and a long
++    /// one goes though a queue of short ones never leaves the guests with nothing on the device.
++    #[test]
++    fn every_device_lets_go_what_the_display_waits_for_and_what_was_held_long() {
++        use crate::share::QueueClass;
++        each_device(|name, _, device| {
++            for waits in [true, false] {
++                let mut arena = Arena::new(&device);
++                let count = || device.counters().metrics().submissions;
++                let [display, one, two] = [(); 3].map(|()| queue(&device));
++                display.set_class(QueueClass::Display);
++                one.set_class(QueueClass::Guest);
++                two.set_class(QueueClass::Guest);
++                let event = device.new_shared_event().expect("a shared event");
++                let mut busy = Busy::new(&device);
++                busy.commit(name, &one);
++                busy.commit(name, &display);
++                let before = count();
++                let long = two.command_buffer().expect("a command buffer");
++                long.queue().set_run_for_test(12_000_000);
++                fill(&long, &arena.buffer(), 1);
++                (long.encode_signal_event(event.as_event(), 1)).expect("an event's signal");
++                long.commit().expect("a commit");
++                within(name, || {
++                    long.status() != CommandBufferStatus::Committed && device.core().work.taken_in()
++                });
++                assert_eq!(count(), before, "{name}: held for the display");
++                let shown = display.command_buffer().expect("a command buffer");
++                shown.queue().set_run_for_test(1_000_000);
++                if waits {
++                    (shown.encode_wait_for_event(event.as_event(), 1)).expect("an event's wait");
++                } else {
++                    thread::sleep(crate::share::KEPT_FOR);
++                }
++                fill(&shown, &arena.buffer(), 1);
++                shown.commit().expect("a commit");
++                within(name, || count() == before + 2);
++                busy.open();
++                for command_buffer in [&long, &shown] {
 +                    finished(name, command_buffer);
 +                }
 +            }

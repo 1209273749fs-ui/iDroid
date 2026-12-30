@@ -98,16 +98,48 @@ FLOOR_TOP=748800000
 FLOOR_FOR=1.5
 FLOOR_PID=""
 
-# $1: a clock, $2: its floor. Sets OLD to what was there, empty where nothing was changed.
+# The lowest floors seen, which is what is put back: a touch makes HyperOS raise them for a moment
+# too, so what stood there as an app opened may be no one's wish 1.5 s later. The third is 1 while
+# this module's floor stands, for the next daemon to undo where this one was killed.
+FLOOR_STATE="${FLOOR_STATE:-/data/local/tmp/idroid-floor.state}"
+
+# $1: a clock. Prints its floor, 0 where it cannot be read.
+floor_of() {
+  v=0
+  read -r v 2>/dev/null < "$DEVFREQ/$1/min_freq"
+  floor=${v:-0}
+}
+
+set_floor() { echo "$2" 2>/dev/null > "$DEVFREQ/$1/min_freq"; }
+
+# $1: a clock, $2: the floor wanted. Fails where nothing was changed.
 raise_floor() {
-  OLD=""
-  read -r was 2>/dev/null < "$DEVFREQ/$1/min_freq" || return
-  read -r most 2>/dev/null < "$DEVFREQ/$1/max_freq" || return
+  read -r most 2>/dev/null < "$DEVFREQ/$1/max_freq" || return 1
   want=$2
   [ "$most" -lt "$want" ] && want=$most  # heat's ceiling goes before
-  [ "$was" -lt "$want" ] || return
-  echo "$want" 2>/dev/null > "$DEVFREQ/$1/min_freq" || return
-  OLD=$was
+  [ "$floor" -gt 0 ] && [ "$floor" -lt "$want" ] || return 1
+  set_floor "$1" "$want"
+}
+
+note_floors() {
+  floor_of gpufreq_top; [ "$floor" -gt 0 ] && [ "$floor" -lt "$top" ] && top=$floor
+  floor_of gpufreq_core; [ "$floor" -gt 0 ] && [ "$floor" -lt "$core" ] && core=$floor
+}
+
+lower_floor() {
+  [ "$raised" = 1 ] || return
+  set_floor gpufreq_core "$core"
+  set_floor gpufreq_top "$top"
+  raised=0
+  echo "$core $top 0" > "$FLOOR_STATE"
+}
+
+# What a daemon that was killed left raised.
+heal_floor() {
+  core=""; top=""; raised=0
+  read -r core top raised 2>/dev/null < "$FLOOR_STATE"
+  [ "$raised" = 1 ] && log "上次没来得及还原的显卡最低频率，现在已还原"
+  lower_floor
 }
 
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
@@ -117,43 +149,49 @@ switch_floor() {
   trap 'lower_floor; exit 0' TERM INT
   trap - EXIT
   exec 3<> "$SWITCH_FIFO" || exit 1
-  core=""; top=""; times=0; failed=0; told=0
-  while read -r word <&3; do
-    [ -d "/proc/$$" ] || exit 0  # the daemon was killed: the next one starts its own
+  core=9999999999; top=9999999999; raised=0; times=0; failed=0; told=0
+  note_floors
+  while :; do
+    if ! read -t 10 -r word <&3; then
+      [ -d "/proc/$$" ] || exit 0  # the daemon was killed: the next one starts its own
+      note_floors
+      continue
+    fi
     [ -e "$NO_FLOOR" ] && continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
-    raise_floor gpufreq_core "$FLOOR_CORE"; core=$OLD
-    raise_floor gpufreq_top "$FLOOR_TOP"; top=$OLD
+    note_floors
+    raised=1
+    echo "$core $top 1" > "$FLOOR_STATE"
+    raise_floor gpufreq_core "$FLOOR_CORE" || failed=$((failed + 1))
+    floor_of gpufreq_top
+    raise_floor gpufreq_top "$FLOOR_TOP"
     while read -t "$FLOOR_FOR" -r word <&3; do :; done
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
+    floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
-    [ -n "$core" ] || failed=$((failed + 1))
     lower_floor
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz，已还原"
+      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))），已还原到 $((core / 1000000))"
     fi
   done
-}
-
-lower_floor() {
-  [ -n "$core" ] && echo "$core" 2>/dev/null > "$DEVFREQ/gpufreq_core/min_freq"
-  [ -n "$top" ] && echo "$top" 2>/dev/null > "$DEVFREQ/gpufreq_top/min_freq"
-  core=""; top=""
 }
 
 start_floor() {
   [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && return
   [ -p "$SWITCH_FIFO" ] || return  # an iDroid before v2.0.1
+  heal_floor
   switch_floor &
   FLOOR_PID=$!
   renice -n -10 -p "$FLOOR_PID" >/dev/null 2>&1
 }
 
-# A shell waits for the read it is in before it heeds a signal, so its wait for a word is ended.
 stop_floor() {
-  [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && kill "$FLOOR_PID" 2>/dev/null
+  [ -n "$FLOOR_PID" ] || return
+  kill "$FLOOR_PID" 2>/dev/null
+  wait "$FLOOR_PID" 2>/dev/null
   FLOOR_PID=""
+  heal_floor
 }
 
 SAVED=0
@@ -592,6 +630,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
+heal_floor
 log "idroid-boostd v1.9 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
