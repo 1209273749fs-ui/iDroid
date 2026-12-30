@@ -622,10 +622,10 @@ class Host {
         sigset_t over;
         sigemptyset(&over);
         sigaddset(&over, SIGXCPU);
+        perf_.allow_rt(static_cast<int32_t>(syscall(SYS_gettid)));
         for (int sig = 0;;)
           if (sigwait(&over, &sig) == 0) perf_.rt_overran();
       }).detach();
-      perf_.allow_rt(true);
     }
     peers_.start([this](uint64_t watch_id) { on_peer_gone(watch_id); });
     service_ = std::thread([this] { service_loop(); });
@@ -5331,7 +5331,7 @@ class Host {
     for (;;) {
       uint32_t prod = rpc->req_prod.load(std::memory_order_acquire);
       if (cons == prod) {
-        if (burst_active) {
+        if (burst_active && !perf_.rt_on()) {
           uint64_t spin_start = 0;
           for (uint32_t i = 0;; ++i) {
             prod = rpc->req_prod.load(std::memory_order_acquire);
@@ -5346,8 +5346,8 @@ class Host {
             gpulink::shm_rpc_pause();
           }
           if (cons != prod) continue;
-          burst_active = false;
         }
+        burst_active = false;
         if (peer_dead()) return;
         const uint32_t wake_gen = rpc->host_wake_gen.load(std::memory_order_acquire);
         rpc->host_sleeping.store(1, std::memory_order_seq_cst);

@@ -863,6 +863,25 @@ bool test_constrained_cap_and_blocking() {
         return false;
       }
       for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
+      // The window that a thread waits for is replaced by one that ends sooner.
+      g_cap_in_flight.store(0);
+      g_cap_done.store(0);
+      g_cap_gate.store(0);
+      motion::on_lift();
+      if (threads::workq_kernreturn(ctx, req).err != 0) return false;
+      usleep(100000);
+      const int held = g_cap_in_flight.load(std::memory_order_acquire);
+      until.store(0);
+      const uint32_t changed = motion::now_ms();
+      for (int i = 0; i < 3000 && g_cap_in_flight.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      const uint32_t took = motion::now_ms() - changed;
+      g_cap_gate.store(1, std::memory_order_release);
+      for (int i = 0; i < 4000 && g_cap_done.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      if (held != motion::kAppWorkers || took > 700 || g_cap_done.load() != 6) {
+        fprintf(stderr, "window replaced: %d held, the rest after %u ms; %d done\n", held, took, g_cap_done.load());
+        return false;
+      }
+      for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
       fputs("workqueue: one worker as an app opens, three after, and all once nothing moves\n", stderr);
     }
     fputs("workqueue: work held in motion comes as the window ends, with every worker still busy\n", stderr);  // a fork's stdout is not flushed

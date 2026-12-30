@@ -246,7 +246,9 @@ class GpuPerf {
     int (*get_cpus)(int32_t tid, std::vector<int>* cpus) = nullptr;        // optional: 0 on success
     std::chrono::steady_clock::time_point (*now)() = nullptr;
     bool (*rt_allowed)() = nullptr;                // optional: whether the phone lets this process ask
-    int (*set_rt)(int32_t tid, bool on) = nullptr;  // optional: 0 and its errno follow a success
+    // Optional: real-time priority, or the fair scheduler again (`frame`: as a frame's thread, else as
+    // any). 0 and its errno follow a success.
+    int (*set_rt)(int32_t tid, bool on, bool frame) = nullptr;
   };
 
   // `say` writes a line of the host's log.
@@ -325,10 +327,11 @@ class GpuPerf {
     pending_scan_.store(false, std::memory_order_relaxed);
     std::unordered_set<int32_t> live;
     auto threads = seams_.threads();
-    const bool rt = rt_wanted_ && seams_.set_rt && seams_.rt_allowed && now >= rt_after_ && seams_.rt_allowed();
+    if (rt_owed_) rt_end_locked(&threads);
+    const bool rt = !rt_owed_ && seams_.set_rt && seams_.rt_allowed && now >= rt_after_ && rt_wanted_ && seams_.rt_allowed();
     for (const Thread& t : threads) {
       live.insert(t.tid);
-      if (rt) relay_rt_locked(t);
+      if (rt && rt_wanted_) relay_rt_locked(t);
       if (is_frame_thread(t.comm)) {
         background_.erase(t.tid);
         bg_refused_.erase(t.tid);
@@ -368,6 +371,8 @@ class GpuPerf {
     }
     for (auto it = rt_.begin(); it != rt_.end();)
       if (live.count(it->first)) ++it; else it = rt_.erase(it);
+    rt_on_.store(!rt_.empty(), std::memory_order_relaxed);
+    if (rt && !rt_wanted_) rt_end_locked(&threads);  // one was refused: none
     for (auto it = boosted_.begin(); it != boosted_.end();)
       if (live.count(it->first)) ++it; else it = boosted_.erase(it);
     for (auto it = managed_affinity_.begin(); it != managed_affinity_.end();)
@@ -392,18 +397,23 @@ class GpuPerf {
   }
 
   // Off: --no-rt.
-  void allow_rt(bool on) {
+  // `guard`: the thread that takes SIGXCPU, which gets the priority too: at an ordinary one it may
+  // itself wait for a CPU while a real-time thread does not sleep.
+  void allow_rt(int32_t guard) {
     std::lock_guard<std::mutex> hold(lock_);
-    rt_wanted_ = on;
+    rt_wanted_ = true;
+    rt_guard_ = guard;
   }
+  // Whether relay threads are real-time now: such a thread does not watch for work, it sleeps, as
+  // what it waits for may be a thread behind it on the same CPU.
+  bool rt_on() const { return rt_on_.load(std::memory_order_relaxed); }
 
   // The kernel's word (SIGXCPU) that some thread worked at real-time priority for kRtMostUs without
   // a sleep: a shader compiled on a relay thread, or a loop that would hold a CPU for good. All go
   // back to the fair scheduler, and are asked for again after a while.
   void rt_overran() {
     std::lock_guard<std::mutex> hold(lock_);
-    for (const auto& [tid, comm] : rt_) (void)seams_.set_rt(tid, false);
-    rt_.clear();
+    rt_end_locked(nullptr);
     rt_after_ = seams_.now() + kRtRest;
     if (rt_overruns_++ < 5) say_("real-time relay threads: one worked for %d ms on end; all are ordinary for a while", kRtMostUs / 1000);
   }
@@ -561,16 +571,45 @@ class GpuPerf {
     return from.compare(0, 11, "gpu-client-") == 0 && to == "display-link-rx";
   }
 
+  // Takes one back to the fair scheduler, as what it is by now. False where the kernel refuses: it
+  // stays on the list and is asked again at each scan, with no other made real-time meanwhile.
+  bool rt_drop_locked(int32_t tid, const std::string& comm) {
+    if (seams_.set_rt(tid, false, is_frame_thread(comm)) == 0 || errno == ESRCH) return true;
+    const int error = errno;
+    if (!rt_owed_) say_("real-time relay threads: %s stays one for now (%d)", comm.c_str(), error);
+    rt_owed_ = true;
+    return false;
+  }
+  void rt_end_locked(const std::vector<Thread>* threads) {
+    const bool owed = rt_owed_;
+    bool left = false;
+    for (auto it = rt_.begin(); it != rt_.end();) {
+      if (threads)
+        for (const Thread& t : *threads)
+          if (t.tid == it->first) it->second = t.comm;
+      if (rt_drop_locked(it->first, it->second)) {
+        it = rt_.erase(it);
+      } else {
+        left = true;
+        ++it;
+      }
+    }
+    rt_owed_ = left;
+    if (owed && !left) say_("real-time relay threads: all are ordinary now");
+    rt_on_.store(!rt_.empty(), std::memory_order_relaxed);
+  }
+
   void relay_rt_locked(const Thread& t) {
     auto it = rt_.find(t.tid);
     const bool relay = is_relay_thread(t.comm);
     if (it != rt_.end()) {
       if (relay) return;
-      (void)seams_.set_rt(t.tid, false);  // the thread took other work, or the TID another thread
-      rt_.erase(it);
+      it->second = t.comm;  // the thread took other work, or another thread the TID
+      if (rt_drop_locked(t.tid, t.comm)) rt_.erase(it);
     }
-    if (!relay) return;
-    if (seams_.set_rt(t.tid, true) == 0) {
+    if (!relay || rt_owed_) return;
+    if (rt_guard_ && seams_.set_rt(rt_guard_, true, false) == 0) rt_guard_ = 0;
+    if (seams_.set_rt(t.tid, true, true) == 0) {
       rt_[t.tid] = t.comm;
       if (!rt_said_) say_("real-time relay threads: on, from %s", t.comm.c_str());
     } else {
@@ -852,6 +891,7 @@ class GpuPerf {
     if (getrlimit(RLIMIT_RTPRIO, &most) != 0 || most.rlim_cur < 1) return false;
     rlimit time{};
     if (getrlimit(RLIMIT_RTTIME, &time) != 0) return false;
+    if (time.rlim_max != RLIM_INFINITY) return false;  // the kernel ends the process there
     if (time.rlim_cur == static_cast<rlim_t>(kRtMostUs)) return true;
     time.rlim_cur = kRtMostUs;  // the kernel raises it by a second with each signal
     return setrlimit(RLIMIT_RTTIME, &time) == 0;
@@ -860,7 +900,7 @@ class GpuPerf {
   // Without its own ask a real-time thread runs its CPU at the top frequency (the kernel's default
   // sched_util_clamp_min_rt_default): the least clamp is 0 instead, and where the kernel takes no
   // clamp there is no real-time priority either.
-  static int sys_set_rt(int32_t tid, bool on) {
+  static int sys_set_rt(int32_t tid, bool on, bool frame) {
     struct {
       uint32_t size, policy;
       uint64_t flags;
@@ -876,11 +916,15 @@ class GpuPerf {
       attr.policy = SCHED_FIFO;
       attr.priority = 1;
       attr.flags |= 0x20;  // SCHED_FLAG_UTIL_CLAMP_MIN
-    } else {
+    } else if (frame) {
       attr.nice = -8;
       attr.runtime = 100'000;  // ask_wake_slice
     }
-    return static_cast<int>(syscall(SYS_sched_setattr, tid, &attr, 0));
+    const int done = static_cast<int>(syscall(SYS_sched_setattr, tid, &attr, 0));
+    if (on || done == 0 || errno == ESRCH) return done;
+    // The policy is what matters: the rest may be what was refused.
+    sched_param none{};
+    return sched_setscheduler(tid, SCHED_OTHER | 0x40000000 /*SCHED_RESET_ON_FORK*/, &none);
   }
 
   // "0-2,5" from the CPUs, for the log.
@@ -1067,6 +1111,9 @@ class GpuPerf {
   std::chrono::steady_clock::time_point rt_after_{};
   static constexpr auto kRtRest = std::chrono::seconds(2);
   bool rt_wanted_ = false, rt_said_ = false;
+  bool rt_owed_ = false;  // one of rt_ is still to go back
+  int32_t rt_guard_ = 0;  // to be made real-time with the first of them
+  std::atomic<bool> rt_on_{false};
   int rt_overruns_ = 0;
   // Under lock: each background compile thread already given kCompileNice, by name.
   std::unordered_map<int32_t, std::string> background_;

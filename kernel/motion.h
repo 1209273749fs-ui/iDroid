@@ -59,10 +59,13 @@ constexpr bool switches(bool from_edge, uint32_t held_ms, float dx, float dy) {
 inline uint32_t switching_ms() {
   return first_until ? remaining(first_until->load(std::memory_order_relaxed), now_ms()) : 0;
 }
-// Milliseconds until more workers may run than now, 0 where all may.
-inline uint32_t next_change_ms() {
+// Milliseconds to wait before asking again whether more workers may run, 0 where all may. No longer
+// than an app's opening: another process starts that window, which may end before the one that a
+// thread already waits for.
+inline uint32_t next_look_ms() {
   if (const uint32_t first = switching_ms()) return first;
-  return until ? remaining(until->load(std::memory_order_relaxed), now_ms()) : 0;
+  const uint32_t left = until ? remaining(until->load(std::memory_order_relaxed), now_ms()) : 0;
+  return left > kSwitchMs ? kSwitchMs : left;
 }
 inline bool now_moving() {
   return until && remaining(until->load(std::memory_order_relaxed), now_ms());

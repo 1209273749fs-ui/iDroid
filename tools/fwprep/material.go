@@ -56,12 +56,19 @@ func scaleDuoBlurs(root string) (changed []string, err error) {
 			if _, named := filtering["backdropScale"]; named || number(filtering["blurRadius"]) < duoBlurLeast {
 				continue
 			}
+			// The firmware's own, once: many recipes name 0.25 themselves, and only this tells those apart.
+			if _, e := os.Lstat(path + ".orig"); os.IsNotExist(e) {
+				if e := writeFileAtomic(path+".orig", raw); e != nil {
+					err = errors.Join(err, e)
+					continue
+				}
+			}
 			filtering["backdropScale"] = duoPageBlurScale
 			if e := mergePlist(path, map[string]any{"baseMaterial": base}); e != nil {
 				err = errors.Join(err, e)
 				continue
 			}
-			changed = append(changed, filepath.Base(path))
+			changed = append(changed, fmt.Sprintf("%s/%s (radius %g)", filepath.Base(place), filepath.Base(path), number(filtering["blurRadius"])))
 		}
 	}
 	return changed, err
@@ -71,6 +78,8 @@ func number(v any) float64 {
 	switch n := v.(type) {
 	case float64:
 		return n
+	case float32:
+		return float64(n)
 	case int64:
 		return float64(n)
 	case uint64:

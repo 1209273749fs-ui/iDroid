@@ -46,8 +46,9 @@ struct Fake {
   std::unordered_map<int32_t, std::vector<int>> affinities;  // current simulated affinity per tid
   std::vector<std::string> log;
   bool rt_allowed = false;
-  int rt_error = 0;
+  int rt_error = 0, drop_error = 0;
   std::vector<std::pair<int32_t, bool>> rts;  // each set_rt's thread and value
+  bool as_frame = false;                      // of the last
 };
 
 Fake* g;
@@ -102,10 +103,11 @@ GpuPerf::Seams test_seams() {
   seams.get_cpus = seam_get_cpus;
   seams.now = seam_now;
   seams.rt_allowed = [] { return g->rt_allowed; };
-  seams.set_rt = [](int32_t tid, bool on) {
+  seams.set_rt = [](int32_t tid, bool on, bool frame) {
     g->rts.push_back({tid, on});
-    errno = g->rt_error;
-    return g->rt_error ? -1 : 0;
+    g->as_frame = frame;
+    errno = on ? g->rt_error : g->drop_error;
+    return errno ? -1 : 0;
   };
   return seams;
 }
@@ -160,14 +162,19 @@ void test_relay_threads() {
   };
   fake.rt_allowed = true;
   check(scan().empty(), "nothing is real-time unless the host asks for it");
-  perf.allow_rt(true);
+  perf.allow_rt(99);
   fake.rt_allowed = false;
   check(scan().empty(), "nor where the phone does not let it");
   fake.rt_allowed = true;
-  check(scan() == Asked({{11, true}, {13, true}}), "the relay threads are, and no encoder");
+  check(scan() == Asked({{99, true}, {11, true}, {13, true}}) && perf.rt_on(), "the guard and the relay threads are, and no encoder");
   check(scan().empty(), "each is asked once");
   fake.threads[2].comm = "rvg-lane-0x2000";
-  check(scan() == Asked({{13, false}}), "a thread that becomes an encoder is ordinary again");
+  check(scan() == Asked({{13, false}}) && fake.as_frame, "a thread that becomes an encoder is ordinary again");
+  fake.threads.push_back({17, "gpu-service"});
+  scan();
+  fake.threads.back().comm = "rvg-compile-3";
+  check(scan() == Asked({{17, false}}) && !fake.as_frame, "a TID that a compiler has now gets nothing of a frame thread's");
+  fake.threads.pop_back();
   fake.rts.clear();
   perf.rt_overran();
   check(fake.rts == Asked({{11, false}}), "one that does not sleep makes all ordinary");
@@ -176,9 +183,39 @@ void test_relay_threads() {
   check(scan().empty() && logged("for 50 ms on end") == 1, "after which they are asked once again");
   fake.threads.push_back({15, "gpu-service"});
   fake.rt_error = EPERM;
-  check(scan() == Asked({{15, true}}), "a new one is asked for");
+  check(scan() == Asked({{15, true}, {11, false}}), "one that is refused takes back the others");
   fake.threads.push_back({16, "gpu-service"});
   check(scan().empty() && logged("refused") == 1, "a refusal ends the asking");
+  check(!perf.rt_on(), "and none stays real-time");
+}
+
+// The kernel refuses to take a thread back.
+void test_relay_threads_owed() {
+  using Asked = std::vector<std::pair<int32_t, bool>>;
+  Fake fake;
+  g = &fake;
+  fake.policies = sm8735();
+  fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
+  fake.now += std::chrono::seconds(10);
+  fake.threads = {{11, "m2v-submit"}};
+  fake.rt_allowed = true;
+  GpuPerf perf(seam_say, test_seams());
+  auto scan = [&] {
+    fake.rts.clear();
+    fake.now += std::chrono::seconds(5);
+    perf.apply_placement();
+    return fake.rts;
+  };
+  perf.allow_rt(0);
+  check(scan() == Asked({{11, true}}), "a relay thread");
+  fake.drop_error = EPERM;
+  perf.rt_overran();
+  check(perf.rt_on() && logged("stays one for now") == 1, "one that cannot go back is not forgotten");
+  fake.threads.push_back({12, "gpu-service"});
+  check(scan() == Asked({{11, false}}), "it is asked again, and no other is made one meanwhile");
+  fake.drop_error = ESRCH;
+  check(scan() == Asked({{11, false}, {11, true}, {12, true}}), "until it went");
+  check(logged("all are ordinary now") == 1 && logged("stays one for now") == 1, "which is said once");
 }
 
 void test_no_plan() {
@@ -1782,6 +1819,7 @@ int main() {
   test_service_thread_placement_after_rename();
   test_refusal_log();
   test_relay_threads();
+  test_relay_threads_owed();
   test_refusal_budgets();
   test_scan_without_init();
   test_no_plan_no_scan();

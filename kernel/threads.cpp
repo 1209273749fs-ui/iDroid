@@ -885,7 +885,7 @@ bool start_worker(const Request& rq, WakeBatch* batch) {
 void* admit_later(void* epoch) {
   uint32_t failed_ms = 0;
   while (true) {
-    const uint32_t ms = failed_ms ? failed_ms : motion::next_change_ms() + 1;
+    const uint32_t ms = failed_ms ? failed_ms : motion::next_look_ms() + 1;
     const timespec t{static_cast<time_t>(ms / 1000), static_cast<long>(ms % 1000) * 1000000};
     const uint32_t mine = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(epoch));
     futex(&g_admit_epoch, FUTEX_WAIT_PRIVATE, static_cast<int>(mine), &t);  // an exec cuts it short
