@@ -3122,7 +3122,7 @@ bool shed_picked_suspended_app(int32_t pid, pid_t host, int64_t expected_held_si
 }
 
 bool reap_picked_idle_exit(int32_t pid, pid_t host, int64_t now, int64_t min_idle_ns,
-                           bool allow_early_appex, bool check_store) {
+                           bool allow_early_appex = false, bool check_store = false) {
   shm::Hold h(g->lock);
   Proc* p = by_pid(pid);
   if (!p || p->exited || p->host_pid != host) return false;

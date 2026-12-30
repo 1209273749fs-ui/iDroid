@@ -38,6 +38,10 @@ void logf(const char* fmt, ...) {
   abort();
 }
 namespace identity {
+const Identity& get() {
+  static const Identity phone_id;
+  return phone_id;
+}
 bool phone() { return g_is_phone; }
 }  // namespace identity
 namespace path {

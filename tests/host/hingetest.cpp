@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The hinge iOS is told of (kernel/hinge.h).
-#include "hinge.h"
+#include "../../kernel/hinge.h"
 
 #include <cmath>
 #include <cstdio>

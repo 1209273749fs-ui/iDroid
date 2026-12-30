@@ -16,9 +16,16 @@
 #include <string>
 
 #include "../../kernel/hostlink.h"
+#include "../../kernel/identity.h"
 
 namespace idroid {
-namespace identity { bool mac() { return false; } }
+namespace identity {
+bool mac() { return false; }
+const Identity& get() {
+  static const Identity phone_id;
+  return phone_id;
+}
+}  // namespace identity
 void logf(const char*, ...) {}
 
 // Join the link thread in the test instead of detaching it.

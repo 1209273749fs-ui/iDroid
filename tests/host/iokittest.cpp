@@ -142,6 +142,9 @@ Transfers& transfers() {
 }
 bool g_packages_enabled = true;  // the packages' IOKit services are published
 int32_t self_pid() { return 4242; }
+int32_t host_pid_of(const char*) { return -1; }
+bool light_withdrawn() { return false; }
+bool backlight_withdrawn() { return false; }
 }  // namespace proc
 
 namespace commpage {
@@ -236,13 +239,13 @@ void event_signal(uint64_t name, uint64_t value) {
   g_swap_test_cv.notify_all();
 }
 gpulink::SwapResult swap_surface(uint32_t surface, uint64_t, uint64_t, uint64_t, uint64_t, uint32_t, uint64_t,
-                                 uint64_t, uint32_t, uint64_t, bool* hidden) {
+                                 uint64_t, uint32_t, uint64_t, uint64_t, bool* hidden) {
   if (hidden) *hidden = false;
   if (g_swap_surface_hook) return g_swap_surface_hook(surface, hidden);
   return gpulink::SwapResult::Separate;
 }
-bool present_surface(uint32_t surface, bool* copied, uint64_t, uint64_t, uint32_t, uint64_t, bool* hidden,
-                     bool pace_hidden) {
+bool present_surface(uint32_t surface, bool* copied, uint64_t, uint64_t, uint32_t, uint64_t, uint64_t,
+                     bool* hidden, bool pace_hidden) {
   if (hidden) *hidden = false;
   if (g_present_hidden_hook) return g_present_hidden_hook(surface, copied, hidden, pace_hidden);
   if (g_present_surface_hook) return g_present_surface_hook(surface, copied);

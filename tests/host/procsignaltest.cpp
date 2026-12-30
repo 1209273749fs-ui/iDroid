@@ -20,6 +20,10 @@ namespace identity { bool vision() { return false; } }
 bool guest_signal_is_caught(int) { return false; }
 bool guest_signal_for_host(int dsig) { return dsig != 11; }
 namespace identity {
+const Identity& get() {
+  static const Identity phone_id;
+  return phone_id;
+}
 bool mac() { return g_mac; }
 }  // namespace identity
 }  // namespace idroid

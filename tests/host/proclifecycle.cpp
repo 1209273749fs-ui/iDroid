@@ -58,6 +58,10 @@ void on_process_exit() {}
 void release_process(int32_t) {}
 }
 namespace identity {
+const Identity& get() {
+  static const Identity phone_id;
+  return phone_id;
+}
 bool mac() { return false; }
 bool vision() { return false; }
 }
