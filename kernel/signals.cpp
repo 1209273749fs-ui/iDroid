@@ -1400,6 +1400,7 @@ int thread_info_port(uint32_t port, int32_t flavor, uint32_t* out, uint32_t* cou
 }
 
 void thread_retire() {
+  if (threads::g_thread_ends && g_tls_th) threads::g_thread_ends(g_tls_th);
   ThreadHost* th = g_tls_th ? g_tls_th : current_thread();
   if (!th) return;
   g_tls_th = nullptr;
@@ -1510,6 +1511,9 @@ ThreadHost* thread_prepare() {
   th->cpu_class = 0;
   th->sched_pick = 0;
   th->pushed = 0;
+  memset(th->pushes, 0, sizeof th->pushes);
+  th->dispatch_qos = 0;
+  th->pushing = 0;
   static std::atomic<uint32_t> threads{0};
   const auto& topo = cpu_topo::info();
   th->cpu_register = cpu_topo::cpu_register(topo, cpu_topo::thread_cpu(topo, threads.fetch_add(1)));
@@ -1571,6 +1575,18 @@ bool thread_with_port_key(uint32_t port, void (*fn)(ThreadHost* th, uint64_t key
   if (!fallback) return false;
   fn(fallback, key, ctx);
   return true;
+}
+
+bool thread_with_key(uint64_t key, void (*fn)(ThreadHost* th, void* ctx), void* ctx) {
+  if (!key || !fn) return false;
+  RetiredHold h;
+  for (auto& slot : g_live) {
+    ThreadHost* th = slot.load(std::memory_order_acquire);
+    if (!th || __atomic_load_n(&th->thread_port_key, __ATOMIC_ACQUIRE) != key) continue;
+    fn(th, ctx);
+    return true;
+  }
+  return false;
 }
 
 bool thread_with_port(uint32_t port, void (*fn)(ThreadHost* th, void* ctx), void* ctx) {

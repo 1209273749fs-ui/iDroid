@@ -76,11 +76,28 @@ extern bool g_sched_pick;
 // The constrained workers this process may run at once while the screen moves (motion.h); 0: as many
 // as ever. Set as a process execs.
 inline int g_moving_app_workers = 0;
-// The thread `port` of this process holds what the caller is about to wait for: it runs no later
-// than the caller (or than class `qos`, where that is not 0) until qos_unpush, which the holder
-// calls for itself with port 0, or until its class is set again.
-void qos_push(uint32_t port, uint32_t qos);
-void qos_unpush(uint32_t port);
+// The caller, whose work is on the screen, is about to wait for the lock the thread `port` of this
+// process holds: that runs as what draws does until this object goes, however the wait ends. It is
+// the waiter's to take back, not the holder's: the holder may have let go before the push, and may
+// hold other locks others wait for.
+class LockPush {
+ public:
+  explicit LockPush(uint32_t port);
+  ~LockPush();
+  LockPush(const LockPush&) = delete;
+  LockPush& operator=(const LockPush&) = delete;
+
+ private:
+  uint64_t key_ = 0;
+};
+// The overrides of bsdthread_ctl: a thread runs in no lower class than `qos` for a resource, as often
+// as it was asked to, until each was taken back.
+void override_start(uint32_t port, uint32_t qos, uint64_t resource);
+void override_end(uint32_t port, uint64_t resource);
+void override_reset();  // all of the caller's
+// libdispatch's, of the item a worker runs: until the worker resets it or takes other work.
+void override_dispatch(uint32_t port, uint32_t qos);
+void override_dispatch_reset();
 void qos_nice_init();
 // What the process is to the UI: as it execs, before its first thread's niceness is reset.
 void qos_nice_set_role(qos_nice::Role role);
@@ -91,6 +108,8 @@ void qos_nice_background(bool background);
 // usable: a helper thread started by a background or boosted guest thread does not keep that
 // thread's niceness. The new thread resets itself, so its creator's is never touched.
 inline void (*g_nice_reset_new_thread)() = nullptr;
+// Run last on a thread that ran guest code, before its block may be another's.
+inline void (*g_thread_ends)(ThreadHost* th) = nullptr;
 void qos_nice_set_self(qos_nice::SetSelfAction act);
 bool qos_nice_apply_policy(uint32_t port, qos_nice::PolicyAction act);
 
@@ -134,7 +153,7 @@ struct BlockingGuard {
 // `rest`, and those get `all`. Null for neither. Before the program has other threads.
 void keep_prime(const cpu_set_t* all, const cpu_set_t* rest);
 extern int g_max_active_constrained_override;  // 0 = host ncpu
-extern int g_fail_worker_create_count;         // >0: simulate create_host_thread failure
+extern std::atomic<int> g_fail_worker_create_count;         // >0: simulate create_host_thread failure
 int active_constrained_count();
 int worker_count();
 

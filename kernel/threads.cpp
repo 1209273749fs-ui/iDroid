@@ -37,7 +37,7 @@ Registration g_reg;
 bool g_qos_nice = true;
 bool g_sched_pick = true;
 int g_max_active_constrained_override = 0;
-int g_fail_worker_create_count = 0;
+std::atomic<int> g_fail_worker_create_count{0};
 
 namespace {
 int g_base_nice = 0, g_min_nice = 0;  // startup niceness and RLIMIT_NICE floor
@@ -57,14 +57,16 @@ constexpr int32_t kCpuTries = 4;
 void apply_cpus(int32_t tid, int32_t* cached, int delta) {
   if (!g_keep_prime || tid == static_cast<int32_t>(getpid())) return;
   const int32_t want = delta <= qos_nice::kNiceUserInteractive ? 2 : 1;
+  // A refusal is kept as -(what was asked << 3 | how often), so that another ask begins anew.
   const int32_t was = __atomic_load_n(cached, __ATOMIC_RELAXED);
-  if (was == want || was <= -kCpuTries) return;
+  const int32_t tries = was < 0 && (-was >> 3) == want ? -was & 7 : 0;
+  if (was == want || tries >= kCpuTries) return;
   const int saved = errno;
   // Android can move the app to other CPUs for a moment: a refusal is asked again, a few times.
   if (sched_setaffinity(tid, sizeof(cpu_set_t), want == 2 ? &g_all_cpus : &g_rest_cpus) == 0)
     __atomic_store_n(cached, want, __ATOMIC_RELAXED);
   else
-    __atomic_store_n(cached, was < 0 ? was - 1 : -1, __ATOMIC_RELAXED);
+    __atomic_store_n(cached, -(want << 3 | (tries + 1)), __ATOMIC_RELAXED);
   errno = saved;
 }
 
@@ -108,9 +110,14 @@ void apply_nice_tid(int32_t tid, int32_t* cached, int delta) {
 
 // After apply_nice_tid: the call takes the nice too.
 void apply_pick(int32_t tid, int32_t* cached, qos_nice::Pick pick, int delta) {
-  if (!g_nice_usable || !g_sched_pick || g_pick_refused.load(std::memory_order_relaxed)) return;
+  if (!g_nice_usable || !g_sched_pick) return;
+  const int32_t was = __atomic_load_n(cached, __ATOMIC_RELAXED);
+  if (g_pick_refused.load(std::memory_order_relaxed)) {  // nothing new, but the way back
+    if (was != static_cast<int32_t>(qos_nice::Pick::kBulk) && was != static_cast<int32_t>(qos_nice::Pick::kDraws)) return;
+    pick = qos_nice::Pick::kNormal;
+  }
   const int32_t want = static_cast<int32_t>(pick);
-  if (__atomic_load_n(cached, __ATOMIC_RELAXED) == want) return;
+  if (was == want) return;
   const int saved = errno;
   SchedAttr attr{};
   attr.size = sizeof attr;
@@ -127,9 +134,19 @@ void apply_pick(int32_t tid, int32_t* cached, qos_nice::Pick pick, int delta) {
 // All of a thread's place on the host, from its state. `tid`'s caches are th's, or this thread's.
 void place(ThreadHost* th, int32_t tid, uint32_t state) {
   const bool main = tid == static_cast<int32_t>(getpid());
-  const int delta = nice_delta_of(state, tid);
+  int delta = nice_delta_of(state, tid);
+  qos_nice::Pick pick = qos_nice::pick_of(delta, state, g_role, main);
+  if (th) {  // the highest of what it is pushed to, where that is above its own
+    uint32_t qos = th->dispatch_qos;
+    for (uint32_t c = qos + 1; th->pushed && c < qos_nice::kQosLast; ++c)
+      if (th->pushes[c]) qos = c;
+    if (const int d = qos ? qos_nice::nice_for_qos(qos) : delta; d < delta) {
+      delta = d;
+      pick = qos_nice::pick_of(d, 0, qos_nice::Role::kNone, false);
+    }
+  }
   apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, delta);
-  apply_pick(tid, th ? &th->sched_pick : &t_sched_pick, qos_nice::pick_of(delta, state, g_role, main), delta);
+  apply_pick(tid, th ? &th->sched_pick : &t_sched_pick, pick, delta);
   apply_cpus(tid, th ? &th->cpu_class : &t_cpu_class, delta);
 }
 
@@ -142,7 +159,6 @@ void update_thread_nice(ThreadHost* th, int32_t tid, Fn&& mutate) {
   }
   while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
   th->qos_policy_state = mutate(th->qos_policy_state);
-  th->pushed = 0;
   place(th, tid, th->qos_policy_state);
   __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
 }
@@ -152,9 +168,12 @@ void qos_nice_reset_state(uint32_t state) {
 }
 
 void qos_nice_reset_worker(uint32_t qos) {
+  if (ThreadHost* th = self_thread()) __atomic_store_n(&th->dispatch_qos, 0, __ATOMIC_RELAXED);
   qos_nice_reset_state(qos_nice::pack_state(qos, false, false));
 }
 }  // namespace
+
+namespace { void qos_thread_ends(ThreadHost* th); }
 
 void qos_nice_init() {
   errno = 0;
@@ -169,6 +188,7 @@ void qos_nice_init() {
   g_min_nice = min_nice;
   g_nice_usable = g_qos_nice && min_nice <= base;
   if (g_nice_usable) g_nice_reset_new_thread = [] { qos_nice_reset_self(); };
+  g_thread_ends = qos_thread_ends;
   if (g_qos_nice && min_nice > base)
     logf("ikernel: QoS niceness off: RLIMIT_NICE %ld would not let a thread back to nice %d",
          static_cast<long>(rl.rlim_cur), base);
@@ -187,42 +207,144 @@ void qos_nice_reset_self(uint32_t initial_qos) {
   t_nice = INT32_MIN;
   t_qos_state = qos_nice::pack_state(initial_qos, false, false);
   ThreadHost* th = self_thread();
-  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; th->cpu_class = 0; th->sched_pick = 0; th->pushed = 0; }
+  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; th->cpu_class = 0; th->sched_pick = 0; }
   t_cpu_class = 0;
   t_sched_pick = 0;
   place(th, self_tid(), t_qos_state);
 }
 
-void qos_push(uint32_t port, uint32_t qos) {
-  if (!g_nice_usable || !g_sched_pick || !port) return;
-  ThreadHost* self = self_thread();
-  const int delta = qos ? qos_nice::nice_for_qos(qos)
-                        : nice_delta_of(self ? self->qos_policy_state : t_qos_state, self_tid());
-  // A lock's waiter pushes only for what is on the screen: the look-up is not free.
-  if (!qos && delta > qos_nice::kNiceUserInteractive) return;
-  thread_with_port(port, [](ThreadHost* th, void* ctx) {
-    if (th == self_thread()) return;
-    const int d = *static_cast<const int*>(ctx);
-    while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
-    const int32_t tid = th->host_tid;
-    if (tid > 0 && __atomic_load_n(&th->nice_delta, __ATOMIC_RELAXED) > d &&
-        nice_delta_of(th->qos_policy_state, tid) > d) {
-      th->pushed = 1;
-      apply_nice_tid(tid, &th->nice_delta, d);
-      apply_pick(tid, &th->sched_pick, qos_nice::pick_of(d, 0, qos_nice::Role::kNone, false), d);
-      apply_cpus(tid, &th->cpu_class, d);
-    }
-    __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
-  }, const_cast<int*>(&delta));
+namespace {
+bool pushes_on() { return g_nice_usable && g_sched_pick; }
+
+template <typename Fn>
+void replace_thread(ThreadHost* th, Fn&& change) {
+  while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
+  change(th);
+  const int32_t tid = th == self_thread() ? self_tid() : th->host_tid;
+  if (tid > 0) place(th, tid, th->qos_policy_state);
+  __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
+}
+void add_push(ThreadHost* th, uint32_t qos, int by) {
+  replace_thread(th, [=](ThreadHost* t) {
+    if (by < 0 ? !t->pushes[qos] : t->pushes[qos] == UINT16_MAX) return;
+    t->pushes[qos] = static_cast<uint16_t>(t->pushes[qos] + by);
+    __atomic_store_n(&t->pushed, t->pushed + by, __ATOMIC_RELAXED);
+  });
+}
+void drop_push(uint64_t key, uint32_t qos) {
+  thread_with_key(key, [](ThreadHost* th, void* q) { add_push(th, *static_cast<uint32_t*>(q), -1); }, &qos);
+}
+// Finds the thread and what names it for good; a thread looked up by its port alone gets its key.
+uint64_t push_port(uint32_t port, uint32_t qos, bool peer_only) {
+  struct Ctx { uint32_t qos; bool peer_only; uint64_t key; } c{qos, peer_only, 0};
+  thread_with_port_key(port, [](ThreadHost* th, uint64_t key, void* p) {
+    auto& c = *static_cast<Ctx*>(p);
+    if (c.peer_only && th == self_thread()) return;
+    uint64_t none = 0;
+    __atomic_compare_exchange_n(&th->thread_port_key, &none, key, false, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE);
+    if (none && none != key) return;
+    add_push(th, c.qos, 1);
+    c.key = key;
+  }, &c);
+  return c.key;
 }
 
-void qos_unpush(uint32_t port) {
-  auto drop = [](ThreadHost* th, void*) {
-    if (!__atomic_load_n(&th->pushed, __ATOMIC_RELAXED)) return;
-    update_thread_nice(th, th == self_thread() ? self_tid() : th->host_tid, [](uint32_t st) { return st; });
-  };
-  if (port) thread_with_port(port, drop, nullptr);
-  else if (ThreadHost* th = self_thread()) drop(th, nullptr);
+struct Override {
+  uint64_t key, resource;
+  uint32_t count, qos;  // count 0: free
+};
+Lock g_override_lock;  // before the threads' own locks
+Override g_overrides[128];
+std::atomic<int> g_noverrides{0};
+
+void drop_overrides(uint64_t key) {
+  if (!key || !g_noverrides.load(std::memory_order_relaxed)) return;
+  Hold h(g_override_lock);
+  for (Override& o : g_overrides)
+    if (o.count && o.key == key) {
+      drop_push(key, o.qos);
+      o.count = 0;
+      g_noverrides.fetch_sub(1, std::memory_order_relaxed);
+    }
+}
+// A thread can be ended in the midst of its wait (thread_terminate).
+void qos_thread_ends(ThreadHost* th) {
+  if (const uint64_t key = th->pushing) {
+    th->pushing = 0;
+    drop_push(key, qos_nice::kQosUserInteractive);
+  }
+  drop_overrides(__atomic_load_n(&th->thread_port_key, __ATOMIC_ACQUIRE));
+}
+}  // namespace
+
+LockPush::LockPush(uint32_t port) {
+  ThreadHost* self = self_thread();
+  // Only for what is on the screen: the look-up is not free.
+  if (!port || !self || !pushes_on() ||
+      nice_delta_of(self->qos_policy_state, self_tid()) > qos_nice::kNiceUserInteractive)
+    return;
+  self->pushing = key_ = push_port(port, qos_nice::kQosUserInteractive, true);
+}
+LockPush::~LockPush() {
+  if (!key_) return;
+  self_thread()->pushing = 0;
+  const int saved = errno;
+  drop_push(key_, qos_nice::kQosUserInteractive);
+  errno = saved;
+}
+
+void override_start(uint32_t port, uint32_t qos, uint64_t resource) {
+  if (!pushes_on() || !qos || qos >= qos_nice::kQosLast) return;
+  const uint64_t key = ipc::kobject_key(port, mig::Kobj::kThread);
+  if (!key) return;
+  Hold h(g_override_lock);
+  Override* free = nullptr;
+  for (Override& o : g_overrides) {
+    if (!o.count) {
+      if (!free) free = &o;
+    } else if (o.key == key && o.resource == resource) {
+      ++o.count;
+      if (qos <= o.qos) return;
+      if (push_port(port, qos, false) != key) return;
+      drop_push(key, o.qos);
+      o.qos = qos;
+      return;
+    }
+  }
+  if (!free || push_port(port, qos, false) != key) return;
+  *free = {key, resource, 1, qos};
+  g_noverrides.fetch_add(1, std::memory_order_relaxed);
+}
+
+void override_end(uint32_t port, uint64_t resource) {
+  if (!g_noverrides.load(std::memory_order_relaxed)) return;
+  const uint64_t key = ipc::kobject_key(port, mig::Kobj::kThread);
+  if (!key) return;
+  Hold h(g_override_lock);
+  for (Override& o : g_overrides) {
+    if (!o.count || o.key != key || o.resource != resource) continue;
+    if (--o.count) return;
+    g_noverrides.fetch_sub(1, std::memory_order_relaxed);
+    drop_push(key, o.qos);
+    return;
+  }
+}
+
+void override_reset() {
+  if (ThreadHost* th = self_thread()) drop_overrides(__atomic_load_n(&th->thread_port_key, __ATOMIC_ACQUIRE));
+}
+
+void override_dispatch(uint32_t port, uint32_t qos) {
+  if (!pushes_on() || !qos || qos >= qos_nice::kQosLast) return;
+  thread_with_port(port, [](ThreadHost* th, void* q) {
+    replace_thread(th, [q](ThreadHost* t) { t->dispatch_qos = std::max(t->dispatch_qos, *static_cast<uint32_t*>(q)); });
+  }, &qos);
+}
+
+void override_dispatch_reset() {
+  ThreadHost* th = self_thread();
+  if (th && __atomic_load_n(&th->dispatch_qos, __ATOMIC_RELAXED))
+    replace_thread(th, [](ThreadHost* t) { t->dispatch_qos = 0; });
 }
 
 void qos_nice_set_self(qos_nice::SetSelfAction act) {
@@ -462,13 +584,28 @@ int max_active_constrained() {
   return cap;
 }
 
-// A request of what draws waits in g_pending (since it was last empty). Under g_wq_lock.
-bool g_pending_draws = false;
-bool draws(const Request& rq) { return rq.sched_qos >= qos_nice::kQosUserInteractive; }
 int runnable_cap(bool for_what_draws) {
   const int cap = max_active_constrained();
   if (!g_moving_app_workers || for_what_draws) return cap;
   return motion::workers(cap, g_moving_app_workers, motion::now_moving(), false);
+}
+
+// Work that no returning worker may come for: what is held while the screen moves (motion.h), when
+// those that run have long items, and a request whose thread could not be made. A host thread sees
+// to it, and is there only as long. Under g_wq_lock.
+bool g_admitting = false;
+uint32_t g_admit_epoch = 0;  // another after a fork and an exec: an older thread ends
+void* admit_later(void* epoch);
+void need_admission() {
+  if (g_admitting || g_exec_draining) return;
+  pthread_t t;
+  if (create_host_thread(&t, nullptr, admit_later, reinterpret_cast<void*>(static_cast<uintptr_t>(g_admit_epoch))) != 0) {
+    static std::atomic<bool> said{false};
+    if (!said.exchange(true)) logf("ikernel: workqueue: held work waits for a worker to return");
+    return;
+  }
+  pthread_detach(t);
+  g_admitting = true;
 }
 
 // Under g_wq_lock. BlockingGuard also needs to see deferred event work.
@@ -477,15 +614,14 @@ void publish_pending() {
 }
 
 bool take_pending(Request& rq) {
-  if (!g_pending.size() && !g_event_overflow.size()) {
-    g_pending_draws = false;
-    return false;
-  }
+  if (!g_pending.size() && !g_event_overflow.size()) return false;
+  const int cap = runnable_cap(g_pending.draws());
   const bool allow = g_constrained < kMaxConstrained &&
-                     g_active_constrained.load(std::memory_order_seq_cst) < runnable_cap(g_pending_draws);
+                     g_active_constrained.load(std::memory_order_seq_cst) < cap;
   const bool found = g_event_overflow.pop(g_pending, allow, rq, g_kevent_requested);
   // A stale event reservation can be consumed even if no request is returned.
   publish_pending();
+  if (!found && cap < max_active_constrained() && g_pending.size()) need_admission();
   return found;
 }
 
@@ -597,26 +733,27 @@ Worker* new_worker() {
 
 // Called with g_wq_lock held: hands the request to an idle worker (queued into `batch` to
 // wake after unlock) or starts a new worker thread.
-void start_worker(const Request& rq, WakeBatch* batch) {
-  if (g_exec_draining) return;
+// False if there is no thread for it: it is queued again then, and tried again (need_admission).
+bool start_worker(const Request& rq, WakeBatch* batch) {
+  if (g_exec_draining) return true;
   const bool constrained = rq.constrained();
-  const int max_act = constrained ? runnable_cap(draws(rq)) : 0;
+  const int max_act = constrained ? runnable_cap(rq.draws()) : 0;
   if (constrained && (g_constrained >= kMaxConstrained ||
                       g_active_constrained.load(std::memory_order_seq_cst) >= max_act)) {
     if (g_pending.push(rq)) {
       publish_pending();
-      g_pending_draws |= draws(rq);
       // Dekker re-check against BlockingGuard's lock-free decrement of g_active_constrained.
       if (g_constrained < kMaxConstrained &&
           g_active_constrained.load(std::memory_order_seq_cst) < max_act) {
-        g_pending.undo_constrained_push();
+        g_pending.undo_constrained_push(rq);
         publish_pending();
       } else {
-        return;
+        if (max_act < max_active_constrained()) need_admission();
+        return true;
       }
     } else {
       logf("ikernel: workqueue: constrained request dropped (queue full)");
-      return;
+      return true;
     }
   }
   if (!g_idle && g_nworkers >= kMaxThreads) {
@@ -624,8 +761,16 @@ void start_worker(const Request& rq, WakeBatch* batch) {
       publish_pending();
     else if (rq.upcall_flags & kFlagKevent)
       logf("ikernel: workqueue: unexpected duplicate event reservation");
-    return;
+    return true;
   }
+  auto again = [&] {
+    static std::atomic<int> said{0};
+    if (said.fetch_add(1) < 8) logf("ikernel: workqueue: no thread for a request now");
+    if (g_event_overflow.push(g_pending, rq)) publish_pending();
+    else logf("ikernel: workqueue: request dropped (queue full)");
+    need_admission();
+    return false;
+  };
   if (constrained) {
     ++g_constrained;
     g_active_constrained.fetch_add(1, std::memory_order_seq_cst);
@@ -638,7 +783,7 @@ void start_worker(const Request& rq, WakeBatch* batch) {
     w->req = rq;
     w->waking.fetch_add(1, std::memory_order_relaxed);
     batch->push(w);
-    return;
+    return true;
   }
   Worker* w = new_worker();
   if (!w) {
@@ -646,8 +791,7 @@ void start_worker(const Request& rq, WakeBatch* batch) {
       --g_constrained;
       g_active_constrained.fetch_sub(1, std::memory_order_seq_cst);
     }
-    logf("ikernel: workqueue: no worker available");
-    return;
+    return again();
   }
   const uint32_t init_port = w->port;
   auto* s = new Start{{}, init_port, w->port_key};
@@ -662,8 +806,8 @@ void start_worker(const Request& rq, WakeBatch* batch) {
   pthread_attr_setstacksize(&attr, 64 * 1024);
   pthread_t t;
   int create_err = 0;
-  if (g_fail_worker_create_count > 0) {
-    --g_fail_worker_create_count;
+  if (g_fail_worker_create_count.load() > 0) {
+    g_fail_worker_create_count.fetch_sub(1);
     create_err = EAGAIN;
   } else {
     ++g_starting_workers;
@@ -681,12 +825,46 @@ void start_worker(const Request& rq, WakeBatch* batch) {
     vm::deallocate(w->stack_base, w->map_size);
     --g_nworkers;
     delete w;
-    logf("ikernel: workqueue: thread failed");
     pthread_attr_destroy(&attr);
-    return;
+    return again();
   }
   pthread_attr_destroy(&attr);
   ILOG(kTrap, "  workq: new worker port %#x flags %#x", init_port, rq.upcall_flags);
+  return true;
+}
+
+void* admit_later(void* epoch) {
+  uint32_t failed_ms = 0;
+  while (true) {
+    const uint32_t left = motion::until && !failed_ms
+                              ? motion::remaining(motion::until->load(std::memory_order_relaxed), motion::now_ms()) + 1
+                              : 0;
+    const uint32_t ms = failed_ms ? failed_ms : left ? left : 1;
+    const timespec t{static_cast<time_t>(ms / 1000), static_cast<long>(ms % 1000) * 1000000};
+    nanosleep(&t, nullptr);
+    WakeBatch batch;
+    {
+      Hold h(g_wq_lock);
+      if (g_admit_epoch != static_cast<uint32_t>(reinterpret_cast<uintptr_t>(epoch))) return nullptr;
+      bool made = true;
+      while (made && !g_exec_draining && (g_idle || g_nworkers < kMaxThreads)) {
+        Request rq;
+        if (!take_pending(rq)) break;
+        made = start_worker(rq, &batch);
+      }
+      // What is left otherwise waits behind as many workers as may run: one that returns takes it.
+      // Asked of the full cap and not of the window, which may have ended since the look above.
+      const bool held = g_pending.size() && (g_idle || g_nworkers < kMaxThreads) && g_constrained < kMaxConstrained &&
+                        g_active_constrained.load(std::memory_order_seq_cst) < max_active_constrained();
+      if (g_exec_draining || (made && !held)) {
+        g_admitting = false;
+        batch.flush();
+        return nullptr;
+      }
+      failed_ms = made ? 0 : std::min(failed_ms ? failed_ms * 2 : 2, 100u);
+    }
+    batch.flush();
+  }
 }
 
 // Ensures a workqueue worker still carries a live send right to its thread kobject and keeps
@@ -915,6 +1093,16 @@ int worker_count() {
 static void reset_workers() {
   t_worker = nullptr;
   t_constrained_worker = false;
+  new (&g_override_lock) Lock();
+  memset(g_overrides, 0, sizeof g_overrides);
+  g_noverrides.store(0);
+  if (ThreadHost* th = self_thread()) {  // who pushed it has gone
+    th->nice_lock = 0;
+    th->pushed = 0;
+    memset(th->pushes, 0, sizeof th->pushes);
+    th->dispatch_qos = 0;
+    th->pushing = 0;
+  }
   // The child's one thread may inherit elevated or background niceness: reset to base.
   qos_nice_reset_self();
   g_starting_workers.store(0);
@@ -923,6 +1111,8 @@ static void reset_workers() {
   g_nworkers = 0;
   g_constrained = 0;
   g_active_constrained.store(0, std::memory_order_relaxed);
+  g_admitting = false;
+  ++g_admit_epoch;
   g_pending.clear();
   g_event_overflow.clear();
   g_npending_atomic.store(0, std::memory_order_relaxed);

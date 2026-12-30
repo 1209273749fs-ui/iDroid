@@ -3548,9 +3548,8 @@ Sys do_ulock_wait(ThreadHost* th, uint32_t op, uint64_t addr, uint64_t value, ui
   }
   if (did_futex) {
     threads::BlockingGuard bg;
-    // XNU's turnstile: the holder of an unfair lock runs in the place of who waits for it. It
-    // has set the waiters bit, so the holder comes to do_ulock_wake and is let back there.
-    if (type == 2) threads::qos_push(qos_nice::unfair_owner(static_cast<uint32_t>(value)), 0);
+    // XNU's turnstile: the holder of an unfair lock runs in the place of who waits for it.
+    threads::LockPush push(type == 2 ? qos_nice::unfair_owner(static_cast<uint32_t>(value)) : 0);
     const int fop = shared ? FUTEX_WAIT : FUTEX_WAIT_PRIVATE;
     long r = pthread_cancel::use_cancel_syscall()
                  ? pthread_cancel::raw_or_cancel(SYS_futex, static_cast<long>(addr), fop,
@@ -3573,9 +3572,6 @@ Sys do_ulock_wake(uint32_t op, uint64_t addr) {
   if (type == 2) {
     if (!vm::range_in_guest(addr, 4)) return ulock_result(op, d::EFAULT_);
     if (addr & 3) return ulock_result(op, d::EINVAL_);
-    struct Unpush {  // once the next holder is awake, as this thread may lose its CPU by it
-      ~Unpush() { threads::qos_unpush(0); }
-    } unpush;
     // Pairs with waiter's seq_cst fetch_add before load_acq(*addr): the guest has already
     // stored the unlocked word before trapping into ulock_wake.
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -5512,15 +5508,19 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       // waiter gives a thread; retired and other commands stay accepted no-ops.
       switch (a[0]) {
         case qos_nice::kCtlOverrideStart:  // (thread, priority, resource)
-        case qos_nice::kCtlOverrideDispatch: case qos_nice::kCtlAsyncOverrideAdd:
-          if (const uint32_t qos = qos_nice::decode_pthread_priority(a[2]).qos)
-            threads::qos_push(static_cast<uint32_t>(a[1]), qos);
+          threads::override_start(static_cast<uint32_t>(a[1]), qos_nice::decode_pthread_priority(a[2]).qos, a[3]);
           return Sys::ok();
         case qos_nice::kCtlOverrideEnd:  // (thread, 0, resource)
-          threads::qos_unpush(static_cast<uint32_t>(a[1]));
+          threads::override_end(static_cast<uint32_t>(a[1]), a[3]);
           return Sys::ok();
-        case qos_nice::kCtlOverrideReset: case qos_nice::kCtlAsyncOverrideReset:
-          threads::qos_unpush(0);
+        case qos_nice::kCtlOverrideReset:
+          threads::override_reset();
+          return Sys::ok();
+        case qos_nice::kCtlOverrideDispatch: case qos_nice::kCtlAsyncOverrideAdd:
+          threads::override_dispatch(static_cast<uint32_t>(a[1]), qos_nice::decode_pthread_priority(a[2]).qos);
+          return Sys::ok();
+        case qos_nice::kCtlAsyncOverrideReset:
+          threads::override_dispatch_reset();
           return Sys::ok();
         case qos_nice::kCtlQosMaxParallelism: {  // 0x800
           if (a[3] != 0) return Sys::fail(d::EINVAL_);

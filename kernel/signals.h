@@ -103,10 +103,14 @@ struct ThreadHost {
   // How many of suspend_count are ikernel's own holds (thread_get_state, thread_terminate, exec);
   // the others are the guest's thread_suspends. Under RetiredHold.
   int32_t suspend_holds;
-  // threads.cpp, under nice_lock: how the host picks it (qos_nice::Pick, 0 not set yet), and
-  // whether a waiter for a lock it holds runs it in the waiter's place.
+  // threads.cpp, under nice_lock: how the host picks it (qos_nice::Pick, 0 not set yet); the pushes
+  // that hold now by class, and their count; and the class libdispatch gave the item it runs.
   int32_t sched_pick;
   int32_t pushed;
+  uint16_t pushes[8];
+  uint32_t dispatch_qos;
+  // The key of the thread this one pushes while it waits for its lock, 0 for none. Its own.
+  uint64_t pushing;
 };
 static_assert(__builtin_offsetof(ThreadHost, host_x18) == 8);
 static_assert(__builtin_offsetof(ThreadHost, host_tpidr) == 48);
@@ -149,6 +153,8 @@ ThreadHost* self_thread();     // valid on any host thread after thread_prepare
 // Invokes `fn` on the live thread of this task named by `port` (holding retired-thread
 // teardown while looking up a peer so its ThreadHost and host_tid stay live).
 bool thread_with_port(uint32_t port, void (*fn)(ThreadHost* th, void* ctx), void* ctx);
+// The same of the thread whose port has this stable key, whatever name it goes by.
+bool thread_with_key(uint64_t key, void (*fn)(ThreadHost* th, void* ctx), void* ctx);
 // Same as thread_with_port, also passing the validated stable kThread port key.
 bool thread_with_port_key(uint32_t port, void (*fn)(ThreadHost* th, uint64_t key, void* ctx), void* ctx);
 // Serializes leaving PTHREAD_START_SUSPENDED hold with peer thread_set_mach_voucher.

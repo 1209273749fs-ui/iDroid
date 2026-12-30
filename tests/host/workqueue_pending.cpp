@@ -67,7 +67,7 @@ void test_pending() {
   // Undo both a singleton and a tail behind an older unrestricted fence.
   auto recheck = [&] {
     check(queue.push({0, 99}));
-    queue.undo_constrained_push();
+    queue.undo_constrained_push({0, 99});
     check(queue.size() == old.count);
   };
   recheck();

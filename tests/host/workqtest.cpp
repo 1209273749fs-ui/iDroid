@@ -815,7 +815,11 @@ bool test_constrained_cap_and_blocking() {
       motion::on_lift();
       usleep(20000);
       const int held = g_cap_in_flight.load(std::memory_order_acquire);
-      until.store(0);
+      // The window ends by itself; the first three are still at work, and nothing else is asked.
+      for (int i = 0; i < 3000 && g_cap_in_flight.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      const int after = g_cap_in_flight.load(std::memory_order_acquire);
+      if (after != 6) fprintf(stderr, "motion cap: %d of 6 run once the window is over\n", after);
+      if (after != 6) return false;
       g_cap_gate.store(1, std::memory_order_release);
       for (int i = 0; i < 4000 && g_cap_done.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
       if (held != want || g_cap_done.load() != 6) {
@@ -1362,15 +1366,17 @@ bool test_failed_worker_create_cleanup() {
   if (vm::map_anon(&probe0, vm::kPage, 0, 1 /* ANYWHERE */, 3) != 0) return false;
   vm::deallocate(probe0, vm::kPage);
 
+  // The requests stay queued, and are tried again until there is a thread (need_admission).
   constexpr int kFails = 64;
-  threads::g_fail_worker_create_count = kFails;
+  threads::g_fail_worker_create_count = 1 << 30;
   for (int i = 0; i < kFails; ++i) {
     uint64_t req[4] = {0x020, 0, 1, 0x00000400ull};
     if (threads::workq_kernreturn(ctx, req).err != 0) return false;
   }
-  if (threads::g_fail_worker_create_count != 0) {
-    fprintf(stderr, "failed create test did not consume failures: left=%d\n",
-            threads::g_fail_worker_create_count);
+  usleep(20000);
+  if (threads::g_fail_worker_create_count > (1 << 30) - 2 || g_stress_done.load() != 0) {
+    fprintf(stderr, "failed creates were not tried again: %d tries\n",
+            (1 << 30) - threads::g_fail_worker_create_count.load());
     return false;
   }
   uint32_t tasks1 = 0, threads1 = 0, tsize1 = 0, inuse1 = 0;
@@ -1390,6 +1396,14 @@ bool test_failed_worker_create_cleanup() {
             static_cast<unsigned long long>(probe0), static_cast<unsigned long long>(probe1));
     return false;
   }
+  // Threads can be made again: each request runs, with no new one to bring them on.
+  threads::g_fail_worker_create_count = 0;
+  for (int i = 0; i < 4000 && g_stress_done.load(std::memory_order_acquire) < kFails; ++i) usleep(1000);
+  if (g_stress_done.load() != kFails) {
+    fprintf(stderr, "requests lost with a failed create: %d of %d ran\n", g_stress_done.load(), kFails);
+    return false;
+  }
+  g_stress_done.store(0);
   // A subsequent real worker creation must still succeed cleanly.
   uint64_t req1[4] = {0x020, 0, 1, 0x00000400ull};
   if (threads::workq_kernreturn(ctx, req1).err != 0) return false;
@@ -1405,6 +1419,84 @@ bool test_failed_worker_create_cleanup() {
     return false;
   }
   return true;
+}
+
+// Pushes are taken back by who made them, and one leaves the others in place.
+bool test_pushes() {
+  using namespace idroid;
+  struct Peer {
+    std::atomic<ThreadHost*> th{nullptr};
+    std::atomic<bool> end{false};
+    uint32_t port = 0;
+  } peer;
+  auto name = [](ThreadHost* th) {
+    th->thread_port = ipc::kobject_port(mig::Kobj::kThread, 0);
+    th->thread_port_key = ipc::kobject_key(th->thread_port, mig::Kobj::kThread);
+    return th->thread_port;
+  };
+  ThreadHost* self = thread_prepare();
+  name(self);
+  threads::qos_nice_init();
+  threads::qos_nice_apply(qos_nice::kQosUserInteractive);
+  pthread_t t;
+  static auto s_name = name;
+  if (create_host_thread(&t, nullptr, [](void* p) -> void* {
+        auto& peer = *static_cast<Peer*>(p);
+        ThreadHost* th = thread_prepare();
+        peer.port = s_name(th);
+        threads::qos_nice_apply(qos_nice::kQosUtility);
+        peer.th.store(th);
+        while (!peer.end.load()) usleep(500);
+        thread_retire();
+        return nullptr;
+      }, &peer) != 0) return false;
+  while (!peer.th.load()) usleep(500);
+  ThreadHost* th = peer.th.load();
+  const uint32_t port = peer.port;
+  const int own = th->nice_delta;
+  bool ok = true;
+  auto expect = [&](int pushed, bool raised, const char* what) {
+    if (th->pushed == pushed && (th->nice_delta < own) == raised) return;
+    ok = false;
+    fprintf(stderr, "pushes: %s: %d (want %d), nice %d of %d\n", what, th->pushed, pushed, th->nice_delta, own);
+  };
+  {
+    threads::LockPush probe(port);
+    if (!th->pushed) {
+      puts("workqueue: niceness not usable here, pushes not checked");
+      peer.end.store(true);
+      return pthread_join(t, nullptr) == 0;
+    }
+  }
+  expect(0, false, "a wait over, with no word of the holder");
+  {
+    threads::LockPush a(port);
+    expect(1, true, "a waiter");
+    threads::override_start(port, qos_nice::kQosUserInitiated, 0x10);
+    threads::override_start(port, qos_nice::kQosUserInitiated, 0x20);
+    threads::override_start(port, qos_nice::kQosUserInteractive, 0x20);  // twice, and higher
+    expect(3, true, "a waiter and two resources");
+    threads::override_end(port, 0x10);
+    threads::override_end(port, 0x10);  // one too many
+    expect(2, true, "one resource given back");
+  }
+  expect(1, true, "the waiter has gone, an override stays");
+  threads::override_end(port, 0x20);
+  expect(1, true, "asked for twice, given back once");
+  threads::override_end(port, 0x20);
+  expect(0, false, "all given back");
+  threads::override_dispatch(port, qos_nice::kQosUserInteractive);
+  expect(0, true, "libdispatch's");
+  threads::qos_nice_apply_policy(port, {0, qos_nice::PolicyOp::kSetQos, qos_nice::kQosBackground});
+  expect(0, true, "a new class of its own does not take the push");
+  threads::qos_nice_apply_policy(port, {0, qos_nice::PolicyOp::kSetQos, qos_nice::kQosUtility});
+  threads::override_start(port, qos_nice::kQosUserInteractive, 0x30);
+  peer.end.store(true);  // the holder ends with an override on it: nothing of it stays
+  if (pthread_join(t, nullptr) != 0) return false;
+  threads::override_end(port, 0x30);
+  threads::qos_nice_reset_self();
+  if (ok) puts("workqueue: pushes end with their waiters and resources, each alone");
+  return ok;
 }
 
 bool test_constrained_wake_burst_stress() {
@@ -2566,6 +2658,7 @@ int main() {
   if (!run_in_fork(test_blocking_connectx_admission)) return 1;
   if (!run_in_fork(test_nonblocking_socket_preserves_cap)) return 1;
   if (!run_in_fork(test_failed_worker_create_cleanup)) return 1;
+  if (!run_in_fork(test_pushes)) return 1;
   if (!run_in_fork(test_constrained_wake_burst_stress)) return 1;
   if (!run_in_fork(test_helper_thread_niceness)) return 1;
   if (!run_in_fork(test_workq_override_qos_separation)) return 1;

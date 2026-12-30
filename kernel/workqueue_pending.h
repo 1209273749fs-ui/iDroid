@@ -20,6 +20,8 @@ struct Request {
   bool constrained() const {
     return !(upcall_flags & (kFlagOvercommit | kFlagKevent | kFlagWorkloop | kFlagManager));
   }
+  // Held by the cap on constrained workers, but work of what draws (motion.h).
+  bool draws() const { return sched_qos >= 6 /*QOS_CLASS_USER_INTERACTIVE*/ && constrained(); }
 };
 
 // Protected by g_wq_lock. Always dequeue the oldest eligible request, including
@@ -29,12 +31,13 @@ class PendingRequests {
   static constexpr uint32_t kCapacity = 1024;
 
   bool push(const Request& rq) {
+    if (count_ == kCapacity) return false;
+    draws_ += rq.draws();
     if (!count_) {
       front_ = rq;
       count_ = 1;
       return true;
     }
-    if (count_ == kCapacity) return false;
     ++count_;
     if (rq.constrained()) {
       limited_[limited_tail_++ % kCapacity] = rq;
@@ -53,9 +56,13 @@ class PendingRequests {
 
   // Immediately after a successful constrained push, still under g_wq_lock.
   // The runnable-cap recheck admitted this request; no fence observed it.
-  void undo_constrained_push() {
+  void undo_constrained_push(const Request& rq) {
+    draws_ -= rq.draws();
     if (--count_) --limited_tail_;
   }
+
+  // Those that draw. They wait their turn like any other: the caller lets the ones before them by.
+  unsigned draws() const { return draws_; }
 
   bool pop(bool allow_constrained, Request& out) {
     if (!count_) return false;
@@ -66,6 +73,7 @@ class PendingRequests {
       return true;
     }
     out = front_;
+    draws_ -= out.draws();
     if (--count_ == 0) return true;
 
     // Promote the globally oldest remaining request, even if constrained.
@@ -77,7 +85,7 @@ class PendingRequests {
   }
 
   void clear() {
-    count_ = 0;
+    count_ = draws_ = 0;
     limited_head_ = limited_tail_ = ready_head_ = ready_tail_ = 0;
   }
 
@@ -91,7 +99,7 @@ class PendingRequests {
 
   // Keep the counters together so reset and shallow queues never access
   // the arrays. A single request stays in front_.
-  uint32_t count_ = 0;
+  uint32_t count_ = 0, draws_ = 0;
   uint16_t limited_head_ = 0, limited_tail_ = 0;
   uint16_t ready_head_ = 0, ready_tail_ = 0;
   Request front_{};
