@@ -29,6 +29,7 @@ void guest_signals_set_mask(ThreadHost* th, uint32_t mask) {
 unsigned g_log_mask = 0;
 void logf(const char*, ...) {}
 void fatal(const char*, ...) { abort(); }
+int create_host_thread(pthread_t*, const pthread_attr_t*, void* (*)(void*), void*) { return EAGAIN; }
 int create_guest_thread(pthread_t* t, const pthread_attr_t*, void* (*f)(void*), void* arg) {
   return pthread_create(t, nullptr, f, arg);
 }
