@@ -14,6 +14,10 @@
 #include <mutex>
 #include <vector>
 
+#ifdef __aarch64__
+#include <arm_neon.h>
+#endif
+
 #include "log.h"
 #include "signals.h"
 
@@ -528,6 +532,77 @@ bool try_copy_or_filter_yuv8(const PlaneCopy& c, int rows, bool turn) {
   return true;
 }
 
+// An RGB copy that keeps the byte order and neither turns nor blends: Home scales a picture of a
+// whole app this way in most of an opening's animations. What copy_rows gives, byte for byte, with
+// the taps of a column found once and a filtered source row used for each output row that reads it.
+struct RgbFilter {
+  const PlaneCopy& plane;
+  std::vector<Tap> x, y;
+};
+
+void filter_rgb_rows(void* ctx, int first, int last) {
+  const auto& job = *static_cast<const RgbFilter*>(ctx);
+  const PlaneCopy& c = job.plane;
+  const Plane& src = c.s->pl[0];
+  const Plane& dst = c.d->pl[0];
+  const int width = int(job.x.size());
+  std::vector<uint16_t> kept[2] = {std::vector<uint16_t>(size_t(width) * 4), std::vector<uint16_t>(size_t(width) * 4)};
+  int tag[2] = {-1, -1};
+  auto line = [&](int sy, int other) {
+    if (tag[0] == sy) return 0;
+    if (tag[1] == sy) return 1;
+    const int slot = tag[0] == other ? 1 : 0;
+    const uint8_t* row = src.p + uint64_t(sy) * src.stride;
+    uint16_t* out = kept[slot].data();
+    for (int i = 0; i < width; ++i, out += 4) {
+      const Tap& t = job.x[i];
+      const uint8_t *a = row + uint64_t(t.lo) * 4, *b = row + uint64_t(t.hi) * 4;
+#ifdef __aarch64__
+      uint32_t pa, pb;
+      memcpy(&pa, a, 4), memcpy(&pb, b, 4);
+      const uint8x8_t va = vreinterpret_u8_u32(vdup_n_u32(pa)), vb = vreinterpret_u8_u32(vdup_n_u32(pb));
+      const uint16x4_t wa = vreinterpret_u16_u8(vzip1_u8(va, va)), wb = vreinterpret_u16_u8(vzip1_u8(vb, vb));
+      vst1_u16(out, vshrn_n_u32(vmlal_n_u16(vmull_n_u16(wa, uint16_t(256 - t.weight)), wb, uint16_t(t.weight)), 8));
+#else
+      for (int k = 0; k < 4; ++k)
+        out[k] = uint16_t((unit8(a[k]) * (256 - t.weight) + unit8(b[k]) * t.weight) >> 8);
+#endif
+    }
+    tag[slot] = sy;
+    return slot;
+  };
+  for (int row = first; row < last; ++row) {
+    const Tap& t = job.y[row];
+    const int lo = line(t.lo, t.hi), hi = line(t.hi, t.lo);
+    const uint16_t *a = kept[lo].data(), *b = kept[hi].data();
+    uint8_t* q = dst.p + uint64_t(c.y0 + row) * dst.stride + uint64_t(c.x0) * 4;
+    int i = 0;
+#ifdef __aarch64__
+    const uint16_t wa = uint16_t(256 - t.weight), wb = uint16_t(t.weight);
+    for (; i + 8 <= width * 4; i += 8) {
+      const uint16x8_t va = vld1q_u16(a + i), vb = vld1q_u16(b + i);
+      const uint16x4_t lo4 = vshrn_n_u32(vmlal_n_u16(vmull_n_u16(vget_low_u16(va), wa), vget_low_u16(vb), wb), 8);
+      const uint16x4_t hi4 = vshrn_n_u32(vmlal_n_u16(vmull_n_u16(vget_high_u16(va), wa), vget_high_u16(vb), wb), 8);
+      const uint16x8_t codes =
+          vcombine_u16(vrshrn_n_u32(vmull_n_u16(lo4, 255), 16), vrshrn_n_u32(vmull_n_u16(hi4, 255), 16));
+      vst1_u8(q + i, vmovn_u16(codes));
+    }
+#endif
+    for (; i < width * 4; ++i)
+      q[i] = code8((uint32_t(a[i]) * (256 - t.weight) + uint32_t(b[i]) * t.weight) >> 8);
+  }
+}
+
+bool try_filter_rgb(const PlaneCopy& c, int rows) {
+  const Image &s = *c.s, &d = *c.d;
+  const Walk& w = c.walk[0];
+  if (s.f.kind != Kind::kRgb32 || d.f.kind != Kind::kRgb32 || c.over || w.dxy || w.dyx) return false;
+  if (s.f.r != d.f.r || s.f.g != d.f.g || s.f.b != d.f.b || s.f.a != d.f.a) return false;
+  RgbFilter job{c, taps(w.x0, w.dxx, c.x1 - c.x0, s.pl[0].w), taps(w.y0, w.dyy, rows, s.pl[0].h)};
+  Pool::run(rows, filter_rgb_rows, &job);
+  return true;
+}
+
 void copy_rows(void* ctx, int first, int last) {
   const PlaneCopy& c = *static_cast<const PlaneCopy*>(ctx);
   const Image& s = *c.s;
@@ -642,6 +717,7 @@ void copy(const iosurface::Props& sp, const uint8_t* sbase, Rect from, const ios
                      fixed(ey * by * ry)};
     }
     Pool::Fn rows = copy_rows;
+    if (sbase != dbase && try_filter_rgb(c, y1 - c.y0)) continue;
     if (s.f.kind == Kind::kYuv8 && sp.pixel_format == dp.pixel_format) {
       if (sbase != dbase && try_copy_or_filter_yuv8(c, y1 - c.y0, transform & kTurn)) continue;
       rows = dpl ? copy_yuv8_rows<1> : copy_yuv8_rows<0>;

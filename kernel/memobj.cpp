@@ -65,8 +65,11 @@ struct Entry {
 
 constexpr int kEntries = 4096;
 constexpr int32_t kCollectMin = 1024;
-constexpr int32_t kDeadCollectStep = 64;
-constexpr int64_t kDeadBytesCollectStep = 32ll << 20;
+// How many entries, or bytes of them, lose their last port before the next look for those no process
+// maps either. A look reads the maps of every process, some 0.3 s of CPU: with 64 and 32 MiB each
+// opening of an app took one to three.
+constexpr int32_t kDeadCollectStep = 256;
+constexpr int64_t kDeadBytesCollectStep = 128ll << 20;
 constexpr uint64_t kSizeSeqStep = uint64_t{1} << 32;
 constexpr int kRemoteMaps = 512;
 constexpr uint64_t kRemoteLo = 0x410000000ull;  // inside unused [kDefaultRangeEnd, kHeapRangeLo) gap

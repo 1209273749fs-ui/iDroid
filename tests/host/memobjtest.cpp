@@ -499,9 +499,9 @@ static void test_remap_storage() {
   uint64_t live = alias();
   auto* bytes = reinterpret_cast<volatile uint8_t*>(live);
   bytes[0] = 0x68;
-  for (int i = 0; i < 11; ++i) vm::release(alias(), len);
+  for (int i = 0; i < 40; ++i) vm::release(alias(), len);  // past 128 MiB of them twice
   uint64_t retained = backing_bytes();
-  check(retained >= len && retained < 10 * len, "released sparse remaps collected below the entry threshold");
+  check(retained >= len && retained < 22 * len, "released sparse remaps collected below the entry threshold");
   fail_reservations = 1;
   uint64_t retry = alias();
   retained = backing_bytes();

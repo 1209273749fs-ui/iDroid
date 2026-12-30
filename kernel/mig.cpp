@@ -219,9 +219,10 @@ struct CpuIdleTrack {
   uint64_t acc_idle = 0;
 };
 std::mutex g_cpuidle_mu;
+std::mutex g_load_mu;  // the last reading of processor_load; taken before g_cpuidle_mu
 std::vector<CpuIdleTrack> g_cpuidle_track;
 
-void processor_load(uint32_t* ticks, int count) {
+void read_processor_load(uint32_t* ticks, int count) {
   if (FILE* stat = fopen("/proc/stat", "re")) {
     char line[512];
     while (fgets(line, sizeof line, stat)) {
@@ -431,6 +432,26 @@ void processor_load(uint32_t* ticks, int count) {
     ticks[cpu * 4 + 2] = static_cast<uint32_t>(tr.acc_idle / 10000);
   }
 }
+
+// The load of each CPU, as of 250 ms ago at the most. A reading opens some hundred files where
+// the host keeps /proc/stat from an app, and Home asks several times a second from five threads:
+// 0.4 s of CPU in 20 s of opening apps. XNU limits the rate of the host's statistics too, and
+// answers what it last had.
+void processor_load(uint32_t* ticks, int count) {
+  static std::vector<uint32_t> last;
+  static uint64_t at = 0;
+  std::lock_guard<std::mutex> hold(g_load_mu);
+  timespec ts{};
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  const uint64_t now = static_cast<uint64_t>(ts.tv_sec) * 1000 + static_cast<uint64_t>(ts.tv_nsec) / 1000000;
+  if (static_cast<int>(last.size()) != count * 4 || now - at >= 250) {
+    last.assign(static_cast<size_t>(count) * 4, 0);
+    read_processor_load(last.data(), count);
+    at = now;
+  }
+  std::copy(last.begin(), last.end(), ticks);
+}
+
 uint64_t memsize() {
   static const uint64_t cached = [] {
     struct sysinfo si{};
@@ -2506,11 +2527,15 @@ uint64_t serve(trap::Ctx& c, Kobj kind, const Request& rq, uint8_t* out, uint32_
   return 0;
 }
 
-void before_fork() { g_cpuidle_mu.lock(); }
+void before_fork() {
+  g_load_mu.lock();
+  g_cpuidle_mu.lock();
+}
 
 void after_fork(bool child) {
   if (child) g_cpuidle_track.clear();
   g_cpuidle_mu.unlock();
+  g_load_mu.unlock();
 }
 
 }  // namespace idroid::mig

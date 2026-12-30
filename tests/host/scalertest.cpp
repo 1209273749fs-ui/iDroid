@@ -160,6 +160,35 @@ int main() {
     expect(!scaler::knows(p), "refuses a format it does not convert");
   }
 
+  // Between two BGRA surfaces a copy has a way of its own. One into RGBA takes the general way:
+  // the two must agree in every byte, whatever the sizes, the rectangle and the mirroring.
+  {
+    bool same = true;
+    uint32_t seed = 1;
+    const int sizes[][4] = {{200, 151, 100, 75}, {97, 140, 260, 301}, {64, 80, 64, 80}, {130, 90, 129, 200}, {3, 2, 70, 90}};
+    for (const auto& z : sizes) {
+      const iosurface::Props s = bgra(z[0], z[1]), d = bgra(z[2], z[3]);
+      iosurface::Props other = d;
+      other.pixel_format = 0x52474241;  // 'RGBA';
+      std::vector<uint8_t> sm(s.alloc_size), a(d.alloc_size, 7), b(d.alloc_size, 7);
+      for (uint8_t& v : sm) v = uint8_t((seed = seed * 1664525 + 1013904223) >> 24);
+      for (uint32_t transform = 0; transform < 4; ++transform)
+        for (int cut = 0; cut < 2; ++cut) {
+          const scaler::Rect from = cut ? scaler::Rect{.5f, .25f, z[0] - 1.25f, z[1] - .75f}
+                                        : scaler::Rect{0, 0, float(z[0]), float(z[1])};
+          const scaler::Box to = {uint32_t(cut * 3), uint32_t(cut * 2), uint32_t(z[2] - cut * 5), uint32_t(z[3] - cut * 4)};
+          scaler::copy(s, sm.data(), from, d, a.data(), to, transform);
+          scaler::copy(s, sm.data(), from, other, b.data(), to, transform);
+          for (uint64_t y = 0; y < d.height; ++y)
+            for (uint64_t x = 0; x < d.width; ++x) {
+              const uint8_t *p = &a[y * d.bytes_per_row + x * 4], *q = &b[y * d.bytes_per_row + x * 4];
+              same = same && p[0] == q[2] && p[1] == q[1] && p[2] == q[0] && p[3] == q[3];
+            }
+        }
+    }
+    expect(same, "BGRA to BGRA gives what the general way gives");
+  }
+
   // A surface whose visible pixels start at IOSurfaceOffset: a copy out of it reads them, not
   // the border before them, and one into it writes them and leaves the border as it was.
   {
