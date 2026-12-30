@@ -9,30 +9,30 @@ Subject: [PATCH] reims-vgpu: map unknown YCbCr matrices to BT.601 and log
  1 file changed, 32 insertions(+), 18 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
-index e799af1431700d0af973d33a844620c1fcf41f40..edcb18ac7934e1b1e5f23e4ee08607a76af27904 100644
+index de64205b909a2b3e7739fe9d7267570ce327d4e5..b8936bd147a328a4115ee0bb2789673305001a0a 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
-@@ -4067,6 +4067,19 @@ impl Buffer<RtPlatform> for RtObj<RtBuffer> {
-                     let conversion = (pf.filter(|_| plane.plane == 0))
-                         .and_then(|pf| ycbcr_conversion(pf, &facts));
-                     let Some(conversion) = conversion else {
-+                        static REFUSED_LOGGED: std::sync::atomic::AtomicU32 =
-+                            std::sync::atomic::AtomicU32::new(0);
-+                        if REFUSED_LOGGED.fetch_add(1, Ordering::Relaxed) < 8 {
-+                            let fourcc = facts.pixel_format.to_be_bytes();
-+                            eprintln!(
-+                                "reims-vgpu: unbuilt iosurface texture: pf={pf:?} raw={raw:?} plane={} planes={} ostype={:?} ({:#x}) matrix={:?}",
-+                                plane.plane,
-+                                facts.plane_count,
-+                                std::str::from_utf8(&fourcc).unwrap_or("????"),
-+                                facts.pixel_format,
-+                                facts.ycbcr_matrix,
-+                            );
-+                        }
-                         refuse_create(Unbuilt::IosurfaceTexture, sel);
-                         return Ok(None);
-                     };
-@@ -4185,7 +4198,11 @@ fn ycbcr_conversion(
+@@ -4310,6 +4310,19 @@ impl Buffer<RtPlatform> for RtObj<RtBuffer> {
+                         let conversion = (pf.filter(|_| plane.plane == 0))
+                             .and_then(|pf| ycbcr_conversion(pf, &facts));
+                         let Some(conversion) = conversion else {
++                            static REFUSED_LOGGED: std::sync::atomic::AtomicU32 =
++                                std::sync::atomic::AtomicU32::new(0);
++                            if REFUSED_LOGGED.fetch_add(1, Ordering::Relaxed) < 8 {
++                                let fourcc = facts.pixel_format.to_be_bytes();
++                                eprintln!(
++                                    "reims-vgpu: unbuilt iosurface texture: pf={pf:?} raw={raw:?} plane={} planes={} ostype={:?} ({:#x}) matrix={:?}",
++                                    plane.plane,
++                                    facts.plane_count,
++                                    std::str::from_utf8(&fourcc).unwrap_or("????"),
++                                    facts.pixel_format,
++                                    facts.ycbcr_matrix,
++                                );
++                            }
+                             refuse(Unbuilt::IosurfaceTexture, sel);
+                             return None;
+                         };
+@@ -4434,7 +4447,11 @@ pub(crate) fn ycbcr_conversion(
              | SurfaceMatrix::P3D65,
          ) => Some(rt::YCbCrMatrix::Bt709),
          Some(SurfaceMatrix::Itu2020) => Some(rt::YCbCrMatrix::Bt2020),
@@ -45,7 +45,7 @@ index e799af1431700d0af973d33a844620c1fcf41f40..edcb18ac7934e1b1e5f23e4ee08607a7
      };
      match codes {
          true => Some((
-@@ -5744,12 +5761,16 @@ mod tests {
+@@ -6183,12 +6200,16 @@ mod tests {
                  "{os_type:?} of {matrix:?}"
              );
          }
@@ -67,7 +67,7 @@ index e799af1431700d0af973d33a844620c1fcf41f40..edcb18ac7934e1b1e5f23e4ee08607a7
              assert_eq!(
                  ycbcr_conversion(P::YCBCR84202P, &facts(os_type, matrix)),
                  None,
-@@ -6092,19 +6113,12 @@ mod tests {
+@@ -6533,19 +6554,12 @@ mod tests {
              }
          }
  
@@ -91,7 +91,7 @@ index e799af1431700d0af973d33a844620c1fcf41f40..edcb18ac7934e1b1e5f23e4ee08607a7
          for (os_type, matrix) in odd {
              assert!(over(503, &surface(os_type, matrix, 8, (4, 2))).is_none());
              let made = over(542, &surface(os_type, matrix, 8, (4, 2)));
-@@ -6121,7 +6135,7 @@ mod tests {
+@@ -6562,7 +6576,7 @@ mod tests {
                  );
              }
          }
@@ -99,4 +99,4 @@ index e799af1431700d0af973d33a844620c1fcf41f40..edcb18ac7934e1b1e5f23e4ee08607a7
 +        assert_eq!(counted(unbuilt), before + 1, "503 once, 542 never");
      }
  
-     /// On Linux, on the GPU the test holds: the no-copy buffer of a make a guest holds addresses
+     /// A kernel's write at a slot of a two-plane texture, over plane 0 of a 4 x 2 surface a Shared

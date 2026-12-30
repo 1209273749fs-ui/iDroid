@@ -5,19 +5,30 @@ Subject: [PATCH] Mali-G2: defer host-import frees until in-flight GPU work
  retires
 
 ---
- crates/metal2vulkan-runtime/src/memory.rs | 22 ++++++++++++++++++----
- crates/metal2vulkan-runtime/src/submit.rs | 12 ++++++++++++
- 2 files changed, 30 insertions(+), 4 deletions(-)
+ crates/metal2vulkan-runtime/src/memory.rs | 30 +++++++++++++++++++++--
+ crates/metal2vulkan-runtime/src/submit.rs | 12 +++++++++
+ 2 files changed, 40 insertions(+), 2 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
-index 257913d9d9bb7945b64b54f46d8217dd5e48b85c..6d491ac4db75fd44fcf3b21b6346ee277b40fe16 100644
+index d0c5442daea6cf313354bbcdf8470e5b7eed1649..d4d82ec5902ace4ee0c2cbda655bde4204b4a507 100644
 --- a/crates/metal2vulkan-runtime/src/memory.rs
 +++ b/crates/metal2vulkan-runtime/src/memory.rs
-@@ -1047,14 +1047,25 @@ impl Drop for Block {
-             let release = (self.release.get_mut())
-                 .unwrap_or_else(PoisonError::into_inner)
-                 .take();
-+            let min_progress = (self.core.disjoint_image_memory
+@@ -1276,6 +1276,10 @@ struct Given {
+     bind: u64,
+     /// The number of the making it waits to see settled ([`crate::settle::Settle`]), else 0.
+     made: u64,
++    /// The progress value whose submission completes first, else 0: an import of host memory's on
++    /// a device of `Core::disjoint_image_memory`, whose driver was seen to reach its pages from
++    /// work already submitted after what kept it was gone.
++    after: u64,
+     /// When it was given back, on the idle rule's clock ([`Pool::clock`]), for [`MOMENT_NANOS`].
+     at: u64,
+     /// Since when it was seen to wait for its sparse bind ([`bound`]), in nanoseconds of
+@@ -1292,6 +1296,16 @@ impl Drop for Block {
+             if self.memory.imported() {
+                 self.core.imports.forget(self.memory.id);
+             }
++            let after = (self.core.disjoint_image_memory
 +                && matches!(
 +                    self.memory.own,
 +                    Some(Own::Import {
@@ -30,38 +41,55 @@ index 257913d9d9bb7945b64b54f46d8217dd5e48b85c..6d491ac4db75fd44fcf3b21b6346ee27
              let (settle, len) = (&self.core.settle, self.memory.len);
              // Settled already, it waits for nothing.
              let held = self.made != 0 && settle.hold(&self.core, self.made, len);
--            self.core.pool.give_back_own(Given {
-+            let given = Given {
-                 memory: self.memory,
-                 release,
+@@ -1300,6 +1314,7 @@ impl Drop for Block {
+                 release: self.release.take(),
+                 bind: *self.bind.get_mut(),
                  made: if held { self.made } else { 0 },
--            });
-+            };
-+            self.core.pool.give_back_own(given, min_progress);
-         } else {
-             self.core.pool.give_back(self.memory);
-         }
-@@ -3304,10 +3315,13 @@ impl Pool {
++                after,
+                 at: self.core.pool.clock(),
+                 bind_since: None,
+             });
+@@ -4822,7 +4837,7 @@ fn given_step<'a>(
+     let free = Freeing::begin(pool, &mut state);
+     drop(state);
+     let binding = !bound(core, given.bind);
+-    if binding || !core.settle.over(core, given.made) {
++    if binding || !core.settle.over(core, given.made) || !passed(core, given.after) {
+         if binding {
+             core.counters.count(Metric::SparseBindReads);
+             given.bind_since.get_or_insert_with(crate::host_time);
+@@ -6020,6 +6035,16 @@ fn bound(_: &Core, _: u64) -> bool {
+     true
+ }
  
-     /// Takes back an imported or exported block, for the block-maker thread to free, and then to
-     /// run an import's release. It counts as a release waiting until it is freed.
--    fn give_back_own(&self, given: Given) {
-+    fn give_back_own(&self, given: Given, min_progress: u64) {
-         // Noted under the lock, as a release's ([`release`](Self::release)).
-         let mut state = self.lock();
--        let wait = self.noted();
-+        let wait = match self.noted() {
-+            Wait::Progress(progress) => Wait::Progress(progress.max(min_progress)),
-+            other => other,
-+        };
-         // Counted under the lock, before the block-maker thread can take it.
-         self.counters.rise(Gauge::ReleasesWaiting);
-         self.counters.given_back(given.memory.len);
++/// Whether the submission of progress value `after` completed, or no submission will: 0 waits for
++/// none.
++fn passed(core: &Core, after: u64) -> bool {
++    // SAFETY: the timeline semaphore is the device's, alive with `core`.
++    after == 0
++        || core.work.lost()
++        || unsafe { core.device.get_semaphore_counter_value(core.done.progress) }
++            .map_or(true, |reached| reached >= after)
++}
++
+ /// Frees memory of its own another thread's object held ([`Loose`]): the buffer, then the memory,
+ /// then its gauges fall. On the block-maker thread, the free is in its form of every free
+ /// ([`free`]), and the submissions made during it are counted.
+@@ -6175,7 +6200,8 @@ pub(crate) fn free_given_back(core: &Core, deadline: Option<Instant>) {
+         };
+         if !(core.pool.reaching.over(wait)
+             && bound(core, given.bind)
+-            && core.settle.now(core, given.made, deadline))
++            && core.settle.now(core, given.made, deadline)
++            && passed(core, given.after))
+         {
+             let mut state = core.pool.lock();
+             state.owned.push_front((given, wait));
 diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
-index beff058759ebbb829d3ad3285e028b93a807b502..9233b6bd18202099dbfc195a1bf79924276680b5 100644
+index d23ed17ef116f088d51edec81e50e7af81807e37..a71205b92f065c7ebbc39758cf1760f040cd874d 100644
 --- a/crates/metal2vulkan-runtime/src/submit.rs
 +++ b/crates/metal2vulkan-runtime/src/submit.rs
-@@ -224,6 +224,10 @@ pub(crate) struct Work {
+@@ -247,6 +247,10 @@ pub(crate) struct Work {
      /// for a completion that reaches it ([`Work::completed`]); 0 while the thread passes, so any
      /// completion then wakes it again, and `u64::MAX` while no queue holds.
      wake_at: AtomicU64,
@@ -72,7 +100,7 @@ index beff058759ebbb829d3ad3285e028b93a807b502..9233b6bd18202099dbfc195a1bf79924
      /// Bytes of textures and blocks released while an upload held them, since the last
      /// submission that left no upload unsent: they count against [`UPLOAD_BYTES`]. A texture's
      /// release adds without the work lock, which its drop may run under.
-@@ -1138,6 +1142,7 @@ impl Work {
+@@ -1322,6 +1326,7 @@ impl Work {
              }),
              spans: Condvar::new(),
              wake_at: AtomicU64::new(u64::MAX),
@@ -80,31 +108,31 @@ index beff058759ebbb829d3ad3285e028b93a807b502..9233b6bd18202099dbfc195a1bf79924
              released: AtomicU64::new(0),
              owed: Mutex::new(Vec::new()),
              over: Mutex::new(Vec::new()),
-@@ -2274,6 +2279,11 @@ impl Work {
+@@ -2569,6 +2574,11 @@ impl Work {
+     pub(crate) fn progress(&self) -> u64 {
          self.lock().progress
      }
- 
++
 +    /// Lock-free progress value of the last submission (safe to read from `Block::drop`).
 +    pub(crate) fn submitted_progress(&self) -> u64 {
 +        self.submitted_progress.load(Ordering::SeqCst)
 +    }
-+
-     /// Once every command buffer that may reach past what it keeps (`crate::command::Unbound`)
-     /// committed up to place `commits` in the commit order is submitted, or ended before it was:
-     /// the progress value of the last submission that carried the last segment of one of them,
-@@ -3619,6 +3629,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
-         let Some((value, alone, uploads, batch)) = state.close(index, core, &work.released) else {
-             continue;
+ }
+ 
+ impl WorkState {
+@@ -4298,6 +4308,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          };
+         let drain = drain_before_draw(&mut state.compute_pending, batch.draws, batch.compute_wrote);
+         (batch.spent, batch.began) = (spent, Some(now));
 +        work.submitted_progress.store(value, Ordering::SeqCst);
          drop(state);
-         // Scheduled handlers run here, with no lock held, before the submission they are in.
-         scheduled(&mut joined);
-@@ -3633,6 +3644,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+         // Before the submission is handed over, so its completed handlers come behind these.
+         core.done.tell(&mut joined);
+@@ -4318,6 +4329,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          let uploads = state.take_uploads(core, &work.released, value, 0);
          if !uploads.is_empty() {
              state.progress = value;
 +            work.submitted_progress.store(value, Ordering::SeqCst);
              drop(state);
-             submit(core, (earlier, value), None, uploads, Batch::default());
-             state = work.lock();
+             let gone = submit(
+                 core,

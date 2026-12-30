@@ -12,7 +12,7 @@ Signed-off-by: Claude <noreply@anthropic.com>
  1 file changed, 16 insertions(+)
 
 diff --git a/crates/reims-vgpu-window/src/native/android.rs b/crates/reims-vgpu-window/src/native/android.rs
-index 98ce34549337baee5fa43699a094d1497cd25bb7..3c958c210fe95db28a5b68becdfb824b1c6374e6 100644
+index aa2f6d0f7d66b92c592eb0759d6d70c1f42cfd82..c96f2d03dcaa39b4c78274a7251b5ee7e0d3126c 100644
 --- a/crates/reims-vgpu-window/src/native/android.rs
 +++ b/crates/reims-vgpu-window/src/native/android.rs
 @@ -199,6 +199,21 @@ struct AndroidTarget {
@@ -37,7 +37,7 @@ index 98ce34549337baee5fa43699a094d1497cd25bb7..3c958c210fe95db28a5b68becdfb824b
  impl VulkanTarget for AndroidTarget {
      fn create_surface(
          &self,
-@@ -397,6 +412,7 @@ fn run(window: &Window, mut target: AndroidTarget) {
+@@ -403,6 +418,7 @@ fn run(window: &Window, mut target: AndroidTarget) {
              // The host can delete the old reader once the last producer has gone.
              drop(presenting);
              drop(std::mem::replace(&mut target.native, next.native));

@@ -15,10 +15,10 @@ Signed-off-by: Claude <noreply@anthropic.com>
  1 file changed, 7 insertions(+), 3 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
-index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943cdbfef2f 100644
+index a7c7e26f8ee9af61cf95826586d833c71be3b761..13085cbd223f8e90b859599d4f9dfb0e43b947ef 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
-@@ -2530,7 +2530,7 @@ static PASS_LINE_LAST: crate::core::sync::Mutex<Option<(std::time::Instant, [u64
+@@ -834,7 +834,7 @@ static PASS_LINE_LAST: crate::core::sync::Mutex<Option<(std::time::Instant, [u64
      crate::core::sync::Mutex::new(None);
  
  /// How many figures the pass line carries ([`pass_figures`]).
@@ -27,7 +27,7 @@ index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943
  
  /// The figures of `m` the pass line carries, in its order.
  fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
-@@ -2552,6 +2552,8 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+@@ -856,6 +856,8 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
          m.texture_allocations.bytes,
          m.texture_block_allocations.count,
          m.texture_block_allocations.bytes,
@@ -36,7 +36,7 @@ index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943
      ]
  }
  
-@@ -2559,7 +2561,7 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+@@ -863,7 +865,7 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
  /// then: `reims-vgpu: passes over <s> s: <n> passes, <n> restarts (<n> skipped), <n> in-pass
  /// barriers, <n> in-place reads, <n> shadow copies (<MiB>), <n> plane copies (<MiB>), <n>
  /// resolves, GPU <ms> ms; <n> memory allocations made by those who wait, <ms> ms, of them <n> for
@@ -45,7 +45,7 @@ index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943
  /// other than its block-maker's, each of which holds its thread. Each restart (`rendering_interrupts`) stores and loads every attachment
  /// of its pass over the whole render area; `fetch_restarts_skipped` are those metal2vulkan left
  /// out before split framebuffer-fetch draws. `passes` is rt's [`rt::Metrics::passes`]: every
-@@ -2582,7 +2584,7 @@ pub fn write_pass_line() {
+@@ -886,7 +888,7 @@ pub fn write_pass_line() {
          .collect();
      let mib = |b: u64| b as f64 / 1048576.0;
      let line = format!(
@@ -54,7 +54,7 @@ index 610f71c7cc0058f8c9f4e541c540eac113d691fe..e8111f9db680e58dc2f2cda570ade943
          now.0.duration_since(then).as_secs_f64(),
          d[0],
          d[1],
-@@ -2601,6 +2603,8 @@ pub fn write_pass_line() {
+@@ -905,6 +907,8 @@ pub fn write_pass_line() {
          mib(d[14]),
          d[15],
          mib(d[16]),

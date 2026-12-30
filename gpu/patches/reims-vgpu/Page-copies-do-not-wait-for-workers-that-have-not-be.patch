@@ -15,10 +15,10 @@ Signed-off-by: Claude <noreply@anthropic.com>
  1 file changed, 19 insertions(+), 4 deletions(-)
 
 diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-index 9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a..5fcbab480a2cf650dd0d215a920db8caf034102e 100644
+index 0de48cc9328f7d8b2075a56e6835628979f63789..8d36bfad33cd4f835bf52793198247b37cc49c10 100644
 --- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
-@@ -2668,6 +2668,17 @@ const PARALLEL_COPY_MIN_CHUNK: u64 = 256 << 10;
+@@ -2445,6 +2445,17 @@ const PARALLEL_COPY_MIN_CHUNK: u64 = 256 << 10;
  /// The most worker threads (including the caller) [`CopiedPages::copy`] uses at once.
  const PARALLEL_COPY_MAX_THREADS: usize = 4;
  
@@ -36,7 +36,7 @@ index 9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a..5fcbab480a2cf650dd0d215a920db8ca
  /// How many threads, the caller's among them, a copy of `total` bytes splits across: one, the
  /// caller's alone, below [`PARALLEL_COPY_BYTES`]; else one for each [`PARALLEL_COPY_MIN_CHUNK`]
  /// of its bytes, at most the host's parallelism and [`PARALLEL_COPY_MAX_THREADS`].
-@@ -2760,13 +2771,17 @@ impl Drop for CopyWorkerGuard<'_> {
+@@ -2537,13 +2548,17 @@ impl Drop for CopyWorkerGuard<'_> {
      }
  }
  
@@ -56,7 +56,7 @@ index 9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a..5fcbab480a2cf650dd0d215a920db8ca
          while g.remaining > 0 {
              self.0.done.wait(&mut g);
          }
-@@ -3162,7 +3177,7 @@ impl CopiedPages {
+@@ -2929,7 +2944,7 @@ impl CopiedPages {
              unsafe { copy_run_spans(&self.runs, &self.prefix_ends, spans, into) };
              return;
          }
@@ -65,7 +65,7 @@ index 9a8b7ca6f96fae0d9e14b3c707da426e7b9a7c3a..5fcbab480a2cf650dd0d215a920db8ca
          // SAFETY: `chunks` partitions `spans` into strictly disjoint, ascending ranges; `try_run`
          // blocks until all participating pool workers complete. On contention or spawn failure,
          // execute inline without spawning threads or blocking behind another copy.
-@@ -15400,7 +15415,7 @@ impl<P: Platform> Drop for OwedRead<P> {
+@@ -13888,7 +13903,7 @@ impl<P: Platform> Drop for OwedRead<P> {
                              })
                          })
                          .collect();

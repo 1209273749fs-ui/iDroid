@@ -6,14 +6,14 @@ Subject: [PATCH] Skip Keep::Restore on aarch64 Android ARM Mali linear host
 
 ---
  crates/metal2vulkan-runtime/src/device.rs  | 10 +++
- crates/metal2vulkan-runtime/src/texture.rs | 74 +++++++++++++++-------
- 2 files changed, 60 insertions(+), 24 deletions(-)
+ crates/metal2vulkan-runtime/src/texture.rs | 78 +++++++++++++++-------
+ 2 files changed, 63 insertions(+), 25 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 5ff6f1f520e69b799577d16628b605a5145efa80..884b872068851fd78265ad2292b9125f6f84203c 100644
+index 3dbf9f93bbcd2d1acdae6e2aeef83168420c0aaa..f658ac41dec4516fa07d0df2067efe09a3617046 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
-@@ -289,6 +289,12 @@ pub(crate) struct Core {
+@@ -312,6 +312,12 @@ pub(crate) struct Core {
      /// Whether the device's optimal color images cannot bind into `memory_types.private`
      /// (disjoint buffer/image `memoryTypeBits`, e.g. Mali-G2-Ultra-NX SLC/MEMPROF types).
      pub(crate) disjoint_image_memory: bool,
@@ -24,9 +24,9 @@ index 5ff6f1f520e69b799577d16628b605a5145efa80..884b872068851fd78265ad2292b9125f
 +    /// save/restore copies and synchronous `core.done.wait()` pipeline drains on texture creation.
 +    pub(crate) host_linear_preserves_undefined: bool,
      unified_memory: bool,
-     /// Whether a command buffer binds sets 1 and 2 again before a draw or a dispatch recorded
-     /// after one of their elements was written (`Arrays::writes`): on Qualcomm's driver
-@@ -1602,6 +1608,10 @@ impl Device {
+     /// The completion side's threads beside its two, each until one after it starts or the teardown
+     /// joins it ([`stand_by`]).
+@@ -1290,6 +1296,10 @@ impl Device {
              device_local,
              lazily_allocated,
              disjoint_image_memory,
@@ -35,13 +35,13 @@ index 5ff6f1f520e69b799577d16628b605a5145efa80..884b872068851fd78265ad2292b9125f
 +                target_arch = "aarch64"
 +            )) && arm_proprietary,
              unified_memory,
-             rebinds_arrays,
-             adreno_drain_compute_bda,
+             standbys: Mutex::new(Vec::new()),
+             render_area_granularity,
 diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
-index 404e364d0006e0fd1e6f046ac16b23d99c1c0af7..354f2ad27a9276b79517626f82bbe44320c83b66 100644
+index 288b867919ad0813491117d558fb95125fcb9d09..af12d8d1361ebb4ca7b9954fa38617d0e828c901 100644
 --- a/crates/metal2vulkan-runtime/src/texture.rs
 +++ b/crates/metal2vulkan-runtime/src/texture.rs
-@@ -1564,6 +1564,12 @@ enum Keep {
+@@ -2172,6 +2172,12 @@ enum Keep {
      /// the foreign queue family (`VK_QUEUE_FAMILY_FOREIGN_EXT`), of the image from the general
      /// layout and of the range under it, in one barrier, so that both keep the bytes.
      Acquire,
@@ -52,13 +52,14 @@ index 404e364d0006e0fd1e6f046ac16b23d99c1c0af7..354f2ad27a9276b79517626f82bbe443
 +    /// save/restore copies, or a synchronous GPU drain.
 +    Direct,
      /// Host memory's import (`Device::import_host_memory`), whose memory has no other side to
-     /// acquire from: the move is between a copy of the range into `scratch` and a copy of it back
-     /// ([`Restoring`]). `scratch` is a Private block of the runtime's, taken at the making, which
-@@ -1809,31 +1815,48 @@ impl Image {
+     /// acquire from: the move is between a copy of the texels, `rows`, into `scratch` and a copy
+     /// of them back ([`Restoring`]). `scratch` is a Private block of the runtime's, taken at the
+@@ -2413,32 +2419,49 @@ impl Image {
                  });
              };
              let (buffer, offset, size) = (imported.buffer, imported.offset, imported.size);
 -            let Keep::Restore {
+-                rows,
 -                scratch,
 -                kind,
 -                class,
@@ -77,7 +78,7 @@ index 404e364d0006e0fd1e6f046ac16b23d99c1c0af7..354f2ad27a9276b79517626f82bbe443
 -                    .size(size);
 -                return Some(Homing {
 -                    first: first
-+            let (scratch, kind, class, shared) = match &imported.keep {
++            let (rows, scratch, kind, class, shared) = match &imported.keep {
 +                Keep::Direct => {
 +                    return Some(Homing {
 +                        first: first
@@ -119,21 +120,24 @@ index 404e364d0006e0fd1e6f046ac16b23d99c1c0af7..354f2ad27a9276b79517626f82bbe443
 +                    });
 +                }
 +                Keep::Restore {
++                    rows,
 +                    scratch,
 +                    kind,
 +                    class,
 +                    shared,
-+                } => (scratch, kind, class, shared),
++                } => (rows, scratch, kind, class, shared),
              };
              // Over host memory's import, which has no other side to acquire from, the move out of
              // the undefined layout "may" discard the bytes (Vulkan 1.4, section 7.1.1): it comes
-@@ -3423,6 +3446,9 @@ impl Device {
+@@ -4205,6 +4228,11 @@ impl Device {
              offset,
              size: span.unwrap_or(bytes),
-             keep: match (laid, &named) {
-+                (Some(Laid::HostMemory { .. }), Some(_)) if core.host_linear_preserves_undefined => {
+             keep: match (laid, &named, texels) {
++                (Some(Laid::HostMemory { .. }), Some(_), _)
++                    if core.host_linear_preserves_undefined =>
++                {
 +                    Keep::Direct
 +                }
-                 (Some(Laid::HostMemory { .. }), Some(named)) => Keep::Restore {
+                 (Some(Laid::HostMemory { .. }), Some(named), Some(rows)) => Keep::Restore {
+                     rows,
                      scratch: Mutex::new(None),
-                     kind: OverCopyKind {

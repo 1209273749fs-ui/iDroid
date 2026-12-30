@@ -1,0 +1,40 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 01:40:49 +0000
+Subject: [PATCH] Say in the measures how long the longest staged fill took
+
+A full-screen fill's copy sometimes takes many frames' time on the phone, which
+the fills' sum does not show.
+
+Upstream-Status: Inappropriate [device diagnosis]
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/reims-vgpu/src/graphics/decode/surface_cache.rs | 8 ++++++++
+ 1 file changed, 8 insertions(+)
+
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+index 8d36bfad33cd4f835bf52793198247b37cc49c10..40717f39388259da54f53a3ba1814d298903d37f 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+@@ -14709,6 +14709,10 @@ const FILLS: StagedCodes = StagedCodes {
+     cpu_ns: "rt-fills-cache-view-cpu-ns",
+ };
+ 
++/// The longest the host's CPU's part of one staged fill took, in nanoseconds, rising alone.
++const FILL_CPU_MOST_CODE: &str = "rt-fills-cache-view-cpu-most-ns";
++static FILL_CPU_MOST: AtomicU64 = AtomicU64::new(0);
++
+ /// The staged downloads: the GPU copies the cache into a Shared buffer the host's CPU then
+ /// writes into the pages.
+ const DOWNLOADS: StagedCodes = StagedCodes {
+@@ -14847,6 +14851,10 @@ impl StagedCodes {
+         let took = now().saturating_duration_since(at).as_nanos();
+         let took = u64::try_from(took).unwrap_or(u64::MAX);
+         reims_vgpu_vulkan::answer::count_measure_by(self.cpu_ns, took);
++        if self.cpu_ns == FILLS.cpu_ns {
++            let was = FILL_CPU_MOST.fetch_max(took, Ordering::Relaxed);
++            reims_vgpu_vulkan::answer::count_measure_by(FILL_CPU_MOST_CODE, took.saturating_sub(was));
++        }
+         took
+     }
+ }

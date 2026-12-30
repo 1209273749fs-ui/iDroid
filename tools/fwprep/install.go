@@ -57,14 +57,22 @@ type firmwareSet struct {
 }
 
 const (
-	phoneDevice = "iPhone14,7"
-	duoDevice   = "iPhone19,4"
-	macDevice   = "MacBookAir10,1"
-	tvDevice    = "AppleTV14,1"
+	phoneDevice  = "iPhone14,7"
+	duoDevice    = "iPhone19,4"
+	macDevice    = "MacBookAir10,1"
+	tvDevice     = "AppleTV14,1"
+	visionDevice = "RealityDevice14,1"
+	visionBuild  = "24N124"
 )
 
 // The firmwares install knows, by device. Device.java lists the same IPSW members.
 var firmwares = map[string]firmwareSet{
+	// N301AP, visionOS 27.2.1. The customer install (not the recovery
+	// identity) has one System image and no separate OS or App cryptex.
+	visionDevice: {
+		ipswSize: 13021336589, systemImage: "141-17569-169.dmg.aea", systemSize: 12348030976,
+		deviceTree: "DeviceTree.n301ap.im4p", deviceTreeSize: 47079,
+	},
 	phoneDevice: {ipswSize, systemImage, systemSize, cryptexImage, cryptexSize, appCryptexImage, appCryptexSize, "", 0, deviceTree, deviceTreeSize, "", 0},
 	// iPhone Duo (V68AP): iOS 27.2.1 (24B91034), arm64e_x1 generation with ExclaveOS.
 	duoDevice: {13445557143, "141-28898-100.dmg.aea", 9529458688, "141-28400-104.dmg.aea", 2415919104, "141-28395-112.dmg", 16777216, "141-27521-110.dmg.aea", 553648128, "DeviceTree.v68ap.im4p", 74522, "", 0},
@@ -344,15 +352,8 @@ func install(args []string) error {
 				return fmt.Errorf("App cryptex: %w", err)
 			}
 			if *device == macDevice {
-				linkDir := filepath.Join(*root, "System/Cryptexes")
-				if err := mkdirInRoot(*root, linkDir); err != nil {
+				if err := ensureMacApplicationsLinks(*root); err != nil {
 					return err
-				}
-				link := filepath.Join(linkDir, "App")
-				if _, lerr := os.Lstat(link); os.IsNotExist(lerr) {
-					if err := os.Symlink("../Volumes/Preboot/Cryptexes/App", link); err != nil {
-						return err
-					}
 				}
 			}
 		}
@@ -366,6 +367,18 @@ func install(args []string) error {
 	}
 
 	step("cache")
+	if *device == visionDevice {
+		if err := checkVisionRoot(*root); err != nil {
+			return err
+		}
+		dt, _, err := readDeviceTree(treePath)
+		if err != nil {
+			return fmt.Errorf("visionOS device tree: %w", err)
+		}
+		if m, _ := dt.prop("model"); cstr(m) != visionDevice {
+			return fmt.Errorf("visionOS: unexpected device tree model %q", cstr(m))
+		}
+	}
 	if err := patchCache(cacheDir); err != nil {
 		return fmt.Errorf("shared cache: %w", err)
 	}

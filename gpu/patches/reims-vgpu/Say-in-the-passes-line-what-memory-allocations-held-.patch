@@ -16,10 +16,10 @@ Signed-off-by: Claude <noreply@anthropic.com>
  1 file changed, 17 insertions(+), 3 deletions(-)
 
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
-index 00c8729c40501f438df6e369a26fa0a7044caf77..610f71c7cc0058f8c9f4e541c540eac113d691fe 100644
+index 7ad03b0b8a90825b07146dc8eb1c099cabee9903..a7c7e26f8ee9af61cf95826586d833c71be3b761 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
-@@ -2530,7 +2530,7 @@ static PASS_LINE_LAST: crate::core::sync::Mutex<Option<(std::time::Instant, [u64
+@@ -834,7 +834,7 @@ static PASS_LINE_LAST: crate::core::sync::Mutex<Option<(std::time::Instant, [u64
      crate::core::sync::Mutex::new(None);
  
  /// How many figures the pass line carries ([`pass_figures`]).
@@ -28,7 +28,7 @@ index 00c8729c40501f438df6e369a26fa0a7044caf77..610f71c7cc0058f8c9f4e541c540eac1
  
  /// The figures of `m` the pass line carries, in its order.
  fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
-@@ -2546,13 +2546,21 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
+@@ -850,13 +850,21 @@ fn pass_figures(m: &rt::Metrics) -> [u64; PASS_FIGURES] {
          m.plane_copy_in_bytes + m.plane_copy_out_bytes,
          m.resolves,
          m.gpu_run_nanos,
@@ -51,7 +51,7 @@ index 00c8729c40501f438df6e369a26fa0a7044caf77..610f71c7cc0058f8c9f4e541c540eac1
  /// of its pass over the whole render area; `fetch_restarts_skipped` are those metal2vulkan left
  /// out before split framebuffer-fetch draws. `passes` is rt's [`rt::Metrics::passes`]: every
  /// encoder's, compute and blit ones too, not render passes alone. A diagnostic, written beside
-@@ -2574,7 +2582,7 @@ pub fn write_pass_line() {
+@@ -878,7 +886,7 @@ pub fn write_pass_line() {
          .collect();
      let mib = |b: u64| b as f64 / 1048576.0;
      let line = format!(
@@ -60,7 +60,7 @@ index 00c8729c40501f438df6e369a26fa0a7044caf77..610f71c7cc0058f8c9f4e541c540eac1
          now.0.duration_since(then).as_secs_f64(),
          d[0],
          d[1],
-@@ -2587,6 +2595,12 @@ pub fn write_pass_line() {
+@@ -891,6 +899,12 @@ pub fn write_pass_line() {
          mib(d[8]),
          d[9],
          d[10] as f64 / 1e6,

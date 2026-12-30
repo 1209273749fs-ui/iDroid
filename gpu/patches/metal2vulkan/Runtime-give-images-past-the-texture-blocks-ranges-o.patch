@@ -1,0 +1,1337 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 01:36:28 +0000
+Subject: [PATCH] Runtime: give images past the texture blocks ranges of slabs
+
+On a device whose images take no memory type a buffer's block has (a
+Mali-G2-Ultra), and for transient attachments anywhere, each image had an
+allocation of its own. While an app opens, a compositor's targets grow by some
+lines each frame, so nearly no gone image's memory fitted the next: each opening
+allocated some 3.8 GiB anew and waited over 0.8 s for it.
+
+They now take ranges of slabs, whatever the lengths. The block-maker thread
+makes the slabs ahead of need while images are made; an image no range fits
+allocates on its own thread, and that allocation joins the slabs. What is free
+is bounded by the host's available memory and goes when idle or short.
+
+IDROID_IMAGE_SLABS=0 turns the ranges off, for comparisons on one build.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/device.rs     |  13 +
+ crates/metal2vulkan-runtime/src/lib.rs        |   1 +
+ crates/metal2vulkan-runtime/src/memory.rs     |  57 ++
+ crates/metal2vulkan-runtime/src/reaper.rs     |   6 +
+ crates/metal2vulkan-runtime/src/slabs.rs      | 898 ++++++++++++++++++
+ .../src/tests/memoryless.rs                   |  90 ++
+ .../metal2vulkan-runtime/src/tests/stands.rs  |   3 +
+ crates/metal2vulkan-runtime/src/texture.rs    |  84 +-
+ 8 files changed, 1131 insertions(+), 21 deletions(-)
+ create mode 100644 crates/metal2vulkan-runtime/src/slabs.rs
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index f658ac41dec4516fa07d0df2067efe09a3617046..13c3ad34415e62c3aaf28a77ba954e6600cd6691 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -431,6 +431,8 @@ pub(crate) struct Core {
+     #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+     pub(crate) placed_past: u64,
+     pub(crate) pool: Pool,
++    /// The memory of the images no texture block holds.
++    pub(crate) slabs: crate::slabs::Slabs,
+     /// The runtime's `vkQueueSubmit2` calls inside the driver, which the block-maker thread waits
+     /// out after each of its memory calls.
+     pub(crate) submit_calls: Arc<SubmitCalls>,
+@@ -1344,6 +1346,7 @@ impl Device {
+             #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+             placed_past: options.placed_past,
+             pool,
++            slabs: crate::slabs::Slabs::default(),
+             submit_calls,
+             imports,
+             settle: crate::settle::Settle::default(),
+@@ -2702,6 +2705,16 @@ pub(crate) fn enables_digest(
+ }
+ 
+ impl Core {
++    /// For the device tests: whether no image is placed in a texture block
++    /// (`Stands::simulate_images_past_blocks`, or `METAL2VULKAN_TEST_IMAGES_PAST_BLOCKS`).
++    pub(crate) fn images_past_blocks(&self) -> bool {
++        #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
++        return self.stands.simulate_images_past_blocks.load(Ordering::Relaxed)
++            || std::env::var_os("METAL2VULKAN_TEST_IMAGES_PAST_BLOCKS").is_some();
++        #[cfg(not(all(test, any(m2v_gpu, m2v_cpu_icd))))]
++        false
++    }
++
+     /// Lowering and attachment tracking must choose the same source for a colour.
+     pub(crate) fn tile_reads(&self, samples: u32) -> bool {
+         self.capabilities.tile_image_color_read
+diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
+index fa499b8ab652fbc0e2abb68bc4d75e1c5ac84eef..a1097db6d3bc11cbede1cae2eaf6eb9324e56bbb 100644
+--- a/crates/metal2vulkan-runtime/src/lib.rs
++++ b/crates/metal2vulkan-runtime/src/lib.rs
+@@ -102,6 +102,7 @@ mod settle;
+ mod shadow;
+ mod shadow_trace;
+ mod stage;
++mod slabs;
+ mod staging;
+ mod submit;
+ mod submit_calls;
+diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
+index d4d82ec5902ace4ee0c2cbda655bde4204b4a507..dfc24b2477a9ce4d8db27c74aca5b79befeae081 100644
+--- a/crates/metal2vulkan-runtime/src/memory.rs
++++ b/crates/metal2vulkan-runtime/src/memory.rs
+@@ -4357,6 +4357,23 @@ pub(crate) fn run(core: Arc<Core>) {
+             state = make_unit(&core, state, store);
+             continue;
+         }
++        // The images' slabs after the units, on the same terms (`crate::slabs`).
++        if let Some(want) = (!suppress).then(|| core.slabs.wants()).flatten() {
++            drop(state);
++            make_slab(&core, want);
++            state = pool.lock();
++            continue;
++        }
++        let (slabs, slab_due) = core.slabs.due(quiet.then_some(calm));
++        if !slabs.is_empty() {
++            drop(state);
++            for (memory, took) in slabs {
++                // SAFETY: an empty slab: no image is bound to it and no work uses it.
++                unsafe { pool.give_back_loose(Loose::Texture { memory, took }) };
++            }
++            state = pool.lock();
++            continue;
++        }
+         // One piece of memory given back a pass, at most, and none in a pass that handed objects
+         // on: the owned blocks first, then the loose memory. Each only at a moment no submit is
+         // near ([`SubmitCalls::moment`]), asked again before each one, or past the bound on its
+@@ -4445,6 +4462,14 @@ pub(crate) fn run(core: Arc<Core>) {
+                 events: None,
+             });
+         }
++        if let Some(at) = slab_due {
++            // In the pool's clock, which the slabs' times are not.
++            let after = at.saturating_sub(crate::host_time());
++            wake = wake.min(Wake {
++                at: Some(pool.clock().saturating_add(after)),
++                events: None,
++            });
++        }
+         // A pass that freed memory given back did something: the next looks again.
+         if gave {
+             continue;
+@@ -4534,6 +4559,26 @@ fn make_unit<'a>(
+     state
+ }
+ 
++/// On the block-maker thread, off the pool's lock: makes the slab `want` for images, or notes that
++/// it was not made. It never spills, and where it fails the images' own threads allocate.
++fn make_slab(core: &Core, want: crate::slabs::Want) {
++    let started = crate::host_time();
++    let len = want.len();
++    let info = vk::MemoryAllocateInfo::default()
++        .allocation_size(len)
++        .memory_type_index(want.kind);
++    // SAFETY: a type images were made in, dedicated to nothing, of a length the device allows, as
++    // the pool's own units have it.
++    let made = unsafe {
++        let class = MemoryClass::Private;
++        allocate_spilling(core, class, 1 << want.kind, &info, len, Some(Site::Texture))
++    }
++    .ok()
++    .inspect(|(_, took)| took.texture_made(&core.counters));
++    let nanos = crate::host_time().saturating_sub(started);
++    core.slabs.made(want, made, nanos);
++}
++
+ /// A replay past its first look for its allocation ([`Pool::take_replayed`]), counted in
+ /// [`State::replays`] as it began: its drop, at every exit of the replay, a `?` or a panic
+ /// among them, takes it out again and wakes the block-maker thread, which makes ahead of need
+@@ -4912,6 +4957,14 @@ pub(crate) fn free_ahead_of_retry(core: &Core) {
+ fn free_idle_inline(core: &Core) {
+     let _paced = Paced::here(core);
+     let mut state = core.pool.lock();
++    for (memory, took) in core.slabs.clear() {
++        let free = Freeing::begin(&core.pool, &mut state);
++        drop(state);
++        // SAFETY: an empty slab: no image is bound to it and no work uses it.
++        unsafe { free_loose(core, Loose::Texture { memory, took }) };
++        free.ended();
++        state = core.pool.lock();
++    }
+     let mut held = false;
+     while !state.stop {
+         let freed;
+@@ -6253,6 +6306,10 @@ pub(crate) fn free_all(core: &mut Core) {
+         core.counters.fall(Gauge::ReleasesWaiting);
+         core.counters.fall_by(Gauge::UnfreedBytes, len);
+     }
++    for (memory, took) in core.slabs.clear() {
++        // SAFETY: an empty slab: no image is bound to it and no work uses it.
++        unsafe { free_loose(core, Loose::Texture { memory, took }) };
++    }
+     for loose in loose {
+         let bytes = loose.bytes();
+         // SAFETY: as given back.
+diff --git a/crates/metal2vulkan-runtime/src/reaper.rs b/crates/metal2vulkan-runtime/src/reaper.rs
+index 9ed841dad801dc6299e656b398a9923fa24eb2fd..62cf3b1b6fccba77a2c76c2d1b4f5383da12f92d 100644
+--- a/crates/metal2vulkan-runtime/src/reaper.rs
++++ b/crates/metal2vulkan-runtime/src/reaper.rs
+@@ -249,6 +249,12 @@ pub(crate) unsafe fn free_backing(core: &Core, backing: Backing) {
+             // SAFETY: the caller's contract: no work uses the memory, and its image is destroyed.
+             unsafe { core.pool.give_back_loose(loose) };
+         }
++        Backing::Slot(slot) => {
++            // An empty slab has a time to go at, which the block-maker thread keeps.
++            if core.slabs.give(slot).0 {
++                core.pool.nudge();
++            }
++        }
+         Backing::Import(memory, bytes) => {
+             // SAFETY: as above.
+             unsafe {
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..5bf975e455aebebbd927636ff5025ea6b4bcbe3c
+--- /dev/null
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -0,0 +1,898 @@
++//! The memory of images that no texture block holds, in slabs: of transient attachments
++//! (`crate::texture::Bind::Transient`), lazily allocated, and of every image on a device whose
++//! images take no memory type a buffer's block has (`Core::disjoint_image_memory`), as a
++//! Mali-G2-Ultra's.
++//!
++//! A compositor makes its render targets again for frame after frame, and while an app opens each
++//! is some lines larger than the last. With an allocation for each image, nearly no gone one's
++//! memory fitted the next, so each opening allocated some 3.8 GiB anew: over 0.8 s of waiting in
++//! `vkAllocateMemory` (**measured** on a Mali-G2-Ultra phone; a call takes some 0.2 ms for each
++//! MiB, as the driver clears the pages). A larger bound on what was kept, and rounding the lengths
++//! up to classes, changed neither. So an image takes a range of a slab, and a range gone back joins
++//! its neighbours, whatever the lengths were.
++//!
++//! The block-maker thread makes the standard slabs, ahead of need: while images are being made it
++//! keeps [`HEADROOM`] free in ranges a full-screen target fits. An image no range fits takes an
++//! allocation on its own thread, which joins the slabs (an *own* slab) and serves others once its
++//! first image is gone.
++//!
++//! What is free is bounded in bytes ([`room`]) and an empty slab in time ([`State::due`]), and all
++//! empty slabs go when the device is short of memory (`crate::memory`). A slab that holds one image
++//! cannot go, which is what this costs: small images, which often live long, have slabs of their
++//! own, so that they do not hold the large ones.
++//!
++//! What a range holds is undefined to the image that takes it, as in a used place of a texture
++//! block. A slab holds optimal images alone, so `bufferImageGranularity` asks nothing of it.
++
++use crate::memory::Took;
++use ash::vk;
++use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
++
++const MIB: u64 = 1 << 20;
++
++/// What a range's start and length are a multiple of.
++const STEP: u64 = 64 << 10;
++
++/// The longest image that goes to the slabs of small ones.
++const SMALL: u64 = MIB;
++
++/// A standard slab's length for large images: five full-screen targets of a 2007 x 2853 display.
++const LARGE_SLAB: u64 = 128 * MIB;
++
++/// A standard slab's length for small images.
++const SMALL_SLAB: u64 = 16 * MIB;
++
++/// The allocation an image's own thread makes for a small image that no range fits.
++const SMALL_OWN: u64 = 2 * MIB;
++
++/// The bytes kept free for large images while images are being made, in ranges of [`HEADROOM_RANGE`]
++/// at least.
++const HEADROOM: u64 = 160 * MIB;
++
++/// The shortest range that counts for [`HEADROOM`]: a full-screen target's length.
++const HEADROOM_RANGE: u64 = 24 * MIB;
++
++/// As [`HEADROOM`] and [`HEADROOM_RANGE`] for small images.
++const SMALL_HEADROOM: u64 = 4 * MIB;
++
++/// As [`HEADROOM_RANGE`] for small images.
++const SMALL_HEADROOM_RANGE: u64 = MIB;
++
++/// The most bytes free in slabs where the host's available memory is not known, and the least where
++/// it is not short.
++const FREE: u64 = 384 * MIB;
++
++/// The most bytes free in slabs, whatever memory the host has.
++const FREE_MOST: u64 = 1024 * MIB;
++
++/// What is left of the host's available memory before more than [`FREE`] stays free here.
++const HOST_LEFT: u64 = 1536 * MIB;
++
++/// The host's available memory below which it is short: nothing is made ahead of need, and no empty
++/// slab stays.
++const HOST_SHORT: u64 = 768 * MIB;
++
++/// How often the host's available memory is read, in nanoseconds.
++const ROOM_NANOS: u64 = 500_000_000;
++
++/// How long an own slab stays empty.
++const OWN_NANOS: u64 = 3_000_000_000;
++
++/// How long a standard slab past the headroom stays empty.
++const IDLE_NANOS: u64 = 8_000_000_000;
++
++/// How long after the device went quiet every empty slab but one goes.
++const QUIET_NANOS: u64 = 30_000_000_000;
++
++/// How long the block-maker thread makes no slab after one failed.
++const FAILED_NANOS: u64 = 2_000_000_000;
++
++/// How long no image asks for a slab again after the bound refused one.
++const REFUSED_NANOS: u64 = 50_000_000;
++
++/// How often the account is written while images are made.
++const REPORT_NANOS: u64 = 5_000_000_000;
++
++/// The most bytes free in slabs while the host has `available` bytes besides the `free` ones, which
++/// count as available, so that keeping them does not lower the bound that keeps them; 0 while it is
++/// short.
++fn room(available: Option<u64>, free: u64) -> u64 {
++    available.map_or(FREE, |available| {
++        let all = available.saturating_add(free);
++        match all < HOST_SHORT + FREE {
++            true => 0,
++            false => (all.saturating_sub(HOST_LEFT) / 2).clamp(FREE, FREE_MOST),
++        }
++    })
++}
++
++/// `MemAvailable` of a `/proc/meminfo`, in bytes.
++fn available(meminfo: &str) -> Option<u64> {
++    let line = (meminfo.lines()).find_map(|l| l.strip_prefix("MemAvailable:"))?;
++    let kib: u64 = line.trim().strip_suffix("kB")?.trim().parse().ok()?;
++    kib.checked_mul(1024)
++}
++
++/// Whether the standard slabs are on: `IDROID_IMAGE_SLABS=0` turns them off, and an image's memory
++/// then goes whole to the next it fits, as before there were slabs.
++fn standard() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| standard_of(std::env::var("IDROID_IMAGE_SLABS").ok().as_deref()))
++}
++
++fn standard_of(raw: Option<&str>) -> bool {
++    !matches!(raw.map(str::trim), Some("0"))
++}
++
++/// What an image asks of the slabs.
++#[derive(Clone, Copy, Debug)]
++pub(crate) struct Ask {
++    /// The index of its memory type.
++    pub(crate) kind: u32,
++    /// Its bytes, a multiple of [`STEP`].
++    pub(crate) len: u64,
++    /// Its alignment, [`STEP`] at least.
++    align: u64,
++    /// Whether it takes a slab whole, and none is made ahead of need: a transient attachment, whose
++    /// memory the driver may never back with pages.
++    whole: bool,
++}
++
++impl Ask {
++    pub(crate) fn new(kind: u32, bytes: u64, align: u64, whole: bool) -> Ask {
++        Ask {
++            kind,
++            len: bytes.checked_next_multiple_of(STEP).unwrap_or(bytes),
++            align: align.max(STEP),
++            whole: whole || !standard(),
++        }
++    }
++
++    /// The length of the allocation its own thread makes where no range fits it.
++    pub(crate) fn own_len(&self) -> u64 {
++        match self.sort() {
++            Sort::Small if !self.whole => self.len.max(SMALL_OWN),
++            _ => self.len,
++        }
++    }
++
++    fn sort(&self) -> Sort {
++        match self.len <= SMALL {
++            true => Sort::Small,
++            false => Sort::Large,
++        }
++    }
++}
++
++/// A range an image holds.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Slot {
++    pub(crate) memory: vk::DeviceMemory,
++    pub(crate) offset: u64,
++    len: u64,
++    slab: u64,
++}
++
++/// The images a slab serves.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++enum Sort {
++    Small,
++    Large,
++}
++
++impl Sort {
++    const ALL: [Sort; 2] = [Sort::Small, Sort::Large];
++
++    fn slab(self) -> u64 {
++        match self {
++            Sort::Small => SMALL_SLAB,
++            Sort::Large => LARGE_SLAB,
++        }
++    }
++
++    /// The headroom, and the shortest range that counts for it.
++    fn headroom(self) -> (u64, u64) {
++        match self {
++            Sort::Small => (SMALL_HEADROOM, SMALL_HEADROOM_RANGE),
++            Sort::Large => (HEADROOM, HEADROOM_RANGE),
++        }
++    }
++}
++
++/// An allocation whose ranges images hold.
++struct Slab {
++    id: u64,
++    memory: vk::DeviceMemory,
++    took: Took,
++    kind: u32,
++    sort: Sort,
++    /// Made ahead of need by the block-maker thread; else an own slab.
++    standard: bool,
++    /// Its ranges no image holds, by offset and length, apart, in the order of their offsets.
++    free: Vec<(u64, u64)>,
++    /// Since when no image holds a range of it.
++    empty: Option<u64>,
++}
++
++impl Slab {
++    fn len(&self) -> u64 {
++        self.took.bytes
++    }
++
++    fn free_bytes(&self) -> u64 {
++        self.free.iter().map(|&(_, len)| len).sum()
++    }
++
++    /// The bytes of its free ranges of `least` or longer.
++    fn headroom(&self, least: u64) -> u64 {
++        (self.free.iter()).map(|&(_, len)| len).filter(|&len| len >= least).sum()
++    }
++
++    /// The shortest free range that holds `ask`, by its length and index.
++    fn fit(&self, ask: &Ask) -> Option<(u64, usize)> {
++        if ask.whole {
++            // Whole, for one not much shorter.
++            let fits = self.empty.is_some()
++                && self.len() >= ask.len
++                && self.len() - ask.len <= ask.len / 2;
++            return fits.then_some((self.len(), 0));
++        }
++        (self.free.iter().enumerate())
++            .filter(|(_, &(at, len))| {
++                (at.checked_next_multiple_of(ask.align))
++                    .and_then(|start| (at + len).checked_sub(start))
++                    .is_some_and(|room| room >= ask.len)
++            })
++            .map(|(i, &(_, len))| (len, i))
++            .min()
++    }
++
++    /// Takes `ask`'s range out of the free range at index `i`, which [`fit`](Self::fit) answered.
++    fn take(&mut self, ask: &Ask, i: usize) -> Slot {
++        self.empty = None;
++        let (at, len) = self.free[i];
++        let (start, took) = match ask.whole {
++            true => (at, len),
++            false => (at.next_multiple_of(ask.align), ask.len),
++        };
++        let rest = [(at, start - at), (start + took, at + len - start - took)];
++        self.free.splice(i..=i, rest.into_iter().filter(|&(_, len)| len != 0));
++        Slot {
++            memory: self.memory,
++            offset: start,
++            len: took,
++            slab: self.id,
++        }
++    }
++
++    /// Gives back a range that [`take`](Self::take) answered: whether no image holds one now.
++    fn give(&mut self, slot: &Slot, now: u64) -> bool {
++        let i = self.free.partition_point(|&(at, _)| at < slot.offset);
++        let end = slot.offset + slot.len;
++        debug_assert!(i == 0 || self.free[i - 1].0 + self.free[i - 1].1 <= slot.offset);
++        debug_assert!(self.free.get(i).is_none_or(|&(at, _)| at >= end));
++        let before = i > 0 && self.free[i - 1].0 + self.free[i - 1].1 == slot.offset;
++        let after = self.free.get(i).is_some_and(|&(at, _)| at == end);
++        match (before, after) {
++            (true, true) => {
++                self.free[i - 1].1 += slot.len + self.free[i].1;
++                self.free.remove(i);
++            }
++            (true, false) => self.free[i - 1].1 += slot.len,
++            (false, true) => self.free[i] = (slot.offset, slot.len + self.free[i].1),
++            (false, false) => self.free.insert(i, (slot.offset, slot.len)),
++        }
++        let empty = self.free == [(0, self.len())];
++        self.empty = empty.then_some(now);
++        empty
++    }
++}
++
++/// The images of a memory type made since the device was last quiet, for which slabs are made ahead
++/// of need.
++struct Demand {
++    kind: u32,
++    /// By sort: whether one was made.
++    asked: [bool; Sort::ALL.len()],
++}
++
++#[derive(Default, Clone, Copy)]
++struct Tally {
++    count: u64,
++    bytes: u64,
++    nanos: u64,
++}
++
++impl Tally {
++    fn add(&mut self, bytes: u64, nanos: u64) {
++        self.count += 1;
++        self.bytes += bytes;
++        self.nanos += nanos;
++    }
++}
++
++impl std::fmt::Display for Tally {
++    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
++        let ms = self.nanos as f64 / 1e6;
++        write!(f, "{}/{}MiB/{ms:.1}ms", self.count, self.bytes / MIB)
++    }
++}
++
++/// Cumulative.
++#[derive(Default, Clone, Copy)]
++struct Counts {
++    /// The images that took a range.
++    hit: Tally,
++    /// The images no range fitted, and how long their threads allocated.
++    miss: Tally,
++    miss_most: u64,
++    /// The slabs the block-maker thread made, and how long it took.
++    made: Tally,
++    failed: u64,
++    freed: Tally,
++}
++
++#[derive(Default)]
++struct State {
++    slabs: Vec<Slab>,
++    next: u64,
++    demand: Vec<Demand>,
++    counts: Counts,
++    reported: u64,
++    failed_at: Option<u64>,
++    /// When a slab was last not made as the free ones reach the bound ([`room`]).
++    refused_at: Option<u64>,
++}
++
++/// A slab for the block-maker thread to make.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Want {
++    pub(crate) kind: u32,
++    sort: Sort,
++}
++
++impl Want {
++    pub(crate) fn len(&self) -> u64 {
++        self.sort.slab()
++    }
++}
++
++/// A slab no longer kept, for the caller to free.
++pub(crate) type Gone = (vk::DeviceMemory, Took);
++
++impl State {
++    fn free_bytes(&self) -> u64 {
++        self.slabs.iter().map(Slab::free_bytes).sum()
++    }
++
++    /// The bytes kept free of `sort` for images of `kind`, in ranges that count.
++    fn headroom(&self, kind: u32, sort: Sort) -> u64 {
++        let (_, least) = sort.headroom();
++        (self.slabs.iter())
++            .filter(|s| s.standard && s.kind == kind && s.sort == sort)
++            .map(|s| s.headroom(least))
++            .sum()
++    }
++
++    /// The best range for `ask`: in a standard slab first, so that own slabs empty and go.
++    fn take(&mut self, ask: &Ask) -> Option<Slot> {
++        let sort = ask.sort();
++        if !ask.whole {
++            let demand = match self.demand.iter_mut().find(|d| d.kind == ask.kind) {
++                Some(demand) => demand,
++                None => {
++                    self.demand.push(Demand {
++                        kind: ask.kind,
++                        asked: [false; Sort::ALL.len()],
++                    });
++                    self.demand.last_mut().expect("just pushed")
++                }
++            };
++            demand.asked[sort as usize] = true;
++        }
++        let (_, _, i, at) = (self.slabs.iter().enumerate())
++            .filter(|(_, s)| s.kind == ask.kind && s.sort == sort)
++            .filter_map(|(at, s)| s.fit(ask).map(|(len, i)| (!s.standard, len, i, at)))
++            .min_by_key(|&(own, len, _, at)| (own, len, at))?;
++        Some(self.slabs[at].take(ask, i))
++    }
++
++    /// A slab joins, of the images of `sort`, all of it free since `now`.
++    fn join(&mut self, (memory, took): Gone, kind: u32, sort: Sort, standard: bool, now: u64) {
++        self.next += 1;
++        self.slabs.push(Slab {
++            id: self.next,
++            memory,
++            kind,
++            sort,
++            standard,
++            free: vec![(0, took.bytes)],
++            empty: Some(now),
++            took,
++        });
++    }
++
++    /// The slab to make next, while the device is in use, where at most `room` bytes are free.
++    fn wants(&self, room: u64, now: u64) -> Option<Want> {
++        if (self.failed_at).is_some_and(|at| now.saturating_sub(at) < FAILED_NANOS) {
++            return None;
++        }
++        let free = self.free_bytes();
++        (self.demand.iter())
++            .flat_map(|d| Sort::ALL.map(|sort| (d, sort)))
++            .filter(|(d, sort)| d.asked[*sort as usize])
++            .map(|(d, sort)| Want { kind: d.kind, sort })
++            .find(|want| {
++                free + want.len() <= room
++                    && self.headroom(want.kind, want.sort) < want.sort.headroom().0
++            })
++    }
++
++    /// Takes out the empty slabs that are due, the longest empty first: past `room` bytes free, any;
++    /// an own one after [`OWN_NANOS`]; a standard one after [`IDLE_NANOS`] where the headroom is
++    /// met without it; and [`QUIET_NANOS`] after the device went quiet, at `quiet`, all but one
++    /// standard one of large images. Beside them, when the next is due.
++    fn due(&mut self, room: u64, quiet: Option<u64>, now: u64) -> (Vec<Gone>, Option<u64>) {
++        let mut gone = Vec::new();
++        let mut next: Option<u64> = None;
++        let mut order: Vec<(u64, u64)> = (self.slabs.iter())
++            .filter_map(|s| s.empty.map(|since| (since, s.id)))
++            .collect();
++        order.sort_unstable();
++        for (since, id) in order {
++            let at = (self.slabs.iter()).position(|s| s.id == id).expect("a slab's own number");
++            let slab = &self.slabs[at];
++            let idle = match slab.standard {
++                false => Some(since.saturating_add(OWN_NANOS)),
++                true => {
++                    let (least, _) = slab.sort.headroom();
++                    let others = self.headroom(slab.kind, slab.sort) - slab.len();
++                    let spare = (others >= least).then(|| since.saturating_add(IDLE_NANOS));
++                    let last = slab.sort == Sort::Large
++                        && !(self.slabs.iter()).any(|s| {
++                            s.id != id && s.standard && s.empty.is_some() && s.sort == Sort::Large
++                        });
++                    let after = (quiet.filter(|_| !last))
++                        .map(|quiet| quiet.max(since).saturating_add(QUIET_NANOS));
++                    spare.into_iter().chain(after).min()
++                }
++            };
++            if self.free_bytes() > room || idle.is_some_and(|idle| now >= idle) {
++                let slab = self.slabs.remove(at);
++                self.counts.freed.add(slab.len(), 0);
++                gone.push((slab.memory, slab.took));
++            } else if let Some(idle) = idle {
++                next = Some(next.map_or(idle, |other| other.min(idle)));
++            }
++        }
++        (gone, next)
++    }
++
++    /// Takes out every empty slab.
++    fn clear(&mut self) -> Vec<Gone> {
++        let (empty, held) =
++            std::mem::take(&mut self.slabs).into_iter().partition(|s| s.empty.is_some());
++        self.slabs = held;
++        let empty: Vec<Slab> = empty;
++        for slab in &empty {
++            self.counts.freed.add(slab.len(), 0);
++        }
++        empty.into_iter().map(|s| (s.memory, s.took)).collect()
++    }
++
++    /// The account, where it is due at `now`.
++    fn report(&mut self, now: u64) -> Option<String> {
++        if now.saturating_sub(self.reported) < REPORT_NANOS {
++            return None;
++        }
++        self.reported = now;
++        let sum = |standard: bool| {
++            let slabs = self.slabs.iter().filter(move |s| s.standard == standard);
++            slabs.fold((0u64, 0u64, 0u64), |(n, all, free), s| {
++                (n + 1, all + s.len(), free + s.free_bytes())
++            })
++        };
++        let (n, all, free) = sum(true);
++        let (own_n, own_all, own_free) = sum(false);
++        let longest = (self.slabs.iter())
++            .flat_map(|s| s.free.iter().map(|&(_, len)| len))
++            .max()
++            .unwrap_or(0);
++        let c = self.counts;
++        Some(format!(
++            "m2v-slabs cumulative at {} ms: hit={} miss={} miss-most={:.1}ms made={} failed={} \
++             freed={} | now: slabs={n}/{}MiB free={}MiB own={own_n}/{}MiB own-free={}MiB \
++             longest-free={}MiB standard={}",
++            now / 1_000_000,
++            c.hit,
++            c.miss,
++            c.miss_most as f64 / 1e6,
++            c.made,
++            c.failed,
++            c.freed,
++            all / MIB,
++            free / MIB,
++            own_all / MIB,
++            own_free / MIB,
++            longest / MIB,
++            u8::from(standard()),
++        ))
++    }
++}
++
++/// The bound on what is free ([`room`]), as last read, and when.
++#[derive(Default)]
++struct Room {
++    bytes: u64,
++    at: Option<u64>,
++}
++
++/// A device's slabs.
++#[derive(Default)]
++pub(crate) struct Slabs {
++    state: Mutex<State>,
++    room: Mutex<Room>,
++}
++
++/// What a give-back or a take asks of the block-maker thread.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub(crate) struct Nudge(pub(crate) bool);
++
++impl Slabs {
++    fn lock(&self) -> MutexGuard<'_, State> {
++        self.state.lock().unwrap_or_else(PoisonError::into_inner)
++    }
++
++    /// A range for `ask`, and whether the block-maker thread has a slab to make now.
++    pub(crate) fn take(&self, ask: &Ask) -> (Option<Slot>, Nudge) {
++        let mut state = self.lock();
++        let slot = state.take(ask);
++        if slot.is_some() {
++            state.counts.hit.add(ask.len, 0);
++        }
++        let sort = ask.sort();
++        let low = !ask.whole
++            && state.headroom(ask.kind, sort) < sort.headroom().0
++            && (state.refused_at)
++                .is_none_or(|at| crate::host_time().saturating_sub(at) >= REFUSED_NANOS);
++        (slot, Nudge(low))
++    }
++
++    /// The allocation the image's thread made for `ask` in `nanos` joins the slabs, and the range of
++    /// it that is the image's.
++    pub(crate) fn own(&self, ask: &Ask, own: Gone, nanos: u64) -> Slot {
++        let now = crate::host_time();
++        let mut state = self.lock();
++        state.counts.miss.add(own.1.bytes, nanos);
++        state.counts.miss_most = state.counts.miss_most.max(nanos);
++        state.join(own, ask.kind, ask.sort(), false, now);
++        let slab = state.slabs.last_mut().expect("just joined");
++        slab.take(ask, 0)
++    }
++
++    /// The range of a gone image, which no pending work uses: whether its slab is empty now, which
++    /// the block-maker thread weighs.
++    pub(crate) fn give(&self, slot: Slot) -> Nudge {
++        let now = crate::host_time();
++        let mut state = self.lock();
++        let slab = (state.slabs.iter_mut()).find(|s| s.id == slot.slab);
++        let empty = slab.expect("a slab stays while an image holds a range").give(&slot, now);
++        let line = state.report(now);
++        drop(state);
++        if let Some(line) = line {
++            crate::pass_trace::say(&line);
++        }
++        Nudge(empty)
++    }
++
++    /// The bound on what is free at `now`; the host's memory is read outside the lock, which the
++    /// makes of images take. On the block-maker thread.
++    fn room(&self, now: u64) -> u64 {
++        if cfg!(test) {
++            return FREE;
++        }
++        let mut room = self.room.lock().unwrap_or_else(PoisonError::into_inner);
++        if (room.at).is_none_or(|at| now.saturating_sub(at) >= ROOM_NANOS) {
++            let free = self.lock().free_bytes();
++            let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
++            room.bytes = self::room(meminfo.as_deref().and_then(available), free);
++            room.at = Some(now);
++        }
++        room.bytes
++    }
++
++    /// The slab to make ahead of need, on the block-maker thread while the device is in use.
++    pub(crate) fn wants(&self) -> Option<Want> {
++        let now = crate::host_time();
++        if self.lock().wants(u64::MAX, now).is_none() {
++            return None;
++        }
++        let room = self.room(now);
++        let mut state = self.lock();
++        let want = state.wants(room, now);
++        state.refused_at = want.is_none().then_some(now);
++        want
++    }
++
++    /// The slab asked for was `made` in `nanos`, or could not be.
++    pub(crate) fn made(&self, want: Want, made: Option<Gone>, nanos: u64) {
++        let now = crate::host_time();
++        let mut state = self.lock();
++        match made {
++            Some(made) => {
++                state.counts.made.add(made.1.bytes, nanos);
++                state.failed_at = None;
++                state.join(made, want.kind, want.sort, true, now);
++            }
++            None => {
++                state.counts.failed += 1;
++                state.failed_at = Some(now);
++            }
++        }
++    }
++
++    /// The slabs that are due, for the caller to free, and when the next is, on the block-maker
++    /// thread; `quiet` is since when the device had nothing to do, where it is quiet.
++    pub(crate) fn due(&self, quiet: Option<u64>) -> (Vec<Gone>, Option<u64>) {
++        let now = crate::host_time();
++        {
++            let mut state = self.lock();
++            if quiet.is_some() {
++                state.demand.iter_mut().for_each(|d| d.asked = Default::default());
++            }
++            if !state.slabs.iter().any(|s| s.empty.is_some()) {
++                return (Vec::new(), None);
++            }
++        }
++        let room = self.room(now);
++        self.lock().due(room, quiet, now)
++    }
++
++    /// Every empty slab, for the caller to free: the device is short of memory, or ends.
++    pub(crate) fn clear(&self) -> Vec<Gone> {
++        self.lock().clear()
++    }
++
++    /// Whether some slab is empty.
++    #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
++    pub(crate) fn holds_empty(&self) -> bool {
++        self.lock().slabs.iter().any(|s| s.empty.is_some())
++    }
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use ash::vk::Handle;
++
++    fn gone(memory: u64, bytes: u64) -> Gone {
++        let took = Took {
++            bytes,
++            spilled: false,
++            charged: bytes,
++        };
++        (vk::DeviceMemory::from_raw(memory), took)
++    }
++
++    fn ask(bytes: u64) -> Ask {
++        Ask::new(6, bytes, 4096, false)
++    }
++
++    fn with(slabs: &[(u64, u64, Sort, bool)]) -> State {
++        let mut state = State::default();
++        for &(memory, len, sort, standard) in slabs {
++            state.join(gone(memory, len), 6, sort, standard, 0);
++        }
++        state
++    }
++
++    fn give(state: &mut State, slot: Slot, now: u64) -> bool {
++        let slab = state.slabs.iter_mut().find(|s| s.id == slot.slab);
++        slab.unwrap().give(&slot, now)
++    }
++
++    fn ids(gone: &[Gone]) -> Vec<u64> {
++        gone.iter().map(|(memory, _)| memory.as_raw()).collect()
++    }
++
++    /// What the slabs are for: each target of an animation is longer than the last, and all of them
++    /// come out of one slab.
++    #[test]
++    fn growing_targets_take_the_ranges_of_gone_ones() {
++        let mut state = with(&[(1, LARGE_SLAB, Sort::Large, true)]);
++        let mut held = std::collections::VecDeque::new();
++        for frame in 0..250u64 {
++            let slot = state.take(&ask(12 * MIB + frame * 40_000)).expect("a range");
++            assert_eq!(slot.offset % STEP, 0);
++            held.push_back(slot);
++            if held.len() > 3 {
++                give(&mut state, held.pop_front().unwrap(), frame);
++            }
++        }
++        for slot in held {
++            give(&mut state, slot, 0);
++        }
++        assert_eq!(state.slabs[0].free, [(0, LARGE_SLAB)]);
++        assert_eq!(state.slabs[0].empty, Some(0));
++    }
++
++    /// Ranges held at once never meet, and stay within their slab, whatever order they come and go.
++    #[test]
++    fn held_ranges_are_apart() {
++        let mut state = with(&[
++            (1, LARGE_SLAB, Sort::Large, true),
++            (2, LARGE_SLAB, Sort::Large, true),
++        ]);
++        let mut held: Vec<Slot> = Vec::new();
++        let mut seed = 0x2545_f491_4f6c_dd1du64;
++        let mut random = |most: u64| {
++            seed ^= seed << 13;
++            seed ^= seed >> 7;
++            seed ^= seed << 17;
++            seed % most
++        };
++        let mut missed = 0;
++        for _ in 0..20_000 {
++            if held.len() > 12 || (!held.is_empty() && random(2) == 0) {
++                let slot = held.swap_remove(random(held.len() as u64) as usize);
++                give(&mut state, slot, 1);
++                continue;
++            }
++            let align = STEP << random(5);
++            let ask = Ask::new(6, SMALL + 1 + random(40 * MIB), align, false);
++            let Some(slot) = state.take(&ask) else {
++                missed += 1;
++                continue;
++            };
++            assert_eq!(slot.offset % align, 0);
++            assert!(slot.len >= ask.len && slot.offset + slot.len <= LARGE_SLAB);
++            for other in held.iter().filter(|o| o.slab == slot.slab) {
++                assert!(
++                    slot.offset + slot.len <= other.offset
++                        || other.offset + other.len <= slot.offset
++                );
++            }
++            held.push(slot);
++        }
++        assert!(missed < 5_000, "{missed} missed");
++        let bytes: u64 = held.iter().map(|s| s.len).sum();
++        assert_eq!(state.free_bytes(), 2 * LARGE_SLAB - bytes);
++        for slot in held {
++            give(&mut state, slot, 1);
++        }
++        assert!(state.slabs.iter().all(|s| s.free == [(0, LARGE_SLAB)]));
++    }
++
++    #[test]
++    fn a_type_and_a_sort_serve_their_own() {
++        let mut state = with(&[(1, SMALL_SLAB, Sort::Small, true)]);
++        assert_eq!(state.take(&ask(2 * MIB)), None, "large");
++        assert_eq!(state.take(&Ask::new(7, 4096, 1, false)), None, "another type");
++        assert_eq!(state.take(&ask(4096)).map(|s| s.len), Some(STEP));
++    }
++
++    #[test]
++    fn own_slabs_serve_last() {
++        let mut state = with(&[
++            (1, 20 * MIB, Sort::Large, false),
++            (2, LARGE_SLAB, Sort::Large, true),
++        ]);
++        assert_eq!(state.take(&ask(20 * MIB)).unwrap().memory.as_raw(), 2);
++        assert!(state.take(&ask(LARGE_SLAB - 20 * MIB)).is_some());
++        assert_eq!(state.take(&ask(20 * MIB)).unwrap().memory.as_raw(), 1);
++    }
++
++    #[test]
++    fn a_transient_takes_a_slab_whole() {
++        let mut state = with(&[
++            (1, 40 * MIB, Sort::Large, false),
++            (2, 12 * MIB, Sort::Large, false),
++        ]);
++        let ask = Ask::new(6, 10 * MIB, 4096, true);
++        let slot = state.take(&ask).unwrap();
++        assert_eq!((slot.memory.as_raw(), slot.len), (2, 12 * MIB));
++        assert_eq!(state.take(&ask), None, "40 MiB is more than half as much again");
++        assert!(state.demand.is_empty(), "none is made ahead of need");
++        assert!(give(&mut state, slot, 3));
++    }
++
++    #[test]
++    fn the_headroom_is_made_and_kept_within_the_room() {
++        let mut state = State::default();
++        assert_eq!(state.wants(FREE, 0), None, "no image yet");
++        assert_eq!(state.take(&ask(24 * MIB)), None);
++        let want = Want {
++            kind: 6,
++            sort: Sort::Large,
++        };
++        assert_eq!(state.wants(FREE, 0), Some(want));
++        assert_eq!(state.wants(0, 0), None, "the host is short of memory");
++        for n in 1.. {
++            let Some(want) = state.wants(FREE, 0) else {
++                assert_eq!(n - 1, HEADROOM.div_ceil(LARGE_SLAB));
++                break;
++            };
++            state.join(gone(n, want.len()), want.kind, want.sort, true, 0);
++        }
++        // Ranges too short for a full-screen target do not count.
++        let held: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(24 * MIB))).collect();
++        assert_eq!(held.len(), 10);
++        assert_eq!(state.wants(FREE, 0), Some(want));
++        state.failed_at = Some(5);
++        assert_eq!(state.wants(FREE, 5 + FAILED_NANOS - 1), None);
++        assert_eq!(state.wants(FREE, 5 + FAILED_NANOS), Some(want));
++    }
++
++    #[test]
++    fn empty_slabs_go_in_their_time() {
++        let mut state = with(&[
++            (1, LARGE_SLAB, Sort::Large, true),
++            (2, LARGE_SLAB, Sort::Large, true),
++            (3, LARGE_SLAB, Sort::Large, true),
++            (4, 20 * MIB, Sort::Large, false),
++        ]);
++        let most = u64::MAX;
++        let (gone, next) = state.due(most, None, 1);
++        assert_eq!((ids(&gone), next), (vec![], Some(OWN_NANOS)));
++        let (gone, next) = state.due(most, None, OWN_NANOS);
++        assert_eq!((ids(&gone), next), (vec![4], Some(IDLE_NANOS)));
++        // The headroom stays while the device is in use, however long.
++        let (gone, next) = state.due(most, None, 10 * IDLE_NANOS);
++        assert_eq!((ids(&gone), next), (vec![1], None));
++        // Quiet, one stays.
++        let calm = 11 * IDLE_NANOS;
++        let (gone, next) = state.due(most, Some(calm), calm);
++        assert_eq!((ids(&gone), next), (vec![], Some(calm + QUIET_NANOS)));
++        let (gone, next) = state.due(most, Some(calm), calm + QUIET_NANOS);
++        assert_eq!((ids(&gone), next), (vec![2], None));
++        // Short of memory, none does.
++        assert_eq!(ids(&state.due(0, None, 0).0), [3]);
++    }
++
++    #[test]
++    fn a_held_slab_never_goes() {
++        let mut state = with(&[
++            (1, LARGE_SLAB, Sort::Large, true),
++            (2, SMALL_SLAB, Sort::Small, true),
++        ]);
++        let slot = state.take(&ask(4 * MIB)).unwrap();
++        assert_eq!(ids(&state.due(0, Some(0), u64::MAX).0), [2]);
++        assert!(state.clear().is_empty());
++        assert!(give(&mut state, slot, 9));
++        assert_eq!(ids(&state.clear()), [1]);
++        assert!(state.slabs.is_empty());
++    }
++
++    #[test]
++    fn the_room_follows_the_hosts_memory() {
++        let meminfo = "MemTotal:  15000000 kB\nMemAvailable:    2097152 kB\n";
++        assert_eq!(available(meminfo), Some(2048 * MIB));
++        assert_eq!(available("MemFree: 1 kB\n"), None);
++        assert_eq!(room(None, 0), FREE);
++        assert_eq!(room(Some(6144 * MIB), 0), FREE_MOST);
++        assert_eq!(room(Some(2048 * MIB), 512 * MIB), 512 * MIB);
++        assert_eq!(room(Some(1536 * MIB), 0), FREE);
++        assert_eq!(room(Some(1000 * MIB), 0), 0);
++    }
++
++    #[test]
++    fn an_images_own_allocation_joins() {
++        let slabs = Slabs::default();
++        let small = ask(4096);
++        assert_eq!(slabs.take(&small), (None, Nudge(true)));
++        let slot = slabs.own(&small, gone(1, small.own_len()), 7);
++        assert_eq!((slot.offset, slot.len), (0, STEP));
++        let (other, _) = slabs.take(&small);
++        assert_eq!(other.unwrap().offset, STEP);
++        assert_eq!(slabs.give(slot), Nudge(false));
++        assert_eq!(slabs.give(other.unwrap()), Nudge(true));
++        assert_eq!(slabs.clear().len(), 1);
++        assert_eq!(ask(20 * MIB).own_len(), 20 * MIB);
++    }
++
++    #[test]
++    fn only_a_0_turns_them_off() {
++        assert!(standard_of(None) && standard_of(Some("1")));
++        assert!(!standard_of(Some(" 0 ")));
++    }
++}
+diff --git a/crates/metal2vulkan-runtime/src/tests/memoryless.rs b/crates/metal2vulkan-runtime/src/tests/memoryless.rs
+index 780e9acf4e02ec314a7ec46ce8890b6501aa9803..70104b39cffbb6d92528c8321c7340a61ea36846 100644
+--- a/crates/metal2vulkan-runtime/src/tests/memoryless.rs
++++ b/crates/metal2vulkan-runtime/src/tests/memoryless.rs
+@@ -1305,6 +1305,91 @@ define <{ <4 x i32> }> @fold_x1(<4 x float> noundef %0) local_unnamed_addr {
+             drop(dp);
+             ran(name, &cmd);
+ 
++            // The memory of a gone target goes to the next, and what is empty goes where the device
++            // is asked for its idle memory (`crate::slabs`).
++            let made = || core.counters.metrics().texture_allocations.count;
++            let empties = || {
++                let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
++                while !core.slabs.holds_empty() && std::time::Instant::now() < deadline {
++                    std::thread::sleep(std::time::Duration::from_millis(1));
++                }
++            };
++            let before = made();
++            assert!(before > 0, "{name}: the depth target's own allocation");
++            for _ in 0..8 {
++                let next = device.new_texture_for_views(&dtd).unwrap();
++                assert!(is_tr(&next), "{name}: the next depth target");
++                let mut dp = RenderPassDescriptor::default();
++                dp.color_attachments[0].texture = Some(output.clone());
++                dp.depth_attachment.texture = Some(next);
++                dp.depth_attachment.load_action = LoadAction::Clear;
++                dp.depth_attachment.store_action = StoreAction::DontCare;
++                let cmd = queue.command_buffer().unwrap();
++                cmd.render_command_encoder(&dp).unwrap().end_encoding();
++                drop(dp);
++                ran(name, &cmd);
++                drop(cmd);
++                empties();
++            }
++            assert!(core.slabs.holds_empty(), "{name}: the gone target's memory is kept");
++            let more = made() - before;
++            assert!(more <= 1, "{name}: {more} allocations for 8 targets, one at a time");
++
++            // So with images on a device whose texture blocks hold none, each larger than the last
++            // and three held at once: every new one reads zero, and keeps its own bytes.
++            core.stands
++                .simulate_images_past_blocks
++                .store(true, Ordering::Relaxed);
++            let mut held = std::collections::VecDeque::new();
++            let before = made();
++            for i in 0..48u32 {
++                let (width, height) = (512, 512 + 16 * i);
++                let mut plain = TextureDescriptor::new(
++                    TextureType::Type2D,
++                    PixelFormat::RGBA8Unorm,
++                    width,
++                    height,
++                );
++                plain.usage = TextureUsage::SHADER_READ | TextureUsage::RENDER_TARGET;
++                plain.storage_mode = StorageMode::Shared;
++                let region = crate::Region {
++                    origin: [0; 3],
++                    size: [width, height, 1],
++                };
++                let row = u64::from(width) * 4;
++                let all = row * u64::from(height);
++                let next = device.new_texture_for_views(&plain).unwrap();
++                let mut got = vec![1u8; all as usize];
++                next.get_bytes(&mut got, row, all, region, 0, 0).unwrap();
++                assert!(got.iter().all(|&b| b == 0), "{name}: {i}: a new texture reads zero");
++                let own = vec![i as u8 + 1; all as usize];
++                next.replace_region(region, 0, 0, own[..].into(), row, all)
++                    .unwrap();
++                held.push_back((next, region, i as u8 + 1));
++                for (texture, region, byte) in &held {
++                    let all = row * u64::from(region.size[1]);
++                    let got = &mut got[..all as usize];
++                    texture
++                        .get_bytes(got, row, all, *region, 0, 0)
++                        .unwrap();
++                    assert!(got.iter().all(|b| b == byte), "{name}: {i}: its bytes");
++                }
++                if held.len() > 3 {
++                    held.pop_front();
++                }
++            }
++            let more = made() - before;
++            assert!(more <= 12, "{name}: {more} allocations for 48 images, four at a time");
++            drop(held);
++            core.stands
++                .simulate_images_past_blocks
++                .store(false, Ordering::Relaxed);
++            for (memory, took) in core.slabs.clear() {
++                let loose = crate::memory::Loose::Texture { memory, took };
++                // SAFETY: an empty slab.
++                unsafe { core.pool.give_back_loose(loose) };
++            }
++
+             let scratch = device.new_texture(&td, Some(4097)).unwrap();
+             let may_transient =
+                 !core.capabilities.feedback_loop || core.capabilities.tile_image_color_read;
+@@ -1326,6 +1411,11 @@ define <{ <4 x i32> }> @fold_x1(<4 x float> noundef %0) local_unnamed_addr {
+                 // Fail the transient image's allocation, its first call and its retry, so transient
+                 // creation falls back to the pooled path.
+                 let _stocked = stocked(core);
++                for (memory, took) in core.slabs.clear() {
++                    let loose = crate::memory::Loose::Texture { memory, took };
++                    // SAFETY: an empty slab.
++                    unsafe { core.pool.give_back_loose(loose) };
++                }
+                 // An idle Private allocation present, with the idle clock held so it stays idle
+                 // until the take: the failed first call frees it inline, so its retry always comes,
+                 // whether or not another free lands between the first call and the retry.
+diff --git a/crates/metal2vulkan-runtime/src/tests/stands.rs b/crates/metal2vulkan-runtime/src/tests/stands.rs
+index c81c7f3e51980496efc450d487d8a1d785908e4d..b4b70ae39ab3acf2241d5728d1310d3af3fb25ee 100644
+--- a/crates/metal2vulkan-runtime/src/tests/stands.rs
++++ b/crates/metal2vulkan-runtime/src/tests/stands.rs
+@@ -196,6 +196,9 @@ pub(crate) struct Stands {
+     /// `VK_MEMORY_PROPERTY_LAZILY_ALLOCATED_BIT` memory type, so transient `Memoryless` paths run
+     /// on every device (`tests::memoryless`).
+     pub(crate) simulate_lazily_allocated: AtomicBool,
++    /// Treat the texture blocks' memory type as one no image takes, as on a Mali-G2-Ultra
++    /// (`Core::disjoint_image_memory`).
++    pub(crate) simulate_images_past_blocks: AtomicBool,
+     /// Nanoseconds added to the host time of each calibration read, as a calibration whose host
+     /// clock is read that long after its GPU tick, or, negative, that long before it.
+     pub(crate) calibration_shift: AtomicI64,
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index af12d8d1361ebb4ca7b9954fa38617d0e828c901..0d3a1f0388a718127d21ab2bbc3652f4de7cf9cf 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -2682,6 +2682,9 @@ pub(crate) enum Backing {
+     Placed(Place),
+     /// An allocation of its own and what it took, counted in the textures' own bytes gauge.
+     Own(vk::DeviceMemory, Took),
++    /// A range of a slab, for a transient attachment or an image of a memory type the texture
++    /// blocks never have (`crate::slabs`), whose allocations count in the same gauge.
++    Slot(crate::slabs::Slot),
+     /// A place in a block the image holds: a heap's range ([`Device::new_heap_texture`]), or a
+     /// buffer's bytes ([`Buffer::new_texture`]).
+     InBlock,
+@@ -8607,7 +8610,9 @@ impl Parts {
+         // A place in a texture block where the image takes the blocks' memory type and the device
+         // does not require an allocation of its own for it (preferring one is no reason): one of
+         // its own length where it is longer than a block.
+-        let placed = !own && bits & (1 << core.memory_type(MemoryClass::Private)) != 0;
++        let blocks_serve = bits & (1 << core.memory_type(MemoryClass::Private)) != 0
++            && !core.images_past_blocks();
++        let placed = !own && blocks_serve;
+         let fits = Fits {
+             len: requirements.size,
+             align: requirements.alignment,
+@@ -8682,26 +8687,58 @@ impl Parts {
+                 // device-local type.
+                 (memory::local_first(bits, core.device_local), bits)
+             };
+-            let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
+-            let allocate = vk::MemoryAllocateInfo::default()
+-                .allocation_size(requirements.size)
+-                .memory_type_index(memory_type)
+-                .push_next(&mut dedicated);
+-            // SAFETY: the type, and each a spill takes, is one the image's requirements allow, and
+-            // the allocation its own. Its first type is device-local, or lazily allocated for a
+-            // transient image, which never spills.
+-            let (memory, took) = unsafe {
+-                memory::allocate_spilling(
+-                    core,
+-                    MemoryClass::Private,
+-                    allowed,
+-                    &allocate,
+-                    requirements.size,
+-                    Some(Site::Texture),
+-                )
+-            }?;
+-            took.texture_made(&core.counters);
+-            (Backing::Own(memory, took), memory, 0)
++            // A transient attachment, and an image of a type the texture blocks never have, takes
++            // a range of a slab, unless the device wants its memory dedicated to it. What the range
++            // holds shows in no texture: one the runtime places is zeroed in its move home
++            // ([`Zero`]), as one placed in a used texture block is.
++            let ask = (!own && (is_transient || !blocks_serve)).then(|| {
++                let Fits { len, align, .. } = fits;
++                crate::slabs::Ask::new(memory_type, len, align, is_transient)
++            });
++            let slot = ask.and_then(|ask| {
++                let (slot, nudge) = core.slabs.take(&ask);
++                if nudge.0 {
++                    core.pool.nudge();
++                }
++                slot
++            });
++            match slot {
++                Some(slot) => (Backing::Slot(slot), slot.memory, slot.offset),
++                None => {
++                    let mut dedicated = vk::MemoryDedicatedAllocateInfo::default().image(image);
++                    let len = ask.map_or(requirements.size, |ask| ask.own_len());
++                    let mut allocate = vk::MemoryAllocateInfo::default()
++                        .allocation_size(len)
++                        .memory_type_index(memory_type);
++                    if ask.is_none() {
++                        allocate = allocate.push_next(&mut dedicated);
++                    }
++                    let started = crate::host_time();
++                    // SAFETY: the type, and each a spill takes, is one the image's requirements
++                    // allow, and the allocation its own as it is made. Its first type is
++                    // device-local, or lazily allocated for a transient image, which never spills.
++                    let (memory, took) = unsafe {
++                        memory::allocate_spilling(
++                            core,
++                            MemoryClass::Private,
++                            allowed,
++                            &allocate,
++                            len,
++                            Some(Site::Texture),
++                        )
++                    }?;
++                    took.texture_made(&core.counters);
++                    // One that spilled is of another type than was asked for, and serves no other.
++                    match ask.filter(|_| !took.spilled) {
++                        Some(ask) => {
++                            let waited = crate::host_time().saturating_sub(started);
++                            let slot = core.slabs.own(&ask, (memory, took), waited);
++                            (Backing::Slot(slot), slot.memory, slot.offset)
++                        }
++                        None => (Backing::Own(memory, took), memory, 0),
++                    }
++                }
++            }
+         };
+         self.backing = Some(backing);
+         // SAFETY: the place or allocation holds the image's size at its alignment, in memory of a
+@@ -8781,6 +8818,11 @@ impl Parts {
+                     device.free_memory(memory, None);
+                     took.texture_freed(&core.counters);
+                 }
++                Some(Backing::Slot(slot)) => {
++                    if core.slabs.give(slot).0 {
++                        core.pool.nudge();
++                    }
++                }
+                 Some(Backing::Placed(place)) => core.places.release(core, place),
+                 Some(Backing::OverImport(memory)) => {
+                     device.free_memory(memory, None);
