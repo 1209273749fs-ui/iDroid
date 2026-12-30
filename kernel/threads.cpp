@@ -625,6 +625,7 @@ int max_active_constrained() {
 int runnable_cap(bool for_what_draws) {
   const int cap = max_active_constrained();
   if (!g_moving_app_workers || for_what_draws) return cap;
+  if (motion::switching_ms()) return motion::workers(cap, motion::kSwitchWorkers, true, false);
   return motion::workers(cap, g_moving_app_workers, motion::now_moving(), false);
 }
 
@@ -884,10 +885,7 @@ bool start_worker(const Request& rq, WakeBatch* batch) {
 void* admit_later(void* epoch) {
   uint32_t failed_ms = 0;
   while (true) {
-    const uint32_t left = motion::until && !failed_ms
-                              ? motion::remaining(motion::until->load(std::memory_order_relaxed), motion::now_ms()) + 1
-                              : 0;
-    const uint32_t ms = failed_ms ? failed_ms : left ? left : 1;
+    const uint32_t ms = failed_ms ? failed_ms : motion::next_change_ms() + 1;
     const timespec t{static_cast<time_t>(ms / 1000), static_cast<long>(ms % 1000) * 1000000};
     const uint32_t mine = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(epoch));
     futex(&g_admit_epoch, FUTEX_WAIT_PRIVATE, static_cast<int>(mine), &t);  // an exec cuts it short

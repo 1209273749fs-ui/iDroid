@@ -133,6 +133,7 @@ int main(int argc, char** argv) {
   bool refresh_given = false;
   bool half_refreshes = false;
   bool collector = true;
+  bool transition_gate = true;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -246,6 +247,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-ui-prime")) proc::g_keep_prime = false;
     else if (!strcmp(argv[i], "--no-app-cap")) proc::g_cap_app_workers = false;
     else if (!strcmp(argv[i], "--no-motion-cap")) proc::g_calm_apps = false;
+    else if (!strcmp(argv[i], "--no-transition-gate")) transition_gate = false;
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -391,6 +393,7 @@ int main(int argc, char** argv) {
   if (home_placement && cpu_topo::info().heterogeneous && cpu_topo::info().p_cpus >= 2)
     home_cores::until = shm::make<std::atomic<uint32_t>>();
   if (proc::g_calm_apps) motion::until = shm::make<std::atomic<uint32_t>>();
+  if (proc::g_calm_apps && transition_gate) motion::first_until = shm::make<std::atomic<uint32_t>>();
   sandbox::init();
   if (bluetooth::socket_path) bluetooth::audio::init();
   trap::init_status_lock();  // serialize file status flag updates across guest processes

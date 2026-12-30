@@ -262,6 +262,7 @@ bool g_trace_draws = false;  // --trace-draws: --trace, with each render pass's 
 bool g_trace_pipelines = false;  // Correlate device-loss records even when a command buffer never completes.
 bool g_batch = true;  // --no-batch: the bundle's messages one a call, as before SubmitBatch
 bool g_pool = true;  // --no-pool: disable the Shared pool (shared buffers fall back to region)
+bool g_rt = true;  // --no-rt: no real-time priority for the relay threads (gpu_perf.hpp)
 bool g_frame_hint = true;  // --no-frame-hint: no performance hint session (frame_hint.hpp)
 bool g_guest_work_hint = true;  // account for app work before the host's display copy
 bool g_gpu_work_hint = true;  // --no-gpu-work-hint: leave the GPU's own time out of the hint
@@ -615,6 +616,17 @@ class Host {
     const uint64_t end = (size_ - RGFX_CURSOR_SPAN) & ~(kPage - 1);
     free_[RGFX_CONTEXT_ALLOCATIONS_OFFSET] = end - RGFX_CONTEXT_ALLOCATIONS_OFFSET;
     perf_.init();
+    if (g_rt) {
+      std::thread([this] {
+        pthread_setname_np(pthread_self(), "rt-guard");
+        sigset_t over;
+        sigemptyset(&over);
+        sigaddset(&over, SIGXCPU);
+        for (int sig = 0;;)
+          if (sigwait(&over, &sig) == 0) perf_.rt_overran();
+      }).detach();
+      perf_.allow_rt(true);
+    }
     peers_.start([this](uint64_t watch_id) { on_peer_gone(watch_id); });
     service_ = std::thread([this] { service_loop(); });
     if (surfaces_in_place_) {
@@ -5853,6 +5865,7 @@ static void exit_on_sigterm() {
   sigaddset(&blocked, SIGTERM);
   sigaddset(&blocked, SIGUSR1);
   sigaddset(&blocked, SIGUSR2);
+  sigaddset(&blocked, SIGXCPU);  // GpuPerf::rt_overran's, taken by a thread of its own
   pthread_sigmask(SIG_BLOCK, &blocked, nullptr);
   sigset_t set;
   sigemptyset(&set);
@@ -6015,6 +6028,8 @@ int main(int argc, char** argv) {
       g_pool = false;
     } else if (!strcmp(argv[arg], "--no-frame-hint")) {
       g_frame_hint = false;
+    } else if (!strcmp(argv[arg], "--no-rt")) {
+      g_rt = false;
     } else if (!strcmp(argv[arg], "--no-guest-work-hint")) {
       g_guest_work_hint = false;
     } else if (!strcmp(argv[arg], "--no-gpu-work-hint")) {

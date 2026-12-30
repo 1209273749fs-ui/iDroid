@@ -45,6 +45,9 @@ struct Fake {
   std::vector<std::pair<int32_t, std::vector<int>>> pins;    // each set_cpus' thread and CPUs
   std::unordered_map<int32_t, std::vector<int>> affinities;  // current simulated affinity per tid
   std::vector<std::string> log;
+  bool rt_allowed = false;
+  int rt_error = 0;
+  std::vector<std::pair<int32_t, bool>> rts;  // each set_rt's thread and value
 };
 
 Fake* g;
@@ -98,6 +101,12 @@ GpuPerf::Seams test_seams() {
   seams.set_cpus = seam_set_cpus;
   seams.get_cpus = seam_get_cpus;
   seams.now = seam_now;
+  seams.rt_allowed = [] { return g->rt_allowed; };
+  seams.set_rt = [](int32_t tid, bool on) {
+    g->rts.push_back({tid, on});
+    errno = g->rt_error;
+    return g->rt_error ? -1 : 0;
+  };
   return seams;
 }
 
@@ -132,6 +141,44 @@ void test_plan_of_the_phone() {
   check(joined(plan.cpus) == "0,1,2,3,4,5", "its P set is the six CPUs above 2.02 GHz");
   check(plan.min_khz == 2035000 && plan.max_khz == 3210000, "the plan keeps the speed range");
   check(plan.why == "the P set is 6 of the 8 CPUs that may run (2035 to 3210 MHz)", "and says so");
+}
+
+void test_relay_threads() {
+  using Asked = std::vector<std::pair<int32_t, bool>>;
+  Fake fake;
+  g = &fake;
+  fake.policies = sm8735();
+  fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
+  fake.now += std::chrono::seconds(10);
+  fake.threads = {{11, "m2v-submit"}, {12, "rvg-lane-0x1000"}, {13, "gpu-client-5"}, {14, "main"}};
+  GpuPerf perf(seam_say, test_seams());
+  auto scan = [&] {
+    fake.rts.clear();
+    fake.now += std::chrono::seconds(1);
+    perf.apply_placement();
+    return fake.rts;
+  };
+  fake.rt_allowed = true;
+  check(scan().empty(), "nothing is real-time unless the host asks for it");
+  perf.allow_rt(true);
+  fake.rt_allowed = false;
+  check(scan().empty(), "nor where the phone does not let it");
+  fake.rt_allowed = true;
+  check(scan() == Asked({{11, true}, {13, true}}), "the relay threads are, and no encoder");
+  check(scan().empty(), "each is asked once");
+  fake.threads[2].comm = "rvg-lane-0x2000";
+  check(scan() == Asked({{13, false}}), "a thread that becomes an encoder is ordinary again");
+  fake.rts.clear();
+  perf.rt_overran();
+  check(fake.rts == Asked({{11, false}}), "one that does not sleep makes all ordinary");
+  check(scan().empty(), "for a while");
+  scan();
+  check(scan().empty() && logged("for 50 ms on end") == 1, "after which they are asked once again");
+  fake.threads.push_back({15, "gpu-service"});
+  fake.rt_error = EPERM;
+  check(scan() == Asked({{15, true}}), "a new one is asked for");
+  fake.threads.push_back({16, "gpu-service"});
+  check(scan().empty() && logged("refused") == 1, "a refusal ends the asking");
 }
 
 void test_no_plan() {
@@ -1734,6 +1781,7 @@ int main() {
   test_slow_frame_workers();
   test_service_thread_placement_after_rename();
   test_refusal_log();
+  test_relay_threads();
   test_refusal_budgets();
   test_scan_without_init();
   test_no_plan_no_scan();

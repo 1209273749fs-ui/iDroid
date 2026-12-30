@@ -4,6 +4,7 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 
 	"github.com/blacktop/go-plist"
@@ -51,5 +52,48 @@ func TestScaleDuoPageBlur(t *testing.T) {
 	write(map[string]any{"other": 2})
 	if err := scaleDuoPageBlur(root); err == nil {
 		t.Fatal("a recipe without a blur must be reported")
+	}
+}
+
+func TestScaleDuoBlurs(t *testing.T) {
+	root := t.TempDir()
+	dir := filepath.Join(root, "System/Library/PrivateFrameworks/CoreMaterial.framework")
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for name, filtering := range map[string]map[string]any{
+		"wide":  {"blurRadius": 30},
+		"real":  {"blurRadius": 7.5},
+		"small": {"blurRadius": 3},
+		"named": {"blurRadius": 30, "backdropScale": 0.5},
+		"clear": {"saturation": 1.8},
+	} {
+		if err := writePlist(filepath.Join(dir, name+".materialrecipe"), map[string]any{"version": 1,
+			"baseMaterial": map[string]any{"materialFiltering": filtering, "tinting": 1}}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	broken := filepath.Join(dir, "broken.materialrecipe")
+	if err := os.WriteFile(broken, []byte("<plist"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	changed, err := scaleDuoBlurs(root)
+	if err == nil || !slices.Equal(changed, []string{"real.materialrecipe", "wide.materialrecipe"}) {
+		t.Fatalf("%v %v", changed, err)
+	}
+	doc := map[string]any{}
+	raw, _ := os.ReadFile(filepath.Join(dir, "wide.materialrecipe"))
+	if _, err := plist.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	base := doc["baseMaterial"].(map[string]any)
+	if f := base["materialFiltering"].(map[string]any); f["backdropScale"] != 0.25 || base["tinting"] == nil || doc["version"] == nil {
+		t.Fatalf("%v", doc)
+	}
+	if err := os.Remove(broken); err != nil {
+		t.Fatal(err)
+	}
+	if changed, err := scaleDuoBlurs(root); len(changed) != 0 || err != nil {
+		t.Fatalf("a second time: %v %v", changed, err)
 	}
 }

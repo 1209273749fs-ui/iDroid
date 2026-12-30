@@ -833,6 +833,38 @@ bool test_constrained_cap_and_blocking() {
       }
       for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
     }
+    // As an app opens or closes: one, and more as each of the two windows ends.
+    {
+      std::atomic<uint32_t> first{0};
+      motion::first_until = &first;
+      g_cap_in_flight.store(0);
+      g_cap_done.store(0);
+      g_cap_gate.store(0);
+      motion::on_lift();
+      motion::on_switch();
+      uint64_t req[4] = {0x020, 0, 6, 0x00000400ull};
+      if (threads::workq_kernreturn(ctx, req).err != 0) return false;
+      for (int i = 0; i < 300 && g_cap_in_flight.load(std::memory_order_acquire) < 1; ++i) usleep(1000);
+      usleep(20000);
+      const bool early = motion::switching_ms() != 0;
+      const int one = g_cap_in_flight.load(std::memory_order_acquire);
+      int some = one;
+      while (motion::now_moving() && motion::next_change_ms() > 20) {
+        some = std::max(some, g_cap_in_flight.load(std::memory_order_acquire));
+        usleep(1000);
+      }
+      for (int i = 0; i < 3000 && g_cap_in_flight.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      const int all = g_cap_in_flight.load(std::memory_order_acquire);
+      g_cap_gate.store(1, std::memory_order_release);
+      for (int i = 0; i < 4000 && g_cap_done.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      motion::first_until = nullptr;
+      if ((early && one != motion::kSwitchWorkers) || some != motion::kAppWorkers || all != 6 || g_cap_done.load() != 6) {
+        fprintf(stderr, "switch cap: %d as it moves, then %d, then %d; %d done\n", one, some, all, g_cap_done.load());
+        return false;
+      }
+      for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
+      fputs("workqueue: one worker as an app opens, three after, and all once nothing moves\n", stderr);
+    }
     fputs("workqueue: work held in motion comes as the window ends, with every worker still busy\n", stderr);  // a fork's stdout is not flushed
     g_cap_spins.store(500000000ull);
     motion::until = nullptr;

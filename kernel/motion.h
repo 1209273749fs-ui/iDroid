@@ -15,9 +15,12 @@
 namespace idroid::motion {
 
 inline std::atomic<uint32_t>* until;  // in the shared arena; null: no window ever
+inline std::atomic<uint32_t>* first_until;  // the same, of an app's opening or closing (on_switch)
 constexpr uint32_t kSettleMs = 1200;  // an app opens or closes, and a first slide may begin
 constexpr uint32_t kRefreshMs = 300;  // moves renew the window this often, not each one
 constexpr int kAppWorkers = 3;        // an app's constrained workers at once meanwhile
+constexpr uint32_t kSwitchMs = 350;   // most of the way an app's picture moves as it opens or closes
+constexpr int kSwitchWorkers = 1;     // and the workers meanwhile
 
 inline uint32_t now_ms() {
   timespec t{};
@@ -40,6 +43,26 @@ inline void on_touch() {
 }
 inline void on_lift() {
   if (until) until->store(end_after(now_ms()), std::memory_order_relaxed);
+}
+// A lift that opens or closes an app, as far as the touch tells: a tap, or a finger that came in
+// over an edge. Not a flick: a list that slides on needs its pictures decoded at once.
+inline void on_switch() {
+  if (!first_until) return;
+  const uint32_t end = now_ms() + kSwitchMs;
+  first_until->store(end ? end : 1, std::memory_order_relaxed);
+}
+constexpr uint32_t kTapMs = 300;
+constexpr float kTapTravel = 0.02f;  // of the screen's width or height
+constexpr bool switches(bool from_edge, uint32_t held_ms, float dx, float dy) {
+  return from_edge || (held_ms < kTapMs && dx < kTapTravel && dx > -kTapTravel && dy < kTapTravel && dy > -kTapTravel);
+}
+inline uint32_t switching_ms() {
+  return first_until ? remaining(first_until->load(std::memory_order_relaxed), now_ms()) : 0;
+}
+// Milliseconds until more workers may run than now, 0 where all may.
+inline uint32_t next_change_ms() {
+  if (const uint32_t first = switching_ms()) return first;
+  return until ? remaining(until->load(std::memory_order_relaxed), now_ms()) : 0;
 }
 inline bool now_moving() {
   return until && remaining(until->load(std::memory_order_relaxed), now_ms());

@@ -1,5 +1,10 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.7 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.8 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.8 changes:
+# - Lets iDroid's processes ask for the lowest real-time priority (RLIMIT_RTPRIO 1), which its GPU
+#   host does for the threads that hand a frame on (v108). Changes no thread itself. Not with a file
+#   /data/adb/idroid-no-rt.
+# - Looks after kswapd0's CPUs every 2 s: it was back on all ten at the end of a test.
 # v1.7 changes:
 # - The kernel's memory reclaim (kswapd0, kcompactd0, zram_copy_worker) stays off the two prime
 #   CPUs, which iDroid v102 keeps for the threads that draw: it took them for 2.8 s of 20 s.
@@ -190,6 +195,34 @@ place_reclaim() {
     taskset -p "$1" "$p" >/dev/null 2>&1
   done
 }
+
+# HyperOS gives kswapd0 all CPUs back now and then.
+hold_reclaim() {
+  [ -n "$KSWAPD" ] || KSWAPD=$(pgrep -x kswapd0 2>/dev/null | head -n 1)
+  while read -r key value; do
+    [ "$key" = "Cpus_allowed_list:" ] || continue
+    [ "$value" = "0-7" ] || place_reclaim ff
+    break
+  done 2>/dev/null < "/proc/${KSWAPD:-0}/status"
+}
+KSWAPD=""
+
+# To the app, whose children inherit it, and to a GPU host that runs already.
+allow_realtime() {
+  [ -e /data/adb/idroid-no-rt ] && return
+  for p in "$IDROID_PID" $(pidof libgpuhost.so 2>/dev/null); do
+    [ -r "/proc/$p/limits" ] || continue
+    grep -q '^Max realtime priority *[1-9]' "/proc/$p/limits" && continue
+    toybox ulimit -P "$p" -r 1 >/dev/null 2>&1
+    if grep -q '^Max realtime priority *[1-9]' "/proc/$p/limits"; then
+      log "已允许进程 $p 使用最低一档实时优先级"
+    elif [ -z "$RT_FAILED" ]; then
+      RT_FAILED=1
+      log "这个系统不让设置实时优先级，画面线程保持普通优先级"
+    fi
+  done
+}
+RT_FAILED=""
 
 HOST_PID=""
 watch_gpu_host() {
@@ -444,6 +477,7 @@ STOPPED=0  # whether this stay in iOS has stopped Android's apps
 enter_boost() {
   STOPPED=0
   save_originals
+  allow_realtime
   apply_xring_tuning
   reclaim_ram_once_for_pid
   protect_idroid_children
@@ -478,7 +512,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
-log "idroid-boostd v1.7 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.8 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -487,6 +521,7 @@ while true; do
       enter_boost
     else
       TICKS=$((TICKS + 1))
+      hold_reclaim
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
         STOPPED=1
         stop_android_apps
@@ -499,6 +534,7 @@ while true; do
       if [ "$((TICKS % 8))" -eq 0 ]; then
         apply_xring_tuning
         protect_idroid_children
+        allow_realtime
         watch_gpu_host
         avail=$(kb_to_gb "$(mem_avail_kb)")
         echo "已激活 (可用内存 ${avail} GB, swappiness=10, 后台锁小核 0-3)" > "$STATEFILE"

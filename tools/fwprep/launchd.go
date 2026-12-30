@@ -1350,6 +1350,13 @@ func jobCmd(args []string) (result error) {
 		} else {
 			fmt.Println("fwprep: the App Library's blur is taken at a quarter of the screen's size")
 		}
+		changed, err := scaleDuoBlurs(*root)
+		if len(changed) > 0 {
+			fmt.Printf("fwprep: these blurs are taken at a quarter of the screen's size: %s\n", strings.Join(changed, ", "))
+		}
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "fwprep: some blurs stay at full size: %v\n", err)
+		}
 	}
 	// CarPlay and WatchConnectivity share the package restoration path so
 	// the job cache and disabled.plist agree without editing the saved .orig.
