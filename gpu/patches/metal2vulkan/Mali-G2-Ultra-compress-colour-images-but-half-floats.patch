@@ -1,0 +1,156 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 18:09:42 +0000
+Subject: [PATCH] Mali-G2-Ultra: compress colour images but half floats
+
+The row for one r56p0 build (black strips behind macOS's windows) kept every
+colour image uncompressed. Passes that draw over a whole BGRA8Unorm screen
+take 28 to 41% less with compression on that GPU, and iOS ran so for months
+without a strip. Half floats, which that GPU draws faster uncompressed, stay
+so. M2V_COMPRESS_COLORS=0 is the row as it was.
+
+The costs' line names a pass whose target a kernel may write, and one with
+draws that read the pixels under them.
+
+Upstream-Status: Inappropriate [weighed for iOS on one phone]
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/device.rs     | 25 ++++++++++++++-----
+ crates/metal2vulkan-runtime/src/pass_trace.rs | 12 +++++++--
+ crates/metal2vulkan-runtime/src/texture.rs    | 15 +++++++++--
+ 3 files changed, 42 insertions(+), 10 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 13c3ad34415e62c3aaf28a77ba954e6600cd6691..57d92c080ee27a2432cf3fffb0136a3f4f89a5ff 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -383,6 +383,9 @@ pub(crate) struct Core {
+     /// Large `RGBA16Float` render targets are kept uncompressed, where the GPU is one that was
+     /// measured to draw and sample them faster so ([`plain_halves`]).
+     pub(crate) plain_halves: bool,
++    /// Of the colour images the row `DriverBug::OptimalColorAfbc` keeps uncompressed, those of
++    /// half floats alone are ([`compresses_colors`]).
++    pub(crate) compresses_colors: bool,
+     /// `VK_EXT_device_fault`'s command, where device creation enabled it (where the device lists
+     /// it): a lost device's fault report, read once, at its first loss (`crate::fault`).
+     pub(crate) fault: Option<ash::ext::device_fault::Device>,
+@@ -867,11 +870,8 @@ impl Device {
+         answer(&mut queried.properties.limits);
+         let queue_family = queried.families[family as usize];
+         let panvk = queried.vulkan12.driver_id == vk::DriverId::MESA_PANVK;
+-        let queue_count = chosen_queue_count(
+-            cfg!(target_os = "android"),
+-            panvk,
+-            queue_family.queue_count,
+-        );
++        let queue_count =
++            chosen_queue_count(cfg!(target_os = "android"), panvk, queue_family.queue_count);
+         let priorities = [1.0_f32; 2];
+         let queue_info = vk::DeviceQueueCreateInfo::default()
+             .queue_family_index(family)
+@@ -1322,6 +1322,7 @@ impl Device {
+             },
+             avoid_optimal_color_afbc_via_ext,
+             plain_halves: wants_plain_halves && compression_control,
++            compresses_colors: wants_plain_halves && compression_control && compresses_colors(),
+             capabilities,
+             replay_identity: crate::replay::of_parts(
+                 vulkan11.device_uuid,
+@@ -2709,7 +2710,10 @@ impl Core {
+     /// (`Stands::simulate_images_past_blocks`, or `METAL2VULKAN_TEST_IMAGES_PAST_BLOCKS`).
+     pub(crate) fn images_past_blocks(&self) -> bool {
+         #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+-        return self.stands.simulate_images_past_blocks.load(Ordering::Relaxed)
++        return self
++            .stands
++            .simulate_images_past_blocks
++            .load(Ordering::Relaxed)
+             || std::env::var_os("METAL2VULKAN_TEST_IMAGES_PAST_BLOCKS").is_some();
+         #[cfg(not(all(test, any(m2v_gpu, m2v_cpu_icd))))]
+         false
+@@ -3256,6 +3260,15 @@ fn plain_halves(name: Option<&std::ffi::CStr>) -> bool {
+     name.is_some_and(|name| name.to_bytes().starts_with(b"Mali-G2-Ultra"))
+ }
+ 
++/// Whether the GPU of [`plain_halves`] compresses its other colour images, though its driver's row
++/// (`DriverBug::OptimalColorAfbc`) asks for none: unless `M2V_COMPRESS_COLORS=0`. The row is for
++/// black strips behind macOS's windows (`docs/MALI-R56P0-COMPRESSION.md`); iOS showed none in the
++/// months before it. Measured by iDroid's gpu/perf/gpu-cost on the XRing O3's: eight passes that
++/// each draw over a `BGRA8Unorm` screen took 1.4 to 1.6 ms, and 2.0 to 2.4 without compression.
++fn compresses_colors() -> bool {
++    std::env::var_os("M2V_COMPRESS_COLORS").is_none_or(|v| v != "0")
++}
++
+ #[test]
+ fn only_the_measured_gpu_keeps_halves_plain() {
+     assert!(plain_halves(Some(c"Mali-G2-Ultra-NX MC16")));
+diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
+index d78e12515396528cd937a7a69ff2f65ea7a0303a..bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb 100644
+--- a/crates/metal2vulkan-runtime/src/pass_trace.rs
++++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
+@@ -250,8 +250,16 @@ impl Trace {
+                     .and_then(Option::as_ref)
+                     .zip(desc.and_then(|desc| desc.color_attachments.first()))
+                 {
+-                    let format = t.texture.descriptor().pixel_format;
+-                    let _ = write!(label, " {format:?} {:?}", a.load_action);
++                    let of = t.texture.descriptor();
++                    let _ = write!(label, " {:?} {:?}", of.pixel_format, a.load_action);
++                    // Memory a kernel may write is of no compression on some GPUs, and a draw that
++                    // reads the pixels under it waits for theirs.
++                    if of.usage.contains(crate::TextureUsage::SHADER_WRITE) {
++                        label.push_str(" writable");
++                    }
++                    if desc.is_some_and(|desc| desc.prefer_own_inputs) {
++                        label.push_str(" fetched");
++                    }
+                 }
+                 return label;
+             }
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index ff2a189d045483ba6194a062ef1419c91622563b..a5da8f2c97a2b9c18a433e78a4c4712f71abf130 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -8424,6 +8424,14 @@ fn heap_place(
+     }
+ }
+ 
++/// Whether the format is one of half floats, of any number of channels.
++fn half_float(format: vk::Format) -> bool {
++    matches!(
++        format,
++        vk::Format::R16_SFLOAT | vk::Format::R16G16_SFLOAT | vk::Format::R16G16B16A16_SFLOAT
++    )
++}
++
+ /// Whether the image is a large half-float render target, as the canvas of a blur is: one that
+ /// `Core::plain_halves` keeps uncompressed. Smaller ones were not measured to gain.
+ fn plain_half(info: &vk::ImageCreateInfo<'_>) -> bool {
+@@ -8458,6 +8466,8 @@ fn only_a_large_half_float_target_is_kept_plain() {
+     assert!(!plain_half(&info(half, 2048, 2880, sampled)));
+     let byte = vk::Format::B8G8R8A8_UNORM;
+     assert!(!plain_half(&info(byte, 2048, 2880, target)));
++    assert!(half_float(half) && !half_float(byte));
++    assert!(!half_float(vk::Format::A2B10G10R10_UNORM_PACK32));
+ }
+ 
+ /// What [`make`] has made so far.
+@@ -8508,6 +8518,7 @@ impl Parts {
+         {
+             info = info.push_next(&mut compression);
+         } else if core.has_bug(crate::floor::DriverBug::OptimalColorAfbc)
++            && !(core.compresses_colors && !half_float(info.format))
+             && matches!(bind, Bind::Pooled | Bind::Heap { .. })
+             && info.tiling == vk::ImageTiling::OPTIMAL
+             && info.image_type == vk::ImageType::TYPE_2D
+@@ -8610,8 +8621,8 @@ impl Parts {
+         // A place in a texture block where the image takes the blocks' memory type and the device
+         // does not require an allocation of its own for it (preferring one is no reason): one of
+         // its own length where it is longer than a block.
+-        let blocks_serve = bits & (1 << core.memory_type(MemoryClass::Private)) != 0
+-            && !core.images_past_blocks();
++        let blocks_serve =
++            bits & (1 << core.memory_type(MemoryClass::Private)) != 0 && !core.images_past_blocks();
+         let placed = !own && blocks_serve;
+         let fits = Fits {
+             len: requirements.size,

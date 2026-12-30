@@ -123,3 +123,4 @@ Runtime-let-the-reaper-rest-between-frees.patch
 Runtime-go-on-in-a-narrowed-rendering-and-say-what-m.patch
 Runtime-go-on-in-a-rendering-with-scratch-attachment.patch
 Runtime-put-the-display-s-work-ahead-of-the-other-pr.patch
+Mali-G2-Ultra-compress-colour-images-but-half-floats.patch
