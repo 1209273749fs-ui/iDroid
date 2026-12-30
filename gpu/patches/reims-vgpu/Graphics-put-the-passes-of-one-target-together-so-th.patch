@@ -27,9 +27,9 @@ Signed-off-by: Claude <noreply@anthropic.com>
  .../src/rt_platform/render_pipeline.rs        |   4 +
  .../src/rt_platform/texture.rs                |  10 +
  .../reims-vgpu/src/graphics/decode/cmdbuf.rs  | 161 ++-
- crates/reims-vgpu/src/graphics/decode/fuse.rs | 921 ++++++++++++++++++
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 976 ++++++++++++++++++
  crates/reims-vgpu/src/graphics/decode/mod.rs  |   5 +
- 11 files changed, 1166 insertions(+), 3 deletions(-)
+ 11 files changed, 1221 insertions(+), 3 deletions(-)
  create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
@@ -494,10 +494,10 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..ce86df1674d17bf0442690c5b657a1d3
      /// each call it made of the platform from the message on, with the call's arguments.
 diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a01492dc40
+index 0000000000000000000000000000000000000000..f6669e8a2664577ea39108bcecb93be5a75e9fbd
 --- /dev/null
 +++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
-@@ -0,0 +1,921 @@
+@@ -0,0 +1,976 @@
 +//! A command buffer's encoders put in an order in which the render passes of one target follow each
 +//! other, where nothing can tell.
 +//!
@@ -605,6 +605,24 @@ index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a0
 +    end: 1,
 +};
 +
++/// The space of host memory a surface's texture lies in, in place over the surface's pages. Its
++/// ranges meet [`Footprint::HOST`]'s and each other's, but not memory that is not known: a buffer
++/// whose memory is not known is one not made, a copy of its own, or a heap's, and none of those is
++/// a surface's pages.
++const PLACED: [u64; 2] = [4, 0];
++
++/// What a surface's texture or buffer is: its `block`, which every shape of the surface shares, and
++/// the `memory` it lies in, which a buffer or another block over the same pages may share.
++fn of_surface(block: u64, memory: Memory) -> impl Iterator<Item = Memory> {
++    let lies = memory.filter(|lies| *lies != ANY_TEXTURE).map(|mut lies| {
++        if lies.space == Footprint::HOST {
++            lies.space = PLACED;
++        }
++        lies
++    });
++    std::iter::once(surface(block)).chain(lies.map(Some))
++}
++
 +impl<P: Platform> GraphicsDecoder<P> {
 +    /// The memory the object `id` names is, added to `to`; `None` where it is none of a buffer's or
 +    /// a texture's, or the object is not there.
@@ -622,7 +640,10 @@ index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a0
 +            ObjHandle::Texture(texture) => Some(texture.footprint().unwrap_or(ANY_TEXTURE)),
 +            _ => return None,
 +        };
-+        to.push(block.map_or(memory, surface));
++        match block {
++            Some(block) => to.extend(of_surface(block, memory)),
++            None => to.push(memory),
++        }
 +        Some(())
 +    }
 +
@@ -841,8 +862,11 @@ index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a0
 +}
 +
 +fn meets(a: &Memory, b: &Memory) -> bool {
++    let host = |of: &Footprint| of.space == Footprint::HOST || of.space == PLACED;
 +    match (a, b) {
-+        (Some(a), Some(b)) if a.space == b.space => a.start < b.end && b.start < a.end,
++        (Some(a), Some(b)) if a.space == b.space || (host(a) && host(b)) => {
++            a.start < b.end && b.start < a.end
++        }
 +        (Some(one), Some(other)) | (Some(other), Some(one)) if *one == ANY_TEXTURE => {
 +            other.space == Footprint::HOST || other.space[0] == SURFACES
 +        }
@@ -1355,6 +1379,37 @@ index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a0
 +        assert!(!meets(&any, &image(1)) && !meets(&image(1), &any));
 +        assert!(!meets(&surface(7), &surface(8)) && meets(&surface(7), &surface(7)));
 +        assert!(meets(&host(0, 9), &host(8, 9)) && !meets(&host(0, 8), &host(8, 9)));
++    }
++
++    /// A surface's texture in place is told by its block and by the pages it lies in.
++    #[test]
++    fn a_surface_in_place_meets_what_shares_its_pages() {
++        let host = |start, end| {
++            let space = Footprint::HOST;
++            Some(Footprint { space, start, end })
++        };
++        let uses = |reads: Vec<Memory>, writes: Vec<Memory>| Uses { reads, writes };
++        let placed = |block, start, end| of_surface(block, host(start, end)).collect::<Vec<_>>();
++        let draws = uses(vec![], placed(7, 100, 200));
++        let both = |other: &Uses| {
++            assert_eq!(draws.apart(other), other.apart(&draws));
++            draws.apart(other)
++        };
++        // Read after write, write after read and write after write, by a buffer over its pages.
++        assert!(!both(&uses(vec![host(150, 160)], vec![image(1)])));
++        assert!(!both(&uses(vec![], vec![host(199, 300)])));
++        let samples = uses(placed(7, 100, 200), vec![image(1)]);
++        assert!(!samples.apart(&uses(vec![], vec![host(0, 101)])));
++        // Another block over some of the same pages, and another shape elsewhere in the block.
++        assert!(!both(&uses(placed(8, 150, 250), vec![image(1)])));
++        assert!(!both(&uses(placed(7, 300, 400), vec![image(1)])));
++        // Neither a buffer beside its pages, another surface, nor one with no memory of its own.
++        assert!(both(&uses(vec![host(200, 300)], vec![image(1)])));
++        assert!(both(&uses(placed(8, 200, 300), vec![image(1)])));
++        assert!(both(&uses(vec![None], vec![image(1)])));
++        // An image of its own is told by the block alone, as is a texture that is not known.
++        assert_eq!(of_surface(7, Some(ANY_TEXTURE)).count(), 1);
++        assert_eq!(of_surface(7, None).count(), 1);
 +    }
 +
 +    #[test]
