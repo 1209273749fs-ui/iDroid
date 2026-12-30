@@ -89,6 +89,7 @@ struct ThreadHost {
   uint32_t qos_policy_state;
   int32_t nice_delta;
   int32_t nice_lock;
+  int32_t cpu_class;  // the CPUs it has: 0 not set yet, 1 all but the fastest cluster, 2 all (threads.cpp)
   // What the shared cache's reads of TPIDR_EL0 get: the thread's CPU and cluster
   // (cpu_topo.h cpu_register, loader.cpp patch_shared_cache_fast_svc).
   uint64_t cpu_register;

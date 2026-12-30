@@ -241,6 +241,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
     else if (!strcmp(argv[i], "--home-prime")) home_placement = home_cores::sliding = true;
+    else if (!strcmp(argv[i], "--no-ui-prime")) proc::g_keep_prime = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
     else if (!strcmp(argv[i], "--no-frame-pace")) iokit::g_frame_pace = false;

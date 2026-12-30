@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.6 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.7 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.7 changes:
+# - The kernel's memory reclaim (kswapd0, kcompactd0, zram_copy_worker) stays off the two prime
+#   CPUs, which iDroid v102 keeps for the threads that draw: it took them for 2.8 s of 20 s.
+# - Notes when iDroid's GPU host ends, with what Android says it killed around then.
 # v1.6 changes:
 # - watermark_scale_factor 60 while iOS is in front: Android frees memory a little earlier, so that
 #   an allocation of iOS seldom has to do it itself (one held a drawing thread for 0.2 s).
@@ -94,6 +98,7 @@ save_originals() {
 
 restore_originals() {
   [ "$SAVED" -eq 0 ] && return
+  place_reclaim 3ff
   [ -n "$ORIG_SWAPPINESS" ] && write_val "$ORIG_SWAPPINESS" /proc/sys/vm/swappiness
   [ -n "$ORIG_PAGE_CLUSTER" ] && write_val "$ORIG_PAGE_CLUSTER" /proc/sys/vm/page-cluster
   [ -n "$ORIG_VFS_PRESSURE" ] && write_val "$ORIG_VFS_PRESSURE" /proc/sys/vm/vfs_cache_pressure
@@ -178,7 +183,29 @@ protect_idroid_children() {
   done
 }
 
+# $1: a mask of CPUs for the kernel's reclaim threads. They keep eight of the ten: enough not to make
+# an allocation wait for them.
+place_reclaim() {
+  for p in $(pgrep -x 'kswapd0|kcompactd0|zram_copy_worker' 2>/dev/null); do
+    taskset -p "$1" "$p" >/dev/null 2>&1
+  done
+}
+
+HOST_PID=""
+watch_gpu_host() {
+  now=$(pidof libgpuhost.so 2>/dev/null)
+  now=${now%% *}
+  if [ -n "$HOST_PID" ] && [ "$now" != "$HOST_PID" ] && [ ! -d "/proc/$HOST_PID" ]; then
+    log "显卡进程 $HOST_PID 结束了（它的 oom_score_adj 是 ${HOST_ADJ:-未知}，新的: ${now:-没有}）"
+    logcat -b events -d -t 400 2>/dev/null | grep -E 'am_kill|am_proc_died|lmk' | grep -F "$PKG" | tail -n 5 |
+      while IFS= read -r line; do log "  $line"; done
+  fi
+  HOST_PID="$now"
+  [ -n "$now" ] && HOST_ADJ=$(read_val "/proc/$now/oom_score_adj")
+}
+
 apply_xring_tuning() {
+  place_reclaim ff
   write_val "10" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
   write_val "60" /proc/sys/vm/vfs_cache_pressure
@@ -451,7 +478,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
-log "idroid-boostd v1.6 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.7 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -472,6 +499,7 @@ while true; do
       if [ "$((TICKS % 8))" -eq 0 ]; then
         apply_xring_tuning
         protect_idroid_children
+        watch_gpu_host
         avail=$(kb_to_gb "$(mem_avail_kb)")
         echo "已激活 (可用内存 ${avail} GB, swappiness=10, 后台锁小核 0-3)" > "$STATEFILE"
       fi

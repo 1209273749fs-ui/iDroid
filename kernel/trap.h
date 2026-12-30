@@ -25,6 +25,10 @@ struct ResponsibleProcess;
 
 namespace idroid::trap {
 
+// Holds this process, `name` in the log, to a share of the CPU (daemon_budget.h), or not (null).
+// As it execs.
+void hold_back(const char* name);
+
 struct Ctx {
   ucontext_t* uc;
   ThreadHost* th;

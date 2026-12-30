@@ -52,6 +52,7 @@
 #include "diskimage.h"
 #include "cred.h"
 #include "cpu_topo.h"
+#include "daemon_budget.h"
 #include "darwin.h"
 #include "ipc.h"
 #include "kevent.h"
@@ -660,7 +661,7 @@ bool account_daemon(const char* gpath) {
   if (std::string_view(gpath).ends_with("/AppStore.app/AppStore")) return true;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
+  for (const char* daemon : {"bird", "akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
                              "amsaccountsd", "appstored", "itunesstored", "jetpackassetd",
                              "itunescloudd", "amsengagementd"})
     if (!strcmp(name, daemon)) return true;
@@ -1886,6 +1887,7 @@ static void clear_assumed_identity();
   const qos_nice::Role role = role_of(resolved);
   threads::qos_nice_set_role(role);
   place_role(role);
+  trap::hold_back(daemon_budget::applies(resolved) ? strrchr(resolved, '/') + 1 : nullptr);
   threads::qos_nice_reset_self(qos_nice::main_class(spawned_as_app() || is_ui_shell(resolved)));
 
   uint64_t lo, hi;
@@ -2012,7 +2014,19 @@ static void place_role(qos_nice::Role role) {
   const cpu_topo::Info& topo = cpu_topo::info();
   const bool daemon = role == qos_nice::Role::kDaemon && threads::g_qos_nice;
   shm::g_spin_cap_us = daemon ? 0 : spin_cap;
+  threads::keep_prime(nullptr, nullptr);
   if (g_p_core_programs || g_e_core_programs) return;  // the command line places them
+  // The fastest cluster is for what draws (threads::keep_prime), where enough CPUs are left without
+  // it. Launchd's children inherit nothing of it: each program is placed as it execs.
+  cpu_set_t rest;
+  CPU_XOR(&rest, &topo.all_mask, &topo.prime_mask);
+  const bool keep = g_keep_prime && !daemon && threads::g_qos_nice && topo.heterogeneous &&
+                    CPU_COUNT(&topo.prime_mask) < topo.p_cpus && CPU_COUNT(&rest) >= 6;
+  threads::keep_prime(keep ? &topo.all_mask : nullptr, keep ? &rest : nullptr);
+  // An app's own work takes six CPUs at once, what the phone it runs as has, and not all ten:
+  // Photos opened with a decoder on each, and the Home Screen's workers waited behind them.
+  static const int constrained = threads::g_max_active_constrained_override;
+  threads::g_max_active_constrained_override = !constrained && keep && spawned_as_app() ? 6 : constrained;
   const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask : topo.all_mask;
   const int saved = errno;
   if (sched_setaffinity(0, sizeof cpus, &cpus) != 0)

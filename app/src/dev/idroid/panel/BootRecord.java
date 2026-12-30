@@ -29,8 +29,21 @@ final class BootRecord {
     }
 
     static void write(File home, long version, String host) throws IOException {
-        Files.write(new File(home, NAME).toPath(),
-                (version + "\n" + host + "\n").getBytes(StandardCharsets.UTF_8));
+        // Whole or not at all: a half of it would end a system that runs well.
+        java.nio.file.Path made = new File(home, NAME + ".new").toPath();
+        Files.write(made, (version + "\n" + host + "\n").getBytes(StandardCharsets.UTF_8));
+        Files.move(made, new File(home, NAME).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                java.nio.file.StandardCopyOption.ATOMIC_MOVE);
+    }
+
+    /** The GPU host's socket that is recorded, or "" for none or no record. */
+    static String recordedHost(File home) {
+        try {
+            List<String> lines = Files.readAllLines(new File(home, NAME).toPath(), StandardCharsets.UTF_8);
+            return lines.size() > 1 ? lines.get(1) : "";
+        } catch (IOException e) {
+            return "";
+        }
     }
 
     /**
@@ -41,10 +54,14 @@ final class BootRecord {
         List<String> lines;
         try {
             lines = Files.readAllLines(new File(home, NAME).toPath(), StandardCharsets.UTF_8);
-        } catch (IOException e) {
+        } catch (java.nio.file.NoSuchFileException e) {
             return sameVersion ? "it left no record" : null;
+        } catch (IOException e) {
+            return null;  // that it could not be read says nothing of the system
         }
-        if (sameVersion && (lines.isEmpty() || !lines.get(0).equals(Long.toString(version))))
+        if (lines.isEmpty() || !lines.get(0).matches("[0-9]+"))
+            return sameVersion ? "its record is damaged" : null;
+        if (sameVersion && !lines.get(0).equals(Long.toString(version)))
             return "another version of the app booted it";
         String host = lines.size() > 1 ? lines.get(1) : "";
         return !host.isEmpty() && gone.test(host) ? "its GPU's host is gone" : null;

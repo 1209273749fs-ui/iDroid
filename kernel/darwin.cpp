@@ -8,11 +8,13 @@
 #include <sys/stat.h>
 #include <sys/sysmacros.h>
 #include <sys/xattr.h>
+#include <atomic>
 #include <cerrno>
 #include <cstdio>
 #include <cstring>
 #include <unistd.h>
 
+#include "log.h"
 #include "path.h"
 
 namespace idroid::darwin {
@@ -459,7 +461,19 @@ void keep_guest_crtime(const char* host_path, int fd, bool follow) {
   struct ::stat st;
   int r = fd >= 0 ? fstat(fd, &st) : (follow ? stat(host_path, &st) : lstat(host_path, &st));
   if (r != 0 || (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))) return;
-  set_guest_crtime(host_path, fd, st.st_ctim.tv_sec, st.st_ctim.tv_nsec, follow);
+  // Another thread may have recorded one since the look above: the first stays.
+  char name[4096];
+  if (const char* p = crtime_policy_path(host_path, fd, name, sizeof name); p && crtime_never_kept(p)) return;
+  if (host_path ? is_macos_sealed_host_path(host_path) : is_macos_sealed_fd(fd)) return;
+  const int64_t v[2] = {st.st_ctim.tv_sec, st.st_ctim.tv_nsec};
+  char proc[32];
+  if (fd >= 0) path::format_proc_self_fd(proc, sizeof proc, fd);
+  const int e = fd >= 0 || follow ? setxattr(fd >= 0 ? proc : host_path, kCrtimeAttr, v, sizeof v, XATTR_CREATE)
+                                  : lsetxattr(host_path, kCrtimeAttr, v, sizeof v, XATTR_CREATE);
+  static std::atomic<int> said{0};
+  if (e && errno != EEXIST && errno != ENOTSUP && errno != EACCES && errno != EPERM &&
+      said.fetch_add(1, std::memory_order_relaxed) < 3)
+    logf("ikernel: a file's creation time is not kept (errno %d)", errno);
 }
 
 bool g_macos_ssv = false;

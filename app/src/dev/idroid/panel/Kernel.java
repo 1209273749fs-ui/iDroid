@@ -1293,10 +1293,26 @@ final class Kernel {
         final long[] identity = system.launchd;
         Thread t = new Thread(() -> {
             BootWait.PanelLoss loss = new BootWait.PanelLoss();
+            // Its GPU's host can die alone, and iOS then goes on with nothing drawn. Gone at three
+            // looks in a row, five seconds apart, iOS is ended, which the look below then finds.
+            final String host = BootRecord.recordedHost(home(app));
+            int looks = 0, gone = 0;
             while (true) {
                 android.os.SystemClock.sleep(1000);
                 synchronized (bootLock) {
                     if (boot != generation || process != null) return;
+                }
+                if (identity != null && !host.isEmpty() && ++looks % 5 == 0) {
+                    gone = DisplayLink.nobodyListens(host) ? gone + 1 : 0;
+                    if (gone == 3) {
+                        synchronized (bootLock) {
+                            if (boot != generation || process != null) return;
+                            if (initialIkernelAlive((int) identity[0], identity[1])) {
+                                Log.w(TAG, "the GPU's host of the running system is gone: ending the system");
+                                android.os.Process.killProcess((int) identity[0]);
+                            }
+                        }
+                    }
                 }
                 if (identity != null) {
                     if (initialIkernelAlive((int) identity[0], identity[1])) continue;

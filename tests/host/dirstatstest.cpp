@@ -233,6 +233,27 @@ int main() {
   check(query_vol_caps("/private/var", &fmt_caps) && (fmt_caps & 0x04000000u) != 0,
         "ATTR_VOL_CAPABILITIES advertises VOL_CAP_FMT_CLONE_MAPPING");
 
+  // Both volumes of files that change need these two for FileProvider to accept them.
+  check((fmt_caps & 0x180000u) == 0x180000u, "an iOS volume says it has document IDs and write generations");
+  {
+    const char* name = "/private/var/app/written";
+    const std::string file = std::string(root) + name;
+    uint32_t al[6] = {5, 0x80000 /*ATTR_CMN_GEN_COUNT*/, 0, 0, 0, 0};
+    auto count = [&](int64_t ns) {
+      const struct timespec t[2] = {{1700000000, ns}, {1700000000, ns}};
+      if (utimensat(AT_FDCWD, file.c_str(), t, 0)) fatal("utimensat: %s", strerror(errno));
+      memset(guest_buf, 0, 64);
+      if (getattrlist_path(name, reinterpret_cast<uint64_t>(al), reinterpret_cast<uint64_t>(guest_buf), 64, 0).err) return 0u;
+      uint32_t n;
+      memcpy(&n, guest_buf + 4, 4);
+      return n;
+    };
+    check(write_file(file, 11), "create a file to write");
+    const uint32_t a = count(1000000), b = count(1000000), c = count(2000000);
+    check(a && a == b && c && c != a, "the write generation follows the time of modification");
+    unlink(file.c_str());
+  }
+
   // 2. APFSIOC_DIR_STATS_OP traverses beyond depth 64, deduplicates hard links,
   //    and does not follow symlinks to outside trees.
   check(write_file(outside + "/big.bin", 2 * 1024 * 1024), "create outside file");

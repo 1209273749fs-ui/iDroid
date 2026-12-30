@@ -26,6 +26,14 @@ public final class BootRecordTest {
         check(BootRecord.unusable(home, 6, false, h -> false) == null, "older version kept");
         BootRecord.write(home, 5, "");
         check(BootRecord.unusable(home, 5, true, h -> true) == null, "CPU rendering has no host");
+        check(BootRecord.recordedHost(home).isEmpty(), "no host recorded");
+        BootRecord.write(home, 5, host);
+        check(BootRecord.recordedHost(home).equals(host), "host recorded");
+        Files.write(new File(home, BootRecord.NAME).toPath(), new byte[0]);
+        check("its record is damaged".equals(BootRecord.unusable(home, 5, true, h -> false)), "damaged");
+        Files.delete(new File(home, BootRecord.NAME).toPath());
+        Files.createDirectory(new File(home, BootRecord.NAME).toPath());
+        check(BootRecord.unusable(home, 5, true, h -> true) == null, "unreadable is no evidence");
         Files.delete(new File(home, BootRecord.NAME).toPath());
         Files.delete(home.toPath());
         System.out.println("BootRecordTest: ok");

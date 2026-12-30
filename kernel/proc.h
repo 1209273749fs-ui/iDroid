@@ -436,6 +436,7 @@ void note_account_errors(const char* text, size_t len);
 bool logs_account_errors();
 bool widget_line(const char* text, size_t len);
 inline bool g_home_log = false;  // --home-log
+inline bool g_keep_prime = true;  // --no-ui-prime clears it: see place_role in proc.cpp
 // Whether a line an asset daemon writes to stderr is about a download's course (a language of
 // Translate's that stays half way): one of a few words, and no @, which an account would have.
 bool asset_progress_line(const char* text, size_t len);

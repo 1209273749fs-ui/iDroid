@@ -43,6 +43,24 @@ bool g_nice_usable = false;
 thread_local int32_t t_nice = INT32_MIN;  // fallback cache when running without ThreadHost
 thread_local uint32_t t_qos_state = 0;
 
+bool g_keep_prime = false;  // set as the process execs, before other threads
+cpu_set_t g_all_cpus, g_rest_cpus;
+thread_local int32_t t_cpu_class = 0;  // fallback when running without ThreadHost
+
+// On XNU the thread that draws takes a CPU from any other at once. Linux makes it wait out a
+// slice: with Photos decoding on every CPU of an XRING O3, SpringBoard's main thread waited 1.9 s
+// and the compositor 2.3 s of 20 s for one. The two fastest CPUs are theirs instead. The main
+// thread keeps the mask it has: launch_boost.h and home_cores.h move it.
+void apply_cpus(int32_t tid, int32_t* cached, int delta) {
+  if (!g_keep_prime || tid == static_cast<int32_t>(getpid())) return;
+  const int32_t want = delta <= qos_nice::kNiceUserInteractive ? 2 : 1;
+  if (__atomic_load_n(cached, __ATOMIC_RELAXED) == want) return;
+  const int saved = errno;
+  sched_setaffinity(tid, sizeof(cpu_set_t), want == 2 ? &g_all_cpus : &g_rest_cpus);
+  errno = saved;
+  __atomic_store_n(cached, want, __ATOMIC_RELAXED);  // refused once, refused again: not asked twice
+}
+
 qos_nice::Role g_role = qos_nice::Role::kNone;  // set as the process execs, before other threads
 
 int nice_delta_of(uint32_t state, int32_t tid) {
@@ -73,11 +91,13 @@ void update_thread_nice(ThreadHost* th, int32_t tid, Fn&& mutate) {
   if (!th) {
     t_qos_state = mutate(t_qos_state);
     apply_nice_tid(tid, &t_nice, nice_delta_of(t_qos_state, tid));
+    apply_cpus(tid, &t_cpu_class, nice_delta_of(t_qos_state, tid));
     return;
   }
   while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
   th->qos_policy_state = mutate(th->qos_policy_state);
   apply_nice_tid(tid, &th->nice_delta, nice_delta_of(th->qos_policy_state, tid));
+  apply_cpus(tid, &th->cpu_class, nice_delta_of(th->qos_policy_state, tid));
   __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
 }
 
@@ -108,14 +128,24 @@ void qos_nice_init() {
          static_cast<long>(rl.rlim_cur), base);
 }
 
+void keep_prime(const cpu_set_t* all, const cpu_set_t* rest) {
+  g_keep_prime = all && rest;
+  if (!g_keep_prime) return;
+  g_all_cpus = *all;
+  g_rest_cpus = *rest;
+}
+
 void qos_nice_set_role(qos_nice::Role role) { g_role = role; }
 
 void qos_nice_reset_self(uint32_t initial_qos) {
   t_nice = INT32_MIN;
   t_qos_state = qos_nice::pack_state(initial_qos, false, false);
   ThreadHost* th = self_thread();
-  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; }
-  apply_nice_tid(self_tid(), th ? &th->nice_delta : &t_nice, nice_delta_of(t_qos_state, self_tid()));
+  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; th->cpu_class = 0; }
+  t_cpu_class = 0;
+  const int32_t tid = self_tid();
+  apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, nice_delta_of(t_qos_state, tid));
+  apply_cpus(tid, th ? &th->cpu_class : &t_cpu_class, nice_delta_of(t_qos_state, tid));
 }
 
 void qos_nice_set_self(qos_nice::SetSelfAction act) {

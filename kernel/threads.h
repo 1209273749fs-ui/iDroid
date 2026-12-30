@@ -4,6 +4,7 @@
 // (workq_kernreturn), each a host thread running guest code natively.
 #pragma once
 #include <fcntl.h>
+#include <sched.h>
 #include <cstdint>
 #include <initializer_list>
 #include <ucontext.h>
@@ -120,6 +121,9 @@ struct BlockingGuard {
 };
 
 // Test hooks for deterministic workqueue concurrency and error-path testing.
+// Keeps the fastest CPU cluster for the threads that draw: every other thread of this process gets
+// `rest`, and those get `all`. Null for neither. Before the program has other threads.
+void keep_prime(const cpu_set_t* all, const cpu_set_t* rest);
 extern int g_max_active_constrained_override;  // 0 = host ncpu
 extern int g_fail_worker_create_count;         // >0: simulate create_host_thread failure
 int active_constrained_count();

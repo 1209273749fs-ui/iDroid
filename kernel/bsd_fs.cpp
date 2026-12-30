@@ -826,6 +826,17 @@ bool get_symlink_mode(uint64_t dev, uint64_t ino, uint16_t* mode) {
   }
   return false;
 }
+
+// ATTR_CMN_GEN_COUNT: XNU's count changes with each write of the contents. No file here has one,
+// so its time of modification stands for it, in units of 16 us: two writes that close together
+// look like one. Never 0, which is a file without a count. Zero on macOS guests, as before.
+uint32_t write_generation(const struct stat& st) {
+  if (d::g_macos_ssv || (!S_ISREG(st.st_mode) && !S_ISDIR(st.st_mode))) return 0;
+  const uint64_t ns = static_cast<uint64_t>(st.st_mtim.tv_sec) * 1000000000ull + st.st_mtim.tv_nsec;
+  const uint32_t n = static_cast<uint32_t>(ns >> 14);
+  return n ? n : 1;
+}
+
 class AttrHold {
  public:
   explicit AttrHold(const struct stat& st, const struct stat* other = nullptr) {
@@ -1168,7 +1179,7 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
       case 0x10000: o.put32(st.st_gid); break;  // group
       case 0x20000: o.put32(st.st_mode & 0177777); break;  // ACCESSMASK: va_mode, type bits included
       case 0x40000: o.put32(flags); break;
-      case 0x80000: o.put32(0); break;
+      case 0x80000: o.put32(write_generation(st)); break;
       case 0x100000: o.put32(document); break;
       case 0x200000: o.put32(7); break;  // user access: R|W|X
       case 0x400000: {  // ATTR_CMN_EXTENDED_SECURITY: the stored kauth_filesec, if any
@@ -1252,7 +1263,12 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
                                     vol_groups |
                                     // VOL_CAP_FMT_CLONE_MAPPING (Darwin <sys/attr.h>)
                                     0x04000000u |
-                                    (sealed_sys ? 0x02000000u /*VOL_CAP_FMT_SEALED*/ : 0u);
+                                    (sealed_sys ? 0x02000000u /*VOL_CAP_FMT_SEALED*/ : 0u) |
+                                    // VOL_CAP_FMT_DOCUMENT_ID, VOL_CAP_FMT_WRITE_GENERATION_COUNT:
+                                    // without both, iCloud Drive's daemon and fileproviderd take
+                                    // the volume for one they cannot use (ENODEV) and start over
+                                    // for ever.
+                                    (d::g_macos_ssv ? 0u : 0x00080000u | 0x00100000u);
           uint32_t caps[8] = {fmt_caps,
                               0x2 | 0x8 | 0x80 | 0x100 | 0x200 | 0x400 | 0x800 | 0x4000 | 0x10000 | 0x40000 |
                                   0x80000,
@@ -1536,7 +1552,9 @@ int clone_tree(char (&src)[path::kMax], char (&dst)[path::kMax], bool own) {
 // Finish interrupted saves first while the original name is still visible
 // through /proc/self/fd, including when another process keeps the file open.
 Sys unlink_file(const char* name) {
-  if (!d::g_macos_ssv) {
+  // Under the name's lock: a rename that hands an ID to this name (below) must not meet a new file.
+  AttrHold order(name, name);
+  if (!d::g_macos_ssv && !(d::get_guest_flags(name, -1, false) & d::UF_TRACKED_)) {
     struct stat st;
     bool was_lnk = g_symlink_modes && g_symlink_modes->count.load(std::memory_order_acquire) != 0 &&
                    lstat(name, &st) == 0 && S_ISLNK(st.st_mode) && st.st_nlink <= 1;
@@ -1544,7 +1562,6 @@ Sys unlink_file(const char* name) {
     if (!r.err && was_lnk) forget_symlink_mode(st.st_dev, st.st_ino);
     return r;
   }
-  AttrHold order(name, name);
   int fd = open(name, O_PATH | O_NOFOLLOW | O_CLOEXEC);
   if (fd < 0) return Sys::fail(d::err(errno));
   struct stat st;
@@ -1638,11 +1655,11 @@ Sys rename_files(const char* from, const char* to, unsigned flags) {
     return res;
   };
   const bool swap = flags & 2u;  // RENAME_EXCHANGE
-  // Only a replaced file's ID is handed on (below). iOS tracks few files and renames many.
-  if (!d::g_macos_ssv && !swap && !(d::get_guest_flags(to, -1, false) & d::UF_TRACKED_)) return perform();
   // A second save to the same name must pin the new target, not the
   // previous one. The inode locks alone cannot serialize that lookup.
   AttrHold order(from, to);
+  // Only a replaced file's ID is handed on (below). iOS tracks few files and renames many.
+  if (!d::g_macos_ssv && !swap && !(d::get_guest_flags(to, -1, false) & d::UF_TRACKED_)) return perform();
   // Pin both objects: a second rename must not transfer a document ID to
   // an unrelated replacement. O_PATH also leaves guest record locks alone.
   struct File {

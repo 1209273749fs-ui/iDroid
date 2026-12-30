@@ -10,6 +10,7 @@
 #include <cstring>
 
 #include "commpage.h"
+#include "daemon_budget.h"
 #include "darwin.h"
 #include "gen/trap_names.inc"
 #include "launch_boost.h"
@@ -95,13 +96,42 @@ static bool is_cancelable_bsd(int n, uint64_t a0) {
   return false;
 }
 
+static daemon_budget::Budget* g_budget = nullptr;  // set as a held-back daemon execs
+
+static char g_budget_name[32];
+
+void hold_back(const char* name) {
+  static daemon_budget::Budget budget;
+  snprintf(g_budget_name, sizeof g_budget_name, "%s", name ? name : "");
+  budget.wall.store(0, std::memory_order_relaxed);
+  g_budget = name ? &budget : nullptr;
+}
+
+__attribute__((noinline)) static void keep_budget() {
+  auto ns = [](clockid_t clock) {
+    timespec t{};
+    clock_gettime(clock, &t);
+    return t.tv_sec * 1000000000LL + t.tv_nsec;
+  };
+  const int64_t wait = g_budget->wait_ns(ns(CLOCK_PROCESS_CPUTIME_ID), ns(CLOCK_MONOTONIC));
+  if (!wait) return;
+  static std::atomic<bool> said{false};
+  if (!said.exchange(true)) logf("ikernel: %s does not come to rest: held to %d%% of a CPU", g_budget_name,
+                                 static_cast<int>(daemon_budget::kPercent));
+  const timespec t{0, static_cast<long>(wait)};
+  nanosleep(&t, nullptr);
+}
+
 static void call(ucontext_t* uc) {
   // Probes go in once the program is past its start (dyld maps over the cache's pages).
   probe_tick();
   Ctx c{uc, current_thread()};
   // Looking at the clock costs a third of the shortest traps: each thread does it at its first
   // one and then at every 16th.
-  if (c.th && (c.th->traps++ & 15) == 0) commpage::quiescent_tick();
+  if (c.th && (c.th->traps++ & 15) == 0) {
+    commpage::quiescent_tick();
+    if (__builtin_expect(g_budget != nullptr, 0)) keep_budget();
+  }
   if (__builtin_expect(launch_boost::active(), 0)) launch_boost::tick();
   uint64_t* x = c.x();
   uint64_t num = x[16];

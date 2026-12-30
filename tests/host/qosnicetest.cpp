@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "../../kernel/daemon_budget.h"
 #include "../../kernel/qos_nice.h"
 
 namespace qn = idroid::qos_nice;
@@ -333,6 +334,27 @@ int main() {
               qn::effective_nice_delta(ui, Role::kDaemon, false) == qn::kNiceUserInteractive &&
               qn::effective_nice_delta(none, Role::kNone, true) == 0,
           "a background daemon stands behind, but for the work the UI gave it a class for");
+  }
+
+  {
+    using namespace idroid::daemon_budget;
+    constexpr int64_t s = 1'000'000'000;
+    check(applies("/usr/libexec/fileproviderd") && applies("/x/spaceattributiond") && !applies("/x/bird") && !applies(nullptr),
+          "the file daemons alone have a budget");
+    Budget b;
+    check(b.wait_ns(9 * s, 100 * s) == 0 && b.wait_ns(14 * s, 104 * s) == 0, "a burst is not held back");
+    check(b.wait_ns(18 * s, 108 * s) == kLongestWaitNs, "a daemon that goes on is");
+    check(b.wait_ns(18 * s, 200 * s) == 0 && b.wait_ns(22 * s, 204 * s) == 0, "after a rest it has a burst again");
+    // Held to its share, it stays there: a thread that uses 1 ms between waits.
+    Budget c;
+    int64_t cpu = s, wall = s;
+    c.wait_ns(cpu, wall);
+    const int64_t end = wall + 100 * s;
+    while (wall < end) {
+      cpu += 1'000'000, wall += 1'000'000;
+      wall += c.wait_ns(cpu, wall);
+    }
+    check(cpu - s < 41 * s && cpu - s > 38 * s, "over 100 s it uses the burst and its share");
   }
 
   return failures ? 1 : 0;
