@@ -16,8 +16,9 @@
    - 画面：照片、App Store、小组件、液态玻璃、原彩开关，有没有**花屏、串图、错位、残影、闪退**。画面内存这次是切开共用的，这一项最重要。
    - 相机前后摄预览、拍照、内外屏切换；喇叭声音；Wi-Fi 上网；定位；剪贴板。
    - “返回安卓”点 2 次，再进 iOS；合上再展开 1 次。
+   - 后台服务这次往后让了：App Store 首页能否正常加载、是否仍是登录状态、消息通知是否照常到达、有没有比以前明显变慢。只看状态，不要登录、购买，也不要记录账号信息。
    - 顺便搜 `gpu-host.log` 里有没有 `zero-hole deferral on`，有没有都写进结论。
-9. 发回 `gpu-host.log`、`ikernel.log`、`gpumem.tsv`、`kills.txt`、时间戳、`rec98` 整个目录、`scripts.txt`和第 8 步结论（不要带照片的截图）。
+9. 发回 `gpu-host.log`、`ikernel.log`、`gpumem.tsv`、`kills.txt`、时间戳、`rec98` 整个目录、`scripts.txt` 和第 8 步结论（不要带照片的截图）。
 
 出问题（花屏、闪退、`MemAvailable` 低于 1 GB）：先导出日志，再覆盖装回 v96。
 只有花屏时，先试一次对照：在 `gpu-host` 的环境里设 `IDROID_IMAGE_SLABS=0` 重启 iDroid，看是否消失，把结论告诉用户。
