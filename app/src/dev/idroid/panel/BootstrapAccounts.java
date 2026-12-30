@@ -77,6 +77,12 @@ final class BootstrapAccounts {
         return false;
     }
 
+    /** Whether the bootstrap has an SSH server, which the default password lets anyone on the network into. */
+    static boolean hasSsh(File root) {
+        File file = file(root);
+        return file != null && new File(file.getParentFile().getParentFile(), "usr/sbin/sshd").exists();
+    }
+
     /** Whether master.passwd is not in the databases as it is: one is older, or was never made. */
     static boolean pending(File root) {
         File file = file(root);

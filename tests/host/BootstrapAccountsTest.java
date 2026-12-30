@@ -89,6 +89,12 @@ public final class BootstrapAccountsTest {
         check(BootstrapAccounts.usesDefaultPassword(guest("rootless", "/var/jb", accounts("!", SHA_ALPINE))), "rootless as shipped");
         check(BootstrapAccounts.usesDefaultPassword(guest("roothide", ROOTHIDE, accounts(DES_ALPINE, set))), "root alone");
         check(BootstrapAccounts.usesDefaultPassword(guest("roothide", ROOTHIDE, accounts(set, Sha512Crypt.hash("alpine")))), "set back to alpine");
+        File served = guest("rootless", "/var/jb", accounts("!", SHA_ALPINE));
+        check(!BootstrapAccounts.hasSsh(served), "no SSH server");
+        Path sshd = new File(served, "private/var/jb/usr/sbin/sshd").toPath();
+        Files.createDirectories(sshd.getParent());
+        Files.createFile(sshd);
+        check(BootstrapAccounts.hasSsh(served), "an SSH server");
         check(!BootstrapAccounts.usesDefaultPassword(guest("roothide", ROOTHIDE, accounts(set, set))), "changed");
         check(!BootstrapAccounts.usesDefaultPassword(guest("rootless", "/var/jb", accounts("!", "*"))), "locked");
         File none = guest("rootless", "/var/jb", null);

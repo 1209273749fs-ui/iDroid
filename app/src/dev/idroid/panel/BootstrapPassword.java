@@ -3,7 +3,9 @@
 package dev.idroid.panel;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.DialogInterface;
+import android.content.SharedPreferences;
 import android.graphics.drawable.GradientDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
@@ -20,6 +22,8 @@ import java.io.IOException;
  * is still the default one, and another for it. One dialog at a time; on the main thread.
  */
 final class BootstrapPassword {
+    /** 1: the default password was accepted with no SSH server installed, 2: with one. */
+    private static final String ACCEPTED = "default-accepted";
     private final Activity activity;
     private final File root;
     private Dialogs.Modal showing;
@@ -30,13 +34,33 @@ final class BootstrapPassword {
         this.root = root;
     }
 
+    /**
+     * Whether a start is to say that the password is the default one: until that is accepted, and
+     * once more where the bootstrap has an SSH server by now and had none then. The settings go on
+     * saying it.
+     */
+    static boolean asks(Context app, File root) {
+        if (!BootstrapAccounts.usesDefaultPassword(root)) return false;
+        int accepted = prefs(app).getInt(ACCEPTED, 0);
+        return accepted == 0 || accepted == 1 && BootstrapAccounts.hasSsh(root);
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences("bootstrap-password", Context.MODE_PRIVATE);
+    }
+
+    private void accept(Runnable answered) {
+        prefs(activity).edit().putInt(ACCEPTED, BootstrapAccounts.hasSsh(root) ? 2 : 1).apply();
+        answered.run();
+    }
+
     /** Says that the password is the default one. {@code answered} runs once that is accepted, or changed. */
     void warn(Runnable answered) {
         show(Dialogs.builder(activity)
                 .setTitle(R.string.bootstrap_password_default_title)
                 .setMessage(words(R.string.bootstrap_password_default))
                 .setCancelable(false)
-                .setNegativeButton(android.R.string.ok, (dialog, which) -> answered.run())
+                .setNegativeButton(android.R.string.ok, (dialog, which) -> accept(answered))
                 .setPositiveButton(R.string.bootstrap_password_change, (dialog, which) ->
                         change(answered, () -> warn(answered)))
                 .create());

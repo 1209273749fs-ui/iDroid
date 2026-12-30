@@ -469,7 +469,7 @@ public class MainActivity extends Activity {
             // to stay off for it.
             @Override
             public boolean asksFirst() {
-                return started && BootstrapAccounts.usesDefaultPassword(
+                return started && BootstrapPassword.asks(getApplicationContext(),
                         new java.io.File(Kernel.home(getApplicationContext()), "root"));
             }
 
@@ -1822,13 +1822,14 @@ public class MainActivity extends Activity {
     private java.util.concurrent.CompletableFuture<Boolean> passwordAnswer;
 
     /**
-     * Before a start of a system whose bootstrap still has the default password, says so and
-     * waits for the answer. False when the activity was left instead: its next start asks again.
+     * Before a start of a system whose bootstrap still has the default password, says so, unless
+     * that was accepted before ({@link BootstrapPassword#asks}), and waits for the answer.
+     * False when the activity was left instead: its next start asks again.
      * Boot thread.
      */
     private boolean defaultPasswordAnswered(android.content.Context app, PanelLink startLink, int generation) {
         java.io.File root = new java.io.File(Kernel.home(app), "root");
-        if (!BootstrapAccounts.usesDefaultPassword(root) || Kernel.displayFailure() != null || Setup.needed(app)
+        if (!BootstrapPassword.asks(app, root) || Kernel.displayFailure() != null || Setup.needed(app)
                 || Kernel.running(app)) return true;
         java.util.concurrent.CompletableFuture<Boolean> answer = new java.util.concurrent.CompletableFuture<>();
         runOnUiThread(() -> {
