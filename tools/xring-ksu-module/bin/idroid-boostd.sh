@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.5 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.6 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.6 changes:
+# - watermark_scale_factor 60 while iOS is in front: Android frees memory a little earlier, so that
+#   an allocation of iOS seldom has to do it itself (one held a drawing thread for 0.2 s).
 # v1.5 changes:
 # - Costs next to nothing itself: it started an awk for every process on the phone each ~16s and
 #   now reads them all with one grep, and records temperatures once a minute.
@@ -74,6 +77,7 @@ SAVED=0
 ORIG_SWAPPINESS=""
 ORIG_PAGE_CLUSTER=""
 ORIG_VFS_PRESSURE=""
+ORIG_WATERMARK=""
 ORIG_BG_CPUS=""
 ORIG_SYSBG_CPUS=""
 
@@ -82,6 +86,7 @@ save_originals() {
   ORIG_SWAPPINESS=$(read_val /proc/sys/vm/swappiness)
   ORIG_PAGE_CLUSTER=$(read_val /proc/sys/vm/page-cluster)
   ORIG_VFS_PRESSURE=$(read_val /proc/sys/vm/vfs_cache_pressure)
+  ORIG_WATERMARK=$(read_val /proc/sys/vm/watermark_scale_factor)
   ORIG_BG_CPUS=$(read_val /dev/cpuset/background/cpus)
   ORIG_SYSBG_CPUS=$(read_val /dev/cpuset/system-background/cpus)
   SAVED=1
@@ -92,6 +97,7 @@ restore_originals() {
   [ -n "$ORIG_SWAPPINESS" ] && write_val "$ORIG_SWAPPINESS" /proc/sys/vm/swappiness
   [ -n "$ORIG_PAGE_CLUSTER" ] && write_val "$ORIG_PAGE_CLUSTER" /proc/sys/vm/page-cluster
   [ -n "$ORIG_VFS_PRESSURE" ] && write_val "$ORIG_VFS_PRESSURE" /proc/sys/vm/vfs_cache_pressure
+  [ -n "$ORIG_WATERMARK" ] && write_val "$ORIG_WATERMARK" /proc/sys/vm/watermark_scale_factor
   [ -n "$ORIG_BG_CPUS" ] && write_val "$ORIG_BG_CPUS" /dev/cpuset/background/cpus
   [ -n "$ORIG_SYSBG_CPUS" ] && write_val "$ORIG_SYSBG_CPUS" /dev/cpuset/system-background/cpus
 }
@@ -176,6 +182,10 @@ apply_xring_tuning() {
   write_val "10" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
   write_val "60" /proc/sys/vm/vfs_cache_pressure
+  # Raised only: HyperOS may keep it higher.
+  if [ -n "$ORIG_WATERMARK" ] && [ "$ORIG_WATERMARK" -lt 60 ] 2>/dev/null; then
+    write_val "60" /proc/sys/vm/watermark_scale_factor
+  fi
   # Confine background Android tasks to XRING O3 E-cores (0-3)
   write_val "0-3" /dev/cpuset/background/cpus
   write_val "0-3" /dev/cpuset/system-background/cpus
@@ -441,7 +451,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
-log "idroid-boostd v1.5 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.6 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then

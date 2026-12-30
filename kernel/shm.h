@@ -94,11 +94,11 @@ extern uint32_t g_spin_cap_us;
 
 // Whether a thread's waits on one object are watched, learned from how its recent watches
 // went (as adaptive mutexes learn whether to spin). A watch is the full cap: watches cut to
-// the waits' recent lengths found too little on the SM-X730. Once fewer than about one in 32
+// the waits' recent lengths found too little on the SM-X730. Once fewer than about one in 11
 // watches find the change, only every 2nd, 4th ... 64th wait is watched, to notice when that
 // changes, so a thread whose messages never come within the cap costs next to nothing.
 struct SpinBudget {
-  static constexpr uint16_t kWatchMin = 8;   // of 256
+  static constexpr uint16_t kWatchMin = 24;  // of 256
   static constexpr uint8_t kMaxBackoff = 6;  // a probe every 64 waits at least
   uint16_t found = kWatchMin;  // share of recent watches that saw the change, of 256 (1/16 each)
   uint8_t skip = 0, backoff = 0;
@@ -136,6 +136,10 @@ constexpr uint64_t ticks_to_ns(uint64_t ticks, uint64_t freq) {
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* word, uint32_t expect,
                      int64_t* timeout_ns, const std::atomic<uint32_t>* line = nullptr,
                      uint32_t place = 0);
+
+// Has the processes tell one another that the CPUs are taken, so that none watches meanwhile: after
+// init, before the first fork.
+void init_watches();
 
 // How the core of a thread that watches spends the watch, for the log.
 const char* watch_rests();

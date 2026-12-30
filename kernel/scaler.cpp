@@ -276,15 +276,16 @@ class Pool {
     {
       std::lock_guard<std::mutex> hold(p->m_);
       p->job_ = &job;
-      p->acked_ = 0;
       ++p->gen_;
     }
     p->wake_.notify_all();
     work(&job);
     {
+      // Not for a worker that has not woken yet: with the CPUs taken that is long after the rows
+      // are done, and it finds no job then.
       std::unique_lock<std::mutex> hold(p->m_);
-      p->finished_.wait(hold, [&] { return p->acked_ == p->workers_; });
       p->job_ = nullptr;
+      p->finished_.wait(hold, [&] { return p->at_work_ == 0; });
     }
     p->one_job_.unlock();
   }
@@ -315,11 +316,13 @@ class Pool {
         p->wake_.wait(hold, [&] { return p->gen_ != seen; });
         seen = p->gen_;
         job = p->job_;
+        if (!job) continue;
+        ++p->at_work_;
       }
       work(job);
       {
         std::lock_guard<std::mutex> hold(p->m_);
-        ++p->acked_;
+        --p->at_work_;
       }
       p->finished_.notify_all();
     }
@@ -355,7 +358,7 @@ class Pool {
   std::condition_variable wake_, finished_;
   Job* job_ = nullptr;
   uint64_t gen_ = 0;
-  int acked_ = 0, workers_ = 0;
+  int at_work_ = 0, workers_ = 0;
 };
 
 // Where one destination plane reads a source plane: the source position (16.16, texel centres

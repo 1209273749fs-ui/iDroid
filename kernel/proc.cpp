@@ -1323,6 +1323,7 @@ bool read_shebang(const char* guest_path, std::vector<std::string>* words,
 }  // namespace
 
 static qos_nice::Role role_of(const char* path);
+static void place_role(qos_nice::Role role);
 
 // Checks an exec target and the one #! interpreter it may name can be executed, before
 // the old image is replaced. Returns 0 or the errno execve would fail with. XNU allows a
@@ -1882,7 +1883,9 @@ static void clear_assumed_identity();
                    __ATOMIC_RELEASE);
   // libpthread learns this class at bsdthread_register and need never set it again.
   // Initialize it only on exec so a later registration cannot replace an explicit policy.
-  threads::qos_nice_set_role(role_of(resolved));
+  const qos_nice::Role role = role_of(resolved);
+  threads::qos_nice_set_role(role);
+  place_role(role);
   threads::qos_nice_reset_self(qos_nice::main_class(spawned_as_app() || is_ui_shell(resolved)));
 
   uint64_t lo, hi;
@@ -1997,6 +2000,26 @@ bool is_ui_shell(const char* path) {
          gp == "/Applications/PineBoard.app/PineBoard";
 }
 
+// The CPUs of a program by its role, and whether its waits watch (shm::spin_for_change).
+// - A daemon runs on the efficiency cores, as XNU's schedulers keep background work there, and
+//   sleeps at once: on an XRING O3 fileproviderd and spaceattributiond, walking files for minutes,
+//   took a fast core and more from the UI while the four efficiency cores were two thirds idle.
+// - Any other gets every CPU the host lets it have, whatever mask it was started with: a mask is
+//   inherited, and HyperOS binds threads of an app that starts to the six fast cores, of which one
+//   made launchd. All of iOS then ran on six CPUs of ten.
+static void place_role(qos_nice::Role role) {
+  static const uint32_t spin_cap = shm::g_spin_cap_us;
+  const cpu_topo::Info& topo = cpu_topo::info();
+  const bool daemon = role == qos_nice::Role::kDaemon && threads::g_qos_nice;
+  shm::g_spin_cap_us = daemon ? 0 : spin_cap;
+  if (g_p_core_programs || g_e_core_programs) return;  // the command line places them
+  const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask : topo.all_mask;
+  const int saved = errno;
+  if (sched_setaffinity(0, sizeof cpus, &cpus) != 0)
+    ILOG(kMissing, "cpus: pid %d keeps its mask (errno %d)", getpid(), errno);
+  errno = saved;
+}
+
 static qos_nice::Role role_of(const char* path) {
   using qos_nice::Role;
   if (!path) return Role::kNone;
@@ -2008,7 +2031,8 @@ static qos_nice::Role role_of(const char* path) {
   // opened and closed (perfetto on an XRING O3).
   const char* name = strrchr(path, '/');
   name = name ? name + 1 : path;
-  for (const char* heavy : {"akd", "swcd", "ScreenTimeAgent", "photoanalysisd", "mstreamd", "amsengagementd"})
+  for (const char* heavy : {"akd", "swcd", "ScreenTimeAgent", "photoanalysisd", "mstreamd", "amsengagementd", "fileproviderd",
+                            "spaceattributiond"})
     if (!strcmp(name, heavy)) return Role::kDaemon;
   return Role::kNone;
 }

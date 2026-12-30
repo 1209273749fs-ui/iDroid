@@ -475,10 +475,34 @@ inline void rest_until_written(std::atomic<uint32_t>* w, uint32_t expect, Rest k
 namespace {
 // Where every CPU has work, a watch takes the time of a thread that is ready to run and uses up
 // the watcher's own share before its work comes. A watcher put off the CPU between two looks says
-// so: no thread of the process watches for a while then, each sleeps at once.
-constexpr uint64_t kPutOffNs = 400000, kNoWatchNs = 20000000;
+// so. Alone it may be chance, and only its process stops for a while; two in a row within the
+// system say that the CPUs are taken, and no thread of any process watches then.
+constexpr uint64_t kPutOffNs = 400000, kInARowNs = 10000000, kNoWatchNs = 20000000, kAllNoWatchNs = 60000000;
+struct Watches {
+  std::atomic<uint64_t> put_off{0};      // when a watcher last was
+  std::atomic<uint64_t> none_until{0};   // of all processes
+};
+Watches* g_watches = nullptr;  // in the arena
 std::atomic<uint64_t> g_no_watch_until{0};
+
+void watcher_put_off(uint64_t now, uint64_t rate) {
+  g_no_watch_until.store(now + ns_to_ticks(kNoWatchNs, rate), std::memory_order_relaxed);
+  if (!g_watches) return;
+  const uint64_t before = g_watches->put_off.exchange(now, std::memory_order_relaxed);
+  if (before && now - before < ns_to_ticks(kInARowNs, rate))
+    g_watches->none_until.store(now + ns_to_ticks(kAllNoWatchNs, rate), std::memory_order_relaxed);
+}
+
+bool no_watch_now() {
+  const uint64_t mine = g_no_watch_until.load(std::memory_order_relaxed);
+  const uint64_t all = g_watches ? g_watches->none_until.load(std::memory_order_relaxed) : 0;
+  return (mine | all) && ticks() < std::max(mine, all);
+}
 }  // namespace
+
+void init_watches() {
+  if (!g_watches) g_watches = make<Watches>();
+}
 
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint32_t expect,
                      int64_t* timeout_ns, const std::atomic<uint32_t>* line, uint32_t place) {
@@ -491,8 +515,7 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   if (slot.tag != tag) slot = {tag, {}};
   if (!slot.budget.watch()) return false;
   const uint64_t rate = tick_rate();
-  if (const uint64_t until = g_no_watch_until.load(std::memory_order_relaxed); until && ticks() < until)
-    return false;
+  if (no_watch_now()) return false;
   uint64_t limit_ns = cap * 1000ull;
   if (timeout_ns && *timeout_ns > 0 && static_cast<uint64_t>(*timeout_ns) < limit_ns)
     limit_ns = static_cast<uint64_t>(*timeout_ns);
@@ -509,12 +532,9 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   const uint64_t t0 = ticks(), put_off = ns_to_ticks(kPutOffNs, rate);
   uint64_t spent, looked = t0;
   do {
-    if (const uint64_t now = ticks(); now - looked > put_off) {
-      g_no_watch_until.store(now + ns_to_ticks(kNoWatchNs, rate), std::memory_order_relaxed);
-      looked = now;
-    } else {
-      looked = now;
-    }
+    const uint64_t now = ticks();
+    if (now - looked > put_off) watcher_put_off(now, rate);
+    looked = now;
     if (w->load(std::memory_order_acquire) != expect) {
       slot.budget.watched(true);
       return true;

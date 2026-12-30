@@ -5952,6 +5952,15 @@ static bool parse_wait_ms(const char* text, int* out) {
 
 int main(int argc, char** argv) {
   exit_on_sigterm();
+  {
+    // Every CPU the host lets it have: the mask is inherited, and HyperOS binds threads of an app
+    // that starts, of which one starts this, to the fast cores. The threads that belong there are
+    // put there by name (gpu_perf.hpp).
+    cpu_set_t all;
+    CPU_ZERO(&all);
+    for (long c = 0, n = sysconf(_SC_NPROCESSORS_CONF); c < n && c < CPU_SETSIZE; ++c) CPU_SET(c, &all);
+    (void)sched_setaffinity(0, sizeof all, &all);
+  }
   int arg = 1;
   const char* relay = nullptr;
   const char* driver = nullptr;

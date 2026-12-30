@@ -193,6 +193,13 @@ static void call(ucontext_t* uc) {
        (unsigned long long)(r.err ? static_cast<uint64_t>(r.err) : r.v0));
   constexpr uint64_t kCarry = 1ull << 29;
   if (__builtin_expect(r.err != 0, 0)) {
+    // Few calls answer ENODEV, and iCloud Drive's bird ends over one: which it was.
+    if (__builtin_expect(r.err == darwin::ENODEV_, 0)) {
+      static std::atomic<int> said{0};
+      if (said.fetch_add(1, std::memory_order_relaxed) < 6)
+        logf("ikernel: %s(%#llx, %#llx, %#llx) answers ENODEV to pid %d", bsd_name(n), (unsigned long long)a[0],
+             (unsigned long long)a[1], (unsigned long long)a[2], proc::self_pid());
+    }
     if (__builtin_expect(r.err == darwin::EINTR_ && c.th != nullptr &&
                          !(cancelable && pthread_cancel::should_cancel_atomic(&c.th->cancel_flags)),
                          0)) {
