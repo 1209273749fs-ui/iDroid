@@ -12,6 +12,18 @@ TRACE=/data/misc/perfetto-traces/idroid-opens.pftrace
 
 pidof libgpuhost.so > /dev/null || { echo "没有找到 iDroid 的显卡进程，请先打开 iDroid"; exit 1; }
 
+# Whether heat holds a clock down: every cooling device that is on.
+cooling() {
+  for c in /sys/class/thermal/cooling_device*; do
+    n=$(cat "$c/cur_state" 2>/dev/null)
+    [ "${n:-0}" != 0 ] && echo "$1 $(cat "$c/type" 2>/dev/null) $n/$(cat "$c/max_state" 2>/dev/null)"
+  done
+  for d in /sys/class/devfreq/*; do
+    [ -r "$d/max_freq" ] && echo "$1 devfreq ${d##*/} may $(cat "$d/min_freq" 2>/dev/null)-$(cat "$d/max_freq") now $(cat "$d/cur_freq" 2>/dev/null)"
+  done
+}
+cooling before > "$OUT/cooling.txt"
+
 echo "第 1 段：现在开始交替打开照片和 App Store，持续 $SECS 秒"
 awk '{print "boot_s", $1}' /proc/uptime > "$OUT/record_times.txt"
 perfetto --txt -c - -o "$TRACE" > "$OUT/perfetto.txt" 2>&1 <<EOF
@@ -23,6 +35,9 @@ data_sources { config { name: "linux.ftrace" ftrace_config {
   ftrace_events: "sched/sched_blocked_reason"
   ftrace_events: "power/cpu_frequency"
   ftrace_events: "power/gpu_frequency"
+  ftrace_events: "power/gpu_work_period"
+  ftrace_events: "thermal/cdev_update"
+  ftrace_events: "thermal/thermal_temperature"
   compact_sched { enabled: true }
 } } }
 data_sources { config { name: "linux.process_stats"
@@ -35,6 +50,7 @@ else
   echo "第 1 段没有录到，原因在 perfetto.txt，继续第 2 段"
 fi
 
+cooling after >> "$OUT/cooling.txt"
 echo "第 2 段：继续交替打开，再 $SECS 秒"
 awk '{print "boot_s", $1}' /proc/uptime >> "$OUT/record_times.txt"
 DATA="$OUT/opens.perf"

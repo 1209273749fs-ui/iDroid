@@ -9,10 +9,13 @@ W=$1; D=$2; G=$3
 case "$W" in
   begin) wc -l < "$F" | tr -d ' ' > "$D/$G.from"; cut -d. -f1 /proc/uptime > "$D/$G.time"
          cp /data/data/dev.idroid.panel/files/duo/ikernel.args "$D/$G.args" 2>/dev/null || : > "$D/$G.args"
+         cp /data/data/dev.idroid.panel/files/duo/gpu-host.args "$D/$G.gpuargs" 2>/dev/null || : > "$D/$G.gpuargs"
          echo "已开始 $G" ;;
   end) [ -f "$D/$G.from" ] || { echo "没有先运行 begin"; exit 1; }
        cut -d. -f1 /proc/uptime >> "$D/$G.time"
        tail -n "+$(($(cat "$D/$G.from") + 1))" "$F" > "$D/$G.log"
+       cp /data/data/dev.idroid.panel/files/duo/gpu-host.log "$D/$G.gpu.log"
+       for p in $(pidof libgpuhost.so); do grep "Max realtime" "/proc/$p/limits"; done > "$D/$G.limits"
        grep -aE "swap rhythm|swap holds|late frames" "$D/$G.log" | tail -n 6; echo "已结束 $G" ;;
   *) echo "第一个词只能是 begin 或 end"; exit 1 ;;
 esac
