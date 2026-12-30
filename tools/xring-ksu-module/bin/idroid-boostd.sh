@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.15 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.16 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.16 changes:
+# - The new LRU is off, and what v1.15 turned on is undone: with it the kernel's OOM killer ended
+#   iDroid twice within minutes, which had not been seen before. Only with a file
+#   /data/adb/idroid-new-lru, for a later test. swappiness is Android's own (60).
 # v1.15 changes:
 # - Changes the LRU only while iDroid is closed and memory is free. The kernel flips its switch
 #   before it has moved the pages (lru_gen_change_state), and who has to free memory in between may
@@ -296,6 +300,7 @@ stop_floor() {
 # belongs to, for a daemon that comes after one that was killed.
 LRU_GEN="${LRU_GEN:-/sys/kernel/mm/lru_gen/enabled}"
 LRU_STATE="${LRU_STATE:-/data/adb/idroid-lru.state}"
+NEW_LRU="${NEW_LRU:-/data/adb/idroid-new-lru}"
 OLD_RECLAIM="${OLD_RECLAIM:-/data/adb/idroid-old-reclaim}"
 LRU_TRIES=0
 
@@ -322,7 +327,7 @@ undo_lru() {
 
 # Only while iDroid is closed.
 choose_lru() {
-  if [ -e "$OLD_RECLAIM" ]; then
+  if [ -e "$OLD_RECLAIM" ] || [ ! -e "$NEW_LRU" ]; then
     [ -e "$LRU_STATE" ] || return
     lru_has_room && undo_lru
     return
@@ -347,7 +352,7 @@ lru_has_room() {
 
 choose_swappiness() {
   if [ -e "$OLD_RECLAIM" ]; then SWAPPINESS=10
-  elif lru_is_on; then SWAPPINESS=100
+  elif [ -e "$NEW_LRU" ] && lru_is_on; then SWAPPINESS=100
   else SWAPPINESS=${ORIG_SWAPPINESS:-60}; fi
 }
 
@@ -791,7 +796,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.15 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.16 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

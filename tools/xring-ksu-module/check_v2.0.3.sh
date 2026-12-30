@@ -21,11 +21,9 @@ memory() {
   [ -s $m0 ] && [ -s $m1 ] || { bad "$1 没有内存记录"; return; }
   read -r lru swap < $m1; lru=${lru#lru_gen=}; swap=${swap#swappiness=}
   on=0; [ -n "$lru" ] && on=$((lru & 1))
-  if [ "$2" = old ]; then
-    [ "$swap" = 10 ] || bad "$1 的 swappiness 是 $swap，这组应为 10"
-    [ $on = 0 ] || echo "异常：$1 新回收算法还开着（$lru），把这一行原样写进结论"
-  elif [ $on = 1 ]; then [ "$swap" = 100 ] || bad "$1 的 swappiness 是 $swap，这组应为 100"
-  else echo "异常：$1 新回收算法没有打开（$lru，swappiness $swap），继续测，把这一行原样写进结论"; fi
+  want=60; [ "$2" = old ] && want=10
+  [ "$swap" = $want ] || bad "$1 的 swappiness 是 $swap，这组应为 $want"
+  [ $on = 0 ] || bad "$1 新回收算法开着（$lru），这一轮应当关着"
   awk -v g=$1 'NR == FNR {v[$1] = $2; next} {d[$1] = $2 - v[$1]} END {printf "信息：%s 回收：自己动手腾内存 %d 次，扫描 %d 万页，文件页丢了又读回 %d，匿名页换回 %d\n", g, d["allocstall_normal"] + d["allocstall_movable"] + d["allocstall_dma"] + d["allocstall_dma32"], (d["pgscan_kswapd"] + d["pgscan_direct"]) / 10000, d["workingset_refault_file"], d["pswpin"]}' $m0 $m1
 }
 check() {
@@ -64,7 +62,7 @@ check() {
   n=$(grep -ac '^m2v-passes' trace.tmp); [ "${n:-0}" -ge 200 ] || bad "D.gpu.log.gz 只有 ${n:-0} 条分段记录，至少 200 条"
   grep -a '^m2v-passes' trace.tmp | grep -q '<0:' || bad "分段记录里没有贴图大小，装的不是 v2.0.3"
   rm -f trace.tmp
-  need lru.txt 6 S01; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
+  need lru.txt 6 S01; need exit.txt 20 S07; [ -d oom-v1.15 ] || bad "S00 的证据没有留"; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
   for f in args gpuargs; do
     if [ ! -f $f.after ]; then bad "$f.after 缺失"
     elif [ -f $f.bak ]; then cmp -s $f.bak $f.after || bad "$f 没有还原成原样"
