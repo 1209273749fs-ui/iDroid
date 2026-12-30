@@ -3196,13 +3196,17 @@ constexpr uint32_t kSwapWaitMs = 1000;
 // swaps, shown one by one, the last of them 200 to 300 ms late. Two let a picture take up to two
 // refreshes at the full rate; one is 8 ms less behind there, but would hold such a phone back.
 constexpr size_t kSwapsPending = 2;
-// iPhone Duo: no such bound. A picture takes 20 to 30 ms from SwapEnd to the host's reply as an app
-// opens (XRING O3), and it draws into so few surfaces that their events hold it back already.
-// **Measured** over 30 s of openings each, in one order: 79% of the frames in time without it, 66%
-// with four at most (the compositor stood here 20% of the motion) and 69% with two.
+// iPhone Duo on an XRING O3, **measured** over openings of apps: a frame takes the GPU 10 to 13 ms
+// and the compositor gives one each 8 ms. With no bound its swaps stood ever longer, 115 ms and more
+// for a quarter of them and up to 350 ms, and what the frames in the queue held took the images from
+// 2 to 3.8 GiB. With four at most a quarter stood 53 ms and more, and as many frames were shown. How
+// evenly SwapEnd is called (note_swap_rhythm) says nothing of this: it was best with no bound.
+// Three, not two: a picture may be kept three refreshes for its pace (kernel/frame_pace.h), so two
+// would let the compositor give no more than 80 frames a second.
+constexpr size_t kSwapsPendingDuo = 3;
 size_t swaps_pending_most() {
   if (g_swaps_pending_most >= 0) return g_swaps_pending_most ? static_cast<size_t>(g_swaps_pending_most) : SIZE_MAX;
-  return identity::get().panel2_width ? SIZE_MAX : kSwapsPending;
+  return identity::get().panel2_width ? kSwapsPendingDuo : kSwapsPending;
 }
 // What the compositor stood in SwapEnd for since the last line of note_swap_rhythm.
 std::atomic<uint32_t> g_swap_holds{0}, g_swap_held_us{0};
