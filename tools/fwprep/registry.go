@@ -534,12 +534,19 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 	volume := func(bsd, role, name string, writable, sealed bool, snapshot string) *regNode {
 		parts := strings.Split(bsd, "s")
 		minor, _ := strconv.Atoi(parts[len(parts)-1])
+		minor += 3
+		if duo {
+			// A mounted volume's device number is what stat and statfs give for a file on it
+			// (kMounts in kernel/bsd_fs.cpp: major 1, and these minors), as on XNU: a client
+			// goes from a file to its volume by it. The others only have to differ.
+			minor = map[int]int{4: 1, 5: 2, 6: 3, 7: 6, 8: 7, 9: 8, 10: 5, 11: 9}[minor]
+		}
 		sealedStr := "No"
 		if sealed {
 			sealedStr = "Yes"
 		}
 		props := vDict{{"BSD Name", vStr(bsd)}, {"RoleValue", vNum(roleValues[role])}, {"BSD Major", vNum(1)},
-			{"BSD Minor", vNum(uint64(minor + 3))}, {"Role", strs(role)}, {"FullName", vStr(name)},
+			{"BSD Minor", vNum(uint64(minor))}, {"Role", strs(role)}, {"FullName", vStr(name)},
 			{"UUID", vStr(volumeUUID(bsd))}, {"Content", vStr(apfsContent)}, {"Writable", vBool(writable)},
 			{"Sealed", vStr(sealedStr)}, {"Whole", vBool(false)}, {"Leaf", vBool(true)}, {"Removable", vBool(false)},
 			{"Ejectable", vBool(false)}, {"Encrypted", vBool(!sealed)}, {"Size", vNum(4 << 30)},
@@ -578,9 +585,13 @@ func buildRegistryWithIdentity(dt *dtNode, camera bool, devID *deviceIdentity) *
 		props: vDict{{"BSD Name", vStr("disk0")}, {"Whole", vBool(true)}, {"Size", vNum(128 << 30)},
 			{"BSD Major", vNum(1)}, {"BSD Minor", vNum(0)}, {"Preferred Block Size", vNum(4096)},
 			{"Content", vStr("GUID_partition_scheme")}}}
+	partition := uint64(1)
+	if duo {
+		partition = 16 // 1 is the System volume's there
+	}
 	physical.children = []*regNode{{name: "Container", class: "IOMedia", chain: media, planes: 1, id: id.take(),
 		props: vDict{{"BSD Name", vStr("disk0s1")}, {"Content", vStr(strings.Replace(apfsContent, "41504653", "7C3457EF", 1))},
-			{"BSD Major", vNum(1)}, {"BSD Minor", vNum(1)}, {"Preferred Block Size", vNum(4096)},
+			{"BSD Major", vNum(1)}, {"BSD Minor", vNum(partition)}, {"Preferred Block Size", vNum(4096)},
 			{"Whole", vBool(false)}, {"Size", vNum(128 << 30)}},
 		children: []*regNode{container}}}
 	if homeView {
@@ -1377,7 +1388,7 @@ const macRegistryVersion = "mac-13\n"
 const padRegistryVersion = "pad-12\n"
 
 // And of an iPhone Duo's tree (bumping forces refreshRegistry to rebuild existing roots).
-const duoRegistryVersion = "duo-13\n"
+const duoRegistryVersion = "duo-14\n"
 
 // stampFor is the version a registry made from this tree is stamped with.
 func stampFor(dt *dtNode) string {

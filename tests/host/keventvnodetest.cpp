@@ -163,6 +163,26 @@ bool test_vnode() {
       ok &= check("linked just before a change of the watch", w.notes(), NOTE_LINK);
     }
   }
+  {
+    // A folder tells of its entries coming and going, not of what is done to a file in it.
+    Watch w(kDatabase);
+    std::string dir = w.path + ".d.XXXXXX";
+    if (const char* made = mkdtemp(dir.data())) {
+      const int plain = w.fd;
+      w.fd = open(made, O_RDONLY | O_DIRECTORY);
+      close(plain);
+      { KevHold hold; w.change(kDatabase | NOTE_WRITE | NOTE_EXTEND | NOTE_ATTRIB); }
+      const std::string file = std::string(made) + "/file";
+      int f = open(file.c_str(), O_CREAT | O_RDWR, 0600);
+      ok &= check("a folder's new file", w.notes(), NOTE_WRITE | NOTE_EXTEND);
+      ok &= check("that file written", (write(f, "x", 1) == 1 ? w.notes() : ~0u), 0);
+      ok &= check("its mode", (fchmod(f, 0640), w.notes()), 0);
+      ok &= check("its last close", (close(f), w.notes()), 0);
+      ok &= check("the folder's own mode", (chmod(made, 0750), w.notes()), NOTE_ATTRIB);
+      ok &= check("the file removed", (unlink(file.c_str()), w.notes()), NOTE_WRITE | NOTE_EXTEND);
+      rmdir(made);
+    }
+  }
   return ok;
 }
 }  // namespace kevent

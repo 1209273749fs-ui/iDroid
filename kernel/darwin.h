@@ -174,6 +174,10 @@ uint32_t get_guest_flags(const char* host_path, int fd, bool follow = true, uint
 // whose own XNU keeps (tests/abi/deviations.txt).
 int set_guest_crtime(const char* host_path, int fd, int64_t sec, int64_t nsec, bool follow = true);
 bool get_guest_crtime(const char* host_path, int fd, bool follow, int64_t* sec, int64_t* nsec);
+// Records the change time as the creation time of a file that has none recorded, before
+// something moves the change time (an extended attribute written), and for a file just made:
+// XNU's creation time does not move with either. Best effort.
+void keep_guest_crtime(const char* host_path, int fd, bool follow = true);
 // A file's ACL (kauth_filesec), kept beside the file in kAclAttr so that what setattrlist's
 // ATTR_CMN_EXTENDED_SECURITY and the *chmod_extended calls set, getattrlist and the
 // *stat64_extended calls give back (needed by bird when creating an FPFS domain). Only regular

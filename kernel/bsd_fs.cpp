@@ -670,7 +670,7 @@ int clone_entry(char* src, char* dst, bool own, bool copy_acl, CloneScratch& scr
     // source's mode whatever the umask, so it is set, not compared with what was asked for.
     d::set_guest_mode(dst, -1, guest.st_mode & 07777, false);
     uint32_t fl = d::get_guest_flags(src, -1, false);
-    if (d::g_macos_ssv) fl &= ~d::UF_TRACKED_;  // A copy has no claim on the source's versions.
+    fl &= ~d::UF_TRACKED_;  // A copy has no claim on the source's versions.
     if (fl) d::set_guest_flags(dst, -1, fl, false);
   }
   if (own) d::set_owner(dst, -1, proc::cred().euid, proc::cred().egid, false, true);
@@ -981,7 +981,7 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
     int fd = -1;
     ~Pin() { if (fd >= 0) close(fd); }
   } pin;
-  const char* locked_path = fd < 0 && d::g_macos_ssv && (common & 0x100000) ? host_path : nullptr;
+  const char* locked_path = fd < 0 && (common & 0x100000) ? host_path : nullptr;
   AttrHold order(locked_path, locked_path);
   if (locked_path) {
     pin.fd = open(host_path, O_PATH | O_CLOEXEC | (nofollow ? O_NOFOLLOW : 0));
@@ -1090,9 +1090,12 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
     d::whole_second_times(st);         // as stat reports them (darwin.h)
   }
   uint32_t flags = 0, document = 0;
-  if (d::g_macos_ssv && (rc & 0x100000)) {
+  if (rc & 0x100000) {
     AttrHold hold(st);
-    if (int e = document_flags(fd, &flags, &document)) return Sys::fail(e);
+    if (int e = document_flags(fd, &flags, &document)) {
+      if (d::g_macos_ssv) return Sys::fail(e);
+      document = 0;  // iOS: untracked, sooner than a file no scan can see
+    }
   } else if (rc & 0x40000) {
     flags = d::get_guest_flags(fd >= 0 ? nullptr : host_path, fd, !nofollow);
   }
@@ -1178,7 +1181,12 @@ Sys do_getattrlist(const char* host_path, const char* guest_path, uint64_t alist
       case 0x2000000: o.put64(st.st_ino); break;
       case 0x4000000: o.put64(parent_ino); break;
       case 0x8000000: o.ref(guest_path, static_cast<uint32_t>(strlen(guest_path) + 1)); break;
-      case 0x10000000: ts(st.st_ctim); break;
+      case 0x10000000:  // ADDEDTIME: not kept, so the creation time where one is recorded
+        if (int64_t v[2]; (S_ISREG(st.st_mode) || S_ISDIR(st.st_mode)) &&
+                          d::get_guest_crtime(host_path, fd, !nofollow, &v[0], &v[1]))
+          o.put(v, 16);
+        else ts(st.st_ctim);
+        break;
       case 0x20000000: break;  // placed first, above
       // DATA_PROTECT_FLAGS: class D (no protection), what F_GETPROTECTIONCLASS answers.
       // Nothing here is encrypted per class; a file whose class reads as unset (0) fails
@@ -1600,7 +1608,7 @@ EventFile::EventFile(int32_t event, const char* host) : type(event) {
   file.uid = st.st_uid;
   if (type == fsevents::kCreateFile && !(file.mode & fsevents::kModeHardLink)) return;  // new: none yet
   uint32_t flags, document;
-  if (d::g_macos_ssv && d::read_guest_flags(host, -1, false, &flags, &document) == 0) file.document = document;
+  if (d::read_guest_flags(host, -1, false, &flags, &document) == 0) file.document = document;
 }
 
 void EventFile::post(const EventFile* to) const {
@@ -1630,7 +1638,8 @@ Sys rename_files(const char* from, const char* to, unsigned flags) {
     return res;
   };
   const bool swap = flags & 2u;  // RENAME_EXCHANGE
-  if (!d::g_macos_ssv) return perform();
+  // Only a replaced file's ID is handed on (below). iOS tracks few files and renames many.
+  if (!d::g_macos_ssv && !swap && !(d::get_guest_flags(to, -1, false) & d::UF_TRACKED_)) return perform();
   // A second save to the same name must pin the new target, not the
   // previous one. The inode locks alone cannot serialize that lookup.
   AttrHold order(from, to);
@@ -3152,6 +3161,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       }
       if ((want & 0700) != 0700) d::set_guest_mode(hp, -1, want);
       d::set_owner(hp, -1, proc::cred().euid, proc::cred().egid, true, true);
+      d::keep_guest_crtime(hp, -1);
       event_created(hp);
       *out = Sys::ok();
       return true;
@@ -3954,7 +3964,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
           if (r.err) {
             // A failed document lookup must not silently hide a Mac file.
             // Return completed records first, then retry from this entry.
-            if (d::g_macos_ssv && (al[1] & 0x100000) && r.err != d::ENOENT_) {
+            if ((al[1] & 0x100000) && r.err != d::ENOENT_) {
               lseek(dfd, pos, SEEK_SET);
               *out = count ? Sys::ok(count) : r;
               return true;
@@ -4031,6 +4041,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
       if (n == B_fsetxattr) {
         if (sandbox::fd_denied(static_cast<int>(a[0]), true)) { *out = Sys::fail(d::EPERM_); return true; }
         if (d::is_read_only_fd(static_cast<int>(a[0]))) { *out = Sys::fail(d::EROFS_); return true; }
+        d::keep_guest_crtime(nullptr, static_cast<int>(a[0]));
         r = fsetxattr(static_cast<int>(a[0]), nm, gp<void>(a[2]), a[3], flags);
       } else {
         if ((e = copy_in_path(a[0], gpath)) || (e = path::resolve(gpath, !(a[5] & 1), hp))) {
@@ -4039,6 +4050,7 @@ bool fs_call(Ctx& c, int n, const uint64_t* a, Sys* out) {
         }
         if (sandbox::host_path_denied(hp, true)) { *out = Sys::fail(d::EPERM_); return true; }
         if (d::is_read_only_host_path(hp)) { *out = Sys::fail(d::EROFS_); return true; }
+        d::keep_guest_crtime(hp, -1, !(a[5] & 1));
         r = (a[5] & 1) ? lsetxattr(hp, nm, gp<void>(a[2]), a[3], flags)
                        : setxattr(hp, nm, gp<void>(a[2]), a[3], flags);
       }

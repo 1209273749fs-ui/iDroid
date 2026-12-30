@@ -904,8 +904,10 @@ void arm_vnode_watch(int i, int fd, bool counted = false) {
     }
     return;
   }
-  int wd = inotify_add_watch(g_vnode_fd, path_buf,
-                             inotify_mask_for_vnode(k.kev.fflags) | IN_MASK_ADD);
+  uint32_t mask = inotify_mask_for_vnode(k.kev.fflags);
+  // Of a directory these two are only ever about a file in it (drain_vnode_events).
+  if (known && S_ISDIR(st.st_mode)) mask &= ~static_cast<uint32_t>(IN_MODIFY | IN_CLOSE_WRITE);
+  int wd = inotify_add_watch(g_vnode_fd, path_buf, mask | IN_MASK_ADD);
   if (wd >= 0) k.vnode_wd = wd;
 }
 
@@ -934,13 +936,18 @@ void drain_vnode_events() {
     while (off + static_cast<ssize_t>(sizeof(inotify_event)) <= n) {
       const auto* ev = reinterpret_cast<const inotify_event*>(buf + off);
       off += static_cast<ssize_t>(sizeof(inotify_event)) + static_cast<ssize_t>(ev->len);
-      uint32_t notes = vnode_notes_from_inotify(ev->mask);
+      // A directory's watch also tells of its files' contents and attributes, by their names.
+      // XNU's directory gets a note only for its own: an entry made, removed or renamed. With
+      // the rest, every line of a log woke whoever watched its folder to look through it.
+      uint32_t mask = ev->mask;
+      if (ev->len) mask &= ~static_cast<uint32_t>(IN_MODIFY | IN_CLOSE_WRITE | IN_ATTRIB);
+      uint32_t notes = vnode_notes_from_inotify(mask);
       for (int j = 0; j < g_knote_end; ++j) {
         Knote& k = g_knotes[j];
         if (!k.used || k.dying || k.kev.filter != EVFILT_VNODE || k.vnode_wd != ev->wd) continue;
         if (ev->mask & IN_IGNORED) k.vnode_wd = -1;
         uint32_t matched = notes;
-        if (ev->mask & IN_ATTRIB) matched |= vnode_link_notes(k);
+        if (mask & IN_ATTRIB) matched |= vnode_link_notes(k);
         matched &= k.kev.fflags;
         if (matched) {
           k.vnode_pending |= matched;

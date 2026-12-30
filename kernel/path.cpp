@@ -864,7 +864,7 @@ int copy_file_link(const char* src, const char* dst, bool allow_symlink, bool si
     uint32_t flags = 0;
     int de = darwin::read_guest_flags(src, in, false, &flags, nullptr);
     if (de == 0) {
-      if (darwin::g_macos_ssv) flags &= ~darwin::UF_TRACKED_;
+      flags &= ~darwin::UF_TRACKED_;
       if (flags) {
         if (int sde = darwin::set_guest_flags(tmp.c_str(), out, flags, false))
           copy_err = darwin_to_linux_errno(sde);
