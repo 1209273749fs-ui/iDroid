@@ -200,6 +200,13 @@ constexpr int effective_nice_delta(uint32_t st, Role role, bool main) {
     default: return delta;
   }
 }
+// Where a push to `qos` by another thread of the process takes one: that class's own place, but in
+// a program that prepares pictures no nearer the front than any thread of it stands. Its main
+// thread, of the interactive class, pushes its workers past everything else otherwise.
+constexpr int pushed_nice_delta(uint32_t qos, Role role) {
+  return role == Role::kSnapshot ? effective_nice_delta(pack_state(qos, false, false), role, false)
+                                 : nice_for_qos(qos);
+}
 constexpr uint32_t apply_policy_state(uint32_t st, PolicyAction act) {
   switch (act.op) {
     case PolicyOp::kSetRealtime: return st | kStateRealtimeBit;

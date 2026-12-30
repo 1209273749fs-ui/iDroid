@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 交结果之前运行：sh check_v2.0.3.sh 目录。只读。
-D=${1:?用法: sh check_v2.0.3.sh 目录}
+# 交结果之前运行：sh check_v2.0.4.sh 目录。只读。
+D=${1:?用法: sh check_v2.0.4.sh 目录}
 cd "$D" || exit 1
 BAD=0; SKIP=0
 bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }
@@ -39,6 +39,7 @@ check() {
       [ "${s:-0}" -ge "$end" ] && [ "${s:-0}" -gt 0 ] || bad "$g$n 不在上一段之后"
       end=${e:-0}
       [ "$(grep -c -x -e '--no-snapshots-behind' $g$n.args 2>/dev/null)" = $w ] || bad "$g$n.args 里的开关不对，应有 $w 行 --no-snapshots-behind"
+      [ "$(grep -c -x -e 'IDROID_SLABS_CALM=0' $g$n.gpuargs 2>/dev/null)" = $w ] || bad "$g$n.gpuargs 里的开关不对，应有 $w 行 IDROID_SLABS_CALM=0"
       grep -q -x -e frames $g$n.args 2>/dev/null || bad "$g$n.args 里没有 frames"
       [ "$(cat $g$n.floor 2>/dev/null)" = on ] || bad "$g$n 的开关提速不对，应为 on"
       need $g$n.log 1000 "$g$n"
@@ -60,7 +61,7 @@ check() {
   done
   gzip -dc D.gpu.log.gz 2>/dev/null > trace.tmp
   n=$(grep -ac '^m2v-passes' trace.tmp); [ "${n:-0}" -ge 200 ] || bad "D.gpu.log.gz 只有 ${n:-0} 条分段记录，至少 200 条"
-  grep -a '^m2v-passes' trace.tmp | grep -q '<0:' || bad "分段记录里没有贴图大小，装的不是 v2.0.3"
+  grep -a '^m2v-passes' trace.tmp | grep -q '<0:' || bad "分段记录里没有贴图大小，装的不是 v2.0.4"
   rm -f trace.tmp
   need lru.txt 6 S01; need exit.txt 20 S07; [ -d oom-v1.15 ] || bad "S00 的证据没有留"; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
   for f in args gpuargs; do

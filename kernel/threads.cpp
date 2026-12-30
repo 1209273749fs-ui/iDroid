@@ -159,9 +159,9 @@ void place(ThreadHost* th, int32_t tid, uint32_t state) {
     uint32_t qos = th->dispatch_qos;
     for (uint32_t c = qos + 1; th->pushed && c < qos_nice::kQosLast; ++c)
       if (th->pushes[c]) qos = c;
-    if (const int d = qos ? qos_nice::nice_for_qos(qos) : delta; d < delta) {
+    if (const int d = qos ? qos_nice::pushed_nice_delta(qos, g_role) : delta; d < delta) {
       delta = d;
-      pick = qos_nice::pick_of(d, 0, qos_nice::Role::kNone, false);
+      pick = qos_nice::pick_of(d, 0, g_role == qos_nice::Role::kSnapshot ? g_role : qos_nice::Role::kNone, false);
     }
   }
   apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, delta);

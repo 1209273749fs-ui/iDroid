@@ -1,0 +1,312 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 20:45:38 +0000
+Subject: [PATCH] Runtime: give empty slabs back slowly in a calm
+
+A display at rest still draws a clock's second hand, so the device is never quiet, and 1.9 GiB of
+empty slabs stayed beside 2.4 to 3.2 GiB of available memory. After 45 s without an opening, and
+only with less than 2.5 GiB available, one slab goes every 2.5 s until 1152 MiB are left.
+IDROID_SLABS_CALM=0 turns it off.
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 138 +++++++++++++++++++----
+ 1 file changed, 118 insertions(+), 20 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index 843564f36eccf15bd302e4f7e6d6eaacdad72e6e..c157ff4690605808f7da5086316d380f4b989012 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -99,6 +99,24 @@ const QUIET_NANOS: u64 = 60_000_000_000;
+ /// without an allocation; half the bound ([`room`]) at most.
+ const QUIET_FREE: u64 = 1536 * MIB;
+ 
++/// The bytes in use past which an app opens or closes: the display's own images take some 0.4 GiB.
++const CALM_USED: u64 = 768 * MIB;
++
++/// How long after the last such use, or the last slab made, the display is calm. A device at rest is
++/// not enough to go by: a clock's second hand draws once a second for ever.
++const CALM_NANOS: u64 = 45_000_000_000;
++
++/// The bytes free in slabs that stay in a calm while the host is [`TIGHT`]: the first quarter of a
++/// second of an opening, while the block-maker thread makes the rest.
++const CALM_FREE: u64 = 1152 * MIB;
++
++/// The host's available memory below which a calm gives slabs back. 1.9 GiB lay free here beside 2.4
++/// to 3.2 GiB available, while the kernel took a fifth of all CPU time to find memory.
++const TIGHT: u64 = 2560 * MIB;
++
++/// The least time between two slabs given back in a calm.
++const CALM_STEP_NANOS: u64 = 2_500_000_000;
++
+ /// How often the bound is looked at while more than [`FREE`] is free: the host's other programs may
+ /// come to need the memory at any time, and the next slab in its time is due in minutes.
+ const LOOK_NANOS: u64 = 1_000_000_000;
+@@ -141,6 +159,12 @@ fn host_keep_of(raw: Option<&str>) -> u64 {
+     })
+ }
+ 
++/// Whether a calm gives slabs back: not with `IDROID_SLABS_CALM=0`.
++fn calms() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| standard_of(std::env::var("IDROID_SLABS_CALM").ok().as_deref()))
++}
++
+ /// `MemAvailable` of a `/proc/meminfo`, in bytes.
+ fn available(meminfo: &str) -> Option<u64> {
+     let line = (meminfo.lines()).find_map(|l| l.strip_prefix("MemAvailable:"))?;
+@@ -383,6 +407,10 @@ struct State {
+     failed_at: Option<u64>,
+     /// When a slab was last not made as the free ones reach the bound ([`room`]).
+     refused_at: Option<u64>,
++    /// When more than [`CALM_USED`] was last in use, or a slab was made.
++    busy_at: u64,
++    /// When a calm last gave a slab back.
++    calmed_at: u64,
+ }
+ 
+ /// A slab for the block-maker thread to make.
+@@ -416,7 +444,7 @@ impl State {
+     }
+ 
+     /// The best range for `ask`: in a standard slab first, so that own slabs empty and go.
+-    fn take(&mut self, ask: &Ask) -> Option<Slot> {
++    fn take(&mut self, ask: &Ask, now: u64) -> Option<Slot> {
+         let sort = ask.sort();
+         if !ask.whole {
+             let demand = match self.demand.iter_mut().find(|d| d.kind == ask.kind) {
+@@ -436,7 +464,10 @@ impl State {
+             .filter_map(|(at, s)| s.fit(ask).map(|(len, i)| (!s.standard, len, i, at)))
+             .min_by_key(|&(own, len, _, at)| (own, len, at))?;
+         let slot = self.slabs[at].take(ask, i);
+-        let used = self.slabs.iter().map(|s| s.len() - s.free_bytes()).sum();
++        let used: u64 = self.slabs.iter().map(|s| s.len() - s.free_bytes()).sum();
++        if used > CALM_USED {
++            self.busy_at = now;
++        }
+         self.counts.used_most = self.counts.used_most.max(used);
+         Some(slot)
+     }
+@@ -444,6 +475,7 @@ impl State {
+     /// A slab joins, of the images of `sort`, all of it free since `now`.
+     fn join(&mut self, (memory, took): Gone, kind: u32, sort: Sort, standard: bool, now: u64) {
+         self.next += 1;
++        self.busy_at = now;
+         self.slabs.push(Slab {
+             id: self.next,
+             memory,
+@@ -521,6 +553,24 @@ impl State {
+         (gone, next)
+     }
+ 
++    /// Takes out the large standard slab longest empty, one at a time, in a calm at `now`.
++    fn calm(&mut self, now: u64) -> Option<Gone> {
++        if now.saturating_sub(self.busy_at) < CALM_NANOS
++            || now.saturating_sub(self.calmed_at) < CALM_STEP_NANOS
++            || self.free_bytes() < CALM_FREE + LARGE_SLAB
++        {
++            return None;
++        }
++        let (_, at) = (self.slabs.iter().enumerate())
++            .filter(|(_, s)| s.standard && s.sort == Sort::Large)
++            .filter_map(|(at, s)| Some((s.empty?, at)))
++            .min()?;
++        self.calmed_at = now;
++        let slab = self.slabs.remove(at);
++        self.counts.freed.add(slab.len(), 0);
++        Some((slab.memory, slab.took))
++    }
++
+     /// Takes out every empty slab.
+     fn clear(&mut self) -> Vec<Gone> {
+         let (empty, held) = std::mem::take(&mut self.slabs)
+@@ -601,6 +651,10 @@ impl Room {
+         let available = self.available.map(|a| a.saturating_add(self.leaving));
+         room(available, free, left)
+     }
++
++    fn tight(&self) -> bool {
++        (self.available).is_some_and(|a| a.saturating_add(self.leaving) < TIGHT)
++    }
+ }
+ 
+ /// A device's slabs.
+@@ -622,7 +676,7 @@ impl Slabs {
+     /// A range for `ask`, and whether the block-maker thread has a slab to make now.
+     pub(crate) fn take(&self, ask: &Ask) -> (Option<Slot>, Nudge) {
+         let mut state = self.lock();
+-        let slot = state.take(ask);
++        let slot = state.take(ask, crate::host_time());
+         if slot.is_some() {
+             state.counts.hit.add(ask.len, 0);
+         }
+@@ -748,7 +802,11 @@ impl Slabs {
+         let due = {
+             let mut state = self.lock();
+             let room = host.to_keep(state.free_bytes(), host_keep());
+-            state.due(room, quiet, now)
++            let mut due = state.due(room, quiet, now);
++            if due.0.is_empty() && host.tight() && calms() {
++                due.0.extend(state.calm(now));
++            }
++            due
+         };
+         self.host_lock().leaving += due.0.iter().map(|(_, took)| took.bytes).sum::<u64>();
+         due
+@@ -809,7 +867,7 @@ mod tests {
+         let mut held = std::collections::VecDeque::new();
+         for frame in 0..250u64 {
+             let slot = state
+-                .take(&ask(12 * MIB + frame * 40_000))
++                .take(&ask(12 * MIB + frame * 40_000), 0)
+                 .expect("a range");
+             assert_eq!(slot.offset % STEP, 0);
+             held.push_back(slot);
+@@ -848,7 +906,7 @@ mod tests {
+             }
+             let align = STEP << random(5);
+             let ask = Ask::new(6, SMALL + 1 + random(40 * MIB), align, false);
+-            let Some(slot) = state.take(&ask) else {
++            let Some(slot) = state.take(&ask, 0) else {
+                 missed += 1;
+                 continue;
+             };
+@@ -874,13 +932,13 @@ mod tests {
+     #[test]
+     fn a_type_and_a_sort_serve_their_own() {
+         let mut state = with(&[(1, SMALL_SLAB, Sort::Small, true)]);
+-        assert_eq!(state.take(&ask(2 * MIB)), None, "large");
++        assert_eq!(state.take(&ask(2 * MIB), 0), None, "large");
+         assert_eq!(
+-            state.take(&Ask::new(7, 4096, 1, false)),
++            state.take(&Ask::new(7, 4096, 1, false), 0),
+             None,
+             "another type"
+         );
+-        assert_eq!(state.take(&ask(4096)).map(|s| s.len), Some(STEP));
++        assert_eq!(state.take(&ask(4096), 0).map(|s| s.len), Some(STEP));
+     }
+ 
+     #[test]
+@@ -889,9 +947,9 @@ mod tests {
+             (1, 20 * MIB, Sort::Large, false),
+             (2, LARGE_SLAB, Sort::Large, true),
+         ]);
+-        assert_eq!(state.take(&ask(20 * MIB)).unwrap().memory.as_raw(), 2);
+-        assert!(state.take(&ask(LARGE_SLAB - 20 * MIB)).is_some());
+-        assert_eq!(state.take(&ask(20 * MIB)).unwrap().memory.as_raw(), 1);
++        assert_eq!(state.take(&ask(20 * MIB), 0).unwrap().memory.as_raw(), 2);
++        assert!(state.take(&ask(LARGE_SLAB - 20 * MIB), 0).is_some());
++        assert_eq!(state.take(&ask(20 * MIB), 0).unwrap().memory.as_raw(), 1);
+     }
+ 
+     #[test]
+@@ -901,10 +959,10 @@ mod tests {
+             (2, 12 * MIB, Sort::Large, false),
+         ]);
+         let ask = Ask::new(6, 10 * MIB, 4096, true);
+-        let slot = state.take(&ask).unwrap();
++        let slot = state.take(&ask, 0).unwrap();
+         assert_eq!((slot.memory.as_raw(), slot.len), (2, 12 * MIB));
+         assert_eq!(
+-            state.take(&ask),
++            state.take(&ask, 0),
+             None,
+             "40 MiB is more than half as much again"
+         );
+@@ -916,7 +974,7 @@ mod tests {
+     fn the_headroom_is_made_and_kept_within_the_room() {
+         let mut state = State::default();
+         assert_eq!(state.wants(FREE, 0), None, "no image yet");
+-        assert_eq!(state.take(&ask(24 * MIB)), None);
++        assert_eq!(state.take(&ask(24 * MIB), 0), None);
+         let want = Want {
+             kind: 6,
+             sort: Sort::Large,
+@@ -931,7 +989,7 @@ mod tests {
+             state.join(gone(n, want.len()), want.kind, want.sort, true, 0);
+         }
+         // Ranges too short for a full-screen target do not count.
+-        let held: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(24 * MIB))).collect();
++        let held: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(24 * MIB), 0)).collect();
+         assert_eq!(held.len(), 20);
+         assert_eq!(state.wants(FREE, 0), Some(want));
+         state.failed_at = Some(5);
+@@ -990,13 +1048,48 @@ mod tests {
+         assert!(state.slabs.is_empty());
+     }
+ 
++    /// A calm gives back one slab at a time to what the next opening starts with; an opening ends it.
++    #[test]
++    fn a_calm_gives_back_slowly() {
++        let mut state = State::default();
++        for n in 1..=16 {
++            state.join(gone(n, LARGE_SLAB), 6, Sort::Large, true, 7);
++        }
++        let held = state.take(&ask(40 * MIB), 8).unwrap();
++        assert!(state.calm(7 + CALM_NANOS - 1).is_none());
++        let mut now = 7 + CALM_NANOS;
++        assert!(state.calm(now).is_some());
++        assert!(state.calm(now + CALM_STEP_NANOS - 1).is_none());
++        let big: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(100 * MIB), now))
++            .take(8)
++            .collect();
++        for slot in big {
++            give(&mut state, slot, now);
++        }
++        now += CALM_STEP_NANOS;
++        assert!(state.calm(now).is_none(), "an app opened");
++        now += CALM_NANOS;
++        while state.calm(now).is_some() {
++            now += CALM_STEP_NANOS;
++        }
++        assert!((CALM_FREE..CALM_FREE + LARGE_SLAB).contains(&state.free_bytes()));
++        give(&mut state, held, now);
++        // Held slabs never go, and the host's memory says whether any does.
++        let host = |available: u64, leaving: u64| Room {
++            available: Some(available * MIB),
++            leaving: leaving * MIB,
++            at: None,
++        };
++        assert!(host(2400, 0).tight() && !host(2400, 256).tight() && !Room::default().tight());
++    }
++
+     #[test]
+     fn a_held_slab_never_goes() {
+         let mut state = with(&[
+             (1, LARGE_SLAB, Sort::Large, true),
+             (2, SMALL_SLAB, Sort::Small, true),
+         ]);
+-        let slot = state.take(&ask(4 * MIB)).unwrap();
++        let slot = state.take(&ask(4 * MIB), 0).unwrap();
+         assert_eq!(ids(&state.due(0, Some(0), u64::MAX).0), [2]);
+         assert!(state.clear().is_empty());
+         assert!(give(&mut state, slot, 9));
+@@ -1028,7 +1121,7 @@ mod tests {
+         for n in 1..=14 {
+             state.join(gone(n, LARGE_SLAB), 6, Sort::Large, true, 0);
+         }
+-        let held: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(LARGE_SLAB)))
++        let held: Vec<Slot> = std::iter::from_fn(|| state.take(&ask(LARGE_SLAB), 0))
+             .take(12)
+             .collect();
+         let before = room(Some(1700 * MIB), state.free_bytes(), HOST_LEFT);
+@@ -1063,13 +1156,18 @@ mod tests {
+             available: Some(700 * MIB),
+             ..Room::default()
+         };
+-        let out = state.due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 1).0;
++        let out = state
++            .due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 1)
++            .0;
+         assert_eq!(out.len(), 3);
+         // Without it the next look takes as much again.
+         assert!(state.free_bytes() > host.to_keep(state.free_bytes(), HOST_KEEP));
+         let before = host.to_make(state.free_bytes());
+         host.leaving = out.iter().map(|(_, took)| took.bytes).sum();
+-        assert!(state.due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 2).0.is_empty());
++        assert!(state
++            .due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 2)
++            .0
++            .is_empty());
+         assert_eq!(host.to_make(state.free_bytes()), before);
+     }
+ 

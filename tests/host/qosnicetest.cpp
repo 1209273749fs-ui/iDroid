@@ -330,6 +330,14 @@ int main() {
     check(qn::effective_nice_delta(bg_class, Role::kShellService, false) == qn::kNiceUserInitiated &&
               qn::effective_nice_delta(ui, Role::kShellService, false) == qn::kNiceUserInteractive,
           "a service the Home Screen waits for is never behind an app's workers");
+    // A push from its own main thread takes none of its workers ahead of the Home Screen's; one
+    // from the background still helps, and other programs' pushes are as they were.
+    check(qn::pushed_nice_delta(qn::kQosUserInteractive, Role::kSnapshot) == qn::kSnapshotStep &&
+              qn::pushed_nice_delta(qn::kQosUserInteractive, Role::kSnapshot) < qn::kNiceBackground + qn::kSnapshotStep &&
+              qn::pick_of(qn::kSnapshotStep, 0, Role::kSnapshot, false) == qn::Pick::kBulk &&
+              qn::pushed_nice_delta(qn::kQosUserInteractive, Role::kApp) == qn::kNiceUserInteractive &&
+              qn::pushed_nice_delta(qn::kQosUserInteractive, Role::kDaemon) == qn::kNiceUserInteractive,
+          "a push within what makes pictures for later stays behind what draws now");
     check(qn::effective_nice_delta(ui, Role::kSnapshot, true) == qn::kSnapshotStep &&
               qn::effective_nice_delta(rt, Role::kSnapshot, false) == qn::kSnapshotStep &&
               qn::effective_nice_delta(dark, Role::kSnapshot, false) == qn::kNiceBackground + qn::kSnapshotStep &&
