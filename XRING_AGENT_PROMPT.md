@@ -13,3 +13,5 @@
 5. 每轮同步交接档案的版本表、现状和待办，失败方案写入 FAILED_ATTEMPTS.md。新 APK 才递增 XRING_VERSION。按仓库规范 git commit -s 并推送工作分支，用 gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring 触发。核对构建 SHA，用单次 gh run view 查状态，禁用 gh run watch。检查签名、发布资产和直链后再给我下载地址。
 6. 排查时按 DEVELOPMENT_LOG.md 的 2.1 做，并把过程照 5.23 的格式记下来：为什么这样怀疑、还有哪些可能、为什么选这个测试、看到什么算对或算错。证实、推断和未知要分开写，猜错也要保留并更正。判断新版本只用本次开机的 ikernel.log。
 7. 结束时写清改动、证据、测试结果、尚未验证项、最少真机步骤。额度快用完时优先保存交接记录，列清未提交工作、构建编号和下一步，便于下一位助手继续。不要把构建成功当作真机通过。
+
+动手做新版本之前，先按 `HANDOFF.md` 开头“先看上游”一条检查 `tiann/iDroid` 有没有更新，避免重复造轮子。
