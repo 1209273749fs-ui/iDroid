@@ -65,11 +65,8 @@ struct Entry {
 
 constexpr int kEntries = 4096;
 constexpr int32_t kCollectMin = 1024;
-// How many entries, or bytes of them, lose their last port before the next look for those no process
-// maps either. A look reads the maps of every process, some 0.3 s of CPU: with 64 and 32 MiB each
-// opening of an app took one to three.
-constexpr int32_t kDeadCollectStep = 256;
-constexpr int64_t kDeadBytesCollectStep = 128ll << 20;
+int32_t g_dead_collect_step = kDeadCollectStep;  // a host test sets less
+int64_t g_dead_bytes_collect_step = kDeadBytesCollectStep;
 constexpr uint64_t kSizeSeqStep = uint64_t{1} << 32;
 constexpr int kRemoteMaps = 512;
 constexpr uint64_t kRemoteLo = 0x410000000ull;  // inside unused [kDefaultRangeEnd, kHeapRangeLo) gap
@@ -307,8 +304,8 @@ void ensure_table() {
   if (!g) {
     g = shm::make<Table>();
     g->collect_at.store(kCollectMin, std::memory_order_relaxed);
-    g->dead_collect_at.store(kDeadCollectStep, std::memory_order_relaxed);
-    g->dead_bytes_collect_at.store(kDeadBytesCollectStep, std::memory_order_relaxed);
+    g->dead_collect_at.store(g_dead_collect_step, std::memory_order_relaxed);
+    g->dead_bytes_collect_at.store(g_dead_bytes_collect_step, std::memory_order_relaxed);
   }
 }
 
@@ -471,9 +468,9 @@ void init_thresholds_locked() {
   if (g->collect_at.load(std::memory_order_relaxed) == 0)
     g->collect_at.store(kCollectMin, std::memory_order_relaxed);
   if (g->dead_collect_at.load(std::memory_order_relaxed) == 0)
-    g->dead_collect_at.store(kDeadCollectStep, std::memory_order_relaxed);
+    g->dead_collect_at.store(g_dead_collect_step, std::memory_order_relaxed);
   if (g->dead_bytes_collect_at.load(std::memory_order_relaxed) == 0)
-    g->dead_bytes_collect_at.store(kDeadBytesCollectStep, std::memory_order_relaxed);
+    g->dead_bytes_collect_at.store(g_dead_bytes_collect_step, std::memory_order_relaxed);
 }
 
 bool threshold_reached_unlocked() {
@@ -513,8 +510,8 @@ void finish_collect_locked(uint64_t claim_token, bool complete, const bool* exam
   int32_t next_collect = used * 2 < kCollectMin ? kCollectMin : used * 2;
   if (next_collect > kEntries - 64) next_collect = kEntries - 64;
   g->collect_at.store(next_collect, std::memory_order_relaxed);
-  g->dead_collect_at.store(baseline_dead + kDeadCollectStep, std::memory_order_relaxed);
-  g->dead_bytes_collect_at.store(baseline_dead_bytes + kDeadBytesCollectStep,
+  g->dead_collect_at.store(baseline_dead + g_dead_collect_step, std::memory_order_relaxed);
+  g->dead_bytes_collect_at.store(baseline_dead_bytes + g_dead_bytes_collect_step,
                                  std::memory_order_relaxed);
   if (claim_token != 0 && g->collect_token == claim_token) g->collect_owner_pid = 0;
   *used_out = used;
@@ -1923,6 +1920,14 @@ void port_gone(uint64_t data) {
   const uint64_t index = entry_index(data);
   if (!g || index == 0 || index >= kEntries) return;
   drop_ref(static_cast<int>(index));
+}
+
+void set_collect_steps(int32_t entries, int64_t bytes) {
+  g_dead_collect_step = entries;
+  g_dead_bytes_collect_step = bytes;
+  if (!g) return;
+  g->dead_collect_at.store(entries, std::memory_order_relaxed);
+  g->dead_bytes_collect_at.store(bytes, std::memory_order_relaxed);
 }
 
 void dead_counters(int32_t* entries, int64_t* bytes) {

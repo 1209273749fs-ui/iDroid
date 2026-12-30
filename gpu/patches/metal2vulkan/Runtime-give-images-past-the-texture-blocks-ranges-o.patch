@@ -23,11 +23,11 @@ Signed-off-by: Claude <noreply@anthropic.com>
  crates/metal2vulkan-runtime/src/lib.rs        |   1 +
  crates/metal2vulkan-runtime/src/memory.rs     |  57 ++
  crates/metal2vulkan-runtime/src/reaper.rs     |   6 +
- crates/metal2vulkan-runtime/src/slabs.rs      | 913 ++++++++++++++++++
+ crates/metal2vulkan-runtime/src/slabs.rs      | 922 ++++++++++++++++++
  .../src/tests/memoryless.rs                   |  90 ++
  .../metal2vulkan-runtime/src/tests/stands.rs  |   3 +
  crates/metal2vulkan-runtime/src/texture.rs    |  84 +-
- 8 files changed, 1146 insertions(+), 21 deletions(-)
+ 8 files changed, 1155 insertions(+), 21 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/slabs.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
@@ -195,10 +195,10 @@ index 9ed841dad801dc6299e656b398a9923fa24eb2fd..62cf3b1b6fccba77a2c76c2d1b4f5383
              unsafe {
 diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..fb4cefbc4527953531af6309a1e35f52b345c179
+index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45ea7043c3
 --- /dev/null
 +++ b/crates/metal2vulkan-runtime/src/slabs.rs
-@@ -0,0 +1,913 @@
+@@ -0,0 +1,922 @@
 +//! The memory of images that no texture block holds, in slabs: of transient attachments
 +//! (`crate::texture::Bind::Transient`), lazily allocated, and of every image on a device whose
 +//! images take no memory type a buffer's block has (`Core::disjoint_image_memory`), as a
@@ -291,8 +291,12 @@ index 0000000000000000000000000000000000000000..fb4cefbc4527953531af6309a1e35f52
 +/// without an allocation; half the bound ([`room`]) at most.
 +const QUIET_FREE: u64 = 1024 * MIB;
 +
-+/// How often the bound is looked at while the device is quiet and empty slabs stay.
-+const QUIET_LOOK_NANOS: u64 = 10_000_000_000;
++/// How often the bound is looked at while more than [`FREE`] is free: the host's other programs may
++/// come to need the memory at any time, and the next slab in its time is due in minutes.
++const LOOK_NANOS: u64 = 1_000_000_000;
++
++/// How often it is while the device is quiet and empty slabs stay.
++const QUIET_LOOK_NANOS: u64 = 5_000_000_000;
 +
 +/// How long the block-maker thread makes no slab after one failed.
 +const FAILED_NANOS: u64 = 2_000_000_000;
@@ -673,8 +677,13 @@ index 0000000000000000000000000000000000000000..fb4cefbc4527953531af6309a1e35f52
 +                next = Some(next.map_or(idle, |other| other.min(idle)));
 +            }
 +        }
-+        if quiet.is_some() && self.slabs.iter().any(|s| s.empty.is_some()) {
-+            let look = now.saturating_add(QUIET_LOOK_NANOS);
++        let look = match quiet {
++            Some(_) => (self.slabs.iter().any(|s| s.empty.is_some())).then_some(QUIET_LOOK_NANOS),
++            None => (self.free_bytes() > FREE && self.slabs.iter().any(|s| s.empty.is_some()))
++                .then_some(LOOK_NANOS),
++        };
++        if let Some(after) = look {
++            let look = now.saturating_add(after);
 +            next = Some(next.map_or(look, |other| other.min(look)));
 +        }
 +        (gone, next)
@@ -1045,12 +1054,12 @@ index 0000000000000000000000000000000000000000..fb4cefbc4527953531af6309a1e35f52
 +        state.join(gone(100, 20 * MIB), 6, Sort::Large, false, 0);
 +        let most = u64::MAX;
 +        let (gone, next) = state.due(most, None, 1);
-+        assert_eq!((ids(&gone), next), (vec![], Some(OWN_NANOS)));
++        assert_eq!((ids(&gone), next), (vec![], Some(1 + LOOK_NANOS)));
 +        let (gone, next) = state.due(most, None, OWN_NANOS);
-+        assert_eq!((ids(&gone), next), (vec![100], Some(IDLE_NANOS)));
++        assert_eq!((ids(&gone), next), (vec![100], Some(OWN_NANOS + LOOK_NANOS)));
 +        // The headroom stays while the device is in use, however long.
 +        let (gone, next) = state.due(most, None, 10 * IDLE_NANOS);
-+        assert_eq!((ids(&gone), next), (vec![1, 2], Some(11 * IDLE_NANOS)));
++        assert_eq!((ids(&gone), next), (vec![1, 2], Some(10 * IDLE_NANOS + LOOK_NANOS)));
 +        // Quiet, what the next opening needs stays, and the bound is looked at.
 +        let calm = 11 * IDLE_NANOS;
 +        let (gone, next) = state.due(most, Some(calm), calm);

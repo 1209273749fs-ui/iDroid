@@ -499,9 +499,9 @@ static void test_remap_storage() {
   uint64_t live = alias();
   auto* bytes = reinterpret_cast<volatile uint8_t*>(live);
   bytes[0] = 0x68;
-  for (int i = 0; i < 40; ++i) vm::release(alias(), len);  // past 128 MiB of them twice
+  for (int i = 0; i < 11; ++i) vm::release(alias(), len);
   uint64_t retained = backing_bytes();
-  check(retained >= len && retained < 22 * len, "released sparse remaps collected below the entry threshold");
+  check(retained >= len && retained < 10 * len, "released sparse remaps collected below the entry threshold");
   fail_reservations = 1;
   uint64_t retry = alias();
   retained = backing_bytes();
@@ -530,6 +530,8 @@ int main() {
   if (res == MAP_FAILED) fatal("reserve remote window failed");
 
   shm::init();
+  // The cases below count in small steps: 64 entries, 32 MiB. The product's come at the end.
+  memobj::set_collect_steps(64, 32ll << 20);
   memobj::init();
 
   // The backing directory may be absent at first use or disappear between allocations.
@@ -2911,6 +2913,41 @@ int main() {
               de == 0 && db == 0,
           "async collector: threshold GC runs on background thread and reclaims orphan entries");
     if (p2) ipc::port_deallocate(p2);
+  }
+
+  // The product's own steps: nothing is looked for below 256 entries and 128 MiB, and past the bytes
+  // the next allocation takes all of it back.
+  {
+    static std::atomic<int> scans{0};
+    proc::g_host_pids_hook = [](int32_t* out, int cap) -> int {
+      scans.fetch_add(1, std::memory_order_relaxed);
+      if (cap <= 0) return 0;
+      out[0] = static_cast<int32_t>(getpid());
+      return 1;
+    };
+    auto dead = [](uint64_t sz) {
+      uint32_t p = 0;
+      if (memobj::make_entry(&sz, 0, PROT_READ | PROT_WRITE | 0x020000u /*NAMED_CREATE*/, 0, &p) != 0 || !p)
+        fatal("product steps: make_entry failed");
+      ipc::port_deallocate(p);
+    };
+    int32_t de = -1;
+    int64_t db = -1;
+    memobj::set_collect_steps(1, 1);
+    dead(vm::kPage);
+    dead(vm::kPage);  // takes back whatever the cases above left
+    memobj::set_collect_steps(memobj::kDeadCollectStep, memobj::kDeadBytesCollectStep);
+    scans.store(0);
+    for (int i = 0; i < 3; ++i) dead(33ull << 20);
+    dead(vm::kPage);
+    check(scans.load() == 0, "product steps: 99 MiB of dead entries wait");
+    dead(33ull << 20);
+    check(scans.load() == 0, "product steps: the entry that passes 128 MiB is still made without a look");
+    dead(vm::kPage);
+    memobj::dead_counters(&de, &db);
+    check(scans.load() == 1 && de == 1 && db == static_cast<int64_t>(vm::kPage),
+          "product steps: the next allocation takes back all 132 MiB in one look");
+    proc::g_host_pids_hook = nullptr;
   }
 
   // A second mapping of JIT memory, made before there is code in it, brings none of it in; one made

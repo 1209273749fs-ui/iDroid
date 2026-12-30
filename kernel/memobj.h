@@ -45,6 +45,13 @@ Ledger ledger_of(uint64_t index);
 
 // A port naming entry `index` is gone (its last send right was released).
 void port_gone(uint64_t index);
+// How many entries, or bytes of them, lose their last port before the next look for those no process
+// maps either. A look reads the maps of every process, some 0.3 s of CPU: with 64 and 32 MiB each
+// opening of an app took one to three.
+inline constexpr int32_t kDeadCollectStep = 256;
+inline constexpr int64_t kDeadBytesCollectStep = 128ll << 20;
+// Has both steps smaller or larger from here on, for host tests: in one process, with no entry dead.
+void set_collect_steps(int32_t entries, int64_t bytes);
 // Current zero-port orphan counters and backing file length (for host tests).
 void dead_counters(int32_t* entries, int64_t* bytes);
 uint64_t backing_file_size(uint64_t index);
