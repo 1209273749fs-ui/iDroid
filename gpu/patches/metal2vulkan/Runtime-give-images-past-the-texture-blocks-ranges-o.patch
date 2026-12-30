@@ -23,11 +23,11 @@ Signed-off-by: Claude <noreply@anthropic.com>
  crates/metal2vulkan-runtime/src/lib.rs        |   1 +
  crates/metal2vulkan-runtime/src/memory.rs     |  57 ++
  crates/metal2vulkan-runtime/src/reaper.rs     |   6 +
- crates/metal2vulkan-runtime/src/slabs.rs      | 922 ++++++++++++++++++
+ crates/metal2vulkan-runtime/src/slabs.rs      | 932 ++++++++++++++++++
  .../src/tests/memoryless.rs                   |  90 ++
  .../metal2vulkan-runtime/src/tests/stands.rs  |   3 +
  crates/metal2vulkan-runtime/src/texture.rs    |  84 +-
- 8 files changed, 1155 insertions(+), 21 deletions(-)
+ 8 files changed, 1165 insertions(+), 21 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/slabs.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
@@ -195,10 +195,10 @@ index 9ed841dad801dc6299e656b398a9923fa24eb2fd..62cf3b1b6fccba77a2c76c2d1b4f5383
              unsafe {
 diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45ea7043c3
+index 0000000000000000000000000000000000000000..990e1eed31d9b6fefb645e66f5171e25c71ffe5a
 --- /dev/null
 +++ b/crates/metal2vulkan-runtime/src/slabs.rs
-@@ -0,0 +1,922 @@
+@@ -0,0 +1,932 @@
 +//! The memory of images that no texture block holds, in slabs: of transient attachments
 +//! (`crate::texture::Bind::Transient`), lazily allocated, and of every image on a device whose
 +//! images take no memory type a buffer's block has (`Core::disjoint_image_memory`), as a
@@ -265,8 +265,11 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +
 +/// The most bytes free in slabs, whatever memory the host has. As an app opens the images in use
 +/// grow from some 0.4 GiB to 1.95 and shrink again (**measured** on a Mali-G2-Ultra phone at 2007 x
-+/// 2853): with 1 GiB, each opening freed 1 to 2 GiB and allocated as much anew.
-+const FREE_MOST: u64 = 2048 * MIB;
++/// 2853): with 1 GiB, each opening freed 1 to 2 GiB and allocated as much anew. With 2 GiB, twelve
++/// openings in a row still freed and made 1.2 GiB each, past the bound while 2 to 3 GiB of the host's
++/// memory was available: in 20 s of them this process's block-maker thread spent 3.7 s in the
++/// kernel and the kernel's own reclaim 6 s, on CPUs the frames waited for.
++const FREE_MOST: u64 = 3072 * MIB;
 +
 +/// What is left of the host's available memory before more than [`FREE`] stays free here.
 +const HOST_LEFT: u64 = 1536 * MIB;
@@ -289,7 +292,7 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +
 +/// The most bytes free in slabs that stay while the device is quiet, for the next app to open
 +/// without an allocation; half the bound ([`room`]) at most.
-+const QUIET_FREE: u64 = 1024 * MIB;
++const QUIET_FREE: u64 = 1536 * MIB;
 +
 +/// How often the bound is looked at while more than [`FREE`] is free: the host's other programs may
 +/// come to need the memory at any time, and the next slab in its time is due in minutes.
@@ -544,6 +547,8 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +    made: Tally,
 +    failed: u64,
 +    freed: Tally,
++    /// The most bytes in use at once since the last account.
++    used_most: u64,
 +}
 +
 +#[derive(Default)]
@@ -608,7 +613,10 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +            .filter(|(_, s)| s.kind == ask.kind && s.sort == sort)
 +            .filter_map(|(at, s)| s.fit(ask).map(|(len, i)| (!s.standard, len, i, at)))
 +            .min_by_key(|&(own, len, _, at)| (own, len, at))?;
-+        Some(self.slabs[at].take(ask, i))
++        let slot = self.slabs[at].take(ask, i);
++        let used = self.slabs.iter().map(|s| s.len() - s.free_bytes()).sum();
++        self.counts.used_most = self.counts.used_most.max(used);
++        Some(slot)
 +    }
 +
 +    /// A slab joins, of the images of `sort`, all of it free since `now`.
@@ -719,11 +727,12 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +            .flat_map(|s| s.free.iter().map(|&(_, len)| len))
 +            .max()
 +            .unwrap_or(0);
++        let used_most = std::mem::take(&mut self.counts.used_most);
 +        let c = self.counts;
 +        Some(format!(
 +            "m2v-slabs cumulative at {} ms: hit={} miss={} miss-most={:.1}ms made={} failed={} \
 +             freed={} | now: slabs={n}/{}MiB free={}MiB own={own_n}/{}MiB own-free={}MiB \
-+             longest-free={}MiB standard={}",
++             longest-free={}MiB used-most={}MiB standard={}",
 +            now / 1_000_000,
 +            c.hit,
 +            c.miss,
@@ -736,6 +745,7 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +            own_all / MIB,
 +            own_free / MIB,
 +            longest / MIB,
++            used_most / MIB,
 +            u8::from(standard()),
 +        ))
 +    }
@@ -1046,7 +1056,7 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +
 +    #[test]
 +    fn empty_slabs_go_in_their_time() {
-+        const OF: u64 = 12;
++        const OF: u64 = 16;
 +        let mut state = State::default();
 +        for n in 1..=OF {
 +            state.join(gone(n, LARGE_SLAB), 6, Sort::Large, true, if n > 2 { 10 * IDLE_NANOS } else { 0 });
@@ -1069,8 +1079,8 @@ index 0000000000000000000000000000000000000000..45bdd6cd7c8bdeb74f05a2a3ffd05a45
 +        assert_eq!(ids(&gone), (3..=OF - QUIET_FREE / LARGE_SLAB).collect::<Vec<u64>>());
 +        assert_eq!(left, QUIET_FREE);
 +        // Less, where the bound is lower; and none short of memory.
-+        assert_eq!(state.due(QUIET_FREE, Some(calm), calm + QUIET_NANOS).0.len(), 4);
-+        assert_eq!(state.due(0, None, 0).0.len(), 4);
++        assert_eq!(state.due(QUIET_FREE, Some(calm), calm + QUIET_NANOS).0.len(), 6);
++        assert_eq!(state.due(0, None, 0).0.len(), 6);
 +        assert!(state.slabs.is_empty());
 +    }
 +

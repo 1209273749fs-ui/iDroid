@@ -481,6 +481,26 @@ class GpuPerf {
     return gpu_process_allowed(thread_masks, online);
   }
 
+  // For the calling thread, whose work is short and waited for: the shortest CPU slice the kernel
+  // grants, with which a waking thread takes the CPU of one of a longer slice at once (EEVDF, from
+  // Linux 6.12), as reims-vgpu's own threads on the wake path ask (its os/linux/hints.rs). Its
+  // policy and niceness stay. A kernel without it refuses or ignores the ask.
+  static void ask_wake_slice() {
+    struct {
+      uint32_t size, policy;
+      uint64_t flags;
+      int32_t nice;
+      uint32_t priority;
+      uint64_t runtime, deadline, period;
+    } attr = {};
+    static_assert(sizeof attr == 48);
+    if (syscall(SYS_sched_getattr, 0, &attr, sizeof attr, 0) != 0 || attr.policy != 0 /*SCHED_NORMAL*/) return;
+    attr.size = sizeof attr;
+    attr.flags = 1;  // SCHED_FLAG_RESET_ON_FORK: a driver's thread made from here keeps the kernel's
+    attr.runtime = 100'000;
+    (void)syscall(SYS_sched_setattr, 0, &attr, 0);
+  }
+
  private:
   // One refusal line under lock, at most three for each of the two calls. They count their
   // refusals apart, so a thread whose render priority its process's ceiling refuses does not spend

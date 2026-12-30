@@ -1325,6 +1325,7 @@ bool read_shebang(const char* guest_path, std::vector<std::string>* words,
 
 static qos_nice::Role role_of(const char* path);
 static void place_role(qos_nice::Role role);
+static bool g_draws_the_ui = false;  // set as the process execs, before other threads
 
 // Checks an exec target and the one #! interpreter it may name can be executed, before
 // the old image is replaced. Returns 0 or the errno execve would fail with. XNU allows a
@@ -1886,6 +1887,7 @@ static void clear_assumed_identity();
   // Initialize it only on exec so a later registration cannot replace an explicit policy.
   const qos_nice::Role role = role_of(resolved);
   threads::qos_nice_set_role(role);
+  g_draws_the_ui = role == qos_nice::Role::kShell;
   place_role(role);
   trap::hold_back(daemon_budget::applies(resolved) ? strrchr(resolved, '/') + 1 : nullptr);
   threads::qos_nice_reset_self(qos_nice::main_class(spawned_as_app() || is_ui_shell(resolved)));
@@ -2026,7 +2028,8 @@ static void place_role(qos_nice::Role role) {
   // An app's own work takes six CPUs at once, what the phone it runs as has, and not all ten:
   // Photos opened with a decoder on each, and the Home Screen's workers waited behind them.
   static const int constrained = threads::g_max_active_constrained_override;
-  threads::g_max_active_constrained_override = !constrained && keep && spawned_as_app() ? 6 : constrained;
+  threads::g_max_active_constrained_override = !constrained && g_cap_app_workers && threads::g_qos_nice && topo.heterogeneous &&
+      CPU_COUNT(&topo.all_mask) >= 8 && role == qos_nice::Role::kApp ? 6 : constrained;
   const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask : topo.all_mask;
   const int saved = errno;
   if (sched_setaffinity(0, sizeof cpus, &cpus) != 0)
@@ -2048,8 +2051,10 @@ static qos_nice::Role role_of(const char* path) {
   for (const char* heavy : {"akd", "swcd", "ScreenTimeAgent", "photoanalysisd", "mstreamd", "amsengagementd", "fileproviderd",
                             "spaceattributiond"})
     if (!strcmp(name, heavy)) return Role::kDaemon;
-  return Role::kNone;
+  return spawned_as_app() ? Role::kApp : Role::kNone;
 }
+
+bool draws_the_ui() { return g_draws_the_ui; }
 
 bool interactive_main_thread() { return spawned_as_app() || (g && is_ui_shell(self().path)); }
 

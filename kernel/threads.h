@@ -69,9 +69,15 @@ constexpr uint32_t kWorkerSigmask = [] {
 int allow_worker_signals(uint32_t mask);
 
 // iOS QoS, fixed/precedence, and real-time policy mapped to host niceness (--no-qos-nice: off):
-// RT -6, high priority (48..63) -5, user-interactive -4, user-initiated -2, default 0,
-// utility +2, background/maintenance/+BG +6. Host display, touch, and audio stay strictly ahead at -8.
+// the steps are qos_nice.h's. Host display, touch, and audio stay strictly ahead at -8.
 extern bool g_qos_nice;
+// Slices and SCHED_BATCH beside the niceness, and pushing a lock's holder (--no-sched-pick: off).
+extern bool g_sched_pick;
+// The thread `port` of this process holds what the caller is about to wait for: it runs no later
+// than the caller (or than class `qos`, where that is not 0) until qos_unpush, which the holder
+// calls for itself with port 0, or until its class is set again.
+void qos_push(uint32_t port, uint32_t qos);
+void qos_unpush(uint32_t port);
 void qos_nice_init();
 // What the process is to the UI: as it execs, before its first thread's niceness is reset.
 void qos_nice_set_role(qos_nice::Role role);

@@ -63,8 +63,30 @@ enum class Role : uint8_t {
   // A daemon launchd starts as adaptive or background, or one whose work nothing on the screen
   // waits for: XNU clamps the first two below the default band until something boosts them.
   kDaemon,
+  // A program of the Home Screen's. Its main thread and its interactive ones draw. What it gave
+  // libdispatch in a lower class runs on XNU only where those of the Home Screen, the compositor
+  // and the app itself leave a CPU; a thread that asked for no class is left alone (a game's
+  // renderer is often one).
+  kApp,
 };
-inline constexpr int kDaemonStep = 3;
+inline constexpr int kDaemonStep = 3, kAppWorkerStep = 4;
+
+// How Linux chooses between a thread and the one that runs as it wakes. A thread that draws asks
+// for a short slice: EEVDF (Linux 6.6) runs the eligible thread of the earliest deadline, and from
+// 6.12 one of a shorter slice takes the CPU as it wakes. A thread of bulk work is SCHED_BATCH,
+// which never takes the CPU of a running one as it wakes. An older kernel ignores the slice.
+enum class Pick : int32_t { kUnset = 0, kNormal, kDraws, kBulk };
+inline constexpr uint64_t kDrawSliceNs = 300'000;
+constexpr Pick pick_of(int delta, uint32_t st, Role role, bool main) {
+  if (delta <= kNiceUserInteractive) return Pick::kDraws;
+  if (role == Role::kDaemon) return Pick::kBulk;
+  // The Home Screen's: it packs an app's picture away as the app closes (libate, 2 s of CPU in 20 s
+  // of openings), at its own share but not ahead of a running thread.
+  if (role == Role::kShell && !main) return Pick::kBulk;
+  if (role == Role::kApp && !main && delta > kNiceDefault && (st & (kStateQosMask | kStateBackgroundBit)))
+    return Pick::kBulk;
+  return Pick::kNormal;
+}
 
 enum class PolicyOp : uint8_t {
   kNoop = 0, kSetRealtime, kResetStandard, kSetFixed, kSetQos, kSetBackground,
@@ -149,6 +171,9 @@ constexpr int effective_nice_delta(uint32_t st, Role role, bool main) {
     }
     case Role::kShellService: return delta < kNiceUserInitiated ? delta : kNiceUserInitiated;
     case Role::kDaemon: return delta < kNiceDefault ? delta : delta + kDaemonStep;
+    case Role::kApp:
+      return main || delta <= kNiceUserInteractive || !(st & (kStateQosMask | kStateBackgroundBit))
+                 ? delta : delta + kAppWorkerStep;
     default: return delta;
   }
 }
@@ -224,6 +249,15 @@ inline uint32_t decode_bsdthread_create_state(uint32_t flags) {
     return pack_state(decode_pthread_priority(flags & kPthreadStartQosMask).qos, false, false);
   return 0u;
 }
+
+// bsdthread_ctl's overrides (XNU bsd/pthread/bsdthread_private.h): a waiter names the thread that
+// holds what it waits for, and the class it is to run in until then.
+enum : uint64_t {
+  kCtlOverrideStart = 0x40, kCtlOverrideEnd = 0x80, kCtlOverrideReset = 0x200,
+  kCtlOverrideDispatch = 0x400, kCtlAsyncOverrideAdd = 0x401, kCtlAsyncOverrideReset = 0x402,
+};
+// The thread an unfair lock's word names: its port, whose two low bits hold the lock's flags.
+constexpr uint32_t unfair_owner(uint32_t word) { return word ? word | 3u : 0; }
 
 constexpr uint32_t legacy_policy_base_count(int32_t policy) {
   return policy == kPolicyTimeshare ? kPolicyTimeshareBaseCount

@@ -3548,6 +3548,9 @@ Sys do_ulock_wait(ThreadHost* th, uint32_t op, uint64_t addr, uint64_t value, ui
   }
   if (did_futex) {
     threads::BlockingGuard bg;
+    // XNU's turnstile: the holder of an unfair lock runs in the place of who waits for it. It
+    // has set the waiters bit, so the holder comes to do_ulock_wake and is let back there.
+    if (type == 2) threads::qos_push(qos_nice::unfair_owner(static_cast<uint32_t>(value)), 0);
     const int fop = shared ? FUTEX_WAIT : FUTEX_WAIT_PRIVATE;
     long r = pthread_cancel::use_cancel_syscall()
                  ? pthread_cancel::raw_or_cancel(SYS_futex, static_cast<long>(addr), fop,
@@ -3570,6 +3573,9 @@ Sys do_ulock_wake(uint32_t op, uint64_t addr) {
   if (type == 2) {
     if (!vm::range_in_guest(addr, 4)) return ulock_result(op, d::EFAULT_);
     if (addr & 3) return ulock_result(op, d::EINVAL_);
+    struct Unpush {  // once the next holder is awake, as this thread may lose its CPU by it
+      ~Unpush() { threads::qos_unpush(0); }
+    } unpush;
     // Pairs with waiter's seq_cst fetch_add before load_acq(*addr): the guest has already
     // stored the unlocked word before trapping into ulock_wake.
     std::atomic_thread_fence(std::memory_order_seq_cst);
@@ -4802,7 +4808,10 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
       // private anonymous memory only, which is the only kind this is safe for.
       if ((a[2] == 5 || a[2] == 7) && a[1] && vm::range_in_guest(a[0], a[1])) {
         uint64_t plo = (a[0] + 4095) & ~4095ull, phi = (a[0] + a[1]) & ~4095ull;
-        if (plo < phi) madvise(reinterpret_cast<void*>(plo), phi - plo, 8 /*MADV_FREE*/);
+        // The Home Screen and the compositor give back and take again the same small ranges
+        // many times a frame (2% of the compositor's thread on an XRING O3): those they keep.
+        if (plo < phi && (phi - plo >= (256u << 10) || !proc::draws_the_ui()))
+          madvise(reinterpret_cast<void*>(plo), phi - plo, 8 /*MADV_FREE*/);
       }
       int ladvice = 0;
       if (readahead::darwin_madvise_to_linux(a[2], &ladvice) && a[1]) {
@@ -5499,9 +5508,20 @@ Sys bsd(Ctx& c, int n, const uint64_t* a) {
     case B_workq_open: return Sys::ok();
     case B_workq_kernreturn: return threads::workq_kernreturn(c, a);
     case B_bsdthread_ctl: {
-      // (cmd, arg1, arg2, arg3): parallelism queries and SET_SELF QoS updates; QOS_OVERRIDE_*
-      // and retired/other commands stay accepted no-ops.
+      // (cmd, arg1, arg2, arg3): parallelism queries, SET_SELF QoS updates and the overrides a
+      // waiter gives a thread; retired and other commands stay accepted no-ops.
       switch (a[0]) {
+        case qos_nice::kCtlOverrideStart:  // (thread, priority, resource)
+        case qos_nice::kCtlOverrideDispatch: case qos_nice::kCtlAsyncOverrideAdd:
+          if (const uint32_t qos = qos_nice::decode_pthread_priority(a[2]).qos)
+            threads::qos_push(static_cast<uint32_t>(a[1]), qos);
+          return Sys::ok();
+        case qos_nice::kCtlOverrideEnd:  // (thread, 0, resource)
+          threads::qos_unpush(static_cast<uint32_t>(a[1]));
+          return Sys::ok();
+        case qos_nice::kCtlOverrideReset: case qos_nice::kCtlAsyncOverrideReset:
+          threads::qos_unpush(0);
+          return Sys::ok();
         case qos_nice::kCtlQosMaxParallelism: {  // 0x800
           if (a[3] != 0) return Sys::fail(d::EINVAL_);
           int n = cpu_topo::qos_max_parallelism(cpu_topo::info(), a[1], a[2]);

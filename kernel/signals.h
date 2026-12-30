@@ -103,6 +103,10 @@ struct ThreadHost {
   // How many of suspend_count are ikernel's own holds (thread_get_state, thread_terminate, exec);
   // the others are the guest's thread_suspends. Under RetiredHold.
   int32_t suspend_holds;
+  // threads.cpp, under nice_lock: how the host picks it (qos_nice::Pick, 0 not set yet), and
+  // whether a waiter for a lock it holds runs it in the waiter's place.
+  int32_t sched_pick;
+  int32_t pushed;
 };
 static_assert(__builtin_offsetof(ThreadHost, host_x18) == 8);
 static_assert(__builtin_offsetof(ThreadHost, host_tpidr) == 48);

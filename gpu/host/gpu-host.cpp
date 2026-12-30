@@ -1348,6 +1348,7 @@ class Host {
   void service_loop() {
     pthread_setname_np(pthread_self(), "gpu-service");
     perf_.place_thread(static_cast<int32_t>(syscall(SYS_gettid)), "gpu-service");
+    GpuPerf::ask_wake_slice();
     apply_placement();
     const uint64_t data = RGFX_CONTROL_RING_DATA_SIZE;
     uint64_t serviced = 0;
@@ -6136,6 +6137,7 @@ int main(int argc, char** argv) {
       snprintf(name, sizeof name, "gpu-client-%u", id);
       pthread_setname_np(pthread_self(), name);
       host.boost_client_thread(name);
+      GpuPerf::ask_wake_slice();
       host.serve(fd);
     }).detach();
   }

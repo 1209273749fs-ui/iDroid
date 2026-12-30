@@ -34,6 +34,7 @@ namespace idroid::threads {
 
 Registration g_reg;
 bool g_qos_nice = true;
+bool g_sched_pick = true;
 int g_max_active_constrained_override = 0;
 int g_fail_worker_create_count = 0;
 
@@ -46,6 +47,7 @@ thread_local uint32_t t_qos_state = 0;
 bool g_keep_prime = false;  // set as the process execs, before other threads
 cpu_set_t g_all_cpus, g_rest_cpus;
 thread_local int32_t t_cpu_class = 0;  // fallback when running without ThreadHost
+constexpr int32_t kCpuTries = 4;
 
 // On XNU the thread that draws takes a CPU from any other at once. Linux makes it wait out a
 // slice: with Photos decoding on every CPU of an XRING O3, SpringBoard's main thread waited 1.9 s
@@ -54,12 +56,29 @@ thread_local int32_t t_cpu_class = 0;  // fallback when running without ThreadHo
 void apply_cpus(int32_t tid, int32_t* cached, int delta) {
   if (!g_keep_prime || tid == static_cast<int32_t>(getpid())) return;
   const int32_t want = delta <= qos_nice::kNiceUserInteractive ? 2 : 1;
-  if (__atomic_load_n(cached, __ATOMIC_RELAXED) == want) return;
+  const int32_t was = __atomic_load_n(cached, __ATOMIC_RELAXED);
+  if (was == want || was <= -kCpuTries) return;
   const int saved = errno;
-  sched_setaffinity(tid, sizeof(cpu_set_t), want == 2 ? &g_all_cpus : &g_rest_cpus);
+  // Android can move the app to other CPUs for a moment: a refusal is asked again, a few times.
+  if (sched_setaffinity(tid, sizeof(cpu_set_t), want == 2 ? &g_all_cpus : &g_rest_cpus) == 0)
+    __atomic_store_n(cached, want, __ATOMIC_RELAXED);
+  else
+    __atomic_store_n(cached, was < 0 ? was - 1 : -1, __ATOMIC_RELAXED);
   errno = saved;
-  __atomic_store_n(cached, want, __ATOMIC_RELAXED);  // refused once, refused again: not asked twice
 }
+
+// struct sched_attr (linux/sched/types.h) up to where the utilization clamps begin.
+struct SchedAttr {
+  uint32_t size, policy;
+  uint64_t flags;
+  int32_t nice;
+  uint32_t priority;
+  uint64_t runtime, deadline, period;
+};
+static_assert(sizeof(SchedAttr) == 48);
+
+std::atomic<bool> g_pick_refused{false};
+thread_local int32_t t_sched_pick = 0;  // fallback when running without ThreadHost
 
 qos_nice::Role g_role = qos_nice::Role::kNone;  // set as the process execs, before other threads
 
@@ -86,18 +105,44 @@ void apply_nice_tid(int32_t tid, int32_t* cached, int delta) {
   errno = saved;
 }
 
+// After apply_nice_tid: the call takes the nice too.
+void apply_pick(int32_t tid, int32_t* cached, qos_nice::Pick pick, int delta) {
+  if (!g_nice_usable || !g_sched_pick || g_pick_refused.load(std::memory_order_relaxed)) return;
+  const int32_t want = static_cast<int32_t>(pick);
+  if (__atomic_load_n(cached, __ATOMIC_RELAXED) == want) return;
+  const int saved = errno;
+  SchedAttr attr{};
+  attr.size = sizeof attr;
+  attr.policy = pick == qos_nice::Pick::kBulk ? 3 /*SCHED_BATCH*/ : 0 /*SCHED_NORMAL*/;
+  attr.nice = qos_nice::target_nice(g_base_nice, g_min_nice, delta);
+  attr.runtime = pick == qos_nice::Pick::kDraws ? qos_nice::kDrawSliceNs : 0;  // 0: the kernel's own
+  if (syscall(SYS_sched_setattr, tid, &attr, 0) == 0)
+    __atomic_store_n(cached, want, __ATOMIC_RELAXED);
+  else if (errno != ESRCH && !g_pick_refused.exchange(true))
+    logf("ikernel: the host picks threads as it did: sched_setattr errno %d", errno);
+  errno = saved;
+}
+
+// All of a thread's place on the host, from its state. `tid`'s caches are th's, or this thread's.
+void place(ThreadHost* th, int32_t tid, uint32_t state) {
+  const bool main = tid == static_cast<int32_t>(getpid());
+  const int delta = nice_delta_of(state, tid);
+  apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, delta);
+  apply_pick(tid, th ? &th->sched_pick : &t_sched_pick, qos_nice::pick_of(delta, state, g_role, main), delta);
+  apply_cpus(tid, th ? &th->cpu_class : &t_cpu_class, delta);
+}
+
 template <typename Fn>
 void update_thread_nice(ThreadHost* th, int32_t tid, Fn&& mutate) {
   if (!th) {
     t_qos_state = mutate(t_qos_state);
-    apply_nice_tid(tid, &t_nice, nice_delta_of(t_qos_state, tid));
-    apply_cpus(tid, &t_cpu_class, nice_delta_of(t_qos_state, tid));
+    place(nullptr, tid, t_qos_state);
     return;
   }
   while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
   th->qos_policy_state = mutate(th->qos_policy_state);
-  apply_nice_tid(tid, &th->nice_delta, nice_delta_of(th->qos_policy_state, tid));
-  apply_cpus(tid, &th->cpu_class, nice_delta_of(th->qos_policy_state, tid));
+  th->pushed = 0;
+  place(th, tid, th->qos_policy_state);
   __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
 }
 
@@ -141,11 +186,42 @@ void qos_nice_reset_self(uint32_t initial_qos) {
   t_nice = INT32_MIN;
   t_qos_state = qos_nice::pack_state(initial_qos, false, false);
   ThreadHost* th = self_thread();
-  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; th->cpu_class = 0; }
+  if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; th->cpu_class = 0; th->sched_pick = 0; th->pushed = 0; }
   t_cpu_class = 0;
-  const int32_t tid = self_tid();
-  apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, nice_delta_of(t_qos_state, tid));
-  apply_cpus(tid, th ? &th->cpu_class : &t_cpu_class, nice_delta_of(t_qos_state, tid));
+  t_sched_pick = 0;
+  place(th, self_tid(), t_qos_state);
+}
+
+void qos_push(uint32_t port, uint32_t qos) {
+  if (!g_nice_usable || !g_sched_pick || !port) return;
+  ThreadHost* self = self_thread();
+  const int delta = qos ? qos_nice::nice_for_qos(qos)
+                        : nice_delta_of(self ? self->qos_policy_state : t_qos_state, self_tid());
+  // A lock's waiter pushes only for what is on the screen: the look-up is not free.
+  if (!qos && delta > qos_nice::kNiceUserInteractive) return;
+  thread_with_port(port, [](ThreadHost* th, void* ctx) {
+    if (th == self_thread()) return;
+    const int d = *static_cast<const int*>(ctx);
+    while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
+    const int32_t tid = th->host_tid;
+    if (tid > 0 && __atomic_load_n(&th->nice_delta, __ATOMIC_RELAXED) > d &&
+        nice_delta_of(th->qos_policy_state, tid) > d) {
+      th->pushed = 1;
+      apply_nice_tid(tid, &th->nice_delta, d);
+      apply_pick(tid, &th->sched_pick, qos_nice::pick_of(d, 0, qos_nice::Role::kNone, false), d);
+      apply_cpus(tid, &th->cpu_class, d);
+    }
+    __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
+  }, const_cast<int*>(&delta));
+}
+
+void qos_unpush(uint32_t port) {
+  auto drop = [](ThreadHost* th, void*) {
+    if (!__atomic_load_n(&th->pushed, __ATOMIC_RELAXED)) return;
+    update_thread_nice(th, th == self_thread() ? self_tid() : th->host_tid, [](uint32_t st) { return st; });
+  };
+  if (port) thread_with_port(port, drop, nullptr);
+  else if (ThreadHost* th = self_thread()) drop(th, nullptr);
 }
 
 void qos_nice_set_self(qos_nice::SetSelfAction act) {

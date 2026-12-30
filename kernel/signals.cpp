@@ -1508,6 +1508,8 @@ ThreadHost* thread_prepare() {
   th->nice_delta = INT32_MIN;
   th->nice_lock = 0;
   th->cpu_class = 0;
+  th->sched_pick = 0;
+  th->pushed = 0;
   static std::atomic<uint32_t> threads{0};
   const auto& topo = cpu_topo::info();
   th->cpu_register = cpu_topo::cpu_register(topo, cpu_topo::thread_cpu(topo, threads.fetch_add(1)));

@@ -1,0 +1,163 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 05:47:33 +0000
+Subject: [PATCH] Guest: tell a shadow's unchanged memory by a digest, not by
+ its copy
+
+A commit compared the whole of each no-copy buffer's memory with the copy of
+what both sides last agreed on, 4 KiB at a time. For the images the compositor
+binds in each frame nothing had changed, and reading both sides was 11% of its
+thread while apps opened on an XRING O3. Keep a 64-byte digest of each chunk of
+the agreed copy, made with AES rounds, and read the memory alone; the copy is
+read where the digest differs. A CPU without AES compares as before.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ guest/bundle/src/RgfxMemoryShadow.hpp | 71 ++++++++++++++++++++++++---
+ 1 file changed, 65 insertions(+), 6 deletions(-)
+
+diff --git a/guest/bundle/src/RgfxMemoryShadow.hpp b/guest/bundle/src/RgfxMemoryShadow.hpp
+index c82cde530c3e3fb6f5cc63a207850c1a73e4f581..4b7b6348b6f4bc6b069bf6c3b07b724d9bbf88ad 100644
+--- a/guest/bundle/src/RgfxMemoryShadow.hpp
++++ b/guest/bundle/src/RgfxMemoryShadow.hpp
+@@ -52,6 +52,11 @@
+ #if defined(__aarch64__) && defined(__ARM_NEON)
+ #include <arm_neon.h>
+ #endif
++#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_AES)
++#define RGFX_SHADOW_DIGESTS 1
++#else
++#define RGFX_SHADOW_DIGESTS 0
++#endif
+ 
+ #include <algorithm>
+ #include <atomic>
+@@ -94,8 +99,14 @@ public:
+ 	      m_block(static_cast<uint8_t *>(block)), m_length(length), m_writable(writable),
+ 	      m_agreed(writable ? new (std::nothrow) uint8_t[length == 0 ? 1 : length] : nullptr)
+ 	{
+-		if (m_agreed != nullptr)
++		if (m_agreed != nullptr) {
+ 			std::memcpy(m_agreed.get(), m_memory, m_length);
++#if RGFX_SHADOW_DIGESTS
++			m_digests.reset(new (std::nothrow) Digest[m_length / kChunk + 1]);
++			for (size_t c = 0; m_digests != nullptr && (c + 1) * kChunk <= m_length; c++)
++				m_digests[c] = digestOf(m_agreed.get() + c * kChunk);
++#endif
++		}
+ 		if (ok())
+ 			std::memcpy(m_block, m_writable ? m_agreed.get() : m_memory, m_length);
+ 		live().fetch_add(1, std::memory_order_relaxed);
+@@ -119,7 +130,7 @@ public:
+ 		if (!m_writable)
+ 			std::memcpy(m_block, m_memory, m_length);
+ 		else if (m_agreed != nullptr)
+-			merge(m_memory, m_block, m_agreed.get(), m_length);
++			merge(m_memory, m_block);
+ 	}
+ 
+ 	/// Block -> memory: the bytes the GPU wrote since the last sync. Nothing for read-only
+@@ -128,7 +139,7 @@ public:
+ 	{
+ 		std::lock_guard<std::mutex> g(m_lock);
+ 		if (m_agreed != nullptr && m_writable)
+-			merge(m_block, m_memory, m_agreed.get(), m_length);
++			merge(m_block, m_memory);
+ 	}
+ 
+ 	/// writeBack() for a command buffer that waited for one that may have written it: nothing
+@@ -139,7 +150,7 @@ public:
+ 		std::lock_guard<std::mutex> g(m_lock);
+ 		if (m_writers == 0 || m_agreed == nullptr)
+ 			return false;
+-		merge(m_block, m_memory, m_agreed.get(), m_length);
++		merge(m_block, m_memory);
+ 		return true;
+ 	}
+ 
+@@ -155,6 +166,39 @@ public:
+ 	static bool anyLive() { return live().load(std::memory_order_relaxed) != 0; }
+ 
+ private:
++	static constexpr size_t kChunk = 4096;
++
++#if RGFX_SHADOW_DIGESTS
++	/// A chunk's bytes in short, so a sync reads one side of what did not change and not the
++	/// agreed copy beside it: it is the memory that takes the time (11% of the compositor's
++	/// thread on an XRING O3 went to that compare). Each 16 bytes go into one of four lanes
++	/// through a round of AES, which is a bijection of the lane, so a change of one 16 bytes of
++	/// a lane always changes it, and changes of several cancel as rarely as two random 128-bit
++	/// numbers agree.
++	struct Digest {
++		uint8x16_t lane[4];
++	};
++	static Digest digestOf(const uint8_t *p)
++	{
++		uint8x16_t a = vdupq_n_u8(0x24), b = vdupq_n_u8(0x3f), c = vdupq_n_u8(0x6a),
++		           d = vdupq_n_u8(0x88);
++		for (size_t i = 0; i < kChunk; i += 64) {
++			__builtin_prefetch(p + i + 512);
++			a = vaesmcq_u8(vaeseq_u8(a, vld1q_u8(p + i)));
++			b = vaesmcq_u8(vaeseq_u8(b, vld1q_u8(p + i + 16)));
++			c = vaesmcq_u8(vaeseq_u8(c, vld1q_u8(p + i + 32)));
++			d = vaesmcq_u8(vaeseq_u8(d, vld1q_u8(p + i + 48)));
++		}
++		return {{a, b, c, d}};
++	}
++	static bool same(const Digest &x, const Digest &y)
++	{
++		const auto ab = vorrq_u8(veorq_u8(x.lane[0], y.lane[0]), veorq_u8(x.lane[1], y.lane[1]));
++		const auto cd = vorrq_u8(veorq_u8(x.lane[2], y.lane[2]), veorq_u8(x.lane[3], y.lane[3]));
++		return vmaxvq_u8(vorrq_u8(ab, cd)) == 0;
++	}
++#endif
++
+ 	static std::atomic<int64_t> &live()
+ 	{
+ 		static std::atomic<int64_t> count{0};
+@@ -194,13 +238,21 @@ private:
+ 
+ 	/// Copies to `to` (and `agreed`) each byte of `from` that differs from `agreed`, storing
+ 	/// only those, so the bytes the other side moved stay as they are.
+-	static void merge(const uint8_t *from, uint8_t *to, uint8_t *agreed, size_t length)
++	void merge(const uint8_t *from, uint8_t *to)
+ 	{
+-		constexpr size_t kChunk = 4096;
++		uint8_t *const agreed = m_agreed.get();
++		const size_t length = m_length;
+ 		for (size_t base = 0; base < length; base += kChunk) {
+ 			const size_t n = std::min(kChunk, length - base);
++#if RGFX_SHADOW_DIGESTS
++			Digest *const digest = n == kChunk && m_digests ? &m_digests[base / kChunk] : nullptr;
++			if (digest != nullptr ? same(digestOf(from + base), *digest)
++			                      : unchanged(from + base, agreed + base, n))
++				continue;
++#else
+ 			if (unchanged(from + base, agreed + base, n))
+ 				continue;
++#endif
+ 			size_t i = base;
+ 			const size_t end = base + n;
+ 			for (; i + 8 <= end; i += 8) {
+@@ -219,6 +271,10 @@ private:
+ 			}
+ 			for (; i < end; i++)
+ 				copyByte(from, to, agreed, i);
++#if RGFX_SHADOW_DIGESTS
++			if (digest != nullptr)
++				*digest = digestOf(agreed + base); // what was copied, not what `from` holds now
++#endif
+ 		}
+ 	}
+ 
+@@ -244,6 +300,9 @@ private:
+ 	bool m_writable;
+ 	size_t m_writers = 0; // the command buffers in flight that may write it
+ 	std::unique_ptr<uint8_t[]> m_agreed;
++#if RGFX_SHADOW_DIGESTS
++	std::unique_ptr<Digest[]> m_digests; // of the agreed copy's whole chunks; null: compared
++#endif
+ };
+ 
+ /// A command buffer's use of a shadow, as its encoders note it (RgfxEncoder::noteShadowUse).

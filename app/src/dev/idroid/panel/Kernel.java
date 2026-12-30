@@ -1307,7 +1307,10 @@ final class Kernel {
                     if (gone == 3) {
                         synchronized (bootLock) {
                             if (boot != generation || process != null) return;
-                            if (initialIkernelAlive((int) identity[0], identity[1])) {
+                            // Asked again at the last moment, and of the same record: another boot
+                            // may have written its own since.
+                            if (host.equals(BootRecord.recordedHost(home(app))) && DisplayLink.nobodyListens(host)
+                                    && initialIkernelAlive((int) identity[0], identity[1])) {
                                 Log.w(TAG, "the GPU's host of the running system is gone: ending the system");
                                 android.os.Process.killProcess((int) identity[0]);
                             }

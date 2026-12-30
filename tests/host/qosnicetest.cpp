@@ -337,6 +337,32 @@ int main() {
   }
 
   {
+    using qn::Pick;
+    using qn::Role;
+    const uint32_t none = qn::pack_state(0, false, false), ui = qn::pack_state(6, false, false),
+                   init = qn::pack_state(5, false, false), dflt = qn::pack_state(4, false, false),
+                   dark = qn::pack_state(6, false, true);
+    check(qn::effective_nice_delta(ui, Role::kApp, true) == qn::kNiceUserInteractive &&
+              qn::effective_nice_delta(ui, Role::kApp, false) == qn::kNiceUserInteractive &&
+              qn::effective_nice_delta(none, Role::kApp, false) == 0 &&
+              qn::effective_nice_delta(init, Role::kApp, false) == qn::kNiceUserInitiated + qn::kAppWorkerStep &&
+              qn::effective_nice_delta(dflt, Role::kApp, false) == qn::kAppWorkerStep &&
+              qn::effective_nice_delta(dark, Role::kApp, false) == qn::kNiceBackground + qn::kAppWorkerStep &&
+              qn::effective_nice_delta(dflt, Role::kApp, true) == 0,
+          "an app's workers stand behind; what draws, and a thread without a class, do not");
+    auto pick = [](uint32_t st, Role role, bool main) {
+      return qn::pick_of(qn::effective_nice_delta(st, role, main), st, role, main);
+    };
+    check(pick(ui, Role::kApp, true) == Pick::kDraws && pick(none, Role::kShell, false) == Pick::kDraws &&
+              pick(init, Role::kApp, false) == Pick::kBulk && pick(dflt, Role::kApp, true) == Pick::kNormal &&
+              pick(none, Role::kApp, false) == Pick::kNormal && pick(none, Role::kDaemon, true) == Pick::kBulk &&
+              pick(init, Role::kShell, false) == Pick::kBulk && pick(none, Role::kNone, false) == Pick::kNormal,
+          "short slices for what draws, batch for the bulk work alone");
+    check(qn::unfair_owner(0) == 0 && qn::unfair_owner(0x1506) == 0x1507 && qn::unfair_owner(0x1507) == 0x1507,
+          "a lock's word names its holder's port");
+  }
+
+  {
     using namespace idroid::daemon_budget;
     constexpr int64_t s = 1'000'000'000;
     check(applies("/usr/libexec/fileproviderd") && applies("/x/spaceattributiond") && !applies("/x/bird") && !applies(nullptr),

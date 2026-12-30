@@ -153,6 +153,7 @@ bool is_ui_shell(const char* path);
 // Whether the current process's main thread should start at user-interactive QoS (apps and
 // interactive UI shells).
 bool interactive_main_thread();
+bool draws_the_ui();  // the Home Screen or the compositor
 trap::Sys execve(trap::Ctx& c, const uint64_t* a);
 // execve() of `path` (a guest path) with `argv` from the kernel, from within any trap: the
 // process becomes that program, with a plain environment (PATH) and the added strings
@@ -436,6 +437,7 @@ void note_account_errors(const char* text, size_t len);
 bool logs_account_errors();
 bool widget_line(const char* text, size_t len);
 inline bool g_home_log = false;  // --home-log
+inline bool g_cap_app_workers = true;  // --no-app-cap clears it: the same
 inline bool g_keep_prime = true;  // --no-ui-prime clears it: see place_role in proc.cpp
 // Whether a line an asset daemon writes to stderr is about a download's course (a language of
 // Translate's that stays half way): one of a few words, and no @, which an account would have.
