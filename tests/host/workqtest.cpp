@@ -849,7 +849,7 @@ bool test_constrained_cap_and_blocking() {
       const bool early = motion::switching_ms() != 0;
       const int one = g_cap_in_flight.load(std::memory_order_acquire);
       int some = one;
-      while (motion::now_moving() && motion::next_change_ms() > 20) {
+      while (motion::remaining(until.load(), motion::now_ms()) > 20) {  // to the end of the second
         some = std::max(some, g_cap_in_flight.load(std::memory_order_acquire));
         usleep(1000);
       }
