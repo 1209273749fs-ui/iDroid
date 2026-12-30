@@ -661,7 +661,8 @@ int main() {
     check(iosurface::layout(p) && p.offset == 0x30100, "single-plane BGRA with IOSurfaceOffset accepted");
   }
   {
-    // Single-plane surface with IOSurfaceOffset exceeding alloc_size must be refused.
+    // A size that holds the rows but not the offset before them too: some creators give the
+    // rows' alone (Magnifier's). Taken, and backed to the end of the last row.
     iosurface::Props p{};
     p.width = 640;
     p.height = 360;
@@ -670,7 +671,10 @@ int main() {
     p.bytes_per_element = 4;
     p.offset = 0x30100;
     p.alloc_size = 0x30100 + 359 * 3072 + 640 * 4 - 1;
-    check(!iosurface::layout(p), "single-plane BGRA short of offset + visible rows refused");
+    check(iosurface::layout(p) && p.alloc_size >= 0x30100 + 359 * 3072 + 640 * 4,
+          "single-plane BGRA whose size leaves the offset out is backed in full");
+    p.alloc_size = 359 * 3072 + 640 * 4 - 1;
+    check(!iosurface::layout(p), "single-plane BGRA short of its visible rows refused");
   }
   {
     // Second plane with explicit IOSurfacePlaneBase == 0 aliasing plane 0 must be refused
