@@ -38,6 +38,7 @@ bool g_qos_nice = true;
 bool g_sched_pick = true;
 int g_max_active_constrained_override = 0;
 std::atomic<int> g_fail_worker_create_count{0};
+std::atomic<int> g_fail_admitter_create_count{0};
 
 namespace {
 int g_base_nice = 0, g_min_nice = 0;  // startup niceness and RLIMIT_NICE floor
@@ -163,13 +164,28 @@ void update_thread_nice(ThreadHost* th, int32_t tid, Fn&& mutate) {
   __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
 }
 
+// Changes a thread's own account under its lock, and gives it the place that follows.
+template <typename Fn>
+void replace_thread(ThreadHost* th, Fn&& change) {
+  while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
+  change(th);
+  const int32_t tid = th == self_thread() ? self_tid() : th->host_tid;
+  if (tid > 0) place(th, tid, th->qos_policy_state);
+  __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
+}
+
 void qos_nice_reset_state(uint32_t state) {
   update_thread_nice(self_thread(), self_tid(), [state](uint32_t) { return state; });
 }
 
 void qos_nice_reset_worker(uint32_t qos) {
-  if (ThreadHost* th = self_thread()) __atomic_store_n(&th->dispatch_qos, 0, __ATOMIC_RELAXED);
-  qos_nice_reset_state(qos_nice::pack_state(qos, false, false));
+  const uint32_t state = qos_nice::pack_state(qos, false, false);
+  ThreadHost* th = self_thread();
+  if (!th) return qos_nice_reset_state(state);
+  replace_thread(th, [state](ThreadHost* t) {
+    t->dispatch_qos = 0;
+    t->qos_policy_state = state;
+  });
 }
 }  // namespace
 
@@ -216,35 +232,32 @@ void qos_nice_reset_self(uint32_t initial_qos) {
 namespace {
 bool pushes_on() { return g_nice_usable && g_sched_pick; }
 
-template <typename Fn>
-void replace_thread(ThreadHost* th, Fn&& change) {
-  while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
-  change(th);
-  const int32_t tid = th == self_thread() ? self_tid() : th->host_tid;
-  if (tid > 0) place(th, tid, th->qos_policy_state);
-  __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
-}
-void add_push(ThreadHost* th, uint32_t qos, int by) {
-  replace_thread(th, [=](ThreadHost* t) {
+// Whether it was counted. A thread that ends takes none, so that what ends it finds them all.
+bool add_push(ThreadHost* th, uint32_t qos, int by) {
+  bool did = false;
+  replace_thread(th, [&, qos, by](ThreadHost* t) {
+    if (by > 0 && t->retiring) return;
     if (by < 0 ? !t->pushes[qos] : t->pushes[qos] == UINT16_MAX) return;
     t->pushes[qos] = static_cast<uint16_t>(t->pushes[qos] + by);
     __atomic_store_n(&t->pushed, t->pushed + by, __ATOMIC_RELAXED);
+    did = true;
   });
+  return did;
 }
 void drop_push(uint64_t key, uint32_t qos) {
   thread_with_key(key, [](ThreadHost* th, void* q) { add_push(th, *static_cast<uint32_t*>(q), -1); }, &qos);
 }
-// Finds the thread and what names it for good; a thread looked up by its port alone gets its key.
-uint64_t push_port(uint32_t port, uint32_t qos, bool peer_only) {
-  struct Ctx { uint32_t qos; bool peer_only; uint64_t key; } c{qos, peer_only, 0};
+// Pushes the thread and answers what names it for good, 0 for not done; a thread looked up by its
+// port alone gets its key. With `expected`, only if the port still names that thread.
+uint64_t push_port(uint32_t port, uint32_t qos, bool peer_only, uint64_t expected = 0) {
+  struct Ctx { uint32_t qos; bool peer_only; uint64_t expected, key; } c{qos, peer_only, expected, 0};
   thread_with_port_key(port, [](ThreadHost* th, uint64_t key, void* p) {
     auto& c = *static_cast<Ctx*>(p);
-    if (c.peer_only && th == self_thread()) return;
+    if ((c.peer_only && th == self_thread()) || (c.expected && c.expected != key)) return;
     uint64_t none = 0;
     __atomic_compare_exchange_n(&th->thread_port_key, &none, key, false, __ATOMIC_RELEASE, __ATOMIC_ACQUIRE);
     if (none && none != key) return;
-    add_push(th, c.qos, 1);
-    c.key = key;
+    if (add_push(th, c.qos, 1)) c.key = key;
   }, &c);
   return c.key;
 }
@@ -258,8 +271,9 @@ Override g_overrides[128];
 std::atomic<int> g_noverrides{0};
 
 void drop_overrides(uint64_t key) {
-  if (!key || !g_noverrides.load(std::memory_order_relaxed)) return;
-  Hold h(g_override_lock);
+  if (!key) return;
+  Hold h(g_override_lock);  // before the look at the count: an override may be on its way into the table
+  if (!g_noverrides.load(std::memory_order_relaxed)) return;
   for (Override& o : g_overrides)
     if (o.count && o.key == key) {
       drop_push(key, o.qos);
@@ -273,16 +287,21 @@ void qos_thread_ends(ThreadHost* th) {
     th->pushing = 0;
     drop_push(key, qos_nice::kQosUserInteractive);
   }
+  replace_thread(th, [](ThreadHost* t) { t->retiring = 1; });
   drop_overrides(__atomic_load_n(&th->thread_port_key, __ATOMIC_ACQUIRE));
 }
 }  // namespace
 
+int override_count() { return g_noverrides.load(); }
+
 LockPush::LockPush(uint32_t port) {
   ThreadHost* self = self_thread();
   // Only for what is on the screen: the look-up is not free.
-  if (!port || !self || !pushes_on() ||
-      nice_delta_of(self->qos_policy_state, self_tid()) > qos_nice::kNiceUserInteractive)
-    return;
+  if (!port || !self || !pushes_on()) return;
+  while (__atomic_exchange_n(&self->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
+  const uint32_t state = self->qos_policy_state;
+  __atomic_store_n(&self->nice_lock, 0, __ATOMIC_RELEASE);  // never two threads' at once
+  if (nice_delta_of(state, self_tid()) > qos_nice::kNiceUserInteractive) return;
   self->pushing = key_ = push_port(port, qos_nice::kQosUserInteractive, true);
 }
 LockPush::~LockPush() {
@@ -303,15 +322,15 @@ void override_start(uint32_t port, uint32_t qos, uint64_t resource) {
     if (!o.count) {
       if (!free) free = &o;
     } else if (o.key == key && o.resource == resource) {
-      ++o.count;
-      if (qos <= o.qos) return;
-      if (push_port(port, qos, false) != key) return;
-      drop_push(key, o.qos);
-      o.qos = qos;
+      if (qos > o.qos && push_port(port, qos, false, key)) {
+        drop_push(key, o.qos);
+        o.qos = qos;
+      }
+      ++o.count;  // also where the thread is ending: its end drops them all
       return;
     }
   }
-  if (!free || push_port(port, qos, false) != key) return;
+  if (!free || !push_port(port, qos, false, key)) return;
   *free = {key, resource, 1, qos};
   g_noverrides.fetch_add(1, std::memory_order_relaxed);
 }
@@ -594,17 +613,27 @@ int runnable_cap(bool for_what_draws) {
 // those that run have long items, and a request whose thread could not be made. A host thread sees
 // to it, and is there only as long. Under g_wq_lock.
 bool g_admitting = false;
-uint32_t g_admit_epoch = 0;  // another after a fork and an exec: an older thread ends
+std::atomic<uint32_t> g_admit_epoch{0};  // another after a fork and an exec: an older thread ends
+std::atomic<int> g_admitters{0};         // such threads that have not ended: an exec waits for them
 void* admit_later(void* epoch);
 void need_admission() {
   if (g_admitting || g_exec_draining) return;
   pthread_t t;
-  if (create_host_thread(&t, nullptr, admit_later, reinterpret_cast<void*>(static_cast<uintptr_t>(g_admit_epoch))) != 0) {
+  int err = EAGAIN;
+  g_admitters.fetch_add(1);
+  if (g_fail_admitter_create_count.load() > 0)
+    g_fail_admitter_create_count.fetch_sub(1);
+  else
+    err = create_host_thread(&t, nullptr, admit_later, reinterpret_cast<void*>(static_cast<uintptr_t>(g_admit_epoch.load())));
+  if (err) {
+    g_admitters.fetch_sub(1);
     static std::atomic<bool> said{false};
-    if (!said.exchange(true)) logf("ikernel: workqueue: held work waits for a worker to return");
+    if (!said.exchange(true)) logf("ikernel: workqueue: no thread to see to held work");
+    g_admission_owed.store(true);
     return;
   }
   pthread_detach(t);
+  g_admission_owed.store(false);
   g_admitting = true;
 }
 
@@ -841,13 +870,15 @@ void* admit_later(void* epoch) {
                               : 0;
     const uint32_t ms = failed_ms ? failed_ms : left ? left : 1;
     const timespec t{static_cast<time_t>(ms / 1000), static_cast<long>(ms % 1000) * 1000000};
-    nanosleep(&t, nullptr);
+    const uint32_t mine = static_cast<uint32_t>(reinterpret_cast<uintptr_t>(epoch));
+    futex(&g_admit_epoch, FUTEX_WAIT_PRIVATE, static_cast<int>(mine), &t);  // an exec cuts it short
     WakeBatch batch;
+    bool over = false;
     {
       Hold h(g_wq_lock);
-      if (g_admit_epoch != static_cast<uint32_t>(reinterpret_cast<uintptr_t>(epoch))) return nullptr;
+      const bool old = g_admit_epoch.load() != mine;
       bool made = true;
-      while (made && !g_exec_draining && (g_idle || g_nworkers < kMaxThreads)) {
+      while (!old && made && !g_exec_draining && (g_idle || g_nworkers < kMaxThreads)) {
         Request rq;
         if (!take_pending(rq)) break;
         made = start_worker(rq, &batch);
@@ -856,15 +887,19 @@ void* admit_later(void* epoch) {
       // Asked of the full cap and not of the window, which may have ended since the look above.
       const bool held = g_pending.size() && (g_idle || g_nworkers < kMaxThreads) && g_constrained < kMaxConstrained &&
                         g_active_constrained.load(std::memory_order_seq_cst) < max_active_constrained();
-      if (g_exec_draining || (made && !held)) {
+      if (old) {
+        over = true;  // g_admitting is the new program's
+      } else if (g_exec_draining || (made && !held)) {
         g_admitting = false;
-        batch.flush();
-        return nullptr;
+        over = true;
       }
       failed_ms = made ? 0 : std::min(failed_ms ? failed_ms * 2 : 2, 100u);
     }
     batch.flush();
+    if (over) break;
   }
+  g_admitters.fetch_sub(1);
+  return nullptr;
 }
 
 // Ensures a workqueue worker still carries a live send right to its thread kobject and keeps
@@ -1083,6 +1118,35 @@ void workloop_request(uint64_t id, int32_t qos) {
   batch.flush();
 }
 
+void settle_admission() {
+  static std::atomic<uint32_t> last{0};
+  const uint32_t began = motion::now_ms();
+  if (last.exchange(began) == began) return;  // one try a millisecond, of all threads
+  const int saved = errno;
+  for (uint32_t ms = 2;; ms = std::min(ms * 2, 100u)) {
+    WakeBatch batch;
+    bool alone;
+    {
+      Hold h(g_wq_lock);
+      g_admission_owed.store(false);
+      while (!g_exec_draining && (g_idle || g_nworkers < kMaxThreads)) {
+        Request rq;
+        if (!take_pending(rq) || !start_worker(rq, &batch)) break;
+      }
+      alone = !g_nworkers;
+    }
+    batch.flush();
+    if (!g_admission_owed.load() || !alone) break;  // a worker there is comes back for the rest
+    if (motion::now_ms() - began > 5000) {
+      logf("ikernel: workqueue: no thread for 5 s, and work waits for one");
+      break;
+    }
+    const timespec t{0, static_cast<long>(ms) * 1000000};
+    nanosleep(&t, nullptr);
+  }
+  errno = saved;
+}
+
 int active_constrained_count() { return g_active_constrained.load(std::memory_order_seq_cst); }
 
 int worker_count() {
@@ -1112,7 +1176,9 @@ static void reset_workers() {
   g_constrained = 0;
   g_active_constrained.store(0, std::memory_order_relaxed);
   g_admitting = false;
-  ++g_admit_epoch;
+  g_admission_owed.store(false);
+  g_admitters.store(0);
+  g_admit_epoch.fetch_add(1);
   g_pending.clear();
   g_event_overflow.clear();
   g_npending_atomic.store(0, std::memory_order_relaxed);
@@ -1145,9 +1211,12 @@ void kill_others() {
     // progress and keep their worker requests out until registration.
     Hold h(g_wq_lock);
     g_exec_draining = true;
+    g_admit_epoch.fetch_add(1);
   }
+  // It reads this program's role and CPUs as it starts, which the next one's exec writes.
+  futex(&g_admit_epoch, FUTEX_WAKE_PRIVATE, INT32_MAX);
   for (int tries = 0; tries < 2000; ++tries) {
-    if (stop_exec_siblings() && !g_starting_workers.load() && stop_exec_siblings()) {
+    if (stop_exec_siblings() && !g_starting_workers.load() && !g_admitters.load() && stop_exec_siblings()) {
       Hold h(g_wq_lock);
       reset_workers();
       return;
@@ -1337,6 +1406,7 @@ trap::Sys workq_kernreturn(trap::Ctx& c, const uint64_t* a) {
         for (int i = 0; i < n; ++i) start_worker(rq, &batch);
       }
       batch.flush();
+      if (g_admission_owed.load(std::memory_order_relaxed)) settle_admission();
       return trap::Sys::ok();
     }
     case 0x004:  // WQOPS_THREAD_RETURN: park; never returns to the caller

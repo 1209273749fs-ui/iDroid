@@ -156,5 +156,11 @@ extern int g_max_active_constrained_override;  // 0 = host ncpu
 extern std::atomic<int> g_fail_worker_create_count;         // >0: simulate create_host_thread failure
 int active_constrained_count();
 int worker_count();
+int override_count();  // the overrides that hold now
+// Queued work had no thread, and the one that sees to such work could not be made either: threads
+// that come through a trap try again (trap.cpp), and one with nobody else to do it stays at it.
+inline std::atomic<bool> g_admission_owed{false};
+void settle_admission();
+extern std::atomic<int> g_fail_admitter_create_count;  // as g_fail_worker_create_count
 
 }  // namespace idroid::threads

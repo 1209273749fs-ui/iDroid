@@ -14,6 +14,7 @@
 #include "darwin.h"
 #include "gen/trap_names.inc"
 #include "launch_boost.h"
+#include "threads.h"
 #include "log.h"
 #include "pthread_cancel.h"
 #include "signals.h"
@@ -146,6 +147,7 @@ static void call(ucontext_t* uc) {
   if (c.th && (c.th->traps++ & 15) == 0) {
     commpage::quiescent_tick();
   }
+  if (__builtin_expect(threads::g_admission_owed.load(std::memory_order_relaxed), 0)) threads::settle_admission();
   // Nor while another thread waits for a lock this one holds.
   if (__builtin_expect(g_budget != nullptr, 0) && looks_at_files(c.x()[16]) &&
       !(c.th && __atomic_load_n(&c.th->pushed, __ATOMIC_RELAXED))) {

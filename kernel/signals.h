@@ -109,6 +109,7 @@ struct ThreadHost {
   int32_t pushed;
   uint16_t pushes[8];
   uint32_t dispatch_qos;
+  int32_t retiring;  // set before its overrides are dropped: it takes no more
   // The key of the thread this one pushes while it waits for its lock, 0 for none. Its own.
   uint64_t pushing;
 };

@@ -1506,6 +1506,72 @@ bool test_pushes() {
   return ok;
 }
 
+// No thread at all can be made, neither a worker nor the one that would try again, and the program
+// asks once: its request runs all the same once threads can be made.
+bool test_no_thread_at_all() {
+  using namespace idroid;
+  threads::g_max_active_constrained_override = 4;
+  ThreadHost* th = thread_prepare();
+  ucontext_t uc{};
+  trap::Ctx ctx{&uc, th};
+  g_stress_done.store(0);
+  threads::g_reg = {0, reinterpret_cast<uint64_t>(stress_worker_upcall), 16384, 0, 16, 8};
+  threads::g_fail_worker_create_count = 1 << 30;
+  threads::g_fail_admitter_create_count = 1 << 30;
+  pthread_t t;
+  if (pthread_create(&t, nullptr, [](void*) -> void* {
+        usleep(300000);
+        threads::g_fail_admitter_create_count = 0;
+        threads::g_fail_worker_create_count = 0;
+        return nullptr;
+      }, nullptr) != 0) return false;
+  uint64_t req[4] = {0x020, 0, 3, 0x00000400ull};
+  if (threads::workq_kernreturn(ctx, req).err != 0) return false;
+  for (int i = 0; i < 4000 && g_stress_done.load(std::memory_order_acquire) < 3; ++i) usleep(1000);
+  pthread_join(t, nullptr);
+  if (g_stress_done.load() != 3 || threads::g_admission_owed.load()) {
+    fprintf(stderr, "no thread at all: %d of 3 requests ran, owed %d\n", g_stress_done.load(),
+            threads::g_admission_owed.load());
+    return false;
+  }
+  puts("workqueue: requests made while no thread can be made run later, with no other request");
+  return true;
+}
+
+// Overrides are put on threads that end at that moment: none may stay in the table.
+bool test_override_end_race() {
+  using namespace idroid;
+  thread_prepare();
+  threads::qos_nice_init();
+  for (int round = 0; round < 400; ++round) {
+    static std::atomic<uint32_t> port;
+    port.store(0);
+    pthread_t t;
+    if (create_host_thread(&t, nullptr, [](void*) -> void* {
+          ThreadHost* th = thread_prepare();
+          th->thread_port = ipc::kobject_port(mig::Kobj::kThread, 0);
+          th->thread_port_key = ipc::kobject_key(th->thread_port, mig::Kobj::kThread);
+          port.store(th->thread_port);
+          usleep(static_cast<useconds_t>(th->thread_port_key % 7) * 10);
+          thread_retire();
+          return nullptr;
+        }, nullptr) != 0) return false;
+    uint32_t p;
+    while (!(p = port.load())) sched_yield();
+    for (uint64_t resource = 1; resource <= 8; ++resource)
+      threads::override_start(p, qos_nice::kQosUserInteractive, resource);
+    pthread_join(t, nullptr);
+    ipc::kobject_destroy(p);
+    ipc::port_deallocate(p);
+    if (threads::override_count() != 0) {
+      fprintf(stderr, "override race: %d stay after round %d\n", threads::override_count(), round);
+      return false;
+    }
+  }
+  puts("workqueue: no override stays on a thread that ends as it is given");
+  return true;
+}
+
 bool test_constrained_wake_burst_stress() {
   using namespace idroid;
   threads::g_max_active_constrained_override = 4;
@@ -2666,6 +2732,8 @@ int main() {
   if (!run_in_fork(test_nonblocking_socket_preserves_cap)) return 1;
   if (!run_in_fork(test_failed_worker_create_cleanup)) return 1;
   if (!run_in_fork(test_pushes)) return 1;
+  if (!run_in_fork(test_no_thread_at_all)) return 1;
+  if (!run_in_fork(test_override_end_race)) return 1;
   if (!run_in_fork(test_constrained_wake_burst_stress)) return 1;
   if (!run_in_fork(test_helper_thread_niceness)) return 1;
   if (!run_in_fork(test_workq_override_qos_separation)) return 1;

@@ -1513,6 +1513,7 @@ ThreadHost* thread_prepare() {
   th->pushed = 0;
   memset(th->pushes, 0, sizeof th->pushes);
   th->dispatch_qos = 0;
+  th->retiring = 0;
   th->pushing = 0;
   static std::atomic<uint32_t> threads{0};
   const auto& topo = cpu_topo::info();
