@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 交结果之前运行：sh check_v110.sh 目录。只读。
-D=${1:?用法: sh check_v110.sh 目录}
+# 交结果之前运行：sh check_v2.0.sh 目录。只读。
+D=${1:?用法: sh check_v2.0.sh 目录}
 cd "$D" || exit 1
 BAD=0; SKIP=0
 bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }

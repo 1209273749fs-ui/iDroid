@@ -26,11 +26,11 @@ Signed-off-by: Claude <noreply@anthropic.com>
  .../src/rt_platform/device.rs                 |    2 +
  .../src/rt_platform/render_pipeline.rs        |    4 +
  .../src/rt_platform/texture.rs                |   10 +
- .../reims-vgpu/src/graphics/decode/cmdbuf.rs  |  165 ++-
- .../reims-vgpu/src/graphics/decode/early.rs   |   86 +-
- crates/reims-vgpu/src/graphics/decode/fuse.rs | 1064 +++++++++++++++++
+ .../reims-vgpu/src/graphics/decode/cmdbuf.rs  |  170 ++-
+ .../reims-vgpu/src/graphics/decode/early.rs   |  160 ++-
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 1096 +++++++++++++++++
  crates/reims-vgpu/src/graphics/decode/mod.rs  |    5 +
- 12 files changed, 1394 insertions(+), 8 deletions(-)
+ 12 files changed, 1502 insertions(+), 11 deletions(-)
  create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
@@ -267,10 +267,23 @@ index 5ecb548e0ffedc79a46401a0608de91d8106356e..9289e7fe0f9811bd47d78bf000131579
      fn unique_identifier(&self) -> u64 {
          u64::from(self.rt().gpu_resource_id().index)
 diff --git a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
-index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b7b8dba0b 100644
+index 06148e0758101d6dd4c15f05c8d196c127e1eae0..ddc8731de35171df3c73797727f398e69b14b199 100644
 --- a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
-@@ -2881,6 +2881,14 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -1212,9 +1212,10 @@ fn ahead_at_decode(take: &Take) -> Option<(u64, u64)> {
+ 
+ impl<P: Platform> Begun<P> {
+     /// Its first ops came before it, in `early`'s pieces ([`super::early`]): its walk goes on from
+-    /// what is recorded of them, on one thread.
++    /// what is recorded of them, on one thread. Of one whose pieces were all kept, its message holds
++    /// every op, and it is walked as one of no pieces.
+     pub(crate) fn pieces(&mut self, early: Arc<Early<P>>) {
+-        self.may_deal = false;
++        self.may_deal &= early.all_kept();
+         self.early = Some(early);
+     }
+ 
+@@ -2881,6 +2882,14 @@ impl<P: Platform> GraphicsDecoder<P> {
          let again = (early.as_ref()).and_then(|early| early.outdated(self.own_changes.get()));
          let again = again.map(|first| [&first, ops].concat());
          let ops = again.as_deref().unwrap_or(ops);
@@ -285,7 +298,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
          let mut recorded = early.and_then(|early| early.finish());
          let mut cb = cb;
          let mut ahead_of_pieces = None;
-@@ -3859,7 +3867,10 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -3859,7 +3868,10 @@ impl<P: Platform> GraphicsDecoder<P> {
          } else {
              walk >= self.split_after()
          };
@@ -296,7 +309,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
              || !encoder_follows(rest)
              || s.in_flight.load(Ordering::Acquire) >= TAKE_IN_FLIGHT_MAX
              || !self.may_commit_now()
-@@ -5165,13 +5176,16 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -5165,13 +5177,16 @@ impl<P: Platform> GraphicsDecoder<P> {
                      }
                      built => built?,
                  };
@@ -315,7 +328,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
                  pass.render_area_hint = hints.render_area;
                  pass.prefer_own_inputs = hints.prefer_own_inputs;
                  pass.used_color_attachments = hints.used_colors;
-@@ -5188,6 +5202,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -5188,6 +5203,7 @@ impl<P: Platform> GraphicsDecoder<P> {
              RGFX_OP_ENCODER_BEGIN_COMPUTE => {
                  already_open(encoder, "ENCODER_BEGIN_COMPUTE")?;
                  self.in_blit.set(false);
@@ -323,7 +336,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
                  let desc = compute_pass(body)?;
                  *encoder = Some(match cb.compute_encoder_for_pass(&desc) {
                      Some(enc) => OpenEncoder::Compute(enc, refused::Marks::default()),
-@@ -5197,6 +5212,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -5197,6 +5213,7 @@ impl<P: Platform> GraphicsDecoder<P> {
              RGFX_OP_ENCODER_BEGIN_BLIT => {
                  already_open(encoder, "ENCODER_BEGIN_BLIT")?;
                  self.in_blit.set(true);
@@ -331,7 +344,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
                  *encoder = Some(match cb.blit_encoder() {
                      Some(enc) => OpenEncoder::Blit(enc),
                      None => unmade(RGFX_OP_GROUP_BLIT),
-@@ -5205,6 +5221,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+@@ -5205,6 +5222,7 @@ impl<P: Platform> GraphicsDecoder<P> {
              RGFX_OP_ENCODER_BEGIN_VIDEO => {
                  already_open(encoder, "ENCODER_BEGIN_VIDEO")?;
                  self.in_blit.set(false);
@@ -339,7 +352,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
                  let pass = RgfxOpVideoPass::read_from_prefix(body)
                      .map(|(pass, _)| pass)
                      .map_err(|_| op_fault("ENCODER_BEGIN_VIDEO: body too short"))?;
-@@ -5596,6 +5613,52 @@ struct RenderPassHints {
+@@ -5596,6 +5614,52 @@ struct RenderPassHints {
      used_colors: Option<u8>,
  }
  
@@ -392,7 +405,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
  /// Pre-scans the render ops of one pass (`ops`, immediately after `ENCODER_BEGIN_RENDER`) up to
  /// `ENCODER_END` in a single linear pass, returning:
  /// - `render_area`: `[x, y, width, height]` covering the union of every draw's explicit scissor
-@@ -6605,6 +6668,104 @@ pub(super) mod tests {
+@@ -6605,6 +6669,104 @@ pub(super) mod tests {
          ops
      }
  
@@ -498,7 +511,7 @@ index 06148e0758101d6dd4c15f05c8d196c127e1eae0..96e5a99c7499d44340c3c3f0c3a1b96b
      /// (`gathers`) or an op at a time, with `script` set on its platform first: its answer, and
      /// each call it made of the platform from the message on, with the call's arguments.
 diff --git a/crates/reims-vgpu/src/graphics/decode/early.rs b/crates/reims-vgpu/src/graphics/decode/early.rs
-index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7ac2189944 100644
+index 1fb30c43bd099458499414980be142064c8d5d68..8f2b578edc2606477032c5bcb7dd862c962ead78 100644
 --- a/crates/reims-vgpu/src/graphics/decode/early.rs
 +++ b/crates/reims-vgpu/src/graphics/decode/early.rs
 @@ -37,6 +37,8 @@
@@ -553,7 +566,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
          Early {
              taken: Mutex::new(Taken {
                  ended: !ops.is_empty(),
-@@ -259,9 +267,20 @@ impl<P: Platform> Early<P> {
+@@ -259,9 +267,25 @@ impl<P: Platform> Early<P> {
                  job: false,
              }),
              recording: Mutex::new(None),
@@ -566,6 +579,11 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
 +        self.recording.lock().is_none()
 +    }
 +
++    /// Whether every op of it is in its message as it is walked, none handed to a recording.
++    pub(super) fn all_kept(&self) -> bool {
++        self.taken.lock().recorded == 0
++    }
++
 +    /// Its ops were walked whole at its commit, with passes of it put together or none.
 +    pub(super) fn walked_whole(&self, joined: bool) {
 +        self.gain.walked(joined);
@@ -574,7 +592,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
      /// Records the pieces waiting, on the lane, until none is.
      pub(crate) fn record(&self) {
          loop {
-@@ -371,7 +390,9 @@ impl<P: Platform> EarlyBuffers<P> {
+@@ -371,7 +395,9 @@ impl<P: Platform> EarlyBuffers<P> {
          if !known && (!fits || buffers >= RGFX_PIECED_BUFFERS_MAX) {
              return None;
          }
@@ -585,7 +603,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
          let early = Arc::clone(open.buffers.entry(of).or_insert_with(made));
          let mut taken = early.taken.lock();
          if taken.broken || !fits || piece.before != taken.ops.len().to_u64() {
-@@ -383,7 +404,7 @@ impl<P: Platform> EarlyBuffers<P> {
+@@ -383,7 +409,7 @@ impl<P: Platform> EarlyBuffers<P> {
          taken.ops.extend_from_slice(&ops);
          if first {
              let free = !open.recorded.contains_key(&queue);
@@ -594,17 +612,56 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
                  .then(|| decoder.recording(queue, changes))
                  .flatten();
              if recording.is_some() {
-@@ -442,6 +463,9 @@ impl<P: Platform> EarlyBuffers<P> {
+@@ -434,6 +460,14 @@ impl<P: Platform> EarlyBuffers<P> {
+         let Some(early) = self.remove(queue, m.cb_obj_id) else {
+             return (message, None);
+         };
++        let at = RGFX_COMMAND_BUFFER_OPS_OFFSET.to_usize();
++        let own = message.get(at..).unwrap_or_default();
++        let own = &own[..own
++            .len()
++            .min(usize::try_from(m.op_bytes).unwrap_or(usize::MAX))];
++        // Where nothing was recorded the message comes to hold every op, and its `PIECES_BEFORE`
++        // goes: it is then the message of a buffer sent whole, to every reader of its ops.
++        let mut marker = None;
+         let kept = {
+             let mut taken = early.taken.lock();
+             if taken.broken || taken.ops.len().to_u64() != before {
+@@ -442,15 +476,32 @@ impl<P: Platform> EarlyBuffers<P> {
                  return (message, None);
              }
              let recorded = taken.recorded;
 +            if recorded > 0 {
-+                early.gain.recorded(&taken.ops);
++                early.gain.recorded(&[&taken.ops, own]);
++            } else {
++                let mut from = at;
++                while let Some((tag, _, len)) = message.get(from..).and_then(next_op) {
++                    if tag == RGFX_OP_PIECES_BEFORE {
++                        marker = Some(from..from + len);
++                        break;
++                    }
++                    from += len;
++                }
 +            }
              // The ops recorded stay with the buffer, for [`Early::outdated`].
              taken.ops.split_off(recorded)
          };
-@@ -489,6 +513,7 @@ impl<P: Platform> EarlyBuffers<P> {
+         if !kept.is_empty() {
+             let mut whole = m;
++            if let Some(marker) = marker {
++                let gone = marker.len();
++                whole.header.size -= gone as u32;
++                whole.op_bytes -= gone.to_u64();
++                message.drain(marker);
++            }
+             let added = u32::try_from(kept.len()).unwrap_or(u32::MAX);
+             whole.header.size = whole.header.size.saturating_add(added);
+             whole.op_bytes = whole.op_bytes.saturating_add(kept.len().to_u64());
+-            let at = RGFX_COMMAND_BUFFER_OPS_OFFSET.to_usize();
+             message.splice(at..at, kept);
+             message[..size_of::<RgfxCommandBuffer>()].copy_from_slice(whole.as_bytes());
+         }
+@@ -489,6 +540,7 @@ impl<P: Platform> EarlyBuffers<P> {
          let gone: Vec<Arc<Early<P>>> = {
              let mut open = self.open.lock();
              open.recorded.retain(|&queue, _| !ended(queue));
@@ -612,7 +669,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
              let gone = (open.buffers).extract_if(|&(queue, _), _| ended(queue));
              gone.map(|(_, early)| early).collect()
          };
-@@ -540,7 +565,8 @@ impl<P: Platform> EarlyBuffers<P> {
+@@ -540,7 +592,8 @@ impl<P: Platform> EarlyBuffers<P> {
          let mut open = self.open.lock();
          for early in saved {
              let of = (early.queue_obj_id, early.cb_obj_id);
@@ -622,7 +679,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
              open.buffers.insert(of, held);
          }
      }
-@@ -595,7 +621,7 @@ mod tests {
+@@ -595,7 +648,7 @@ mod tests {
  
      use super::super::Sinks;
      use super::super::cmdbuf::tests::{
@@ -631,7 +688,7 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
      };
      use super::*;
  
-@@ -793,6 +819,56 @@ mod tests {
+@@ -793,6 +846,101 @@ mod tests {
          assert_eq!(rig.count("renderCommandEncoderWithDescriptor:"), 3);
      }
  
@@ -639,12 +696,18 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
 +    /// commit walks it in that order; once nothing comes of that, they are recorded as before
 +    #[test]
 +    fn a_queue_that_gains_keeps_its_pieces() {
-+        let picture = [
-+            pass_into(4, 0, 0),
-+            pass_into(5, 0, 16),
-+            pass_into(4, 5, 32),
-+        ];
++        let picture = [pass_into(4, 0, 0), pass_into(5, 0, 16), pass_into(4, 5, 32)];
 +        let mut rig = Rig::new();
++        if !Gain::possible() {
++            // Kept for a pipeline still compiling, and put in order: it is off all the same.
++            for buffer in [BUFFER, BUFFER + 1] {
++                let recorded = rig.piece(buffer, 0, &picture[0], buffer == BUFFER);
++                assert_eq!(recorded, buffer != BUFFER);
++                let rest = picture[1..].concat();
++                assert_eq!(rig.commit(buffer, picture[0].len(), &rest), "Ok(Ok(()))");
++            }
++            return;
++        }
 +        let mut buffer = BUFFER;
 +        let mut send = |rig: &mut Rig, passes: &[Vec<u8>]| {
 +            buffer += 1;
@@ -669,9 +732,8 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
 +            .filter(|(sel, _)| *sel == "setVertexBuffer:offset:atIndex:")
 +            .map(|(_, args)| format!("{args:?}"))
 +            .collect();
-+        // Its message holds the last pass, which its pieces must show the gain without.
-+        let all: Vec<Vec<u8>> = [&picture[..], &[render_ops()]].concat();
-+        assert!(send(&mut rig, &all).0, "the first is recorded");
++        // The pass that goes on lies in its message alone.
++        assert!(send(&mut rig, &picture).0, "the first is recorded");
 +        for _ in 0..3 {
 +            let (recorded, drawn) = send(&mut rig, &picture);
 +            assert!(!recorded, "the next is kept");
@@ -685,15 +747,55 @@ index 1fb30c43bd099458499414980be142064c8d5d68..3ff6458bb8dcd1b9ccdc7feeeb800a7a
 +        assert!(kept > 0);
 +    }
 +
++    /// A buffer whose pieces were all kept is dealt to two threads as one sent whole is; what is
++    /// left of a recorded one is not
++    #[test]
++    fn a_buffer_of_kept_pieces_is_dealt_as_the_whole() {
++        let passes = vec![render_ops(); 10];
++        let ops = passes.concat();
++        let two = passes[..2].concat().len();
++        let begin = next_op(&passes[0]).unwrap().2;
++        for cut in [two, two + begin] {
++            let sent = |kept: Option<bool>| {
++                let mut rig = Rig::new();
++                rig.p.world().split_command_buffers();
++                rig.dec.set_cut_behind_work(true);
++                rig.dec.set_deal_min_bytes(Some(0));
++                rig.dec.set_deal_chunk_bytes(Some(0));
++                rig.dec.set_helper_first(true);
++                let answer = match kept {
++                    None => {
++                        let device = rig.p.device();
++                        let message = command_buffer_message(BUFFER, 1, &ops);
++                        format!("{:?}", refusing(|| rig.dec.decode(&device, &message)))
++                    }
++                    Some(kept) => {
++                        assert_eq!(rig.piece(BUFFER, 0, &ops[..cut], kept), !kept);
++                        rig.commit(BUFFER, cut, &ops[cut..])
++                    }
++                };
++                assert_eq!(answer, "Ok(Ok(()))");
++                let draws = rig.count("renderCommandEncoderWithDescriptor:");
++                rig.p.world().complete_all(CompleteOn::Caller);
++                assert_eq!(rig.in_flight(), 0);
++                (rig.count("commitPart"), draws)
++            };
++            let whole = sent(None);
++            assert!(whole.0 > 0, "dealt");
++            assert_eq!(sent(Some(true)), whole);
++            assert_eq!(sent(Some(false)), (0, whole.1));
++        }
++    }
++
      /// A buffer abandoned inside a pass, or whose queue, context or device ends, leaves nothing:
      /// its encoder is ended, its command buffer dropped, uncommitted, and its place among its
      /// queue's given back; and the queue's next buffer is recorded in its turn. A queue records one
 diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef76856748d
+index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9bf4704a6
 --- /dev/null
 +++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
-@@ -0,0 +1,1064 @@
+@@ -0,0 +1,1096 @@
 +//! A command buffer's encoders put in an order in which the render passes of one target follow each
 +//! other, where nothing can tell.
 +//!
@@ -792,7 +894,7 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +/// recorded as they come again.
 +const TRIES: u32 = 16;
 +
-+/// How many buffers that look as if they could gain are then recorded before the next try.
++/// How many buffers are then recorded before the next try.
 +const REST: u32 = 240;
 +
 +/// Whether a queue's buffers gain by having their pieces kept for the commit.
@@ -800,34 +902,41 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +pub(super) struct Gain {
 +    /// How many more may be kept with nothing put together.
 +    tries: AtomicU32,
-+    /// How many that look worth it are recorded before the next try.
++    /// How many are recorded, none of them looked at, before the next try.
 +    rest: AtomicU32,
 +}
 +
 +impl Gain {
++    /// Whether any queue's pieces may be kept.
++    #[cfg(test)]
++    pub(super) fn possible() -> bool {
++        keeps_pieces()
++    }
++
 +    /// Whether the next buffer's pieces are kept.
 +    pub(super) fn keeps(&self) -> bool {
-+        self.tries.load(Ordering::Relaxed) > 0
++        keeps_pieces() && self.tries.load(Ordering::Relaxed) > 0
 +    }
 +
-+    /// A buffer of the ops `ops`, and more, was recorded as its pieces came.
-+    pub(super) fn recorded(&self, ops: &[u8]) {
-+        if keeps_pieces() && items(ops).is_some_and(|items| may_join(&items)) {
-+            self.could_join();
++    /// A buffer was recorded as its pieces came: `parts`, their ops and its message's own after
++    /// them.
++    pub(super) fn recorded(&self, parts: &[&[u8]]) {
++        if !keeps_pieces() || self.keeps() {
++            return;
 +        }
-+    }
-+
-+    fn could_join(&self) {
 +        let rest = self.rest.load(Ordering::Relaxed);
-+        if rest == 0 {
-+            self.tries.store(TRIES, Ordering::Relaxed);
-+        } else {
++        if rest > 0 {
 +            self.rest.store(rest - 1, Ordering::Relaxed);
++        } else if items(parts).is_some_and(|items| may_join(&items)) {
++            self.tries.store(TRIES, Ordering::Relaxed);
 +        }
 +    }
 +
 +    /// A buffer whose pieces were kept was walked, with passes of it `joined` or none.
 +    pub(super) fn walked(&self, joined: bool) {
++        if !keeps_pieces() {
++            return;
++        }
 +        let tries = self.tries.load(Ordering::Relaxed);
 +        if joined {
 +            self.tries.store(TRIES, Ordering::Relaxed);
@@ -1267,20 +1376,33 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +    kind: Kind<'o>,
 +}
 +
-+/// The stream's encoders and the ops between them; `None` for one the walk may fault in, or of
-+/// more than [`ENCODERS`].
-+fn items(ops: &[u8]) -> Option<Vec<Item<'_>>> {
++/// The encoders and the ops between them of the stream `parts` make one after another, each of
++/// whole ops; `None` for one the walk may fault in, or of more than [`ENCODERS`].
++fn items<'o>(parts: &[&'o [u8]]) -> Option<Vec<Item<'o>>> {
 +    let mut items = Vec::new();
++    let mut later = parts.iter().copied();
++    let mut rest: &'o [u8] = &[];
 +    let mut at = 0;
 +    let mut encoders = 0;
-+    while at < ops.len() {
-+        let (tag, body, len) = next_op(&ops[at..])?;
++    // The next op, `Some(None)` past the last.
++    let mut next = || {
++        while rest.is_empty() {
++            match later.next() {
++                Some(part) => rest = part,
++                None => return Some(None),
++            }
++        }
++        let (tag, body, len) = next_op(rest)?;
++        rest = &rest[len..];
++        Some(Some((tag, body, len)))
++    };
++    while let Some((tag, body, len)) = next()? {
 +        let start = at;
 +        at += len;
 +        let kind = if begins(tag) {
 +            encoders += 1;
 +            loop {
-+                let (inner, _, len) = next_op(&ops[at..])?;
++                let (inner, _, len) = next()??;
 +                at += len;
 +                if inner == RGFX_OP_ENCODER_END {
 +                    break;
@@ -1344,7 +1466,7 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +    mut uses: impl FnMut(&[u8]) -> Option<Uses>,
 +) -> (Option<Vec<u8>>, Fused) {
 +    let mut fused = Fused::default();
-+    let Some(items) = items(ops).filter(|items| may_join(items)) else {
++    let Some(items) = items(&[ops]).filter(|items| may_join(items)) else {
 +        return (None, fused);
 +    };
 +    let mut known: Vec<Option<Option<Uses>>> = Vec::new();
@@ -1546,7 +1668,7 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +
 +    /// The order the encoders of a stream lie in, an event op as `usize::MAX`.
 +    fn order(ops: &[u8]) -> Vec<usize> {
-+        (items(ops).expect("a stream").iter())
++        (items(&[ops]).expect("a stream").iter())
 +            .filter_map(|item| match item.kind {
 +                Kind::Encoder(_) => number(&ops[item.at.clone()]),
 +                Kind::Still => None,
@@ -1677,18 +1799,30 @@ index 0000000000000000000000000000000000000000..40e39bfe03a5625016044d3241d14ef7
 +    #[test]
 +    fn a_queue_keeps_pieces_while_it_gains() {
 +        let gain = Gain::default();
++        let passes = [pass(1, &[]), pass(2, &[]), pass(1, &[2])].map(|made| bytes(0, &made));
++        let [a, b, c] = &passes;
 +        assert!(!gain.keeps());
-+        gain.could_join();
++        gain.recorded(&[&[&a[..], b].concat()]);
++        assert!(!gain.keeps(), "each pass is of a target of its own");
++        // The pass that goes on lies in the message, and the pieces end inside the one before it.
++        let begin = next_op(b).expect("its begin").2;
++        let (first, second) = ([&a[..], &b[..begin]].concat(), [&b[begin..], c].concat());
++        gain.recorded(&[&first, &second]);
++        if !keeps_pieces() {
++            gain.walked(true);
++            assert!(!gain.keeps(), "it is off, whatever is put together");
++            return;
++        }
 +        for _ in 0..TRIES {
 +            assert!(gain.keeps());
 +            gain.walked(false);
 +        }
 +        assert!(!gain.keeps(), "nothing came of it");
 +        for _ in 0..REST {
-+            gain.could_join();
++            gain.recorded(&[&first, &second]);
 +            assert!(!gain.keeps());
 +        }
-+        gain.could_join();
++        gain.recorded(&[&first, &second]);
 +        for _ in 0..3 * TRIES {
 +            gain.walked(false);
 +            assert!(gain.keeps());
