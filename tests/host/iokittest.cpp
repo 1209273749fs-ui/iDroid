@@ -4331,7 +4331,8 @@ int main() {
 
       // L: Two-plane XR10 (b3a8) scanout validation — accept valid b3a8 surfaces and mark
       // Picture::xr, while rejecting two-plane non-b3a8 surfaces with matching first-plane
-      // geometry and b3a8 surfaces with an invalid alpha plane without displacing a valid frame.
+      // geometry without displacing a valid frame. (The alpha plane is not looked at: the panel
+      // link reads the colour one alone, which is all an iPhone Duo's surface may have.)
       {
         check_child("enqueue valid two-plane b3a8 XR10 swap", sendFrame(173, kXr10Surf) == 0);
         check_child("valid two-plane b3a8 XR10 swap presented", wait_front(kXr10Surf));
@@ -4347,15 +4348,14 @@ int main() {
         check_child("show_swaps blocked on surface 174", wait_blocked());
         check_child("enqueue valid swap 175", sendFrame(175, 175) == 0);
         check_child("enqueue non-b3a8 two-plane swap", sendFrame(176, kInvalidTwoPlaneSurf) == 0);
-        check_child("enqueue bad-alpha b3a8 swap", sendFrame(177, kInvalidXr10AlphaSurf) == 0);
-        check_child("valid swap 175 preserved behind non-b3a8 and bad-alpha swaps",
+        check_child("valid swap 175 preserved behind a non-b3a8 swap",
                     holds_of(175) == 1);
         unblock();
         check_child("valid swap 175 presented after invalid two-plane swaps", wait_front(175));
         {
           std::unique_lock<std::mutex> lock(g_swap_test_lock);
           const bool drained = g_swap_test_cv.wait_for(lock, std::chrono::seconds(2), [&] {
-            return holds_of(kInvalidTwoPlaneSurf) == 0 && holds_of(kInvalidXr10AlphaSurf) == 0;
+            return holds_of(kInvalidTwoPlaneSurf) == 0;
           });
           check_child("invalid two-plane swaps drained and unheld", drained);
         }

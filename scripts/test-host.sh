@@ -947,10 +947,11 @@ if [ "$TARGET" = local ]; then
   rm -rf "$OBJ"
   . scripts/device.sh
   chmod_host_tests
-  for t in $HOST_TESTS; do
-    "build/host/$t"
+  # All of them, so that one run tells every test that fails.
+  failed=
+  for t in $HOST_TESTS workqtest; do
+    "build/host/$t" || failed="$failed $t"
   done
-  build/host/workqtest
   set -- build/host/locktest
 else
   push_host_tests
@@ -967,6 +968,10 @@ status=0
 "$@" >"$lock_log" || status=$?
 cat "$lock_log"
 [ "$status" -eq 0 ] || exit "$status"
+if [ -n "${failed:-}" ]; then
+  echo "test-host.sh: failed:$failed" >&2
+  exit 1
+fi
 cr=$(printf '\r')
 if LC_ALL=C grep -Fxq -e done -e "done$cr" "$lock_log"; then
   exit 0
