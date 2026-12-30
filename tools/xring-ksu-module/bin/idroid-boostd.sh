@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.14 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.15 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.15 changes:
+# - Changes the LRU only while iDroid is closed and memory is free. The kernel flips its switch
+#   before it has moved the pages (lru_gen_change_state), and who has to free memory in between may
+#   find none; v1.14 did it as iOS started, when everything asks for memory.
+# - Its own turning off no longer counts as someone else's. Without the new LRU swappiness is
+#   Android's own.
 # v1.14 changes:
 # - How Android finds memory to free. As iOS starts, 19% of all CPU time went there and 4% to reading
 #   back what it had dropped (v2.0.2, 20 s after a start). Most of it asked, a page at a time, which
@@ -281,7 +287,8 @@ stop_floor() {
   kill "$FLOOR_PID" 2>/dev/null
   wait "$FLOOR_PID" 2>/dev/null
   FLOOR_PID=""
-  rm -f "${FIFO%.fifo}.touch"
+  # Seen through iDroid's process it is out of reach once that has ended.
+  rm -f "${FIFO%.fifo}.touch" "${SWITCH_FIFO%.fifo}.touch" "/proc/1/root${SWITCH_FIFO%.fifo}.touch"
   heal_floor
 }
 
@@ -299,30 +306,49 @@ lru_before() {
   [ -n "$was" ] && [ "$boot" = "$(read_val /proc/sys/kernel/random/boot_id)" ] && echo "$was"
 }
 
+lru_is_on() {
+  gen=$(read_val "$LRU_GEN")
+  [ -n "$gen" ] && [ $((gen & 1)) = 1 ]
+}
+
 undo_lru() {
   was=$(lru_before)
   [ -n "$was" ] || return
   write_val "$was" "$LRU_GEN"
   rm -f "$LRU_STATE"
+  LRU_TRIES=0
   log "内存回收算法已还原为 $was"
 }
 
-choose_reclaim() {
+# Only while iDroid is closed.
+choose_lru() {
   if [ -e "$OLD_RECLAIM" ]; then
-    SWAPPINESS=10
-    undo_lru
+    [ -e "$LRU_STATE" ] || return
+    lru_has_room && undo_lru
     return
   fi
-  SWAPPINESS=100
-  now=$(read_val "$LRU_GEN")
-  [ -n "$now" ] || { [ "$LRU_TRIES" = 0 ] && log "这个内核没有新的内存回收算法"; LRU_TRIES=9; return; }
-  [ $((now & 1)) = 1 ] && return
   # Something that keeps turning it off is let have its way.
   [ "$LRU_TRIES" -ge 3 ] && return
+  lru_is_on && return
+  [ -n "$gen" ] || { log "这个内核没有新的内存回收算法"; LRU_TRIES=9; return; }
+  lru_has_room || return
   LRU_TRIES=$((LRU_TRIES + 1))
-  [ -n "$(lru_before)" ] || echo "$(read_val /proc/sys/kernel/random/boot_id) $now" > "$LRU_STATE"
+  before=$gen
+  [ -n "$(lru_before)" ] || echo "$(read_val /proc/sys/kernel/random/boot_id) $before" > "$LRU_STATE"
   write_val y "$LRU_GEN"
-  log "内存回收算法：$now -> $(read_val "$LRU_GEN")（第 $LRU_TRIES 次打开）"
+  log "内存回收算法：$before -> $(read_val "$LRU_GEN")（第 $LRU_TRIES 次打开）"
+}
+
+# Enough free that nobody has to look for memory while the pages are moved.
+lru_has_room() {
+  room=$(mem_avail_kb)
+  [ "${room:-0}" -ge 3145728 ]
+}
+
+choose_swappiness() {
+  if [ -e "$OLD_RECLAIM" ]; then SWAPPINESS=10
+  elif lru_is_on; then SWAPPINESS=100
+  else SWAPPINESS=${ORIG_SWAPPINESS:-60}; fi
 }
 
 SAVED=0
@@ -485,7 +511,7 @@ watch_gpu_host() {
 
 apply_xring_tuning() {
   place_reclaim ff
-  choose_reclaim
+  choose_swappiness
   write_val "$SWAPPINESS" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
   write_val "0" /proc/sys/vm/compaction_proactiveness
@@ -752,7 +778,8 @@ leave_boost() {
 
 cleanup() {
   leave_boost
-  undo_lru
+  # With iOS open it stays on, as Android's default is; the next daemon can still undo it.
+  find_idroid_pid || undo_lru
   [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"
   exit 0
 }
@@ -764,10 +791,11 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.14 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.15 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
-  if find_idroid_pid && is_idroid_foreground; then
+  find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
+  if [ -n "$IDROID_PID" ] && is_idroid_foreground; then
     AWAY_TICKS=0
     if [ "$BOOSTED" -eq 0 ]; then
       enter_boost
