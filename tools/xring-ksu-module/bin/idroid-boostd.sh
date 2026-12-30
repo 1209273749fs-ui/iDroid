@@ -1,5 +1,13 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.13 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.14 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.14 changes:
+# - How Android finds memory to free. As iOS starts, 19% of all CPU time went there and 4% to reading
+#   back what it had dropped (v2.0.2, 20 s after a start). Most of it asked, a page at a time, which
+#   of 150 processes had used a page of iOS's shared libraries: swappiness 10, ours since v1.0, sent
+#   it to those pages first. Now 100, for zram costs less than that; HyperOS has 60.
+# - Turns on the kernel's multi-generational LRU, which reads page tables a process at a time and
+#   is Android's default; HyperOS has the older lists. It stays on until this module stops: turning
+#   it moves every page to other lists. With a file /data/adb/idroid-old-reclaim both are as before.
 # v1.13 changes:
 # - The GPU's floor also from each touch to 1.5 s after the last, only with a file
 #   /data/adb/idroid-gpu-touch: after some seconds of rest the clock stood at 119 to 238 MHz and the
@@ -277,6 +285,46 @@ stop_floor() {
   heal_floor
 }
 
+# The kernel's multi-generational LRU. What stood there before is kept in a file with the boot it
+# belongs to, for a daemon that comes after one that was killed.
+LRU_GEN="${LRU_GEN:-/sys/kernel/mm/lru_gen/enabled}"
+LRU_STATE="${LRU_STATE:-/data/adb/idroid-lru.state}"
+OLD_RECLAIM="${OLD_RECLAIM:-/data/adb/idroid-old-reclaim}"
+LRU_TRIES=0
+
+# Prints what stood there before this module, nothing where it changed nothing in this boot.
+lru_before() {
+  boot=""; was=""
+  read -r boot was 2>/dev/null < "$LRU_STATE"
+  [ -n "$was" ] && [ "$boot" = "$(read_val /proc/sys/kernel/random/boot_id)" ] && echo "$was"
+}
+
+undo_lru() {
+  was=$(lru_before)
+  [ -n "$was" ] || return
+  write_val "$was" "$LRU_GEN"
+  rm -f "$LRU_STATE"
+  log "内存回收算法已还原为 $was"
+}
+
+choose_reclaim() {
+  if [ -e "$OLD_RECLAIM" ]; then
+    SWAPPINESS=10
+    undo_lru
+    return
+  fi
+  SWAPPINESS=100
+  now=$(read_val "$LRU_GEN")
+  [ -n "$now" ] || { [ "$LRU_TRIES" = 0 ] && log "这个内核没有新的内存回收算法"; LRU_TRIES=9; return; }
+  [ $((now & 1)) = 1 ] && return
+  # Something that keeps turning it off is let have its way.
+  [ "$LRU_TRIES" -ge 3 ] && return
+  LRU_TRIES=$((LRU_TRIES + 1))
+  [ -n "$(lru_before)" ] || echo "$(read_val /proc/sys/kernel/random/boot_id) $now" > "$LRU_STATE"
+  write_val y "$LRU_GEN"
+  log "内存回收算法：$now -> $(read_val "$LRU_GEN")（第 $LRU_TRIES 次打开）"
+}
+
 SAVED=0
 ORIG_COMPACT=""
 ORIG_SWAPPINESS=""
@@ -437,7 +485,8 @@ watch_gpu_host() {
 
 apply_xring_tuning() {
   place_reclaim ff
-  write_val "10" /proc/sys/vm/swappiness
+  choose_reclaim
+  write_val "$SWAPPINESS" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
   write_val "0" /proc/sys/vm/compaction_proactiveness
   write_val "60" /proc/sys/vm/vfs_cache_pressure
@@ -685,7 +734,7 @@ enter_boost() {
   TICKS=0
   AWAY_TICKS=0
   avail=$(kb_to_gb "$(mem_avail_kb)")
-  echo "已激活 (可用内存 ${avail} GB, swappiness=10, 后台锁小核 0-3)" > "$STATEFILE"
+  echo "已激活 (可用内存 ${avail} GB, swappiness=$SWAPPINESS, 后台锁小核 0-3)" > "$STATEFILE"
   log "进入 iDroid 独享模式 (PID $IDROID_PID, 可用内存 ${avail} GB)"
 }
 
@@ -703,6 +752,7 @@ leave_boost() {
 
 cleanup() {
   leave_boost
+  undo_lru
   [ "$(cat "$PIDFILE" 2>/dev/null)" = "$$" ] && rm -f "$PIDFILE"
   exit 0
 }
@@ -714,7 +764,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.13 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.14 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -740,7 +790,7 @@ while true; do
         allow_realtime
         watch_gpu_host
         avail=$(kb_to_gb "$(mem_avail_kb)")
-        echo "已激活 (可用内存 ${avail} GB, swappiness=10, 后台锁小核 0-3)" > "$STATEFILE"
+        echo "已激活 (可用内存 ${avail} GB, swappiness=$SWAPPINESS, 后台锁小核 0-3)" > "$STATEFILE"
       fi
     fi
   else

@@ -15,11 +15,23 @@ latency() {
   grep -q "^信息" lat.tmp || bad "$1.log 里要算的帧数$(cat lat.tmp)，至少 $2：次数不够，或 --log frames 没有生效"
   grep "^信息" lat.tmp; rm -f lat.tmp
 }
+# 一段时间里内存回收的次数，和回收设置对不对
+memory() {
+  m0=$1.mem0; m1=$1.mem1
+  [ -s $m0 ] && [ -s $m1 ] || { bad "$1 没有内存记录"; return; }
+  read -r lru swap < $m1; lru=${lru#lru_gen=}; swap=${swap#swappiness=}
+  if [ "$2" = old ]; then [ "$swap" = 10 ] || bad "$1 的 swappiness 是 $swap，这组应为 10"
+  else
+    [ "$swap" = 100 ] || bad "$1 的 swappiness 是 $swap，这组应为 100"
+    [ -n "$lru" ] && [ $((lru & 1)) = 1 ] || echo "异常：$1 新回收算法没有打开（$lru），继续测，把这一行原样写进结论"
+  fi
+  awk -v g=$1 'NR == FNR {v[$1] = $2; next} {d[$1] = $2 - v[$1]} END {printf "信息：%s 回收：自己动手腾内存 %d 次，扫描 %d 万页，文件页丢了又读回 %d，匿名页换回 %d\n", g, d["allocstall_normal"] + d["allocstall_movable"] + d["allocstall_dma"] + d["allocstall_dma32"], (d["pgscan_kswapd"] + d["pgscan_direct"]) / 10000, d["workingset_refault_file"], d["pswpin"]}' $m0 $m1
+}
 check() {
   p=$(cat package.txt 2>/dev/null); [ -n "$p" ] && grep -q "$p" boot.txt 2>/dev/null || bad "package.txt 和 boot.txt 的版本数字不一致"
   end=0
   for g in A B C; do
-    w=0; t=on; [ $g = B ] && { w=1; t=off; }
+    w=0; t=on; r=new; [ $g = B ] && { w=1; t=off; r=old; }
     [ "$(cat $g.touch 2>/dev/null)" = $t ] || bad "$g 组的触摸提速应为 $t"
     for n in 1 2 3; do
       s=$(sed -n 1p $g$n.time 2>/dev/null); e=$(sed -n 2p $g$n.time 2>/dev/null)
@@ -32,6 +44,7 @@ check() {
       [ "$(cat $g$n.floor 2>/dev/null)" = on ] || bad "$g$n 的开关提速不对，应为 on"
       need $g$n.log 1000 "$g$n"
     done
+    memory ${g}1 $r; memory ${g}3 $r
     latency ${g}1 200 0; latency ${g}2 60 1; latency ${g}3 400 0
     [ "$(grep -c . $g.slides 2>/dev/null)" = 8 ] || bad "$g.slides 应有 8 行"
     n=$(grep -c . $g.clocks 2>/dev/null); [ "${n:-0}" -ge 400 ] || bad "$g.clocks 只有 ${n:-0} 行，至少 400 行"
