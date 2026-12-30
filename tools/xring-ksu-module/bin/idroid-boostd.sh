@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.16 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.17 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.17 changes:
+# - Forgets what the LRU was only once it reads back as undone.
+# - The minute's record tells the oom_score_adj of iDroid's main process: it alone is not kept from
+#   the killers here, and was what the kernel's chose both times.
 # v1.16 changes:
 # - The new LRU is off, and what v1.15 turned on is undone: with it the kernel's OOM killer ended
 #   iDroid twice within minutes, which had not been seen before. Only with a file
@@ -303,6 +307,7 @@ LRU_STATE="${LRU_STATE:-/data/adb/idroid-lru.state}"
 NEW_LRU="${NEW_LRU:-/data/adb/idroid-new-lru}"
 OLD_RECLAIM="${OLD_RECLAIM:-/data/adb/idroid-old-reclaim}"
 LRU_TRIES=0
+LRU_STUCK=0
 
 # Prints what stood there before this module, nothing where it changed nothing in this boot.
 lru_before() {
@@ -320,6 +325,13 @@ undo_lru() {
   was=$(lru_before)
   [ -n "$was" ] || return
   write_val "$was" "$LRU_GEN"
+  gen=$(read_val "$LRU_GEN")
+  if [ $((gen & 1)) != $((was & 1)) ]; then
+    [ "$LRU_STUCK" = 1 ] || log "【内存回收算法没有还原】应为 $was，现在是 $gen，之后继续试"
+    LRU_STUCK=1
+    return 1
+  fi
+  LRU_STUCK=0
   rm -f "$LRU_STATE"
   LRU_TRIES=0
   log "内存回收算法已还原为 $was"
@@ -739,7 +751,7 @@ sample_thermal_profile() {
   summary=$(cat /data/local/tmp/.idroid-top 2>/dev/null)
   rm -f /data/local/tmp/.idroid-top
 
-  echo "[$ts] pwr=$pwr bat=$bt cpu8=$((${c8t:-0}/1000))C gpu=$((${g1t:-0}/1000))C freq=$((${f0:-0}/1000))/$((${f4:-0}/1000))/$((${f8:-0}/1000))MHz avail=$(kb_to_gb "$(mem_avail_kb)")GB | TOP: $summary" >> "$THERMALLOG"
+  echo "[$ts] pwr=$pwr bat=$bt cpu8=$((${c8t:-0}/1000))C gpu=$((${g1t:-0}/1000))C freq=$((${f0:-0}/1000))/$((${f4:-0}/1000))/$((${f8:-0}/1000))MHz avail=$(kb_to_gb "$(mem_avail_kb)")GB adj=$(read_val "/proc/$IDROID_PID/oom_score_adj") | TOP: $summary" >> "$THERMALLOG"
   lines=$(wc -l < "$THERMALLOG" 2>/dev/null)
   if [ "${lines:-0}" -gt 120 ]; then
     tail -n 80 "$THERMALLOG" > "${THERMALLOG}.tmp" && mv -f "${THERMALLOG}.tmp" "$THERMALLOG"
@@ -796,7 +808,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.16 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.17 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

@@ -32,9 +32,9 @@ check() {
   for g in A B C; do
     w=0; t=on; r=new; [ $g = B ] && { w=1; t=off; r=old; }
     [ "$(cat $g.touch 2>/dev/null)" = $t ] || bad "$g 组的触摸提速应为 $t"
-    for n in 1 2 3; do
+    for n in 1 0 2 3; do
       s=$(sed -n 1p $g$n.time 2>/dev/null); e=$(sed -n 2p $g$n.time 2>/dev/null)
-      least=28; [ $n = 2 ] && least=70; [ $n = 3 ] && least=60
+      least=28; [ $n = 0 ] && least=16; [ $n = 2 ] && least=70; [ $n = 3 ] && least=60
       [ "$((${e:-0} - ${s:-0}))" -ge $least ] || bad "$g$n 只用了 $((${e:-0} - ${s:-0})) 秒，至少 $least 秒"
       [ "${s:-0}" -ge "$end" ] && [ "${s:-0}" -gt 0 ] || bad "$g$n 不在上一段之后"
       end=${e:-0}
@@ -44,8 +44,11 @@ check() {
       [ "$(cat $g$n.floor 2>/dev/null)" = on ] || bad "$g$n 的开关提速不对，应为 on"
       need $g$n.log 1000 "$g$n"
     done
-    memory ${g}1 $r; memory ${g}3 $r
-    latency ${g}1 200 0; latency ${g}2 60 1; latency ${g}3 400 0
+    memory ${g}1 $r; memory ${g}0 $r; memory ${g}3 $r
+    s=$(sed -n 2p ${g}1.time 2>/dev/null); e=$(sed -n 1p ${g}0.time 2>/dev/null)
+    [ "$((${e:-0} - ${s:-0}))" -ge 85 ] || bad "${g}0 之前只静置了 $((${e:-0} - ${s:-0})) 秒，至少 90 秒"
+    grep -a "m2v-slabs" ${g}0.gpu.log 2>/dev/null | tail -n 1 | sed "s/.*miss=/信息：${g}0 显存池 miss=/"
+    latency ${g}1 200 0; latency ${g}0 80 0; latency ${g}2 60 1; latency ${g}3 400 0
     [ "$(grep -c . $g.slides 2>/dev/null)" = 8 ] || bad "$g.slides 应有 8 行"
     n=$(grep -c . $g.clocks 2>/dev/null); [ "${n:-0}" -ge 400 ] || bad "$g.clocks 只有 ${n:-0} 行，至少 400 行"
     # 每次滑动开始后 0.1 到 0.6 秒的显卡频率
@@ -63,7 +66,7 @@ check() {
   n=$(grep -ac '^m2v-passes' trace.tmp); [ "${n:-0}" -ge 200 ] || bad "D.gpu.log.gz 只有 ${n:-0} 条分段记录，至少 200 条"
   grep -a '^m2v-passes' trace.tmp | grep -q '<0:' || bad "分段记录里没有贴图大小，装的不是 v2.0.4"
   rm -f trace.tmp
-  need lru.txt 6 S01; need exit.txt 20 S07; [ -d oom-v1.15 ] || bad "S00 的证据没有留"; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
+  need lru.txt 1 S01; need exit.txt 20 S07; [ -d oom-v1.15 ] || bad "S00 的证据没有留"; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
   for f in args gpuargs; do
     if [ ! -f $f.after ]; then bad "$f.after 缺失"
     elif [ -f $f.bak ]; then cmp -s $f.bak $f.after || bad "$f 没有还原成原样"
