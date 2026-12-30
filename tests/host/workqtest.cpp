@@ -796,6 +796,37 @@ bool test_constrained_cap_and_blocking() {
     return false;
   }
 
+  // What tells a helper of an app's opening: nothing with none reading, a line each with one, and a
+  // file of that name that is no FIFO is left alone.
+  {
+    char dir[] = "/tmp/motion.XXXXXX", sock[64], fifo[64], got[8] = {};
+    std::atomic<uint32_t> first{0};
+    if (!mkdtemp(dir)) return false;
+    snprintf(sock, sizeof sock, "%s/panel.sock", dir);
+    snprintf(fifo, sizeof fifo, "%s/switch.fifo", dir);
+    motion::first_until = &first;
+    motion::tell_switches(sock);
+    motion::on_switch();
+    const int fd = open(fifo, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    const bool quiet = read(fd, got, sizeof got) < 0;
+    motion::on_switch();
+    motion::on_switch();
+    const bool told = read(fd, got, sizeof got) == 4 && !memcmp(got, "s\ns\n", 4);
+    close(fd);
+    unlink(fifo);
+    close(open(fifo, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
+    motion::tell_switches(sock);
+    const bool left = !motion::switch_fifo[0];
+    unlink(fifo);
+    rmdir(dir);
+    motion::first_until = nullptr;
+    motion::switch_fifo[0] = 0;
+    if (fd < 0 || !quiet || !told || !left) {
+      fprintf(stderr, "switch fifo: fd %d, quiet %d, told %d, left %d\n", fd, quiet, told, left);
+      return false;
+    }
+  }
+
   // Part 1b: an app while the screen moves (motion.h). Of six requests three run; what draws takes
   // the full cap; and what was held comes as soon as the window has passed, with no new request.
   {

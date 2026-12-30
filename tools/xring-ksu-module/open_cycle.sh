@@ -10,6 +10,7 @@ case "$W" in
   begin) wc -l < "$F" | tr -d ' ' > "$D/$G.from"; cut -d. -f1 /proc/uptime > "$D/$G.time"
          cp /data/data/dev.idroid.panel/files/duo/ikernel.args "$D/$G.args" 2>/dev/null || : > "$D/$G.args"
          cp /data/data/dev.idroid.panel/files/duo/gpu-host.args "$D/$G.gpuargs" 2>/dev/null || : > "$D/$G.gpuargs"
+         [ -e /data/adb/idroid-no-gpu-floor ] && echo off > "$D/$G.floor" || echo on > "$D/$G.floor"
          echo "已开始 $G" ;;
   end) [ -f "$D/$G.from" ] || { echo "没有先运行 begin"; exit 1; }
        cut -d. -f1 /proc/uptime >> "$D/$G.time"

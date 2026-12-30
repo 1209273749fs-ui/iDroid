@@ -393,7 +393,10 @@ int main(int argc, char** argv) {
   if (home_placement && cpu_topo::info().heterogeneous && cpu_topo::info().p_cpus >= 2)
     home_cores::until = shm::make<std::atomic<uint32_t>>();
   if (proc::g_calm_apps) motion::until = shm::make<std::atomic<uint32_t>>();
-  if (proc::g_calm_apps && transition_gate) motion::first_until = shm::make<std::atomic<uint32_t>>();
+  if (proc::g_calm_apps && transition_gate) {
+    motion::first_until = shm::make<std::atomic<uint32_t>>();
+    motion::tell_switches(hostlink::g_panel_socket);
+  }
   sandbox::init();
   if (bluetooth::socket_path) bluetooth::audio::init();
   trap::init_status_lock();  // serialize file status flag updates across guest processes

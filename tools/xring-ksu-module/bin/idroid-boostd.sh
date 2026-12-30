@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.8 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.9 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.9 changes:
+# - As an iOS app opens or closes, and for 1.5 s, the GPU's clock has a floor: left alone it took
+#   0.6 s to follow the work, most of the animation (v2.0 recordings). The user asked for it, for
+#   this alone. The ceiling, which heat lowers, stays Android's. iDroid v2.0.1 says when
+#   (switch.fifo). Not with a file /data/adb/idroid-no-gpu-floor.
+# - No compaction of memory ahead of need while iOS is in front (compaction_proactiveness 0).
 # v1.8 changes:
 # - Lets iDroid's processes ask for the lowest real-time priority (RLIMIT_RTPRIO 1), which its GPU
 #   host does for the threads that hand a frame on (v108). Changes no thread itself. Not with a file
@@ -82,7 +88,76 @@ kb_to_gb() {
   awk -v k="${1:-0}" 'BEGIN {printf "%.2f", k/1048576}'
 }
 
+# The GPU's floor as an app opens or closes. The core clock draws; the other one, which stays at its
+# lowest with iDroid in front, gets the floor Android itself gives its Home Screen.
+SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
+DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
+NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
+FLOOR_CORE=1392000000
+FLOOR_TOP=748800000
+FLOOR_FOR=1.5
+FLOOR_PID=""
+
+# $1: a clock, $2: its floor. Sets OLD to what was there, empty where nothing was changed.
+raise_floor() {
+  OLD=""
+  read -r was 2>/dev/null < "$DEVFREQ/$1/min_freq" || return
+  read -r most 2>/dev/null < "$DEVFREQ/$1/max_freq" || return
+  want=$2
+  [ "$most" -lt "$want" ] && want=$most  # heat's ceiling goes before
+  [ "$was" -lt "$want" ] || return
+  echo "$want" 2>/dev/null > "$DEVFREQ/$1/min_freq" || return
+  OLD=$was
+}
+
+# Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
+# it logs how often, and what the clock was before and after.
+switch_floor() {
+  trap '' HUP
+  trap 'lower_floor; exit 0' TERM INT
+  trap - EXIT
+  exec 3<> "$SWITCH_FIFO" || exit 1
+  core=""; top=""; times=0; failed=0; told=0
+  while read -r word <&3; do
+    [ -d "/proc/$$" ] || exit 0  # the daemon was killed: the next one starts its own
+    [ -e "$NO_FLOOR" ] && continue
+    read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
+    raise_floor gpufreq_core "$FLOOR_CORE"; core=$OLD
+    raise_floor gpufreq_top "$FLOOR_TOP"; top=$OLD
+    while read -t "$FLOOR_FOR" -r word <&3; do :; done
+    read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
+    times=$((times + 1))
+    [ -n "$core" ] || failed=$((failed + 1))
+    lower_floor
+    if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
+      told=$SECONDS
+      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz，已还原"
+    fi
+  done
+}
+
+lower_floor() {
+  [ -n "$core" ] && echo "$core" 2>/dev/null > "$DEVFREQ/gpufreq_core/min_freq"
+  [ -n "$top" ] && echo "$top" 2>/dev/null > "$DEVFREQ/gpufreq_top/min_freq"
+  core=""; top=""
+}
+
+start_floor() {
+  [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && return
+  [ -p "$SWITCH_FIFO" ] || return  # an iDroid before v2.0.1
+  switch_floor &
+  FLOOR_PID=$!
+  renice -n -10 -p "$FLOOR_PID" >/dev/null 2>&1
+}
+
+# A shell waits for the read it is in before it heeds a signal, so its wait for a word is ended.
+stop_floor() {
+  [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && kill "$FLOOR_PID" 2>/dev/null
+  FLOOR_PID=""
+}
+
 SAVED=0
+ORIG_COMPACT=""
 ORIG_SWAPPINESS=""
 ORIG_PAGE_CLUSTER=""
 ORIG_VFS_PRESSURE=""
@@ -96,6 +171,7 @@ save_originals() {
   ORIG_PAGE_CLUSTER=$(read_val /proc/sys/vm/page-cluster)
   ORIG_VFS_PRESSURE=$(read_val /proc/sys/vm/vfs_cache_pressure)
   ORIG_WATERMARK=$(read_val /proc/sys/vm/watermark_scale_factor)
+  ORIG_COMPACT=$(read_val /proc/sys/vm/compaction_proactiveness)
   ORIG_BG_CPUS=$(read_val /dev/cpuset/background/cpus)
   ORIG_SYSBG_CPUS=$(read_val /dev/cpuset/system-background/cpus)
   SAVED=1
@@ -108,6 +184,7 @@ restore_originals() {
   [ -n "$ORIG_PAGE_CLUSTER" ] && write_val "$ORIG_PAGE_CLUSTER" /proc/sys/vm/page-cluster
   [ -n "$ORIG_VFS_PRESSURE" ] && write_val "$ORIG_VFS_PRESSURE" /proc/sys/vm/vfs_cache_pressure
   [ -n "$ORIG_WATERMARK" ] && write_val "$ORIG_WATERMARK" /proc/sys/vm/watermark_scale_factor
+  [ -n "$ORIG_COMPACT" ] && write_val "$ORIG_COMPACT" /proc/sys/vm/compaction_proactiveness
   [ -n "$ORIG_BG_CPUS" ] && write_val "$ORIG_BG_CPUS" /dev/cpuset/background/cpus
   [ -n "$ORIG_SYSBG_CPUS" ] && write_val "$ORIG_SYSBG_CPUS" /dev/cpuset/system-background/cpus
 }
@@ -241,6 +318,7 @@ apply_xring_tuning() {
   place_reclaim ff
   write_val "10" /proc/sys/vm/swappiness
   write_val "0" /proc/sys/vm/page-cluster
+  write_val "0" /proc/sys/vm/compaction_proactiveness
   write_val "60" /proc/sys/vm/vfs_cache_pressure
   # Raised only: HyperOS may keep it higher.
   if [ -n "$ORIG_WATERMARK" ] && [ "$ORIG_WATERMARK" -lt 60 ] 2>/dev/null; then
@@ -479,6 +557,7 @@ enter_boost() {
   save_originals
   allow_realtime
   apply_xring_tuning
+  start_floor
   reclaim_ram_once_for_pid
   protect_idroid_children
   BOOSTED=1
@@ -490,6 +569,7 @@ enter_boost() {
 }
 
 leave_boost() {
+  stop_floor
   allow_forced_apps
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
@@ -512,7 +592,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
-log "idroid-boostd v1.8 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.9 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -522,6 +602,7 @@ while true; do
     else
       TICKS=$((TICKS + 1))
       hold_reclaim
+      start_floor
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
         STOPPED=1
         stop_android_apps

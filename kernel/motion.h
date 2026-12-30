@@ -7,10 +7,14 @@
 // crosses process boundaries.
 #pragma once
 
+#include <fcntl.h>
+#include <sys/stat.h>
 #include <time.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 
 namespace idroid::motion {
 
@@ -44,12 +48,36 @@ inline void on_touch() {
 inline void on_lift() {
   if (until) until->store(end_after(now_ms()), std::memory_order_relaxed);
 }
+// A FIFO beside the panel's socket, on which a helper outside iDroid learns that an app opens or
+// closes, one byte a time: on an XRING O3 the GPU's clock took 0.6 s to follow the work, most of
+// the animation. Nothing is told where none reads.
+inline char switch_fifo[256];
+inline void tell_switches(const char* panel_socket) {
+  const char* slash = nullptr;
+  for (const char* c = panel_socket; c && *c; ++c)
+    if (*c == '/') slash = c;
+  if (!slash) return;
+  const int n = snprintf(switch_fifo, sizeof switch_fifo, "%.*s/switch.fifo", static_cast<int>(slash - panel_socket),
+                         panel_socket);
+  struct stat st;
+  if (n < 0 || n >= static_cast<int>(sizeof switch_fifo) ||
+      (mkfifo(switch_fifo, 0600) && (lstat(switch_fifo, &st) || !S_ISFIFO(st.st_mode))))
+    switch_fifo[0] = 0;
+}
+inline void tell_switch() {
+  if (!switch_fifo[0]) return;
+  const int fd = ::open(switch_fifo, O_WRONLY | O_NONBLOCK | O_CLOEXEC);  // ENXIO: none reads
+  if (fd < 0) return;
+  if (::write(fd, "s\n", 2) != 2) {}  // full: the reader has enough to go by
+  ::close(fd);
+}
 // A lift that opens or closes an app, as far as the touch tells: a tap, or a finger that came in
 // over an edge. Not a flick: a list that slides on needs its pictures decoded at once.
 inline void on_switch() {
   if (!first_until) return;
   const uint32_t end = now_ms() + kSwitchMs;
   first_until->store(end ? end : 1, std::memory_order_relaxed);
+  tell_switch();
 }
 constexpr uint32_t kTapMs = 300;
 constexpr float kTapTravel = 0.02f;  // of the screen's width or height
