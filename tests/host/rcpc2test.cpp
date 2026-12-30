@@ -40,6 +40,18 @@ extern "C" unsigned long __wrap_getauxval(unsigned long type) {
 
 namespace idroid {
 
+// What patches an instruction of the shared cache for good: there is no cache here.
+char g_exe_path[1024] = "test";
+namespace loader {
+bool in_corecrypto(uint64_t) { return false; }
+bool in_shared_cache_code(uint64_t) { return false; }
+bool patch_corecrypto_until_exec(uint64_t, uint32_t) { return false; }
+}  // namespace loader
+namespace vm {
+bool claim_if_free(uint64_t, uint64_t) { return false; }
+void mark(uint64_t, uint64_t, bool) {}
+}  // namespace vm
+
 uint32_t g_log_mask = 0;
 
 void logf(const char* fmt, ...) {
