@@ -37,21 +37,11 @@ constexpr uint32_t remaining(uint32_t end, uint32_t now) {
 }
 constexpr uint32_t end_after(uint32_t now) { return now + kSettleMs ? now + kSettleMs : 1; }
 
-// A touch's phase (0 down, 1 moves, 2 lifted, 3 cancelled) or the Home button. Each may start or
-// carry on an animation, a cancelled one too: the Home gesture takes the touch from the app.
-inline void on_touch() {
-  if (!until) return;
-  const uint32_t now = now_ms();
-  if (remaining(until->load(std::memory_order_relaxed), now) + kRefreshMs < kSettleMs)
-    until->store(end_after(now), std::memory_order_relaxed);
-}
-inline void on_lift() {
-  if (until) until->store(end_after(now_ms()), std::memory_order_relaxed);
-}
 // A FIFO beside the panel's socket, on which a helper outside iDroid learns that an app opens or
 // closes, one byte a time: on an XRING O3 the GPU's clock took 0.6 s to follow the work, most of
 // the animation. Nothing is told where none reads.
 inline char switch_fifo[256];
+inline char touch_wanted[256];  // while this file stands beside it, the helper is told of touches too
 inline void tell_switches(const char* panel_socket) {
   const char* slash = nullptr;
   for (const char* c = panel_socket; c && *c; ++c)
@@ -63,6 +53,7 @@ inline void tell_switches(const char* panel_socket) {
   if (n < 0 || n >= static_cast<int>(sizeof switch_fifo) ||
       (mkfifo(switch_fifo, 0600) && (lstat(switch_fifo, &st) || !S_ISFIFO(st.st_mode))))
     switch_fifo[0] = 0;
+  snprintf(touch_wanted, sizeof touch_wanted, "%.*s/switch.touch", static_cast<int>(slash - panel_socket), panel_socket);
 }
 inline void tell_switch() {
   if (!switch_fifo[0]) return;
@@ -70,6 +61,25 @@ inline void tell_switch() {
   if (fd < 0) return;
   if (::write(fd, "s\n", 2) != 2) {}  // full: the reader has enough to go by
   ::close(fd);
+}
+// After some seconds of rest an XRING O3's GPU stands at 119 to 238 MHz, and the first frames of a
+// slide took three times what they take at its full clock, all of a scroll more than twice.
+inline void tell_touch() {
+  if (switch_fifo[0] && !access(touch_wanted, F_OK)) tell_switch();
+}
+// A touch's phase (0 down, 1 moves, 2 lifted, 3 cancelled) or the Home button. Each may start or
+// carry on an animation, a cancelled one too: the Home gesture takes the touch from the app.
+inline void on_touch() {
+  if (!until) return;
+  const uint32_t now = now_ms();
+  if (remaining(until->load(std::memory_order_relaxed), now) + kRefreshMs >= kSettleMs) return;
+  until->store(end_after(now), std::memory_order_relaxed);
+  tell_touch();
+}
+inline void on_lift() {
+  if (!until) return;
+  until->store(end_after(now_ms()), std::memory_order_relaxed);
+  tell_touch();
 }
 // A lift that opens or closes an app, as far as the touch tells: a tap, or a finger that came in
 // over an edge. Not a flick: a list that slides on needs its pictures decoded at once.

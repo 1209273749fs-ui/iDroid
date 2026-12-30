@@ -439,6 +439,7 @@ bool widget_line(const char* text, size_t len);
 inline bool g_home_log = false;  // --home-log
 inline bool g_cap_app_workers = true;  // --no-app-cap clears it: the same
 inline bool g_calm_apps = true;        // --no-motion-cap: an app's workers are not held to fewer in motion
+inline bool g_snapshots_behind = true;  // --no-snapshots-behind: qos_nice::Role::kSnapshot is not told apart
 inline bool g_keep_prime = true;  // --no-ui-prime clears it: see place_role in proc.cpp
 // Whether a line an asset daemon writes to stderr is about a download's course (a language of
 // Translate's that stays half way): one of a few words, and no @, which an account would have.

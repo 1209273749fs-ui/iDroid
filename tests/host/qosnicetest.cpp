@@ -330,6 +330,20 @@ int main() {
     check(qn::effective_nice_delta(bg_class, Role::kShellService, false) == qn::kNiceUserInitiated &&
               qn::effective_nice_delta(ui, Role::kShellService, false) == qn::kNiceUserInteractive,
           "a service the Home Screen waits for is never behind an app's workers");
+    check(qn::effective_nice_delta(ui, Role::kSnapshot, true) == qn::kSnapshotStep &&
+              qn::effective_nice_delta(rt, Role::kSnapshot, false) == qn::kSnapshotStep &&
+              qn::effective_nice_delta(dark, Role::kSnapshot, false) == qn::kNiceBackground + qn::kSnapshotStep &&
+              qn::pick_of(qn::effective_nice_delta(ui, Role::kSnapshot, true), ui, Role::kSnapshot, true) == qn::Pick::kBulk,
+          "what makes pictures for later stands behind what draws now");
+    for (const char* path : {"/usr/libexec/chronod", "/x/WidgetRenderer_Default",
+                             "/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex/CollectionsPoster",
+                             "/a/Weather.app/Extensions/WeatherFace.appex/WeatherFace",
+                             "/a/Health.app/PlugIns/HealthBalanceWidgetExtension.appex/HealthBalanceWidgetExtension"})
+      check(qn::makes_snapshots(path), path);
+    for (const char* path : {"/System/Library/CoreServices/SpringBoard.app/SpringBoard", "/usr/libexec/backboardd",
+                             "/a/Keys.app/PlugIns/Keyboard.appex/Keyboard", "/a/Widgetsmith.app/Widgetsmith",
+                             "/System/Library/CoreServices/PosterBoard.app/PosterBoard", "", ".appex/", "/.appex/x"})
+      check(!qn::makes_snapshots(path), path);
     check(qn::effective_nice_delta(none, Role::kDaemon, true) == qn::kDaemonStep &&
               qn::effective_nice_delta(bg_class, Role::kDaemon, false) == qn::kNiceBackground + qn::kDaemonStep &&
               qn::effective_nice_delta(ui, Role::kDaemon, false) == qn::kNiceUserInteractive &&

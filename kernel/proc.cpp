@@ -2047,15 +2047,18 @@ static void place_role(qos_nice::Role role) {
   CPU_XOR(&rest, &topo.all_mask, &topo.prime_mask);
   const bool keep = g_keep_prime && !daemon && threads::g_qos_nice && topo.heterogeneous &&
                     CPU_COUNT(&topo.prime_mask) < topo.p_cpus && CPU_COUNT(&rest) >= 6;
-  threads::keep_prime(keep ? &topo.all_mask : nullptr, keep ? &rest : nullptr);
+  // One that prepares pictures for later has none of its threads there, its main one neither.
+  const bool snapshot = role == qos_nice::Role::kSnapshot && threads::g_qos_nice;
+  threads::keep_prime(keep && !snapshot ? &topo.all_mask : nullptr, keep && !snapshot ? &rest : nullptr);
   // An app's own work takes six CPUs at once, what the phone it runs as has, and not all ten:
   // Photos opened with a decoder on each, and the Home Screen's workers waited behind them.
   static const int constrained = threads::g_max_active_constrained_override;
   threads::g_max_active_constrained_override = !constrained && g_cap_app_workers && threads::g_qos_nice && topo.heterogeneous &&
-      CPU_COUNT(&topo.all_mask) >= 8 && role == qos_nice::Role::kApp ? 6 : constrained;
+      CPU_COUNT(&topo.all_mask) >= 8 && (role == qos_nice::Role::kApp || snapshot) ? 6 : constrained;
   threads::g_moving_app_workers = g_calm_apps && threads::g_qos_nice && topo.heterogeneous &&
-      CPU_COUNT(&topo.all_mask) >= 8 && role == qos_nice::Role::kApp ? motion::kAppWorkers : 0;
-  const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask : topo.all_mask;
+      CPU_COUNT(&topo.all_mask) >= 8 && (role == qos_nice::Role::kApp || snapshot) ? motion::kAppWorkers : 0;
+  const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask
+                          : snapshot && keep ? rest : topo.all_mask;
   const int saved = errno;
   if (sched_setaffinity(0, sizeof cpus, &cpus) != 0)
     ILOG(kMissing, "cpus: pid %d keeps its mask (errno %d)", getpid(), errno);
@@ -2069,6 +2072,7 @@ static qos_nice::Role role_of(const char* path) {
   if (!strcmp(path, "/usr/libexec/runningboardd")) return Role::kShellService;
   // POSIX_SPAWN_PROC_TYPE_DAEMON_ADAPTIVE and _BACKGROUND.
   if (g_proc_type == 0x500 || g_proc_type == 0x600) return Role::kDaemon;
+  if (g_snapshots_behind && qos_nice::makes_snapshots(path)) return Role::kSnapshot;
   // Daemons launchd starts as standard ones that took a core or more for seconds while apps
   // opened and closed (perfetto on an XRING O3).
   const char* name = strrchr(path, '/');

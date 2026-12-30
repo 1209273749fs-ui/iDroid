@@ -11,16 +11,16 @@ made for. Nothing is noted without the variable.
 Upstream-Status: Inappropriate [diagnostics]
 Signed-off-by: Claude <noreply@anthropic.com>
 ---
- crates/metal2vulkan-runtime/src/pass_trace.rs | 95 ++++++++++++++++++-
- .../src/render_encoder.rs                     | 31 ++++++
- crates/metal2vulkan-runtime/src/texture.rs    | 12 +++
- 3 files changed, 136 insertions(+), 2 deletions(-)
+ crates/metal2vulkan-runtime/src/pass_trace.rs | 127 +++++++++++++++++-
+ .../src/render_encoder.rs                     |  37 +++++
+ crates/metal2vulkan-runtime/src/texture.rs    |  12 ++
+ 3 files changed, 174 insertions(+), 2 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
-index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8c5771c30 100644
+index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..d5975b4012d1bc8087db40a281f14538ea4f6ee8 100644
 --- a/crates/metal2vulkan-runtime/src/pass_trace.rs
 +++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
-@@ -20,6 +20,20 @@ struct Span {
+@@ -20,6 +20,39 @@ struct Span {
      interrupts: u32,
      /// The percent of its target the pass renders ([`share`]).
      share: u64,
@@ -38,10 +38,29 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
 +    /// The first colour blends, and the draw reads its pass's colours in its shader.
 +    pub(crate) blends: bool,
 +    pub(crate) fetches: bool,
++}
++
++/// A function's name with the constants it is made with that are not zero, by index: one function
++/// of a guest's compositor draws nearly all it draws, and what a draw does is in these alone.
++pub(crate) fn specialized(
++    name: &str,
++    constants: &metal2vulkan::library::FunctionConstantValues,
++) -> String {
++    let mut text = name.to_owned();
++    for (index, value) in &constants.by_index {
++        if value.bytes.iter().any(|&byte| byte != 0) {
++            let _ = write!(text, "[{index}:");
++            for byte in &value.bytes {
++                let _ = write!(text, "{byte:02x}");
++            }
++            text.push(']');
++        }
++    }
++    text
  }
  
  /// A private, bounded query pool. Dropped command buffers never lend out unwritten queries.
-@@ -277,18 +291,29 @@ impl Trace {
+@@ -277,18 +310,29 @@ impl Trace {
                  };
                  let a = &desc.color_attachments[i];
                  let d = t.texture.descriptor();
@@ -73,7 +92,7 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
              label
          });
      }
-@@ -305,6 +330,25 @@ impl Trace {
+@@ -305,6 +349,25 @@ impl Trace {
          });
      }
  
@@ -99,7 +118,7 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
      /// Attachments whose final store changed to DONT_CARE, decided at encoder end.
      pub(crate) fn discard(&mut self, mask: DiscardMask) {
          if self.open && !mask.is_empty() {
-@@ -367,6 +411,20 @@ impl Trace {
+@@ -367,6 +430,20 @@ impl Trace {
              } else {
                  line.push('?');
              }
@@ -120,7 +139,7 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
          }
          Some(line)
      }
-@@ -436,11 +494,13 @@ fn completed_passes_do_not_need_calibration() {
+@@ -436,11 +513,13 @@ fn completed_passes_do_not_need_calibration() {
                  label: "R".into(),
                  interrupts: 1,
                  share: 100,
@@ -134,7 +153,7 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
              },
          ],
          open: false,
-@@ -523,6 +583,7 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
+@@ -523,6 +602,7 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
                  label: "R".into(),
                  interrupts: 0,
                  share: 100,
@@ -142,7 +161,7 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
              }],
              open: true,
              truncated: false,
-@@ -531,3 +592,33 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
+@@ -531,3 +611,46 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
          assert_eq!(trace.spans[0].label, expected);
      }
  }
@@ -176,11 +195,24 @@ index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8
 +        "{line}"
 +    );
 +}
++
++#[test]
++fn a_draw_tells_its_function_s_constants() {
++    use metal2vulkan::library::{FunctionConstantValue, FunctionConstantValues};
++    let value =
++        |bytes: &[u8]| FunctionConstantValue::new(metal2vulkan::metal::DataType::UChar, bytes);
++    let mut constants = FunctionConstantValues::defaults();
++    assert_eq!(specialized("f", &constants), "f");
++    constants.by_index.insert(29, value(&[3]));
++    constants.by_index.insert(31, value(&[0]));
++    constants.by_index.insert(59, value(&[1, 0, 42, 0]));
++    assert_eq!(specialized("f", &constants), "f[29:03][59:01002a00]");
++}
 diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
-index 4cb40ec977634e39891c85b883abec20fc037644..8419f9f035513e628b46c57716b7a6186c6a9cca 100644
+index 4cb40ec977634e39891c85b883abec20fc037644..6edf44c836effea7961c97a2c608c1a4c48e94cd 100644
 --- a/crates/metal2vulkan-runtime/src/render_encoder.rs
 +++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
-@@ -7884,6 +7884,37 @@ impl RenderCommandEncoder {
+@@ -7884,6 +7884,43 @@ impl RenderCommandEncoder {
                  }
              }
          }
@@ -188,11 +220,17 @@ index 4cb40ec977634e39891c85b883abec20fc037644..8419f9f035513e628b46c57716b7a618
 +            let descriptor = (self.pipeline.as_ref()).and_then(|state| state.inner.descriptor());
 +            let name = match descriptor.map(|d| &d.fragment) {
 +                Some(Some(metal2vulkan::pipeline::StageSource::Function(f))) => {
-+                    f.function.info().name.to_owned()
++                    crate::pass_trace::specialized(&f.function.info().name, &f.constants)
 +                }
 +                Some(None) => "none".into(),
 +                _ => "other".into(),
 +            };
++            // What its first slots hold, which an earlier draw may have bound.
++            let bound = (self.tables[FRAGMENT].textures.iter().enumerate())
++                .filter_map(|(i, t)| Some((i, t.as_ref()?.descriptor())))
++                .take(3)
++                .map(|(i, d)| format!("<{i}:{}x{}:{:?}>", d.width, d.height, d.pixel_format));
++            let name = bound.fold(name, |name, texture| name + &texture);
 +            let blends = descriptor
 +                .and_then(|d| d.color_attachments[0].as_ref())
 +                .is_some_and(|c| c.blending_enabled);

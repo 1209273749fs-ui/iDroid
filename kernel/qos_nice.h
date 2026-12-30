@@ -5,6 +5,7 @@
 // osfmk/mach/{policy,thread_policy,thread_policy_private}.h, and osfmk/kern/sched.h.
 #pragma once
 #include <cstdint>
+#include <string_view>
 
 namespace idroid::qos_nice {
 
@@ -68,8 +69,29 @@ enum class Role : uint8_t {
   // and the app itself leave a CPU; a thread that asked for no class is left alone (a game's
   // renderer is often one).
   kApp,
+  // What prepares pictures that another process shows: the wallpapers' and the widgets' extensions,
+  // and the service that asks the widgets for theirs. They start all at once as the Home Screen
+  // comes up, each with a main thread of the interactive class. On an XRING O3 they took 25 s of CPU
+  // on the fast cores in the 20 s after a start, with every CPU busy, and the Home Screen's main
+  // thread waited 4.4 s for one, as long as the first app's opening was seen to stutter. Here
+  // nobody waits for the picture: what is on the screen moves meanwhile.
+  kSnapshot,
 };
-inline constexpr int kDaemonStep = 3, kAppWorkerStep = 4;
+inline constexpr int kDaemonStep = 3, kAppWorkerStep = 4, kSnapshotStep = 3;
+
+constexpr bool has(std::string_view s, std::string_view part) { return s.find(part) != s.npos; }
+// By the program's path: the names Apple gives those extensions' bundles, and any app's widgets
+// after them. Not every extension: a keyboard or a share sheet is what the user touches.
+constexpr bool makes_snapshots(std::string_view path) {
+  const size_t slash = path.rfind('/');
+  const std::string_view name = slash == path.npos ? path : path.substr(slash + 1);
+  if (name == "chronod" || name.starts_with("WidgetRenderer")) return true;
+  const size_t end = path.rfind(".appex/");
+  if (end == path.npos) return false;
+  const size_t start = path.rfind('/', end);
+  const std::string_view bundle = path.substr(start == path.npos ? 0 : start + 1, end - (start == path.npos ? 0 : start + 1));
+  return has(bundle, "Poster") || has(bundle, "Widget") || has(bundle, "widget") || bundle.ends_with("Face");
+}
 
 // How Linux chooses between a thread and the one that runs as it wakes. A thread that draws asks
 // for a short slice: EEVDF (Linux 6.6) runs the eligible thread of the earliest deadline, and from
@@ -79,7 +101,7 @@ enum class Pick : int32_t { kUnset = 0, kNormal, kDraws, kBulk };
 inline constexpr uint64_t kDrawSliceNs = 300'000;
 constexpr Pick pick_of(int delta, uint32_t st, Role role, bool main) {
   if (delta <= kNiceUserInteractive) return Pick::kDraws;
-  if (role == Role::kDaemon) return Pick::kBulk;
+  if (role == Role::kDaemon || role == Role::kSnapshot) return Pick::kBulk;
   // The Home Screen's: it packs an app's picture away as the app closes (libate, 2 s of CPU in 20 s
   // of openings), at its own share but not ahead of a running thread.
   if (role == Role::kShell && !main) return Pick::kBulk;
@@ -171,6 +193,7 @@ constexpr int effective_nice_delta(uint32_t st, Role role, bool main) {
     }
     case Role::kShellService: return delta < kNiceUserInitiated ? delta : kNiceUserInitiated;
     case Role::kDaemon: return delta < kNiceDefault ? delta : delta + kDaemonStep;
+    case Role::kSnapshot: return (delta < kNiceDefault ? kNiceDefault : delta) + kSnapshotStep;
     case Role::kApp:
       return main || delta <= kNiceUserInteractive || !(st & (kStateQosMask | kStateBackgroundBit))
                  ? delta : delta + kAppWorkerStep;

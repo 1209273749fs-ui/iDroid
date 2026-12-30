@@ -1,5 +1,10 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.12 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.13 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.13 changes:
+# - The GPU's floor also from each touch to 1.5 s after the last, only with a file
+#   /data/adb/idroid-gpu-touch: after some seconds of rest the clock stood at 119 to 238 MHz and the
+#   first frames of a slide took three times as long; all of a scroll more than twice (v2.0.2).
+#   iDroid v2.0.3 tells of touches while switch.touch stands beside its pipe.
 # v1.12 changes:
 # - Leaves the GPU's other clock alone: held at its ceiling, half the frames of an opening took 12 to
 #   14 ms to the glass, and 5 ms where the core's alone was held (v2.0.1, three runs in turn).
@@ -108,6 +113,7 @@ kb_to_gb() {
 SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
 DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
+TOUCH_TOO="${TOUCH_TOO:-/data/adb/idroid-gpu-touch}"
 FLOOR_CORE=1593600000
 FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
@@ -219,7 +225,7 @@ switch_floor() {
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))"
+      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))"
     fi
   done
 }
@@ -233,8 +239,20 @@ find_fifo() {
   return 1
 }
 
+# Asks iDroid to tell of touches too, or no longer.
+ask_touches() {
+  ask="${FIFO%.fifo}.touch"
+  if [ -e "$TOUCH_TOO" ] && [ ! -e "$NO_FLOOR" ]; then
+    [ -e "$ask" ] && return
+    : 2>/dev/null > "$ask" && chmod 644 "$ask" && log "手指碰屏幕时也抬高显卡最低频率：已打开"
+  elif [ -e "$ask" ]; then
+    rm -f "$ask"
+    log "手指碰屏幕时也抬高显卡最低频率：已关闭"
+  fi
+}
+
 start_floor() {
-  [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && return
+  [ -n "$FLOOR_PID" ] && [ -d "/proc/$FLOOR_PID" ] && { ask_touches; return; }
   if ! find_fifo; then
     FIFO_MISSED=$((FIFO_MISSED + 1))
     [ "$FIFO_MISSED" = 10 ] && log "【提速没有启动】找不到 iDroid 的开关通知管道 $SWITCH_FIFO"
@@ -246,6 +264,7 @@ start_floor() {
   switch_floor &
   FLOOR_PID=$!
   renice -n -10 -p "$FLOOR_PID" >/dev/null 2>&1
+  ask_touches
   log "提速已就位 (PID $FLOOR_PID, 管道 $FIFO)"
 }
 
@@ -254,6 +273,7 @@ stop_floor() {
   kill "$FLOOR_PID" 2>/dev/null
   wait "$FLOOR_PID" 2>/dev/null
   FLOOR_PID=""
+  rm -f "${FIFO%.fifo}.touch"
   heal_floor
 }
 
@@ -694,7 +714,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.12 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.13 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then

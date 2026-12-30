@@ -813,6 +813,28 @@ bool test_constrained_cap_and_blocking() {
     motion::on_switch();
     const bool told = read(fd, got, sizeof got) == 4 && !memcmp(got, "s\ns\n", 4);
     close(fd);
+    // Of touches only while it asks, and of a finger that goes on moving no more than every 300 ms.
+    char asks[64];
+    std::atomic<uint32_t> moving{0}, *const had = motion::until;
+    snprintf(asks, sizeof asks, "%s/switch.touch", dir);
+    const int touches = open(fifo, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+    motion::until = &moving;
+    motion::on_touch();
+    motion::on_lift();
+    const bool unasked = read(touches, got, sizeof got) < 0;
+    close(open(asks, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
+    moving = 0;
+    motion::on_touch();
+    motion::on_touch();
+    motion::on_lift();
+    const bool asked = read(touches, got, sizeof got) == 4;
+    motion::until = had;
+    close(touches);
+    unlink(asks);
+    if (!unasked || !asked) {
+      fprintf(stderr, "switch fifo: of touches unasked %d, asked %d\n", unasked, asked);
+      return false;
+    }
     unlink(fifo);
     close(open(fifo, O_CREAT | O_WRONLY | O_CLOEXEC, 0600));
     motion::tell_switches(sock);

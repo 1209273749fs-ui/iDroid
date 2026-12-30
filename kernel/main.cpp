@@ -247,6 +247,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-ui-prime")) proc::g_keep_prime = false;
     else if (!strcmp(argv[i], "--no-app-cap")) proc::g_cap_app_workers = false;
     else if (!strcmp(argv[i], "--no-motion-cap")) proc::g_calm_apps = false;
+    else if (!strcmp(argv[i], "--no-snapshots-behind")) proc::g_snapshots_behind = false;
     else if (!strcmp(argv[i], "--no-transition-gate")) transition_gate = false;
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
