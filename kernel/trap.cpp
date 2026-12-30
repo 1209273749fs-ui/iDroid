@@ -107,6 +107,21 @@ void hold_back(const char* name) {
   g_budget = name ? &budget : nullptr;
 }
 
+// The calls a held-back daemon goes round in: they look at files. What another program or thread may
+// wait for (a reply, a wake, an event's delivery) starts in time.
+static bool looks_at_files(uint64_t num) {
+  switch (static_cast<int64_t>(num)) {
+    case gen::B_open: case gen::B_open_nocancel: case gen::B_openat: case gen::B_openat_nocancel:
+    case gen::B_open_dprotected_np: case gen::B_read: case gen::B_read_nocancel: case gen::B_pread:
+    case gen::B_pread_nocancel: case gen::B_stat64: case gen::B_lstat64: case gen::B_fstat64:
+    case gen::B_fstatat64: case gen::B_getattrlist: case gen::B_fgetattrlist: case gen::B_getattrlistat:
+    case gen::B_getattrlistbulk: case gen::B_getdirentries64: case gen::B_getxattr: case gen::B_fgetxattr:
+    case gen::B_listxattr: case gen::B_readlink: case gen::B_access:
+      return true;
+    default: return false;
+  }
+}
+
 __attribute__((noinline)) static void keep_budget() {
   auto ns = [](clockid_t clock) {
     timespec t{};
@@ -130,7 +145,12 @@ static void call(ucontext_t* uc) {
   // one and then at every 16th.
   if (c.th && (c.th->traps++ & 15) == 0) {
     commpage::quiescent_tick();
-    if (__builtin_expect(g_budget != nullptr, 0)) keep_budget();
+  }
+  // Nor while another thread waits for a lock this one holds.
+  if (__builtin_expect(g_budget != nullptr, 0) && looks_at_files(c.x()[16]) &&
+      !(c.th && __atomic_load_n(&c.th->pushed, __ATOMIC_RELAXED))) {
+    static thread_local uint32_t looks = 0;
+    if ((looks++ & 15) == 0) keep_budget();
   }
   if (__builtin_expect(launch_boost::active(), 0)) launch_boost::tick();
   uint64_t* x = c.x();

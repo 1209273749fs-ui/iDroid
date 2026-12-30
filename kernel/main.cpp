@@ -32,6 +32,7 @@
 #include "gpu.h"
 #include "heartbeat.h"
 #include "home_cores.h"
+#include "motion.h"
 #include "hostlink.h"
 #include "identity.h"
 #include "isa_compat.h"
@@ -243,6 +244,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--home-prime")) home_placement = home_cores::sliding = true;
     else if (!strcmp(argv[i], "--no-ui-prime")) proc::g_keep_prime = false;
     else if (!strcmp(argv[i], "--no-app-cap")) proc::g_cap_app_workers = false;
+    else if (!strcmp(argv[i], "--no-motion-cap")) proc::g_calm_apps = false;
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -386,6 +388,7 @@ int main(int argc, char** argv) {
   path::init_root_cache_gen(shm::make<std::atomic<uint32_t>>());
   if (home_placement && cpu_topo::info().heterogeneous && cpu_topo::info().p_cpus >= 2)
     home_cores::until = shm::make<std::atomic<uint32_t>>();
+  if (proc::g_calm_apps) motion::until = shm::make<std::atomic<uint32_t>>();
   sandbox::init();
   if (bluetooth::socket_path) bluetooth::audio::init();
   trap::init_status_lock();  // serialize file status flag updates across guest processes

@@ -8,6 +8,8 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "fileport.h"
+
 namespace idroid {
 
 // Where the time of a late frame goes, for the log. The kernel counts for each thread how long it
@@ -42,18 +44,38 @@ class SwapTiming {
     return c.ok ? c : Clock{};
   }
 
-  static Clock read(int32_t tid) {
-    if (tid <= 0) return {};
-    char path[48], text[96];
-    snprintf(path, sizeof path, "/proc/%d/schedstat", tid);
-    const int fd = ::open(path, O_RDONLY | O_CLOEXEC);
-    if (fd < 0) return {};
-    const ssize_t n = ::read(fd, text, sizeof text - 1);
-    ::close(fd);
-    if (n <= 0) return {};
-    text[n] = 0;
-    return parse(text);
-  }
+  // Keeps the file open: opening it twice a frame was 1% of the compositor's time. It stays that
+  // thread's, whatever its number names later, and reading it fails once the thread has ended.
+  class Reader {
+   public:
+    Clock read(int32_t tid) {
+      if (tid <= 0) return {};
+      if (tid == tid_)
+        if (const Clock c = again(); c.ok) return c;
+      if (fd_ >= 0) ::close(fd_);
+      char path[48];
+      snprintf(path, sizeof path, "/proc/%d/schedstat", tid);
+      fd_ = ::open(path, O_RDONLY | O_CLOEXEC);
+      if (fd_ >= 0)  // out of the numbers the guest sees and closes
+        if (const int high = fcntl(fd_, F_DUPFD_CLOEXEC, fileport::kPrivate); high >= 0) {
+          ::close(fd_);
+          fd_ = high;
+        }
+      tid_ = tid;
+      return again();
+    }
+
+   private:
+    Clock again() const {
+      char text[96];
+      const ssize_t n = fd_ < 0 ? -1 : ::pread(fd_, text, sizeof text - 1, 0);
+      if (n <= 0) return {};
+      text[n] = 0;
+      return parse(text);
+    }
+    int32_t tid_ = 0;
+    int fd_ = -1;
+  };
 
   // Whether a gap too long to be one frame's was a stall and not a rest: Home's main thread ran
   // for half of it. To be asked before swap(), which takes the clock.

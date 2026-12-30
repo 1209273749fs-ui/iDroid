@@ -15,6 +15,7 @@
 #include "hostlink.h"
 #include "identity.h"
 #include "launch_boost.h"
+#include "motion.h"
 #include "panel_clients.h"
 #include "iokit.h"
 #include "iosurface.h"
@@ -2030,6 +2031,8 @@ static void place_role(qos_nice::Role role) {
   static const int constrained = threads::g_max_active_constrained_override;
   threads::g_max_active_constrained_override = !constrained && g_cap_app_workers && threads::g_qos_nice && topo.heterogeneous &&
       CPU_COUNT(&topo.all_mask) >= 8 && role == qos_nice::Role::kApp ? 6 : constrained;
+  threads::g_moving_app_workers = g_calm_apps && threads::g_qos_nice && topo.heterogeneous &&
+      CPU_COUNT(&topo.all_mask) >= 8 && role == qos_nice::Role::kApp ? motion::kAppWorkers : 0;
   const cpu_set_t& cpus = daemon && topo.heterogeneous && topo.e_cpus >= 3 ? topo.e_mask : topo.all_mask;
   const int saved = errno;
   if (sched_setaffinity(0, sizeof cpus, &cpus) != 0)

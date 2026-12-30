@@ -61,7 +61,8 @@ final class BootStats {
                 || "--tweaks".equals(arg) || decoderFlag(arg) || "--pacga-trap".equals(arg)
                 || "--home-cores".equals(arg) || "--home-prime".equals(arg) || "--adaptive-phase".equals(arg)
                 || "--no-frame-pace".equals(arg) || "--no-ui-prime".equals(arg)
-                || "--no-app-cap".equals(arg) || "--no-sched-pick".equals(arg) ? 1 : 2;
+                || "--no-app-cap".equals(arg) || "--no-sched-pick".equals(arg)
+                || "--no-motion-cap".equals(arg) ? 1 : 2;
     }
 
     enum CarPlayMode { OFF, BLUETOOTH, DISPLAY }

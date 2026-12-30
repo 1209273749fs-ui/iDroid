@@ -48,6 +48,7 @@
 #include "gen/island_phones.inc"
 #include "gpu.h"
 #include "home_cores.h"
+#include "motion.h"
 #include "swap_timing.h"
 #include "hostlink.h"
 #include "iokit_package.h"
@@ -4235,6 +4236,7 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   if (!hover && (phase == 0) == f.down) return;  // a second down, or a move or up with no contact
   if (!hover && !car && !finger) {
     home_cores::on_touch_phase(phase);
+    phase < 2 ? motion::on_touch() : motion::on_lift();
     if (phase >= 2) g_touch_lifted_ns.store(now_ns(), std::memory_order_relaxed);
     g_touch_down.store(phase < 2, std::memory_order_relaxed);
   }
@@ -5513,6 +5515,7 @@ void note_swap_rhythm() {
   static bool tinted;
   static SwapTiming timing;
   static TouchPhases phases;
+  static SwapTiming::Reader home_clock, own_clock;
   static int32_t home;  // the host's id of Home's main thread, which is its process's
   static uint64_t home_at;
   const uint64_t now = now_ns();
@@ -5555,13 +5558,13 @@ void note_swap_rhythm() {
     home = proc::host_pid_of("SpringBoard");
   }
   const bool counted = gap && gap <= 100000000ull;
-  const SwapTiming::Clock home_now = SwapTiming::read(home);
+  const SwapTiming::Clock home_now = home_clock.read(home);
   if (!counted && gap && timing.stalled(gap, home_now)) {
     ++stalls;
     stall_us = std::max(stall_us, static_cast<uint32_t>(gap / 1000));
   }
   timing.swap(gap, counted, (gap + 4166666) / 8333333 > 1,
-              SwapTiming::read(static_cast<int32_t>(syscall(SYS_gettid))), home_now);
+              own_clock.read(static_cast<int32_t>(syscall(SYS_gettid))), home_now);
   if (!counted) return;
   ++count;
   moving_ns += gap;
@@ -6136,7 +6139,10 @@ void panel_key(uint32_t key, bool down) {
                       : nullptr;
   if (!d) d = hid_service_for(kUsagePageConsumer, kUsageConsumerControl);
   if (d) {
-    if (page == kUsagePageConsumer && usage == 0x40 && !down) home_cores::begin();
+    if (page == kUsagePageConsumer && usage == 0x40 && !down) {
+      home_cores::begin();
+      motion::on_lift();
+    }
     enqueue_key(*d, page, usage, down);
   }
 }

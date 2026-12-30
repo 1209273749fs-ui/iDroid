@@ -21,6 +21,7 @@
 #include "cpu_topo.h"
 #include "darwin.h"
 #include "log.h"
+#include "motion.h"
 #include "signals.h"
 #include "trap.h"
 #include "vm.h"
@@ -461,15 +462,27 @@ int max_active_constrained() {
   return cap;
 }
 
+// A request of what draws waits in g_pending (since it was last empty). Under g_wq_lock.
+bool g_pending_draws = false;
+bool draws(const Request& rq) { return rq.sched_qos >= qos_nice::kQosUserInteractive; }
+int runnable_cap(bool for_what_draws) {
+  const int cap = max_active_constrained();
+  if (!g_moving_app_workers || for_what_draws) return cap;
+  return motion::workers(cap, g_moving_app_workers, motion::now_moving(), false);
+}
+
 // Under g_wq_lock. BlockingGuard also needs to see deferred event work.
 void publish_pending() {
   g_npending_atomic.store(g_pending.size() + g_event_overflow.size(), std::memory_order_seq_cst);
 }
 
 bool take_pending(Request& rq) {
-  if (!g_pending.size() && !g_event_overflow.size()) return false;
+  if (!g_pending.size() && !g_event_overflow.size()) {
+    g_pending_draws = false;
+    return false;
+  }
   const bool allow = g_constrained < kMaxConstrained &&
-                     g_active_constrained.load(std::memory_order_seq_cst) < max_active_constrained();
+                     g_active_constrained.load(std::memory_order_seq_cst) < runnable_cap(g_pending_draws);
   const bool found = g_event_overflow.pop(g_pending, allow, rq, g_kevent_requested);
   // A stale event reservation can be consumed even if no request is returned.
   publish_pending();
@@ -587,11 +600,12 @@ Worker* new_worker() {
 void start_worker(const Request& rq, WakeBatch* batch) {
   if (g_exec_draining) return;
   const bool constrained = rq.constrained();
-  const int max_act = max_active_constrained();
+  const int max_act = constrained ? runnable_cap(draws(rq)) : 0;
   if (constrained && (g_constrained >= kMaxConstrained ||
                       g_active_constrained.load(std::memory_order_seq_cst) >= max_act)) {
     if (g_pending.push(rq)) {
       publish_pending();
+      g_pending_draws |= draws(rq);
       // Dekker re-check against BlockingGuard's lock-free decrement of g_active_constrained.
       if (g_constrained < kMaxConstrained &&
           g_active_constrained.load(std::memory_order_seq_cst) < max_act) {
@@ -706,6 +720,11 @@ void sync_worker_port(ThreadHost* th, Worker* w) {
 // Blocks until start_worker hands this worker a request (w->req).
 void park_until_request(Worker* w) {
   uint32_t place = 0;  // on g_idle, from its far end
+  WakeBatch batch;
+  struct FlushLast {  // past the Hold below
+    WakeBatch& batch;
+    ~FlushLast() { batch.flush(); }
+  } flush_last{batch};
   t_constrained_worker = false;
   {
     Hold h(g_wq_lock);
@@ -725,6 +744,10 @@ void park_until_request(Worker* w) {
       w->constrained = c;
       w->blocked = false;
       t_constrained_worker = c;
+      // More may run than when the others were queued: the screen came to rest (motion.h). Each
+      // that comes back starts one, so the workers double until the cap or the queue's end.
+      if (Request rq; g_moving_app_workers && (g_idle || g_nworkers < kMaxThreads) && take_pending(rq))
+        start_worker(rq, &batch);
       return;
     }
     w->wake.store(0, std::memory_order_release);

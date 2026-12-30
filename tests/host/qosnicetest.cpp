@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <initializer_list>
+#include "../../kernel/motion.h"
 #include "../../kernel/daemon_budget.h"
 #include "../../kernel/qos_nice.h"
 
@@ -334,6 +335,18 @@ int main() {
               qn::effective_nice_delta(ui, Role::kDaemon, false) == qn::kNiceUserInteractive &&
               qn::effective_nice_delta(none, Role::kNone, true) == 0,
           "a background daemon stands behind, but for the work the UI gave it a class for");
+  }
+
+  {
+    namespace m = idroid::motion;
+    check(m::remaining(0, 5) == 0 && m::remaining(m::end_after(5), 5) == m::kSettleMs &&
+              m::remaining(1000, 1001) == 0 && m::remaining(100, UINT32_MAX - 99) == 200 &&
+              m::end_after(0u - m::kSettleMs) == 1,
+          "the window of motion ends, over a wrap too");
+    check(m::workers(6, 3, true, false) == 3 && m::workers(6, 3, true, true) == 6 &&
+              m::workers(6, 3, false, false) == 6 && m::workers(6, 0, true, false) == 6 &&
+              m::workers(2, 3, true, false) == 2 && m::workers(6, -1, true, false) == 1,
+          "fewer workers in motion, but some always");
   }
 
   {

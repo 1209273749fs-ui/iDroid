@@ -1,0 +1,55 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+// While something moves on the screen: from a touch until the animation its lift starts has
+// settled. An app's constrained libdispatch work then takes fewer CPUs at once. On an XRING O3
+// Photos' decoders held a CPU in a quarter of what the compositor and the Home Screen waited for
+// one as apps opened and closed, and all their work came in those seconds. Only the window's end
+// crosses process boundaries.
+#pragma once
+
+#include <time.h>
+
+#include <atomic>
+#include <cstdint>
+
+namespace idroid::motion {
+
+inline std::atomic<uint32_t>* until;  // in the shared arena; null: no window ever
+constexpr uint32_t kSettleMs = 1200;  // an app opens or closes, and a first slide may begin
+constexpr uint32_t kRefreshMs = 300;  // moves renew the window this often, not each one
+constexpr int kAppWorkers = 3;        // an app's constrained workers at once meanwhile
+
+inline uint32_t now_ms() {
+  timespec t{};
+  clock_gettime(CLOCK_MONOTONIC, &t);
+  return static_cast<uint32_t>(t.tv_sec * 1000ull + t.tv_nsec / 1000000);
+}
+constexpr uint32_t remaining(uint32_t end, uint32_t now) {
+  const uint32_t left = end - now;  // milliseconds wrap
+  return end && left <= kSettleMs ? left : 0;
+}
+constexpr uint32_t end_after(uint32_t now) { return now + kSettleMs ? now + kSettleMs : 1; }
+
+// A touch's phase (0 down, 1 moves, 2 lifted, 3 cancelled) or the Home button. Each may start or
+// carry on an animation, a cancelled one too: the Home gesture takes the touch from the app.
+inline void on_touch() {
+  if (!until) return;
+  const uint32_t now = now_ms();
+  if (remaining(until->load(std::memory_order_relaxed), now) + kRefreshMs < kSettleMs)
+    until->store(end_after(now), std::memory_order_relaxed);
+}
+inline void on_lift() {
+  if (until) until->store(end_after(now_ms()), std::memory_order_relaxed);
+}
+inline bool now_moving() {
+  return until && remaining(until->load(std::memory_order_relaxed), now_ms());
+}
+
+// The runnable constrained workers a process may have: `cap` as ever, fewer (`moving_cap`, 0 for a
+// process that is not held) while something moves, but not for a request of what draws. At least
+// one: nothing may wait for the window's end to run at all.
+constexpr int workers(int cap, int moving_cap, bool moving, bool draws) {
+  return !moving_cap || !moving || draws || cap <= moving_cap ? cap : moving_cap < 1 ? 1 : moving_cap;
+}
+
+}  // namespace idroid::motion

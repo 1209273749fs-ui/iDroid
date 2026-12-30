@@ -1789,16 +1789,26 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
         shm::Hold kh(kv_lock_for(id));
         std::vector<KvEntry> entries;
         if (kv_load(id, entries) == KvLoadStatus::kError) return kIOReturnNoMemory;
+        bool changed = false;  // the compositor often sets again what a value is: no file for it
         for (auto& u : updates) {
           bool replaced = false;
           for (auto& e : entries) {
-            if (e.key == u.key) { e.val = std::move(u.val); replaced = true; break; }
+            if (e.key != u.key) continue;
+            if (e.val != u.val) {
+              e.val = std::move(u.val);
+              changed = true;
+            }
+            replaced = true;
+            break;
           }
-          if (!replaced) entries.push_back(std::move(u));
+          if (!replaced) {
+            entries.push_back(std::move(u));
+            changed = true;
+          }
         }
         std::vector<uint8_t> dict_blob;
         oss_build_dict(entries, dict_blob);
-        if (!kv_save(id, entries)) return kIOReturnNoMemory;
+        if (changed && !kv_save(id, entries)) return kIOReturnNoMemory;
         seed = pin.bump_attach_state(static_cast<uint32_t>(dict_blob.size()));
       }
       struct_out.resize(4);
@@ -1854,11 +1864,13 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
         if (!pin.state_addr) return kIOReturnNoMemory;
         shm::Hold kh(kv_lock_for(id));
         std::vector<KvEntry> entries;
+        bool changed = true;
         if (!key.empty()) {
           if (kv_load(id, entries) == KvLoadStatus::kError) return kIOReturnNoMemory;
-          entries.erase(std::remove_if(entries.begin(), entries.end(),
-                                       [&](const KvEntry& e) { return e.key == key; }),
-                        entries.end());
+          const auto gone = std::remove_if(entries.begin(), entries.end(),
+                                           [&](const KvEntry& e) { return e.key == key; });
+          changed = gone != entries.end();
+          entries.erase(gone, entries.end());
         }
         uint32_t dict_size = 0;
         if (!entries.empty()) {
@@ -1866,7 +1878,7 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
           oss_build_dict(entries, dict_blob);
           dict_size = static_cast<uint32_t>(dict_blob.size());
         }
-        if (!kv_save(id, entries)) return kIOReturnNoMemory;
+        if (changed && !kv_save(id, entries)) return kIOReturnNoMemory;
         seed = pin.bump_attach_state(dict_size);
       }
       struct_out.resize(4);

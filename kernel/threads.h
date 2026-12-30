@@ -73,6 +73,9 @@ int allow_worker_signals(uint32_t mask);
 extern bool g_qos_nice;
 // Slices and SCHED_BATCH beside the niceness, and pushing a lock's holder (--no-sched-pick: off).
 extern bool g_sched_pick;
+// The constrained workers this process may run at once while the screen moves (motion.h); 0: as many
+// as ever. Set as a process execs.
+inline int g_moving_app_workers = 0;
 // The thread `port` of this process holds what the caller is about to wait for: it runs no later
 // than the caller (or than class `qos`, where that is not 0) until qos_unpush, which the holder
 // calls for itself with port 0, or until its class is set again.

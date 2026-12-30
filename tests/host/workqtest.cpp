@@ -46,6 +46,7 @@
 #include "../../kernel/proc.h"
 #include "../../kernel/shm.h"
 #include "../../kernel/signals.h"
+#include "../../kernel/motion.h"
 #include "../../kernel/threads.h"
 #include "../../kernel/trap.h"
 #include "../../kernel/vm.h"
@@ -792,6 +793,40 @@ bool test_constrained_cap_and_blocking() {
   if (threads::active_constrained_count() != 0) {
     fprintf(stderr, "constrained cap leaked active count: %d\n", threads::active_constrained_count());
     return false;
+  }
+
+  // Part 1b: an app while the screen moves (motion.h). Of six requests three run; what draws takes
+  // the full cap; and what was held comes as soon as the window has passed, with no new request.
+  {
+    std::atomic<uint32_t> until{0};
+    motion::until = &until;
+    threads::g_max_active_constrained_override = 6;
+    threads::g_moving_app_workers = motion::kAppWorkers;
+    for (const bool draws : {false, true}) {
+      motion::on_lift();
+      g_cap_in_flight.store(0);
+      g_cap_peak.store(0);
+      g_cap_done.store(0);
+      g_cap_gate.store(0);
+      uint64_t req[4] = {0x020, 0, 6, draws ? 0x00002000ull : 0x00000400ull};
+      if (threads::workq_kernreturn(ctx, req).err != 0) return false;
+      const int want = draws ? 6 : motion::kAppWorkers;
+      for (int i = 0; i < 2000 && g_cap_in_flight.load(std::memory_order_acquire) < want; ++i) usleep(1000);
+      motion::on_lift();
+      usleep(20000);
+      const int held = g_cap_in_flight.load(std::memory_order_acquire);
+      until.store(0);
+      g_cap_gate.store(1, std::memory_order_release);
+      for (int i = 0; i < 4000 && g_cap_done.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
+      if (held != want || g_cap_done.load() != 6) {
+        fprintf(stderr, "motion cap: held %d (want %d), done %d of 6\n", held, want, g_cap_done.load());
+        return false;
+      }
+      for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
+    }
+    motion::until = nullptr;
+    threads::g_moving_app_workers = 0;
+    threads::g_max_active_constrained_override = 2;
   }
 
   // Part 2: 2 constrained workers block in ulock_wait (filling max_active=2); a 3rd constrained

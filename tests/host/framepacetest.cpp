@@ -273,7 +273,7 @@ int main() {
     p.clear();
     check(!p[TouchPhases::kGone].frames, "and start again with the window");
 #ifdef __linux__
-    const auto mine = SwapTiming::read(getpid());
+    const auto mine = SwapTiming::Reader{}.read(getpid());
     printf("this thread: known %d, ran %llu ns\n", mine.ok, static_cast<unsigned long long>(mine.ran));
 #endif
   }
