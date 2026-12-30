@@ -532,9 +532,6 @@ if [ "$TARGET" = local ] && [ ! -x build/host/memobjsnapshotpintest ]; then
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
     tests/host/memobjsnapshotpintest.cpp kernel/shm.cpp kernel/counter.cpp -o build/host/memobjsnapshotpintest
 fi
-  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
-    -ffunction-sections -fdata-sections -Wl,--gc-sections \
-fi
 if [ "$TARGET" = local ] && [ ! -x build/host/memobjsharedsnapshottest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
     -ffunction-sections -fdata-sections -Wl,--gc-sections \
