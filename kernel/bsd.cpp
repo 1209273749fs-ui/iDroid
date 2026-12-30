@@ -2458,7 +2458,10 @@ Sys do_getdirentries64(const uint64_t* a) {
         if (base_len + e.namlen < sizeof g) {
           memcpy(g + base_len, e.name, e.namlen);
           g[base_len + e.namlen] = '\0';
-          if (e.ino != 2 || !volume_root(g)) note_inode_path(fsid, e.ino, g);
+          if (e.ino != 2 || !volume_root(g)) {
+            note_inode_path(fsid, e.ino, g);
+            if (e.type == DT_DIR) record_dir_path(fsid, e.ino, g);
+          }
         }
       }
     }
