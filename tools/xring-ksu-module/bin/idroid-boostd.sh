@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.10 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.11 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.11 changes:
+# - HyperOS puts its own floors back within a moment of ours, so ours are held: looked at every 0.1 s
+#   for as long as an app opens or closes.
+# - The GPU's other clock goes up as far as the core's. With the core at 1.4 GHz it stood at 316 MHz
+#   and a frame took no less time than at 1 GHz. /data/adb/idroid-gpu-top holds another floor for it
+#   in MHz, 0 for none.
 # v1.10 changes:
 # - The GPU's floor did not work in the test of v2.0.1: its reader was not there in any recording,
 #   and no one was told. The pipe is now also looked for through iDroid's own process, the log says
@@ -94,14 +100,15 @@ kb_to_gb() {
   awk -v k="${1:-0}" 'BEGIN {printf "%.2f", k/1048576}'
 }
 
-# The GPU's floor as an app opens or closes. The core clock draws; the other one, which stays at its
-# lowest with iDroid in front, gets the floor Android itself gives its Home Screen.
+# The GPU's floor as an app opens or closes. The core clock draws; the other one, which stays
+# near its lowest with iDroid in front, is held to feed it.
 SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
 DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
 FLOOR_CORE=1593600000
-FLOOR_TOP=748800000
-FLOOR_FOR=1.5
+FLOOR_TOP=1593600000
+TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
+FLOOR_FOR=15   # tenths of a second
 FLOOR_PID=""
 FIFO=""         # where the pipe was found
 FIFO_MISSED=0   # looks in a row that found none
@@ -140,6 +147,16 @@ raise_floor() {
 note_floors() {
   floor_of gpufreq_top; [ "$floor" -gt 0 ] && [ "$floor" -lt "$top" ] && top=$floor
   floor_of gpufreq_core; [ "$floor" -gt 0 ] && [ "$floor" -lt "$core" ] && core=$floor
+}
+
+# The other clock's floor, in want_top.
+top_wanted() {
+  mhz=""
+  read -r mhz 2>/dev/null < "$TOP_FILE"
+  case "$mhz" in
+    ''|*[!0-9]*) want_top=$FLOOR_TOP ;;
+    *) [ "$mhz" -gt 1593 ] && want_top=$FLOOR_TOP || want_top=$((mhz * 1000000)) ;;
+  esac
 }
 
 lower_floor() {
@@ -182,10 +199,16 @@ switch_floor() {
     is_floor "$core" && is_floor "$top" || { failed=$((failed + 1)); continue; }  # nothing to put back
     raised=1
     echo "$core $top 1" > "$FLOOR_STATE"
+    top_wanted
     raise_floor gpufreq_core "$FLOOR_CORE" || failed=$((failed + 1))
     floor_of gpufreq_top
-    raise_floor gpufreq_top "$FLOOR_TOP"
-    while read -t "$FLOOR_FOR" -r word <&3; do :; done
+    raise_floor gpufreq_top "$want_top"
+    left=$FLOOR_FOR; held=0
+    while [ "$left" -gt 0 ]; do
+      if read -t 0.1 -r word <&3; then left=$FLOOR_FOR; else left=$((left - 1)); fi
+      floor_of gpufreq_core; raise_floor gpufreq_core "$FLOOR_CORE" && held=$((held + 1))
+      floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
+    done
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
@@ -193,7 +216,7 @@ switch_floor() {
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))），已还原到 $((core / 1000000))"
+      log "开关软件时抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))"
     fi
   done
 }
@@ -668,7 +691,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.10 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.11 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
