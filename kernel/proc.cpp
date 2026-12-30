@@ -669,10 +669,22 @@ bool account_daemon(const char* gpath) {
   if (std::string_view(gpath).ends_with("/AppStore.app/AppStore")) return true;
   const char* name = strrchr(gpath, '/');
   name = name ? name + 1 : gpath;
-  for (const char* daemon : {"bird", "akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
+  for (const char* daemon : {"akd", "adid", "appleaccountd", "accountsd", "mobileactivationd",
                              "amsaccountsd", "appstored", "itunesstored", "jetpackassetd",
                              "itunescloudd", "amsengagementd"})
     if (!strcmp(name, daemon)) return true;
+  return false;
+}
+
+// What syncs iCloud, and Music with what plays for it, on iPhone Duo. Of what they say only the
+// domain and code of each error is logged, once a process.
+bool sync_program(const char* gpath) {
+  if (!identity::get().panel2_width) return false;
+  const char* name = strrchr(gpath, '/');
+  name = name ? name + 1 : gpath;
+  for (const char* program : {"bird", "cloudd", "apsd", "cdpd", "cloudphotod", "syncdefaultsd", "Music",
+                              "medialibraryd", "mediaplaybackd"})
+    if (!strcmp(name, program)) return true;
   return false;
 }
 
@@ -791,7 +803,7 @@ int guest_env(const char* gpath, const char** out) {
     out[n++] = "_JAVA_OPTIONS=-XX:+IgnoreUnrecognizedVMOptions -XX:-UseZGC";
   // iPhone Duo: the account and asset daemons' messages to stderr too, for the codes of their
   // errors (note_account_errors); an account daemon's text itself is never logged.
-  if ((account_daemon(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
+  if ((account_daemon(gpath) || sync_program(gpath) || asset_daemon(gpath) || speech_daemon(gpath) ||
        colour_daemon(gpath) || widget_program(gpath)) &&
       n < kGuestEnvMost - 1) out[n++] = "OS_ACTIVITY_DT_MODE=1";
   // That one has only the errors of a system program written to stderr. What Home says of its
@@ -2578,7 +2590,7 @@ bool logs_account_errors() {
   static thread_local bool logs = false;
   if (of_pid != self_pid()) {
     of_pid = self_pid();
-    logs = account_daemon(self().path) || asset_daemon(self().path) || speech_daemon(self().path) ||
+    logs = account_daemon(self().path) || sync_program(self().path) || asset_daemon(self().path) || speech_daemon(self().path) ||
            colour_daemon(self().path) || widget_program(self().path);
   }
   return logs;
@@ -2766,7 +2778,7 @@ void note_account_errors(const char* text, size_t len) {
       if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
       said[count++] = hash;
     }
-    logf("ikernel: %s error in %s: %s", asset_daemon(self().path) ? "asset" : speech_daemon(self().path) ? "speech" : "account", self().comm, pairs[i]);
+    logf("ikernel: %s error in %s: %s", sync_program(self().path) ? "sync" : asset_daemon(self().path) ? "asset" : speech_daemon(self().path) ? "speech" : "account", self().comm, pairs[i]);
   }
   const bool speech = speech_daemon(self().path);
   if (speech ? !speech_failure_line(text, len) : !asset_daemon(self().path) || !asset_progress_line(text, len)) return;
