@@ -1,0 +1,18 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 在一组开关应用测试前后运行，记下 iDroid 日志的起点并取出这一组的结果：
+#   sh open_cycle.sh begin 目录 组名      开始前
+#   sh open_cycle.sh end   目录 组名      做完后
+F=/data/data/dev.idroid.panel/files/duo/ikernel.log
+W=$1; D=$2; G=$3
+[ -n "$G" ] && [ -d "$D" ] && [ -f "$F" ] || { echo '用法: sh open_cycle.sh begin|end 目录 组名'; exit 1; }
+case "$W" in
+  begin) wc -l < "$F" | tr -d ' ' > "$D/$G.from"; cut -d. -f1 /proc/uptime > "$D/$G.time"
+         cp /data/data/dev.idroid.panel/files/duo/ikernel.args "$D/$G.args" 2>/dev/null || : > "$D/$G.args"
+         echo "已开始 $G" ;;
+  end) [ -f "$D/$G.from" ] || { echo "没有先运行 begin"; exit 1; }
+       cut -d. -f1 /proc/uptime >> "$D/$G.time"
+       tail -n "+$(($(cat "$D/$G.from") + 1))" "$F" > "$D/$G.log"
+       grep -aE "swap rhythm|swap holds|late frames" "$D/$G.log" | tail -n 6; echo "已结束 $G" ;;
+  *) echo "第一个词只能是 begin 或 end"; exit 1 ;;
+esac

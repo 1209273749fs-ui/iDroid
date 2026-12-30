@@ -22,6 +22,7 @@ data_sources { config { name: "linux.ftrace" ftrace_config {
   ftrace_events: "sched/sched_waking"
   ftrace_events: "sched/sched_blocked_reason"
   ftrace_events: "power/cpu_frequency"
+  ftrace_events: "power/gpu_frequency"
   compact_sched { enabled: true }
 } } }
 data_sources { config { name: "linux.process_stats"

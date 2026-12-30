@@ -4508,6 +4508,24 @@ int main() {
           check_child("the slow display showed every swap but the replaced one, in order",
                       g_slow_shown == std::vector<uint32_t>({185, 186, 187, 188, 190, 191}));
         }
+
+        // --swaps-pending: as many as it says, and 0 for any number.
+        iokit::g_swaps_pending_most = 4;
+        int64_t many_ms = 0;
+        bool many_sent = true;
+        for (uint32_t i = 0; i < 4; ++i) {
+          many_sent &= send_ms(192 + i, 615 + i, &slow_ms[0]) == 0;
+          many_ms = std::max(many_ms, slow_ms[0]);
+        }
+        check_child("SwapEnd returned at once with three swaps before it where four may stand",
+                    many_sent && many_ms < 900 && slow_shown() == 6);
+        check_child("SwapEnd of the fifth waited", third_waited(196, 619, 7) && slow_shown() == 7);
+        iokit::g_swaps_pending_most = 0;
+        check_child("SwapEnd waited for none where any may stand",
+                    send_ms(197, 620, &many_ms) == 0 && many_ms < 900 && slow_shown() == 7);
+        iokit::g_swaps_pending_most = -1;
+        slow_allow(12);
+        check_child("those swaps were released", wait_sig(619) && wait_sig(620));
         g_present_hidden_hook = case_m_hook;
 
         // N: Combined kSwap hide transition and swaps_blank() early wakeup.

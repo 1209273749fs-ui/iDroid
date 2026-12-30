@@ -125,10 +125,28 @@ void apply_pick(int32_t tid, int32_t* cached, qos_nice::Pick pick, int delta) {
   attr.policy = pick == qos_nice::Pick::kBulk ? 3 /*SCHED_BATCH*/ : 0 /*SCHED_NORMAL*/;
   attr.nice = qos_nice::target_nice(g_base_nice, g_min_nice, delta);
   attr.runtime = pick == qos_nice::Pick::kDraws ? qos_nice::kDrawSliceNs : 0;  // 0: the kernel's own
-  if (syscall(SYS_sched_setattr, tid, &attr, 0) == 0)
+  long done = syscall(SYS_sched_setattr, tid, &attr, 0);
+  SchedAttr now{};
+  int refusal = done ? errno : 0;
+  // The kernel refuses an unprivileged caller two things besides the pick: a lower nice than the
+  // thread has beyond RLIMIT_NICE, and clearing SCHED_FLAG_RESET_ON_FORK, which the phone's own
+  // services set on threads they favour. Ask again with both as the thread has them.
+  if (refusal == EPERM && syscall(SYS_sched_getattr, tid, &now, sizeof now, 0) == 0) {
+    if (now.policy != 0 && now.policy != 3) {  // the phone gave it a class of its own: leave it
+      errno = saved;
+      return;
+    }
+    attr.flags = now.flags & 1 /*SCHED_FLAG_RESET_ON_FORK*/;
+    attr.nice = std::max(attr.nice, now.nice);
+    done = syscall(SYS_sched_setattr, tid, &attr, 0);
+    refusal = done ? errno : 0;
+  }
+  if (done == 0)
     __atomic_store_n(cached, want, __ATOMIC_RELAXED);
-  else if (errno != ESRCH && !g_pick_refused.exchange(true))
-    logf("ikernel: the host picks threads as it did: sched_setattr errno %d", errno);
+  else if (refusal != ESRCH && !g_pick_refused.exchange(true))
+    logf("ikernel: host pid %d: the host picks threads as it did: sched_setattr errno %d (pick %d nice %d; has policy %u "
+         "nice %d flags %llx)", getpid(), refusal, want, attr.nice, now.policy, now.nice,
+         static_cast<unsigned long long>(now.flags));
   errno = saved;
 }
 

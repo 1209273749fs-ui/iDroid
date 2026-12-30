@@ -78,6 +78,7 @@ uint32_t g_panel_ppi = 0;
 int g_touch_rotate = 0;
 int g_glass_lead_us = -1;
 bool g_frame_pace = true;
+int g_swaps_pending_most = -1;
 bool g_adaptive_phase = false;
 bool g_dynamic_island = false;
 
@@ -3154,7 +3155,7 @@ void frame_info_enable(int display, bool on) {
 // measured: its third frame waits for the first surface's event to reach the value its
 // first swap named). A phone's framebuffer driver does both in the kernel. Here a thread of
 // the process that swaps does, in the swaps' order, so SwapEnd returns at once while the
-// display keeps up (that of a swap with events waits while more than kSwapsPending are unshown,
+// display keeps up (that of a swap with events waits while more than swaps_pending_most() are unshown,
 // and every one paces to show_swaps's hidden cadence while the Android app explicitly has no
 // visible display surface); the events are the GPU's (kernel/gpu.h), a port of theirs a kernel
 // object.
@@ -3194,6 +3195,17 @@ constexpr uint32_t kSwapWaitMs = 1000;
 // swaps, shown one by one, the last of them 200 to 300 ms late. Two let a picture take up to two
 // refreshes at the full rate; one is 8 ms less behind there, but would hold such a phone back.
 constexpr size_t kSwapsPending = 2;
+// iPhone Duo: a picture takes 20 to 30 ms from SwapEnd to the host's reply as an app opens (XRING O3),
+// so two at a time allow no more than some 80 a second at 120 Hz. **Measured** in a trace of 20 s of
+// openings: the compositor stood here 21% of the motion, and 228 of the 350 late frames came
+// after such a wait. It draws into so few surfaces that their events still hold it back.
+constexpr size_t kSwapsPendingDuo = 4;
+size_t swaps_pending_most() {
+  if (g_swaps_pending_most >= 0) return g_swaps_pending_most ? static_cast<size_t>(g_swaps_pending_most) : SIZE_MAX;
+  return identity::get().panel2_width ? kSwapsPendingDuo : kSwapsPending;
+}
+// What the compositor stood in SwapEnd for since the last line of note_swap_rhythm.
+std::atomic<uint32_t> g_swap_holds{0}, g_swap_held_us{0};
 
 // Where a surface's picture rows are, for the panel link: the surface's own, or the colour plane of a
 // 10-bit extended-range BGR plane and an 8-bit alpha one (which compositors can draw on the GPU),
@@ -3887,9 +3899,15 @@ void swap_end(Swap swap) {
   } else if (wait_shown) {
     // The compositor draws its next frame for the time it is then: held here it skips the
     // frames the display has no time for, where a queue would show them all, ever later.
+    const size_t most = swaps_pending_most();
+    const uint64_t from = frames_now_ns();
     hold.lock();
     g_swaps_changed.wait_for(hold, std::chrono::milliseconds(kSwapWaitMs),
-                             [&] { return swaps_pending(seq) <= kSwapsPending; });
+                             [&] { return swaps_pending(seq) <= most; });
+    if (const uint64_t us = (frames_now_ns() - from) / 1000; us >= 1000) {
+      g_swap_holds.fetch_add(1, std::memory_order_relaxed);
+      g_swap_held_us.fetch_add(static_cast<uint32_t>(us), std::memory_order_relaxed);
+    }
   }
 }
 
@@ -5552,6 +5570,11 @@ void note_swap_rhythm() {
       logf("ikernel: swap rhythm: %u frames in %.1f s of motion (colour %s): 1 beat %u, 2 %u, 3 %u, 4 %u, more %u; %u of them one and a half; longest %.1f ms; %u stalls over 100 ms, longest %.1f ms",
            count, moving_ns / 1e9, tinted ? "changed" : "plain", by_beats[0], by_beats[1], by_beats[2],
            by_beats[3], by_beats[4], halfway, worst_us / 1e3, stalls, stall_us / 1e3);
+    const uint32_t holds = g_swap_holds.exchange(0, std::memory_order_relaxed);
+    const uint32_t held_us = g_swap_held_us.exchange(0, std::memory_order_relaxed);
+    if (count >= 60 && lines <= 300 && holds)
+      logf("ikernel: swap holds: the compositor stood %u times for swaps not shown yet, %.0f ms in all", holds,
+           held_us / 1e3);
     if (count >= 60 && lines <= 300)
       for (const bool late : {true, false}) {
         const SwapTiming::Kind& k = late ? timing.late() : timing.in_time();
