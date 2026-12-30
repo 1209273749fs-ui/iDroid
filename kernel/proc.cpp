@@ -1322,6 +1322,8 @@ bool read_shebang(const char* guest_path, std::vector<std::string>* words,
 }
 }  // namespace
 
+static qos_nice::Role role_of(const char* path);
+
 // Checks an exec target and the one #! interpreter it may name can be executed, before
 // the old image is replaced. Returns 0 or the errno execve would fail with. XNU allows a
 // single shebang layer: an interpreter that is itself a script fails with ENOEXEC. Runs in
@@ -1880,6 +1882,7 @@ static void clear_assumed_identity();
                    __ATOMIC_RELEASE);
   // libpthread learns this class at bsdthread_register and need never set it again.
   // Initialize it only on exec so a later registration cannot replace an explicit policy.
+  threads::qos_nice_set_role(role_of(resolved));
   threads::qos_nice_reset_self(qos_nice::main_class(spawned_as_app() || is_ui_shell(resolved)));
 
   uint64_t lo, hi;
@@ -1992,6 +1995,22 @@ bool is_ui_shell(const char* path) {
   return gp == "/System/Library/CoreServices/SpringBoard.app/SpringBoard" ||
          gp == "/System/Library/CoreServices/Carousel.app/Carousel" ||
          gp == "/Applications/PineBoard.app/PineBoard";
+}
+
+static qos_nice::Role role_of(const char* path) {
+  using qos_nice::Role;
+  if (!path) return Role::kNone;
+  if (is_ui_shell(path) || !strcmp(path, "/usr/libexec/backboardd")) return Role::kShell;
+  if (!strcmp(path, "/usr/libexec/runningboardd")) return Role::kShellService;
+  // POSIX_SPAWN_PROC_TYPE_DAEMON_ADAPTIVE and _BACKGROUND.
+  if (g_proc_type == 0x500 || g_proc_type == 0x600) return Role::kDaemon;
+  // Daemons launchd starts as standard ones that took a core or more for seconds while apps
+  // opened and closed (perfetto on an XRING O3).
+  const char* name = strrchr(path, '/');
+  name = name ? name + 1 : path;
+  for (const char* heavy : {"akd", "swcd", "ScreenTimeAgent", "photoanalysisd", "mstreamd", "amsengagementd"})
+    if (!strcmp(name, heavy)) return Role::kDaemon;
+  return Role::kNone;
 }
 
 bool interactive_main_thread() { return spawned_as_app() || (g && is_ui_shell(self().path)); }

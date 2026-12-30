@@ -33,9 +33,13 @@ enum : uint64_t {
   kSetSelfQosFlag = 0x01, kSetSelfVoucherFlag = 0x02, kSetSelfFixedPriorityFlag = 0x04,
   kSetSelfTimeshareFlag = 0x08, kSetSelfQosOverrideFlag = 0x40,
 };
-// Deltas relative to base nice (0 on Android); host display/touch/audio stay at -8.
-inline constexpr int kNiceRealtime = -6, kNiceHighPriority = -5, kNiceUserInteractive = -4;
-inline constexpr int kNiceUserInitiated = -2, kNiceDefault = 0, kNiceUtility = 2, kNiceBackground = 6;
+// Deltas relative to base nice (0 on Android); host display/touch/audio stay at -8. On XNU a
+// thread of a higher band runs before every thread of a lower one, where Linux only gives it a
+// larger share, 1.25 times a step: user-initiated work, of which an app opening has a thread for
+// each core, stands four steps behind the thread that draws (with every CPU busy as Photos opened
+// on an XRING O3, two steps left the threads of the UI waiting for a CPU as long as they ran).
+inline constexpr int kNiceRealtime = -7, kNiceHighPriority = -6, kNiceUserInteractive = -5;
+inline constexpr int kNiceUserInitiated = -1, kNiceDefault = 0, kNiceUtility = 2, kNiceBackground = 6;
 inline constexpr int kGuestNiceFloor = -7;
 inline constexpr int kMinRelpri = -15, kDarwinEinval = 22;
 // XNU osfmk/kern/sched.h user-thread priority bands (BASEPRI_DEFAULT = 31, MAXPRI_USER = 63).
@@ -44,6 +48,23 @@ inline constexpr int32_t kBasePriUserInitiated = 37, kBasePriUserInteractive = 4
 inline constexpr int32_t kMaxPriUser = 63, kMaxPri = 127;
 inline constexpr int32_t kPolicyDarwinBg = 0x1000;
 inline constexpr int32_t kKernSuccess = 0, kKernInvalidArgument = 4, kKernInvalidPolicy = 28;
+
+// What this process is to the UI, where its threads' own classes do not say it.
+enum class Role : uint8_t {
+  kNone = 0,
+  // The Home Screen and the compositor. XNU gives them the task roles TASK_CONTROL_APPLICATION and
+  // TASK_GRAPHICS_SERVER, whose threads without a class start from BASEPRI_CONTROL or above, not
+  // from BASEPRI_DEFAULT.
+  kShell,
+  // A service whose answers the Home Screen's main thread waits for (runningboardd, as an app
+  // opens). On XNU the waiter's class overrides that of the thread that answers; there is no such
+  // override here, so its threads are never put behind an app's workers.
+  kShellService,
+  // A daemon launchd starts as adaptive or background, or one whose work nothing on the screen
+  // waits for: XNU clamps the first two below the default band until something boosts them.
+  kDaemon,
+};
+inline constexpr int kDaemonStep = 3;
 
 enum class PolicyOp : uint8_t {
   kNoop = 0, kSetRealtime, kResetStandard, kSetFixed, kSetQos, kSetBackground,
@@ -114,6 +135,22 @@ constexpr int effective_nice_delta(uint32_t st) {
   if (st & kStateRealtimeBit) return kNiceRealtime;
   const uint32_t qos = st & kStateQosMask;
   return qos ? nice_for_qos(qos) : nice_for_importance(unpack_importance(st));
+}
+// The same, of a thread (`main`: the process's first) of a process of this role.
+constexpr int effective_nice_delta(uint32_t st, Role role, bool main) {
+  const int delta = effective_nice_delta(st);
+  switch (role) {
+    case Role::kShell: {
+      if (st & kStateBackgroundBit) return delta;
+      // Its main thread draws and answers touches whatever policy it asked for itself.
+      if (main) return delta < kNiceHighPriority ? delta : kNiceHighPriority;
+      if (st & (kStateRealtimeBit | kStateQosMask)) return delta;
+      return nice_for_importance(unpack_importance(st) + (kBasePriControl - kBasePriDefault));
+    }
+    case Role::kShellService: return delta < kNiceUserInitiated ? delta : kNiceUserInitiated;
+    case Role::kDaemon: return delta < kNiceDefault ? delta : delta + kDaemonStep;
+    default: return delta;
+  }
 }
 constexpr uint32_t apply_policy_state(uint32_t st, PolicyAction act) {
   switch (act.op) {

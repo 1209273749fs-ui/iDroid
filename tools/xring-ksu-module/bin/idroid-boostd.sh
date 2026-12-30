@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.4 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.5 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.5 changes:
+# - Costs next to nothing itself: it started an awk for every process on the phone each ~16s and
+#   now reads them all with one grep, and records temperatures once a minute.
 # v1.4 changes:
 # - Android's WeChat, which starts itself again within 3 s of a stop, is force-stopped, and
 #   may start by itself again once iOS is left.
@@ -15,7 +18,7 @@
 #   new iDroid launch, and adds a 6s debounce on leaving foreground.
 # - Removes top-app uclamp.min=15 to avoid forcing unnecessary voltage/heat.
 # - Adds lightweight in-foreground thermal + battery Watt + top-CPU process profiler
-#   (/data/local/tmp/idroid-thermal.log) sampled every 15s while iDroid is on screen.
+#   (/data/local/tmp/idroid-thermal.log) sampled once a minute while iDroid is on screen.
 
 PKG="dev.idroid.panel"
 PIDFILE="/data/local/tmp/idroid-boostd.pid"
@@ -156,15 +159,15 @@ protect_idroid_children() {
   [ -z "$IDROID_PID" ] && return
   uid=$(awk '/^Uid:/ {print $2; exit}' "/proc/$IDROID_PID/status" 2>/dev/null)
   [ -z "$uid" ] && return
-  for d in /proc/[0-9]*; do
-    pid=${d#/proc/}
+  # One grep reads every status file and passes over a process that ends meanwhile: an awk for
+  # each process, over a thousand each time, kept a core busy for seconds while iOS wanted all ten.
+  for pid in $(grep -H '^Uid:' /proc/[0-9]*/status 2>/dev/null |
+      awk -v uid="$uid" '$2 == uid {split($1, p, "/"); print p[3]}'); do
     [ "$pid" = "$IDROID_PID" ] && continue
-    [ -r "$d/status" ] || continue
-    puid=$(awk '/^Uid:/ {print $2; exit}' "$d/status" 2>/dev/null)
-    [ "$puid" = "$uid" ] || continue
-    adj=$(read_val "$d/oom_score_adj")
+    adj=""
+    IFS= read -r adj 2>/dev/null < "/proc/$pid/oom_score_adj"
     if [ -n "$adj" ] && [ "$adj" -gt -100 ] 2>/dev/null; then
-      write_val "-100" "$d/oom_score_adj"
+      write_val "-100" "/proc/$pid/oom_score_adj"
     fi
   done
 }
@@ -438,7 +441,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
-log "idroid-boostd v1.4 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.5 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
@@ -451,9 +454,12 @@ while true; do
         STOPPED=1
         stop_android_apps
       fi
-      # Every ~16s while iDroid is on screen, record live Watts + temps + top-8 CPU% processes
-      if [ "$((TICKS % 8))" -eq 0 ]; then
+      # New iOS processes start all the time: keep them from lmkd every ~16s, and record Watts,
+      # temperatures and the busiest processes once a minute.
+      if [ "$((TICKS % 30))" -eq 0 ]; then
         sample_thermal_profile
+      fi
+      if [ "$((TICKS % 8))" -eq 0 ]; then
         apply_xring_tuning
         protect_idroid_children
         avail=$(kb_to_gb "$(mem_avail_kb)")

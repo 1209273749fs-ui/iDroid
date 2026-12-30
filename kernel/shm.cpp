@@ -472,6 +472,14 @@ inline void rest_until_written(std::atomic<uint32_t>* w, uint32_t expect, Rest k
 
 }  // namespace
 
+namespace {
+// Where every CPU has work, a watch takes the time of a thread that is ready to run and uses up
+// the watcher's own share before its work comes. A watcher put off the CPU between two looks says
+// so: no thread of the process watches for a while then, each sleeps at once.
+constexpr uint64_t kPutOffNs = 400000, kNoWatchNs = 20000000;
+std::atomic<uint64_t> g_no_watch_until{0};
+}  // namespace
+
 bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint32_t expect,
                      int64_t* timeout_ns, const std::atomic<uint32_t>* line, uint32_t place) {
   const uint32_t cap = g_spin_cap_us;
@@ -483,6 +491,8 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   if (slot.tag != tag) slot = {tag, {}};
   if (!slot.budget.watch()) return false;
   const uint64_t rate = tick_rate();
+  if (const uint64_t until = g_no_watch_until.load(std::memory_order_relaxed); until && ticks() < until)
+    return false;
   uint64_t limit_ns = cap * 1000ull;
   if (timeout_ns && *timeout_ns > 0 && static_cast<uint64_t>(*timeout_ns) < limit_ns)
     limit_ns = static_cast<uint64_t>(*timeout_ns);
@@ -496,9 +506,15 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
   const Rest rest = can == Rest::kEvents && limit_ns != cap * 1000ull ? Rest::kNone : can;
   const uint64_t slice = ns_to_ticks(kRestNs, rate);
   const uint32_t signals = t_signals.load(std::memory_order_relaxed);
-  const uint64_t t0 = ticks();
-  uint64_t spent;
+  const uint64_t t0 = ticks(), put_off = ns_to_ticks(kPutOffNs, rate);
+  uint64_t spent, looked = t0;
   do {
+    if (const uint64_t now = ticks(); now - looked > put_off) {
+      g_no_watch_until.store(now + ns_to_ticks(kNoWatchNs, rate), std::memory_order_relaxed);
+      looked = now;
+    } else {
+      looked = now;
+    }
     if (w->load(std::memory_order_acquire) != expect) {
       slot.budget.watched(true);
       return true;

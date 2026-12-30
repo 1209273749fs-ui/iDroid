@@ -28,7 +28,7 @@ int main() {
     const auto decoded = qn::decode_pthread_priority(priority);
     const auto state = qn::pack_state(qn::main_class(app), false, false);
     check(priority == (app ? 0x20ffu : 0x08ffu) && decoded.relpri_valid && decoded.relpri == 0 &&
-              decoded.qos == qn::main_class(app) && qn::effective_nice_delta(state) == (app ? -4 : 0),
+              decoded.qos == qn::main_class(app) && qn::effective_nice_delta(state) == (app ? qn::kNiceUserInteractive : 0),
           app ? "app main thread starts with its advertised interactive QoS"
               : "non-app main thread keeps its advertised default QoS");
     const auto bg = qn::apply_policy_state(state, {0, qn::PolicyOp::kSetBackground, 1});
@@ -44,7 +44,7 @@ int main() {
 
   // 1. QoS class -> nice mapping (all 6 classes + 0/invalid) and strict priority order.
   constexpr struct { uint32_t qos; int want; } kMap[] = {
-      {0, 0}, {1, 6}, {2, 6}, {3, 2}, {4, 0}, {5, -2}, {6, -4}, {7, 0}, {99, 0}, {~0u, 0},
+      {0, 0}, {1, 6}, {2, 6}, {3, 2}, {4, 0}, {5, -1}, {6, -5}, {7, 0}, {99, 0}, {~0u, 0},
   };
   bool map_ok = true;
   for (const auto& c : kMap) map_ok &= qn::nice_for_qos(c.qos) == c.want;
@@ -53,7 +53,7 @@ int main() {
             qn::kNiceUserInteractive < qn::kNiceUserInitiated && qn::kNiceUserInitiated < qn::kNiceDefault &&
             qn::kNiceDefault < qn::kNiceUtility && qn::kNiceUtility < qn::kNiceBackground &&
             qn::clamp_nice(-25) == -20 && qn::clamp_nice(25) == 19,
-        "nice_for_qos maps classes 1..6 and 0/invalid with strict order -8<-6<-5<-4<-2<0<+2<+6");
+        "nice_for_qos maps classes 1..6 and 0/invalid with strict order -8<-7<-6<-5<-1<0<+2<+6");
 
   // 2. pthread_priority_t decoding: classes, relpri bounds, flags, override, special bits.
   bool pp_ok = true;
@@ -83,7 +83,7 @@ int main() {
   const uint32_t rt_st = qn::pack_state(0, true, false);
   check(ui.err == 0 && ui.update_qos && ui.qos == 6 && o_up.qos == 6 && o_lo.qos == 5 &&
             v_only.err == 0 && !v_only.update_qos && !v_only.clear_rt &&
-            qn::effective_nice_delta(qn::apply_set_self_state(rt_st, ts)) == -4 &&
+            qn::effective_nice_delta(qn::apply_set_self_state(rt_st, ts)) == qn::kNiceUserInteractive &&
             qn::effective_nice_delta(qn::apply_set_self_state(rt_st, fp)) == 0 &&
             qn::decode_bsdthread_set_self(0, qn::kSetSelfQosFlag).err == qn::kDarwinEinval &&
             qn::decode_bsdthread_set_self(make_pp(6, -16), qn::kSetSelfQosFlag).err == qn::kDarwinEinval &&
@@ -122,33 +122,33 @@ int main() {
   const uint32_t rt0 = qn::apply_policy_state(0, a_rt);
   const uint32_t ui_rt = qn::apply_policy_state(qn::apply_policy_state(0, a_qos), a_rt);
   const uint32_t ui_bg = qn::apply_policy_state(qn::apply_policy_state(0, a_qos), a_bg1);
-  check(qn::effective_nice_delta(rt0) == -6 && qn::effective_nice_delta(qn::apply_policy_state(rt0, a_std)) == 0 &&
-            qn::effective_nice_delta(ui_rt) == -6 &&
-            qn::effective_nice_delta(qn::apply_policy_state(ui_rt, a_ext_ts)) == -4 &&
+  check(qn::effective_nice_delta(rt0) == qn::kNiceRealtime && qn::effective_nice_delta(qn::apply_policy_state(rt0, a_std)) == 0 &&
+            qn::effective_nice_delta(ui_rt) == qn::kNiceRealtime &&
+            qn::effective_nice_delta(qn::apply_policy_state(ui_rt, a_ext_ts)) == qn::kNiceUserInteractive &&
             qn::effective_nice_delta(qn::apply_policy_state(ui_rt, a_ext_fp)) == 0 &&
-            qn::effective_nice_delta(ui_bg) == 6 && qn::effective_nice_delta(qn::apply_policy_state(ui_bg, a_bg0)) == -4 &&
+            qn::effective_nice_delta(ui_bg) == 6 && qn::effective_nice_delta(qn::apply_policy_state(ui_bg, a_bg0)) == qn::kNiceUserInteractive &&
             qn::effective_nice_delta(qn::pack_state(qn::kQosDefault, false, false)) == 0 &&
             qn::effective_nice_delta(qn::pack_state(qn::kQosUtility, false, false)) == 2,
         "state transitions cover RT/STANDARD/EXTENDED/DARWIN_BG restore and workqueue reuse");
 
   // 5. Target nice clamping across non-negative and negative base_nice (-2, -4, -8, -10) and RLIMIT_NICE.
-  check(qn::target_nice(0, -20, qn::kNiceRealtime) == -6 &&
-            qn::target_nice(0, -20, qn::kNiceUserInteractive) == -4 &&
-            qn::target_nice(0, -20, qn::kNiceUserInitiated) == -2 &&
+  check(qn::target_nice(0, -20, qn::kNiceRealtime) == -7 &&
+            qn::target_nice(0, -20, qn::kNiceUserInteractive) == -5 &&
+            qn::target_nice(0, -20, qn::kNiceUserInitiated) == -1 &&
             qn::target_nice(0, -20, qn::kNiceDefault) == 0 &&
             qn::target_nice(0, -20, qn::kNiceUtility) == 2 &&
             qn::target_nice(0, -20, qn::kNiceBackground) == 6 &&
             qn::target_nice(0, -3, qn::kNiceRealtime) == -3 &&
-            qn::target_nice(0, -3, qn::kNiceUserInitiated) == -2 &&
+            qn::target_nice(0, -3, qn::kNiceUserInitiated) == -1 &&
             qn::target_nice(-2, -20, qn::kNiceRealtime) == qn::kGuestNiceFloor &&
-            qn::target_nice(-2, -20, qn::kNiceUserInteractive) == -6 &&
-            qn::target_nice(-2, -20, qn::kNiceUserInitiated) == -4 &&
+            qn::target_nice(-2, -20, qn::kNiceUserInteractive) == -7 &&
+            qn::target_nice(-2, -20, qn::kNiceUserInitiated) == -3 &&
             qn::target_nice(-2, -20, qn::kNiceDefault) == -2 &&
             qn::target_nice(-2, -20, qn::kNiceUtility) == 0 &&
             qn::target_nice(-2, -20, qn::kNiceBackground) == 4 &&
             qn::target_nice(-4, -20, qn::kNiceRealtime) == qn::kGuestNiceFloor &&
             qn::target_nice(-4, -20, qn::kNiceUserInteractive) == qn::kGuestNiceFloor &&
-            qn::target_nice(-4, -20, qn::kNiceUserInitiated) == -6 &&
+            qn::target_nice(-4, -20, qn::kNiceUserInitiated) == -5 &&
             qn::target_nice(-4, -20, qn::kNiceDefault) == -4 &&
             qn::target_nice(-4, -20, qn::kNiceUtility) == -2 &&
             qn::target_nice(-4, -20, qn::kNiceBackground) == 2 &&
@@ -164,7 +164,7 @@ int main() {
             qn::target_nice(-10, -20, qn::kNiceUtility) == -8 &&
             qn::target_nice(-10, -20, qn::kNiceBackground) == -4 &&
             qn::target_nice(16, -20, qn::kNiceBackground) == 19 &&
-            qn::target_nice(16, -20, qn::kNiceRealtime) == 10,
+            qn::target_nice(16, -20, qn::kNiceRealtime) == 9,
         "target_nice keeps guest boosts at/above -7 (or base_nice when <= -7) and preserves demotions");
 
   // 6. Workqueue/workloop request QoS keeps base QoS for guest upcall while scheduling at override QoS.
@@ -204,7 +204,7 @@ int main() {
             qn::unpack_importance(qn::pack_state(0, false, false, 127)) == 127 &&
             qn::unpack_importance(qn::pack_state(0, false, false, -500)) == -127 &&
             qn::unpack_importance(qn::pack_state(0, false, false, 500)) == 127 &&
-            qn::target_nice(0, -20, qn::kNiceHighPriority) == -5 &&
+            qn::target_nice(0, -20, qn::kNiceHighPriority) == -6 &&
             qn::target_nice(0, -3, qn::kNiceHighPriority) == -3 &&
             qn::target_nice(-2, -20, qn::kNiceHighPriority) == qn::kGuestNiceFloor &&
             qn::target_nice(-4, -20, qn::kNiceHighPriority) == qn::kGuestNiceFloor &&
@@ -312,5 +312,28 @@ int main() {
         "decode_thread_policy/set_policy validate args, clamp user priority, clear QoS, and preserve RT/BG");
 
   printf("qosnicetest: %s\n", failures ? "FAIL" : "PASS");
+  // What the process is to the UI, over its threads' own classes.
+  {
+    using qn::Role;
+    const uint32_t none = qn::pack_state(0, false, false), ui = qn::pack_state(6, false, false),
+                   init = qn::pack_state(5, false, false), bg_class = qn::pack_state(2, false, false),
+                   rt = qn::pack_state(0, true, false), dark = qn::pack_state(6, false, true);
+    check(qn::effective_nice_delta(none, Role::kShell, true) == qn::kNiceHighPriority &&
+              qn::effective_nice_delta(bg_class, Role::kShell, true) == qn::kNiceHighPriority &&
+              qn::effective_nice_delta(rt, Role::kShell, true) == qn::kNiceRealtime &&
+              qn::effective_nice_delta(none, Role::kShell, false) == qn::kNiceHighPriority &&
+              qn::effective_nice_delta(init, Role::kShell, false) == qn::kNiceUserInitiated &&
+              qn::effective_nice_delta(dark, Role::kShell, true) == qn::kNiceBackground,
+          "the Home Screen's first thread keeps its place, its workers their classes");
+    check(qn::effective_nice_delta(bg_class, Role::kShellService, false) == qn::kNiceUserInitiated &&
+              qn::effective_nice_delta(ui, Role::kShellService, false) == qn::kNiceUserInteractive,
+          "a service the Home Screen waits for is never behind an app's workers");
+    check(qn::effective_nice_delta(none, Role::kDaemon, true) == qn::kDaemonStep &&
+              qn::effective_nice_delta(bg_class, Role::kDaemon, false) == qn::kNiceBackground + qn::kDaemonStep &&
+              qn::effective_nice_delta(ui, Role::kDaemon, false) == qn::kNiceUserInteractive &&
+              qn::effective_nice_delta(none, Role::kNone, true) == 0,
+          "a background daemon stands behind, but for the work the UI gave it a class for");
+  }
+
   return failures ? 1 : 0;
 }

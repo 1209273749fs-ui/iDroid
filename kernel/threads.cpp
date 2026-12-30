@@ -43,6 +43,12 @@ bool g_nice_usable = false;
 thread_local int32_t t_nice = INT32_MIN;  // fallback cache when running without ThreadHost
 thread_local uint32_t t_qos_state = 0;
 
+qos_nice::Role g_role = qos_nice::Role::kNone;  // set as the process execs, before other threads
+
+int nice_delta_of(uint32_t state, int32_t tid) {
+  return qos_nice::effective_nice_delta(state, g_role, tid == static_cast<int32_t>(getpid()));
+}
+
 int32_t self_tid() { return static_cast<int32_t>(syscall(SYS_gettid)); }
 
 void apply_nice_tid(int32_t tid, int32_t* cached, int delta) {
@@ -66,12 +72,12 @@ template <typename Fn>
 void update_thread_nice(ThreadHost* th, int32_t tid, Fn&& mutate) {
   if (!th) {
     t_qos_state = mutate(t_qos_state);
-    apply_nice_tid(tid, &t_nice, qos_nice::effective_nice_delta(t_qos_state));
+    apply_nice_tid(tid, &t_nice, nice_delta_of(t_qos_state, tid));
     return;
   }
   while (__atomic_exchange_n(&th->nice_lock, 1, __ATOMIC_ACQUIRE) != 0) sched_yield();
   th->qos_policy_state = mutate(th->qos_policy_state);
-  apply_nice_tid(tid, &th->nice_delta, qos_nice::effective_nice_delta(th->qos_policy_state));
+  apply_nice_tid(tid, &th->nice_delta, nice_delta_of(th->qos_policy_state, tid));
   __atomic_store_n(&th->nice_lock, 0, __ATOMIC_RELEASE);
 }
 
@@ -102,12 +108,14 @@ void qos_nice_init() {
          static_cast<long>(rl.rlim_cur), base);
 }
 
+void qos_nice_set_role(qos_nice::Role role) { g_role = role; }
+
 void qos_nice_reset_self(uint32_t initial_qos) {
   t_nice = INT32_MIN;
   t_qos_state = qos_nice::pack_state(initial_qos, false, false);
   ThreadHost* th = self_thread();
   if (th) { th->qos_policy_state = t_qos_state; th->nice_delta = INT32_MIN; th->nice_lock = 0; }
-  apply_nice_tid(self_tid(), th ? &th->nice_delta : &t_nice, qos_nice::effective_nice_delta(t_qos_state));
+  apply_nice_tid(self_tid(), th ? &th->nice_delta : &t_nice, nice_delta_of(t_qos_state, self_tid()));
 }
 
 void qos_nice_set_self(qos_nice::SetSelfAction act) {
