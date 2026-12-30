@@ -1,0 +1,250 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 18:28:46 +0000
+Subject: [PATCH] Pass trace: name what each pass draws
+
+With M2V_TRACE_PASSES, a pass's line tells each kind of draw apart: its
+fragment function, vertices, the texels in its scissor, whether it blends and
+whether it reads its pass's colours; and of each target the usage its image was
+made for. Nothing is noted without the variable.
+
+Upstream-Status: Inappropriate [diagnostics]
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/pass_trace.rs | 95 ++++++++++++++++++-
+ .../src/render_encoder.rs                     | 31 ++++++
+ crates/metal2vulkan-runtime/src/texture.rs    | 12 +++
+ 3 files changed, 136 insertions(+), 2 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
+index bf6ec5c3b448e1b62273ddc2a881a2cfbf5daaeb..72998e321d4af1033198794c21c8bcc8c5771c30 100644
+--- a/crates/metal2vulkan-runtime/src/pass_trace.rs
++++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
+@@ -20,6 +20,20 @@ struct Span {
+     interrupts: u32,
+     /// The percent of its target the pass renders ([`share`]).
+     share: u64,
++    /// What its draws were, one a kind: how many, and the texels their scissors held.
++    draws: Vec<(Drawn, u64, u64)>,
++}
++
++/// What tells one draw's cost from another's: its fragment function, and how it meets the colour
++/// under it.
++#[derive(PartialEq)]
++pub(crate) struct Drawn {
++    pub(crate) name: String,
++    /// The number of vertices, 0 where the GPU reads it.
++    pub(crate) vertices: u32,
++    /// The first colour blends, and the draw reads its pass's colours in its shader.
++    pub(crate) blends: bool,
++    pub(crate) fetches: bool,
+ }
+ 
+ /// A private, bounded query pool. Dropped command buffers never lend out unwritten queries.
+@@ -277,18 +291,29 @@ impl Trace {
+                 };
+                 let a = &desc.color_attachments[i];
+                 let d = t.texture.descriptor();
++                let (usage, mutable) = t.texture.made_as();
+                 let _ = write!(
+                     label,
+-                    "/{i}#{},{:?},{:?},{:?}+{:?}>{}+{}",
++                    "/{i}#{},{:?},{:?},{:?}+{:?}>{}+{},u{:x}{}",
+                     t.texture.gpu_resource_id().index,
+                     d.pixel_format,
+                     d.storage_mode,
+                     a.load_action,
+                     a.store_action,
+                     t.load.as_raw(),
+-                    t.store.as_raw()
++                    t.store.as_raw(),
++                    usage.as_raw(),
++                    match mutable {
++                        true => "m",
++                        false => "",
++                    }
+                 );
+             }
++            // The share of the target it renders, and whether its rendering reads its colours.
++            let _ = write!(label, ",a{share}");
++            if pass.objects.as_ref().is_some_and(|o| !o.deferred_inputs) {
++                label.push_str(",in");
++            }
+             label
+         });
+     }
+@@ -305,6 +330,25 @@ impl Trace {
+         });
+     }
+ 
++    /// Whether the open pass takes note of its draws: with `M2V_TRACE_PASSES` alone.
++    pub(crate) fn notes_draws(&self) -> bool {
++        self.open && step().1
++    }
++
++    /// Takes note of a draw over at most `texels`.
++    pub(crate) fn draw(&mut self, drawn: Drawn, texels: u64) {
++        let Some(span) = self.spans.last_mut() else {
++            return;
++        };
++        match span.draws.iter_mut().find(|(kind, ..)| *kind == drawn) {
++            Some((_, count, all)) => {
++                *count += 1;
++                *all += texels;
++            }
++            None => span.draws.push((drawn, 1, texels)),
++        }
++    }
++
+     /// Attachments whose final store changed to DONT_CARE, decided at encoder end.
+     pub(crate) fn discard(&mut self, mask: DiscardMask) {
+         if self.open && !mask.is_empty() {
+@@ -367,6 +411,20 @@ impl Trace {
+             } else {
+                 line.push('?');
+             }
++            for (at, (d, count, texels)) in s.draws.iter().enumerate() {
++                let _ = write!(
++                    line,
++                    "{}{}*{count},v{},{texels}{}{}",
++                    if at == 0 { '{' } else { ';' },
++                    d.name,
++                    d.vertices,
++                    if d.blends { ",blend" } else { "" },
++                    if d.fetches { ",fetch" } else { "" },
++                );
++            }
++            if !s.draws.is_empty() {
++                line.push('}');
++            }
+         }
+         Some(line)
+     }
+@@ -436,11 +494,13 @@ fn completed_passes_do_not_need_calibration() {
+                 label: "R".into(),
+                 interrupts: 1,
+                 share: 100,
++                draws: Vec::new(),
+             },
+             Span {
+                 label: "C".into(),
+                 interrupts: 0,
+                 share: 100,
++                draws: Vec::new(),
+             },
+         ],
+         open: false,
+@@ -523,6 +583,7 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
+                 label: "R".into(),
+                 interrupts: 0,
+                 share: 100,
++                draws: Vec::new(),
+             }],
+             open: true,
+             truncated: false,
+@@ -531,3 +592,33 @@ fn discard_label_reports_colour_depth_and_stencil_bits() {
+         assert_eq!(trace.spans[0].label, expected);
+     }
+ }
++
++#[test]
++fn a_line_names_what_a_pass_drew() {
++    let mut trace = Trace {
++        pool: vk::QueryPool::null(),
++        recording: 1,
++        committed: 2,
++        spans: vec![Span {
++            label: "R".into(),
++            ..Span::default()
++        }],
++        open: true,
++        truncated: false,
++    };
++    let drawn = |fetches| Drawn {
++        name: "f".into(),
++        vertices: 6,
++        blends: true,
++        fetches,
++    };
++    trace.draw(drawn(false), 10);
++    trace.draw(drawn(true), 5);
++    trace.draw(drawn(false), 20);
++    trace.open = false;
++    let line = trace.line(Some(3), None, 4, |_| Some(7)).unwrap();
++    assert!(
++        line.ends_with(" R@0=7{f*2,v6,30,blend;f*1,v6,5,blend,fetch}"),
++        "{line}"
++    );
++}
+diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
+index 4cb40ec977634e39891c85b883abec20fc037644..8419f9f035513e628b46c57716b7a6186c6a9cca 100644
+--- a/crates/metal2vulkan-runtime/src/render_encoder.rs
++++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
+@@ -7884,6 +7884,37 @@ impl RenderCommandEncoder {
+                 }
+             }
+         }
++        if let Some(trace) = building.pass_trace().filter(|trace| trace.notes_draws()) {
++            let descriptor = (self.pipeline.as_ref()).and_then(|state| state.inner.descriptor());
++            let name = match descriptor.map(|d| &d.fragment) {
++                Some(Some(metal2vulkan::pipeline::StageSource::Function(f))) => {
++                    f.function.info().name.to_owned()
++                }
++                Some(None) => "none".into(),
++                _ => "other".into(),
++            };
++            let blends = descriptor
++                .and_then(|d| d.color_attachments[0].as_ref())
++                .is_some_and(|c| c.blending_enabled);
++            let vertices = match call {
++                Call::Direct { vertex_count, .. } => vertex_count,
++                Call::Indexed { index_count, .. } => index_count,
++                _ => 0,
++            };
++            let texels = (self.scissors.first()).map_or(0, |axes| {
++                (axes.iter())
++                    .map(|[a, b]| u64::from(b.saturating_sub(*a)))
++                    .product()
++            });
++            let fetches = inputs || looped;
++            let drawn = crate::pass_trace::Drawn {
++                name,
++                vertices: vertices.saturating_mul(instance_count),
++                blends,
++                fetches,
++            };
++            trace.draw(drawn, texels);
++        }
+         // An execution holds its records until the command buffer retires, a generated one its
+         // layout and region too, which leaves the push bytes and the index buffer undefined.
+         // The run's keeps what a command drawn apart uses (`draw_run`).
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index a5da8f2c97a2b9c18a433e78a4c4712f71abf130..8e46d60722a613d71892031e924bf9e31f36df82 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -10022,6 +10022,13 @@ impl TextureInner {
+         }
+     }
+ 
++    /// Its image's usage, and whether that lists formats for views of another ([`Image`]'s
++    /// `view_formats`).
++    fn made_as(&self) -> (vk::ImageUsageFlags, bool) {
++        let image = self.imaged();
++        (image.usage, !image.view_formats.is_empty())
++    }
++
+     /// For the device tests: its image's usage.
+     #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+     pub(crate) fn image_usage(&self) -> vk::ImageUsageFlags {
+@@ -10163,6 +10170,11 @@ impl TextureInner {
+ }
+ 
+ impl Texture {
++    /// For a pass's trace: what its image was made for ([`TextureInner::made_as`]).
++    pub(crate) fn made_as(&self) -> (vk::ImageUsageFlags, bool) {
++        self.inner.made_as()
++    }
++
+     /// Of a texture buffer ([`Buffer::new_texture`] of a [`TextureType::TextureBuffer`]): a
+     /// handle of the buffer whose bytes its texels are, and its first texel's offset there. `None`
+     /// for any other texture.

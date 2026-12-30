@@ -32,8 +32,22 @@ check() {
     n=$(grep -c . $g.clocks 2>/dev/null); [ "${n:-0}" -ge 100 ] || bad "$g.clocks 只有 ${n:-0} 行，至少 100 行"
     awk -v g=$g 'NR > 1 && $2 >= 700 {n++; c += $2} END {if (n) printf "信息：%s 组显卡忙时核心平均 %d MHz\n", g, c / n}' $g.clocks 2>/dev/null
   done
-  [ "$(grep -c '^done: 30 cases' gpu_cost2.txt 2>/dev/null)" = 3 ] && ! grep -q '^FAILED' gpu_cost2.txt || bad "gpu_cost2.txt 没有完整跑完三遍"
+  [ "$(grep -c '^done: 36 cases' gpu_cost2.txt 2>/dev/null)" = 3 ] && ! grep -q '^FAILED' gpu_cost2.txt || bad "gpu_cost2.txt 没有完整跑完三遍"
   grep '^compression of' gpu_cost2.txt 2>/dev/null | sort -u | sed 's/^/信息：/'
+  grep -q -x -e 'M2V_TRACE_PASSES=4' D.gpuargs 2>/dev/null || bad "D.gpuargs 里没有 M2V_TRACE_PASSES=4"
+  for m in photos appstore pages scroll switcher control notify idle end; do
+    [ "$(grep -c " $m\$" D.marks 2>/dev/null)" = 1 ] || bad "D.marks 里 $m 应当正好一行"
+  done
+  gzip -dc D.gpu.log.gz 2>/dev/null > trace.tmp
+  n=$(grep -ac '^m2v-passes' trace.tmp); [ "${n:-0}" -ge 200 ] || bad "D.gpu.log.gz 只有 ${n:-0} 条分段记录，至少 200 条"
+  grep -a '^m2v-passes' trace.tmp | grep -q '{' || bad "分段记录里没有绘制内容，装的不是最新的 v2.0.2"
+  awk 'NR == FNR {at[NR] = $1; name[NR] = $3; all = NR; next}
+       /^m2v-passes/ {for (i = all; i > 0 && at[i] >= FNR; i--); if (i) n[i]++}
+       END {for (i = 1; i < all; i++) printf "信息：分段 %s：%d 条\n", name[i], n[i]}' D.marks trace.tmp 2>/dev/null
+  rm -f trace.tmp
+  need recC/opens.pftrace.gz 1000000 S09; need recC/opens.perf.gz 1000000 S09
+  [ "$(grep -c . idle.clocks 2>/dev/null)" -ge 300 ] || bad "idle.clocks 不足 300 行，静置没有录满 60 秒"
+  [ "$(grep -c . mem.tsv 2>/dev/null)" -ge 8 ] || bad "mem.tsv 不足 8 行"
   need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
   [ -e /data/adb/idroid-no-gpu-floor ] && bad "/data/adb/idroid-no-gpu-floor 没有删掉"
   for f in args gpuargs; do
@@ -42,7 +56,7 @@ check() {
     elif [ -s $f.after ]; then bad "$f 原来没有，应当删掉"; fi
   done
   if [ -f results.tsv ]; then
-    for id in S02 S03 S04 S05 S06 S07; do
+    for id in S02 S03 S04 S05 S06 S07 S08 S09; do
       line=$(awk -F'\t' -v id="$id" '$1 == id {l = $0} END {print l}' results.tsv)
       if [ -z "$line" ]; then bad "$id 没有记录"
       else case "$line" in *"	没测	"*) echo "没测：$id $(printf %s "$line" | cut -f5)"; SKIP=$((SKIP + 1)) ;;

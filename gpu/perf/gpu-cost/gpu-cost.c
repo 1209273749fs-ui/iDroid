@@ -118,7 +118,17 @@ static Image image(VkFormat format, uint32_t w, uint32_t h, int kind) {
   return made;
 }
 
-enum { BGRA = VK_FORMAT_B8G8R8A8_UNORM, HALF = VK_FORMAT_R16G16B16A16_SFLOAT };
+enum { BGRA = VK_FORMAT_B8G8R8A8_UNORM, HALF = VK_FORMAT_R16G16B16A16_SFLOAT,
+       TEN = VK_FORMAT_A2B10G10R10_UNORM_PACK32, ELEVEN = VK_FORMAT_B10G11R11_UFLOAT_PACK32 };
+// The formats of the targets, the last two what might stand in for half floats.
+enum { FORMATS = 4 };
+static const VkFormat formats_of[FORMATS] = {BGRA, HALF, TEN, ELEVEN};
+static const char* const format_names[FORMATS] = {"BGRA8", "RGBA16F", "RGB10A2", "RG11B10F"};
+static int format_at(VkFormat f) {
+  int at = 0;
+  while (formats_of[at] != f) at++;
+  return at;
+}
 enum { FULL, SMALL, NARROW };
 enum { DYNAMIC, OBJECT, ORDERED, FETCHED };  // FETCHED blends in the shader, over what it reads
 typedef struct {
@@ -160,6 +170,12 @@ static const Case cases[] = {
     {"8 passes, a layer each, mutable, listed", S(frag_text), 8, 1, BGRA, LISTED},
     {"8 passes, a layer each, input attachment", S(frag_text), 8, 1, BGRA, INPUT},
     {"8 passes, a layer each, input and loop", S(frag_text), 8, 1, BGRA, LOOP},
+    {"8 passes, a layer each, half-float, uncompressed", S(frag_text), 8, 1, HALF, UNPACKED},
+    {"8 passes, a layer each, 10-bit target", S(frag_text), 8, 1, TEN, PLAIN},
+    {"8 passes, a layer each, 11-bit float target", S(frag_text), 8, 1, ELEVEN, PLAIN},
+    {"1 pass of 8 layers, half-float target", S(frag_text), 1, LAYERS, HALF, PLAIN},
+    {"1 pass of 8 layers, 10-bit target", S(frag_text), 1, LAYERS, TEN, PLAIN},
+    {"1 pass of 8 layers, 11-bit float target", S(frag_text), 1, LAYERS, ELEVEN, PLAIN},
     {"8 layers, render pass object", S(frag_text), 1, LAYERS, BGRA, INPUT, FULL, OBJECT},
     {"8 layers, raster order", S(frag_text), 1, LAYERS, BGRA, INPUT, FULL, ORDERED},
     {"8 layers, blended in the shader", S(frag_fetch), 1, LAYERS, BGRA, INPUT, FULL, FETCHED},
@@ -304,22 +320,24 @@ int main(int argc, char** argv) {
   push.below = push.at - 0x80000000u;
   memcpy(push.v, data, sizeof(push.v));
 
-  Image targets[2][KINDS];
+  Image targets[FORMATS][KINDS];
   memset(targets, 0, sizeof(targets));
-  for (int kind = 0; kind < KINDS; kind++) {
+  for (int made = 0; made < KINDS + 2 * (FORMATS - 1); made++) {
+    // Every kind of the screen's own format, and the others plain and uncompressed.
+    int kind = made < KINDS ? made : (made - KINDS) % 2 ? UNPACKED : PLAIN;
+    int format = made < KINDS ? 0 : 1 + (made - KINDS) / 2;
     if (!offered(kind)) continue;
-    targets[0][kind] = image(BGRA, W, H, kind);
+    targets[format][kind] = image(formats_of[format], W, H, kind);
     if (!layout_of) continue;
     // What the driver made of it, in its own words: 0 is its lossless default, 4 is none.
     VkImageCompressionPropertiesEXT is = {VK_STRUCTURE_TYPE_IMAGE_COMPRESSION_PROPERTIES_EXT};
     VkSubresourceLayout2EXT is_laid = {VK_STRUCTURE_TYPE_SUBRESOURCE_LAYOUT_2_EXT, &is};
     VkImageSubresource2EXT of = {VK_STRUCTURE_TYPE_IMAGE_SUBRESOURCE_2_EXT, 0,
                                  {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0}};
-    layout_of(dev, targets[0][kind].image, &of, &is_laid);
-    printf("compression of %s: %#x%s\n", kinds[kind], is.imageCompressionFlags,
+    layout_of(dev, targets[format][kind].image, &of, &is_laid);
+    printf("compression of %s, %s: %#x%s\n", format_names[format], kinds[kind], is.imageCompressionFlags,
            is.imageCompressionFlags & VK_IMAGE_COMPRESSION_DISABLED_EXT ? " (disabled)" : "");
   }
-  targets[1][PLAIN] = image(HALF, W, H, PLAIN);
   Image source = image(BGRA, W, H, PLAIN), spare = image(HALF, W, H, PLAIN);
 
   VkSamplerCreateInfo si = {VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO, 0, 0, VK_FILTER_LINEAR,
@@ -466,7 +484,7 @@ int main(int argc, char** argv) {
       int i = round & 1 ? CASES - 1 - at : at;
       const Case* c = &cases[i];
       if (!runs(c)) continue;
-      Image to = targets[c->format == HALF][c->kind];
+      Image to = targets[format_at(c->format)][c->kind];
       double best = 1e18;
       for (int again = 0; again < (quick ? 1 : 4); again++) {
         check(BeginCommandBuffer(cb, &begin), "begin");
@@ -523,10 +541,10 @@ int main(int argc, char** argv) {
       if (round >= 0) took[i][round] = best;
     }
   }
-  printf("%-46s %8s %8s %8s\n", "case (ms for all of it)", "median", "least", "most");
+  printf("%-50s %8s %8s %8s\n", "case (ms for all of it)", "median", "least", "most");
   for (int i = 0; i < CASES; i++) {
     if (!runs(&cases[i])) {
-      printf("%-46s not available\n", cases[i].name);
+      printf("%-50s not available\n", cases[i].name);
       continue;
     }
     double* v = took[i];
@@ -536,7 +554,7 @@ int main(int argc, char** argv) {
         v[b] = v[b - 1];
         v[b - 1] = swap;
       }
-    printf("%-46s %8.3f %8.3f %8.3f\n", cases[i].name, v[rounds / 2], v[0], v[rounds - 1]);
+    printf("%-50s %8.3f %8.3f %8.3f\n", cases[i].name, v[rounds / 2], v[0], v[rounds - 1]);
   }
   printf("done: %d cases\n", CASES);
   fflush(NULL);
