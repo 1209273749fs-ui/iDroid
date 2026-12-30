@@ -1856,6 +1856,25 @@
      - **推断**：若 `bird` 调某个未实现的 APFS `fsctl` 读取卷/设备标识并收到全 `0`，也可能在用户态判为 `ENODEV`（`kernel/bsd_fs.cpp:3405` 在开 `kMissing` 日志时可见具体 `req` 号）。
    - **v100 真机验证判据**：看 v100 `ikernel.log` 有无 `answers ENODEV to pid <bird>`（`kernel/trap.cpp:196-202`）——**有**则直接锁定 B1/B2 的具体系统调用与参数；**没有**则坐实为用户态生成（优先修 C1 对齐 `kMounts` `fsid` 与 `registry.go` `BSD Minor`，其次核对 C2/C3）。
 
+### 5.105 v101 底稿：后台反复扫文件、bird 退出（`尚未验证`，未构建）
+
+依据：反重力 5.104 的只读调查，逐条对源码核对后采用。**核对时另外发现第 1 条**，反重力清单里没有直接点出。
+
+| # | 与 XNU 不同的地方 | 为什么怀疑它 | 改法 |
+|---|---|---|---|
+| 1 | 监听文件夹（`EVFILT_VNODE`）时，夹内**文件被写、改属性、关闭**也会通知；XNU 只在条目增删改名时通知 | Linux inotify 的目录监视会带上子文件事件（`ev->len>0`），我们没有过滤。每写一行日志、一次数据库，都叫醒监听该文件夹的程序去重看一遍 | `kernel/kevent.cpp`：目录不再订阅 `IN_MODIFY/IN_CLOSE_WRITE`，带名字的 `IN_ATTRIB` 丢弃 |
+| 2 | 创建时间 = 改变时间，写内容或写标签都会变 | 同步程序给文件写标签 → 创建时间变 → 看起来又被改过 → 再处理，能自己转圈 | 新建文件和文件夹时记下创建时间；老文件在第一次写标签前记下（`keep_guest_crtime`）；`ADDEDTIME` 有记录时用创建时间 |
+| 3 | 被追踪文件的 document ID 恒为 0 | FileProvider 用它认文件 | iOS 与 Mac 走同一套分配；改名覆盖时 ID 跟过去；取不到时按 0 答，不报错 |
+| 4 | 数据盘 `st_dev` 是 (1,2)，硬件表里是 (1,5) | bird 报 `ENODEV`，按设备号找盘找不到 | 只改 Duo 的硬件表（`duo-14`），**不动 `st_dev`**，以免已有缓存失效 |
+
+**没采用的**：`fsevents` 在 iOS 打开（牵涉面大，先看上面四条的效果）；`openat2` 直达 `/private/var`（安卓的系统调用过滤可能不放行，要先在真机探测）；目录统计缓存（`spaceattributiond` 已在 v99 移到小核）。
+
+**怎么验证**：同样录 20 秒，比 `fileproviderd` 的 CPU（v98 为 14.7 秒）；看 `ikernel.log` 里还有没有 `Still unable to open account`。v100 的 `answers ENODEV` 若出现，说明第 4 条不是（唯一）原因。
+
+**已测**：`keventvnodetest`（新增文件夹用例）、`xattrtest`、`inocachetest`、`darwintest`、`pathtest`、fwprep 硬件表测试通过；ikernel 整体编译通过。
+
+**代价**：每新建一个文件多写一个 24 字节左右的标签。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
