@@ -101,7 +101,7 @@ FLOOR_PID=""
 # The lowest floors seen, which is what is put back: a touch makes HyperOS raise them for a moment
 # too, so what stood there as an app opened may be no one's wish 1.5 s later. The third is 1 while
 # this module's floor stands, for the next daemon to undo where this one was killed.
-FLOOR_STATE="${FLOOR_STATE:-/data/local/tmp/idroid-floor.state}"
+FLOOR_STATE="${FLOOR_STATE:-/data/adb/idroid-floor.state}"
 
 # $1: a clock. Prints its floor, 0 where it cannot be read.
 floor_of() {
@@ -110,7 +110,13 @@ floor_of() {
   floor=${v:-0}
 }
 
-set_floor() { echo "$2" 2>/dev/null > "$DEVFREQ/$1/min_freq"; }
+# $1: a floor read. Fails for one that was never read.
+is_floor() {
+  case "$1" in ''|*[!0-9]*) return 1 ;; esac
+  [ "$1" -gt 0 ] && [ "$1" -lt 9999999999 ]
+}
+
+set_floor() { is_floor "$2" && echo "$2" 2>/dev/null > "$DEVFREQ/$1/min_freq"; }
 
 # $1: a clock, $2: the floor wanted. Fails where nothing was changed.
 raise_floor() {
@@ -138,8 +144,9 @@ lower_floor() {
 heal_floor() {
   core=""; top=""; raised=0
   read -r core top raised 2>/dev/null < "$FLOOR_STATE"
-  [ "$raised" = 1 ] && log "上次没来得及还原的显卡最低频率，现在已还原"
+  [ "$raised" = 1 ] || return
   lower_floor
+  log "上次没来得及还原的显卡最低频率，现在已还原到 $((${core:-0} / 1000000))"
 }
 
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
@@ -157,9 +164,11 @@ switch_floor() {
       note_floors
       continue
     fi
+    [ -d "/proc/$$" ] || exit 0
     [ -e "$NO_FLOOR" ] && continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     note_floors
+    is_floor "$core" && is_floor "$top" || { failed=$((failed + 1)); continue; }  # nothing to put back
     raised=1
     echo "$core $top 1" > "$FLOOR_STATE"
     raise_floor gpufreq_core "$FLOOR_CORE" || failed=$((failed + 1))

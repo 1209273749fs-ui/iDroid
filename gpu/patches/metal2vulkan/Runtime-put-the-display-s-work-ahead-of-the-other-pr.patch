@@ -16,10 +16,10 @@ Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
 ---
  crates/metal2vulkan-runtime/src/lib.rs        |   2 +
  crates/metal2vulkan-runtime/src/queue.rs      |  18 +-
- crates/metal2vulkan-runtime/src/share.rs      | 145 ++++++++++++++++
- crates/metal2vulkan-runtime/src/submit.rs     | 155 +++++++++++++++++-
- .../metal2vulkan-runtime/src/tests/command.rs | 101 ++++++++++++
- 5 files changed, 411 insertions(+), 10 deletions(-)
+ crates/metal2vulkan-runtime/src/share.rs      | 145 ++++++++++++++
+ crates/metal2vulkan-runtime/src/submit.rs     | 177 +++++++++++++++++-
+ .../metal2vulkan-runtime/src/tests/command.rs | 162 ++++++++++++++++
+ 5 files changed, 494 insertions(+), 10 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/share.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
@@ -251,7 +251,7 @@ index 0000000000000000000000000000000000000000..e8274db4e63d40a46a2019d407f57f74
 +    }
 +}
 diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
-index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e7597487ae6a 100644
+index a71205b92f065c7ebbc39758cf1760f040cd874d..6ce4b5d53f0d1649fee59579400e27125574b7c1 100644
 --- a/crates/metal2vulkan-runtime/src/submit.rs
 +++ b/crates/metal2vulkan-runtime/src/submit.rs
 @@ -74,6 +74,7 @@ use crate::over::{self, Leans, PrivateOvers, Sides};
@@ -352,7 +352,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
              .min()
              .unwrap_or(u64::MAX)
      }
-@@ -3219,6 +3249,85 @@ impl WorkState {
+@@ -3219,6 +3249,99 @@ impl WorkState {
          })
      }
  
@@ -390,47 +390,61 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
 +            }
 +            in_flight.sort_unstable_by_key(|&(value, _)| value);
 +        }
-+        // What the display waits for goes at once, as do those ahead of it in its queue.
-+        let awaited: Vec<_> = (self.fifos.iter())
++        // What the display waits for goes at once, as do those ahead of it in its queue, and what
++        // such a queue waits for in turn.
++        let mut awaited: Vec<_> = (self.fifos.iter())
 +            .filter(|fifo| is(fifo, QueueClass::Display))
 +            .filter_map(waits)
 +            .collect();
-+        let signals = |pending: &Pending| {
-+            let mut all = (pending.gpu.segments.iter()).flat_map(|segment| &segment.signals);
-+            all.any(|(event, value)| {
-+                (awaited.iter()).any(|(on, from)| Arc::ptr_eq(on, event) && value >= from)
-+            })
-+        };
-+        for fifo in &mut self.fifos {
-+            let bound = draws
-+                && is(fifo, QueueClass::Guest)
-+                // One kept long goes as with no display: short work of others' may leave none ever.
-+                && !(fifo.kept_since)
-+                    .is_some_and(|since| since.elapsed() >= crate::share::KEPT_FOR)
-+                && !(!awaited.is_empty()
++        let mut let_go = vec![false; self.fifos.len()];
++        let mut from = 0;
++        while from < awaited.len() {
++            let (on, value) = awaited[from].clone();
++            from += 1;
++            let signals = |pending: &Pending| {
++                (pending.gpu.segments.iter())
++                    .flat_map(|segment| &segment.signals)
++                    .any(|(event, at)| Arc::ptr_eq(&on, event) && *at >= value)
++            };
++            for (fifo, gone) in self.fifos.iter().zip(&mut let_go) {
++                let signals = !*gone
++                    && is(fifo, QueueClass::Guest)
 +                    && ((fifo.entries.iter()).any(|entry| entry.pending().is_some_and(signals))
 +                        || (fifo.group.iter())
-+                            .any(|group| group.finished.iter().any(|(_, p)| signals(p)))));
++                            .any(|group| group.finished.iter().any(|(_, p)| signals(p))));
++                if signals {
++                    *gone = true;
++                    awaited.extend(waits(fifo));
++                }
++            }
++        }
++        for (fifo, let_go) in self.fifos.iter_mut().zip(let_go) {
++            let bound = draws && !let_go && is(fifo, QueueClass::Guest);
 +            fifo.shares = bound.then(|| Shares {
 +                share,
 +                in_flight: in_flight.clone(),
 +            });
 +            let run = match &fifo.group {
 +                Some(group) => Some(group.run),
++                // A head that signals nothing is staged at once ([`awaits`](Self::awaits)).
 +                None => (fifo.head())
-+                    .filter(|head| head.next == 0 && head.gpu.segments.first().is_some_and(ready))
++                    .filter(|head| {
++                        let segments = &head.gpu.segments;
++                        head.next == 0
++                            && segments.first().is_some_and(ready)
++                            && segments.iter().any(|segment| !segment.signals.is_empty())
++                    })
 +                    .map(|head| expects(&self.changes.captured, fifo, head).unwrap_or(u64::MAX)),
 +            };
-+            let kept = run.is_some_and(|run| fifo.may_go_alone_with(run) && !fifo.has_room(run));
-+            match kept {
-+                true => {
-+                    fifo.kept_since.get_or_insert_with(Instant::now);
++            if run.is_some_and(|run| fifo.may_go_alone_with(run) && !fifo.has_room(run)) {
++                // One kept long goes as with no display: short work of others' may leave none
++                // ever. It is let go until it has gone ([`close`](Self::close)).
++                let since = *fifo.kept_since.get_or_insert_with(Instant::now);
++                if since.elapsed() >= crate::share::KEPT_FOR {
++                    fifo.shares = None;
 +                }
-+                false => {
-+                    if let Some(since) = fifo.kept_since.take() {
-+                        crate::share::held(since.elapsed());
-+                    }
-+                }
++            } else {
++                fifo.kept_no_longer();
 +            }
 +        }
 +    }
@@ -438,7 +452,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
      /// Forgets the submissions seen complete by `completed`, and the FIFOs left with nothing.
      fn settle(&mut self, completed: u64) {
          self.fifos.retain_mut(|fifo| {
-@@ -3306,6 +3415,7 @@ impl WorkState {
+@@ -3306,6 +3429,7 @@ impl WorkState {
          }
          let run = (fifo.head()).and_then(|head| expects(&self.changes.captured, fifo, head));
          let by_room = (fifo.head()).is_some_and(|head| takes_piece(&self.changes.captured, head));
@@ -446,7 +460,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
          let Some(entry) = fifo.entries.front_mut() else {
              return Step::Idle;
          };
-@@ -3345,7 +3455,7 @@ impl WorkState {
+@@ -3345,7 +3469,7 @@ impl WorkState {
          let leads = pending.next == 0;
          if let (true, Some(group)) = (leads, &fifo.group) {
              let after = group.leads.last().copied().unwrap_or(0);
@@ -455,7 +469,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
                  || (!group.wrote.is_empty()
                      && (self.changes.captured).names_written(
                          after,
-@@ -3552,6 +3662,7 @@ impl WorkState {
+@@ -3552,6 +3676,7 @@ impl WorkState {
              && group.takes(
                  expects(&self.changes.captured, fifo, pending),
                  fifo.queue.retired(),
@@ -463,7 +477,15 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
              )
              && self.next_ready() == Some((index, false))
      }
-@@ -3580,7 +3691,7 @@ impl WorkState {
+@@ -3568,6 +3693,7 @@ impl WorkState {
+     ) -> Option<(u64, Option<u64>, Vec<Upload>, Batch)> {
+         let fifo = &mut self.fifos[index];
+         let mut batch = fifo.group.take()?;
++        fifo.kept_no_longer();
+         // Another queue's submission took the pieces it was to go with: none goes.
+         if batch.pieces {
+             let head = fifo.head()?;
+@@ -3580,7 +3706,7 @@ impl WorkState {
          batch.apart = apart(batch.starts.len() as u64, fifo.queue.expected_run());
          // A group held that goes with room goes as a completion left it, whatever else would have
          // sent it now.
@@ -472,7 +494,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
          if batch.held {
              core.counters.count(Metric::HeldStarts);
          }
-@@ -3719,6 +3830,11 @@ impl WorkState {
+@@ -3719,6 +3845,11 @@ impl WorkState {
              false => value,
          };
          fifo.in_flight.push_back((value, batch.run));
@@ -484,7 +506,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
          // The events it signals are at their values once it completes (`crate::event`).
          for (event, _) in batch.segments.iter().flat_map(|staged| &staged.counted) {
              event.submitted_at(value);
-@@ -3801,9 +3917,11 @@ impl Batch {
+@@ -3801,9 +3932,11 @@ impl Batch {
      /// Whether a command buffer of its queue that leads joins it, the queue's expected run being
      /// `run` and `retired` of its command buffers retired: while it holds fewer than [`GROUP`],
      /// as [`joins`] answers.
@@ -498,7 +520,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
      }
  
      /// The copies between Managed buffers' device copies and the textures over them that go ahead
-@@ -3883,6 +4001,24 @@ fn lies_over(texture: &Arc<TextureInner>, buffer: u32, range: (u64, u64)) -> boo
+@@ -3883,6 +4016,31 @@ fn lies_over(texture: &Arc<TextureInner>, buffer: u32, range: (u64, u64)) -> boo
  }
  
  impl Fifo {
@@ -520,10 +542,17 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
 +        self.shares.as_ref().map_or(GROUP_RUN, |of| of.share)
 +    }
 +
++    /// The display keeps it no longer.
++    fn kept_no_longer(&mut self) {
++        if let Some(since) = self.kept_since.take() {
++            crate::share::held(since.elapsed());
++        }
++    }
++
      /// Its head's pending part, where its head is committed.
      fn head(&self) -> Option<&Pending> {
          self.entries.front().and_then(Entry::pending)
-@@ -3902,7 +4038,7 @@ impl Fifo {
+@@ -3902,7 +4060,7 @@ impl Fifo {
      fn goes(&self, stop: bool) -> bool {
          self.group.as_ref().is_some_and(|group| {
              let through = self.through(group.by_room);
@@ -532,7 +561,7 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
          })
      }
  
-@@ -4274,6 +4410,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+@@ -4274,6 +4432,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
          }
          let now = times::host_time();
          state.busy_until(now);
@@ -541,10 +570,10 @@ index a71205b92f065c7ebbc39758cf1760f040cd874d..ac0cef3a71d2cf73579b513e79d3e759
              Some(index) => Step::Goes(index),
              None => state.step(now, core, &mut joined, &mut ended),
 diff --git a/crates/metal2vulkan-runtime/src/tests/command.rs b/crates/metal2vulkan-runtime/src/tests/command.rs
-index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..e4fba588741c4616b5544ebd31c1a579edb2bb0c 100644
+index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..3d6be03f5291f9c2c3b0fe572b0cc9dc7780894a 100644
 --- a/crates/metal2vulkan-runtime/src/tests/command.rs
 +++ b/crates/metal2vulkan-runtime/src/tests/command.rs
-@@ -7374,6 +7374,107 @@ pub(crate) mod on_device {
+@@ -7374,6 +7374,168 @@ pub(crate) mod on_device {
          drop((first, second, once, warm, arena, device));
      }
  
@@ -643,6 +672,67 @@ index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..e4fba588741c4616b5544ebd31c1a579
 +                within(name, || count() == before + 2);
 +                busy.open();
 +                for command_buffer in [&long, &shown] {
++                    finished(name, command_buffer);
++                }
++            }
++        });
++    }
++
++    /// What was held long still goes where the same pass stages another queue's work before it, and
++    /// what the display waits for goes where that itself waits for a third queue's.
++    #[test]
++    fn every_device_lets_go_beside_other_work_and_along_a_chain_of_events() {
++        use crate::share::QueueClass;
++        each_device(|name, _, device| {
++            for chain in [false, true] {
++                let mut arena = Arena::new(&device);
++                let count = || device.counters().metrics().submissions;
++                let [display, one, two, three] = [(); 4].map(|()| queue(&device));
++                display.set_class(QueueClass::Display);
++                for guest in [&one, &two, &three] {
++                    guest.set_class(QueueClass::Guest);
++                }
++                let event = device.new_shared_event().expect("a shared event");
++                let mut busy = Busy::new(&device);
++                busy.commit(name, &one);
++                busy.commit(name, &display);
++                let before = count();
++                let other = three.command_buffer().expect("a command buffer");
++                other.queue().set_run_for_test(1_000_000);
++                (other.encode_wait_for_event(event.as_event(), 1)).expect("an event's wait");
++                fill(&other, &arena.buffer(), 1);
++                (other.encode_signal_event(event.as_event(), 2)).expect("an event's signal");
++                other.commit().expect("a commit");
++                let long = two.command_buffer().expect("a command buffer");
++                long.queue().set_run_for_test(12_000_000);
++                fill(&long, &arena.buffer(), 1);
++                if chain {
++                    (long.encode_signal_event(event.as_event(), 1)).expect("an event's signal");
++                } // else it signals nothing, and so waits as a group
++                long.commit().expect("a commit");
++                within(name, || {
++                    long.status() != CommandBufferStatus::Committed && device.core().work.taken_in()
++                });
++                assert_eq!(count(), before, "{name}: held for the display");
++                let shown = display.command_buffer().expect("a command buffer");
++                if chain {
++                    (shown.encode_wait_for_event(event.as_event(), 2)).expect("an event's wait");
++                    fill(&shown, &arena.buffer(), 1);
++                    shown.commit().expect("a commit");
++                    within(name, || count() == before + 3);
++                } else {
++                    thread::sleep(crate::share::KEPT_FOR);
++                    let from = Instant::now();
++                    event.set_signaled_value(1);
++                    within(name, || count() == before + 2);
++                    // Not at the limit that lets go whatever waits as nothing completes.
++                    let took = from.elapsed();
++                    let limit = crate::submit::ROOM_LIMIT / 2;
++                    assert!(took < limit, "{name}: held for {took:?} more");
++                    shown.commit().expect("a commit");
++                }
++                busy.open();
++                for command_buffer in [&other, &long, &shown] {
 +                    finished(name, command_buffer);
 +                }
 +            }

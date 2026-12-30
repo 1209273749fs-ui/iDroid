@@ -21,13 +21,13 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
 ---
  crates/metal2vulkan-runtime/src/joined.rs     |  17 +-
- crates/metal2vulkan-runtime/src/pass.rs       | 164 ++++++++++++++++--
+ crates/metal2vulkan-runtime/src/pass.rs       | 166 ++++++++++++++++--
  crates/metal2vulkan-runtime/src/pass_trace.rs |  12 +-
  .../src/render_encoder.rs                     | 139 ++++++++++-----
  .../metal2vulkan-runtime/src/tests/layouts.rs |   6 +
  .../src/tests/memoryless.rs                   |  85 ++++++++-
  .../src/tests/pass_join.rs                    | 101 +++++++++++
- 7 files changed, 458 insertions(+), 66 deletions(-)
+ 7 files changed, 460 insertions(+), 66 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/joined.rs b/crates/metal2vulkan-runtime/src/joined.rs
 index 33316cddfcc465e74d39cd6e896cffaced052b15..8986fb483732b2a1c02707cd88c1ba111cb637cd 100644
@@ -80,7 +80,7 @@ index 33316cddfcc465e74d39cd6e896cffaced052b15..8986fb483732b2a1c02707cd88c1ba11
          }
          self.count(Metric::RenderingsJoined);
 diff --git a/crates/metal2vulkan-runtime/src/pass.rs b/crates/metal2vulkan-runtime/src/pass.rs
-index 94d5be6bb51fb423eca2f5cb5a88f0835f9ed461..864fa0792398a2ec1ae95b79635631c01a418bb5 100644
+index 94d5be6bb51fb423eca2f5cb5a88f0835f9ed461..4747f4c7d8278d0b62b33c4a6d3a647953321298 100644
 --- a/crates/metal2vulkan-runtime/src/pass.rs
 +++ b/crates/metal2vulkan-runtime/src/pass.rs
 @@ -1407,6 +1407,32 @@ impl Default for Pass {
@@ -179,7 +179,7 @@ index 94d5be6bb51fb423eca2f5cb5a88f0835f9ed461..864fa0792398a2ec1ae95b79635631c0
                  && ops(load, store).is_ok()
                  && matches!(resolving(store, resolve.is_some()), Ok(false))
          };
-@@ -1487,13 +1528,114 @@ impl Pass {
+@@ -1487,13 +1528,116 @@ impl Pass {
              && colors.iter().zip(&self.colors).all(|(c, target)| {
                  same(&c.texture, target.as_ref(), [c.level, c.slice])
                      && (c.texture.is_none()
@@ -258,10 +258,12 @@ index 94d5be6bb51fb423eca2f5cb5a88f0835f9ed461..864fa0792398a2ec1ae95b79635631c0
 +        let rect = match d.render_area_hint {
 +            None => whole,
 +            Some([x, y, width, height]) => {
++                // Out to the fragments a derivative at its edge takes: quads of two by two.
 +                let within = |at: u32, size: u32, from: i32, extent: u32| {
 +                    let (from, end) = (from as u32, from as u32 + extent);
-+                    let start = at.clamp(from, end);
-+                    (start, at.saturating_add(size).clamp(start, end) - start)
++                    let start = (at & !1).clamp(from, end);
++                    let stop = at.saturating_add(size).saturating_add(1) & !1;
++                    (start, stop.clamp(start, end) - start)
 +                };
 +                let (x, width) = within(x, width, whole.offset.x, whole.extent.width);
 +                let (y, height) = within(y, height, whole.offset.y, whole.extent.height);
