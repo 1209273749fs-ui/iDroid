@@ -3198,7 +3198,7 @@ constexpr uint32_t kSwapWaitMs = 1000;
 constexpr size_t kSwapsPending = 2;
 // iPhone Duo: no such bound. A picture takes 20 to 30 ms from SwapEnd to the host's reply as an app
 // opens (XRING O3), and it draws into so few surfaces that their events hold it back already.
-// **Measured** over 30 s of openings each, in one order: 78% of the frames in time without it, 66%
+// **Measured** over 30 s of openings each, in one order: 79% of the frames in time without it, 66%
 // with four at most (the compositor stood here 20% of the motion) and 69% with two.
 size_t swaps_pending_most() {
   if (g_swaps_pending_most >= 0) return g_swaps_pending_most ? static_cast<size_t>(g_swaps_pending_most) : SIZE_MAX;

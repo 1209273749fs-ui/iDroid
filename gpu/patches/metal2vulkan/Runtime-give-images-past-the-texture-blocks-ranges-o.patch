@@ -23,11 +23,11 @@ Signed-off-by: Claude <noreply@anthropic.com>
  crates/metal2vulkan-runtime/src/lib.rs        |    1 +
  crates/metal2vulkan-runtime/src/memory.rs     |   57 +
  crates/metal2vulkan-runtime/src/reaper.rs     |    6 +
- crates/metal2vulkan-runtime/src/slabs.rs      | 1046 +++++++++++++++++
+ crates/metal2vulkan-runtime/src/slabs.rs      | 1096 +++++++++++++++++
  .../src/tests/memoryless.rs                   |   90 ++
  .../metal2vulkan-runtime/src/tests/stands.rs  |    3 +
  crates/metal2vulkan-runtime/src/texture.rs    |   84 +-
- 8 files changed, 1279 insertions(+), 21 deletions(-)
+ 8 files changed, 1329 insertions(+), 21 deletions(-)
  create mode 100644 crates/metal2vulkan-runtime/src/slabs.rs
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
@@ -195,10 +195,10 @@ index 9ed841dad801dc6299e656b398a9923fa24eb2fd..62cf3b1b6fccba77a2c76c2d1b4f5383
              unsafe {
 diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef4825093d05
+index 0000000000000000000000000000000000000000..843564f36eccf15bd302e4f7e6d6eaacdad72e6e
 --- /dev/null
 +++ b/crates/metal2vulkan-runtime/src/slabs.rs
-@@ -0,0 +1,1046 @@
+@@ -0,0 +1,1096 @@
 +//! The memory of images that no texture block holds, in slabs: of transient attachments
 +//! (`crate::texture::Bind::Transient`), lazily allocated, and of every image on a device whose
 +//! images take no memory type a buffer's block has (`Core::disjoint_image_memory`), as a
@@ -777,13 +777,31 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +    }
 +}
 +
-+/// The host's available memory as last read, less the slabs made since and with those freed, and
-+/// when it was. Not the bound itself ([`room`]): that moves with what is free, which images that go
-+/// add a GiB to within one reading, and against an older bound all of it looked too much.
-+#[derive(Default)]
++/// The host's available memory as last read, and when. Not the bounds themselves ([`room`]): they
++/// move with what is free, which images that go add a GiB to within one reading, and against an
++/// older bound all of it looked too much.
++#[derive(Clone, Copy, Default)]
 +struct Room {
++    /// Less what was allocated since.
 +    available: Option<u64>,
++    /// The slabs taken out to free since. The host has them only once the block-maker thread freed
++    /// them, which waits for a moment between submits: they count where more is to go, or each look
++    /// would find the same want and take as much again, and not where a slab is to be made.
++    leaving: u64,
 +    at: Option<u64>,
++}
++
++impl Room {
++    /// The bound for making a slab, where `free` bytes are free.
++    fn to_make(&self, free: u64) -> u64 {
++        room(self.available, free, HOST_LEFT)
++    }
++
++    /// The bound for keeping those there are.
++    fn to_keep(&self, free: u64, left: u64) -> u64 {
++        let available = self.available.map(|a| a.saturating_add(self.leaving));
++        room(available, free, left)
++    }
 +}
 +
 +/// A device's slabs.
@@ -821,6 +839,7 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +    /// it that is the image's.
 +    pub(crate) fn own(&self, ask: &Ask, own: Gone, nanos: u64) -> Slot {
 +        let now = crate::host_time();
++        self.allocated(own.1.bytes);
 +        let mut state = self.lock();
 +        state.counts.miss.add(own.1.bytes, nanos);
 +        state.counts.miss_most = state.counts.miss_most.max(nanos);
@@ -846,25 +865,34 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +        Nudge(empty)
 +    }
 +
-+    /// The host's available memory at `now`, read outside the lock, which the makes of images take.
-+    /// On the block-maker thread.
-+    fn host(&self, now: u64) -> Option<u64> {
-+        if cfg!(test) {
-+            return None;
-+        }
-+        let mut room = self.room.lock().unwrap_or_else(PoisonError::into_inner);
-+        if (room.at).is_none_or(|at| now.saturating_sub(at) >= ROOM_NANOS) {
-+            let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
-+            room.available = meminfo.as_deref().and_then(available);
-+            room.at = Some(now);
-+        }
-+        room.available
++    fn host_lock(&self) -> MutexGuard<'_, Room> {
++        self.room.lock().unwrap_or_else(PoisonError::into_inner)
 +    }
 +
-+    /// The host has `freed` bytes more and `made` fewer than when its memory was read.
-+    fn moved(&self, freed: u64, made: u64) {
-+        let mut room = self.room.lock().unwrap_or_else(PoisonError::into_inner);
-+        room.available = (room.available).map(|a| a.saturating_add(freed).saturating_sub(made));
++    /// The host's memory at `now`, read outside the locks, which the makes of images take. On the
++    /// block-maker thread.
++    fn host(&self, now: u64) -> Room {
++        if cfg!(test) {
++            return Room::default();
++        }
++        let room = *self.host_lock();
++        if (room.at).is_some_and(|at| now.saturating_sub(at) < ROOM_NANOS) {
++            return room;
++        }
++        let meminfo = std::fs::read_to_string("/proc/meminfo").ok();
++        let read = Room {
++            available: meminfo.as_deref().and_then(available),
++            leaving: 0,
++            at: Some(now),
++        };
++        *self.host_lock() = read;
++        read
++    }
++
++    /// `bytes` of the host's memory were allocated.
++    fn allocated(&self, bytes: u64) {
++        let mut room = self.host_lock();
++        room.available = room.available.map(|a| a.saturating_sub(bytes));
 +    }
 +
 +    /// The slab to make ahead of need, on the block-maker thread while the device is in use.
@@ -875,7 +903,7 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +        }
 +        let host = self.host(now);
 +        let mut state = self.lock();
-+        let room = room(host, state.free_bytes(), HOST_LEFT);
++        let room = host.to_make(state.free_bytes());
 +        let want = state.wants(room, now);
 +        state.refused_at = want.is_none().then_some(now);
 +        want
@@ -885,7 +913,7 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +    pub(crate) fn made(&self, want: Want, made: Option<Gone>, nanos: u64) {
 +        let now = crate::host_time();
 +        if let Some((_, took)) = &made {
-+            self.moved(0, took.bytes);
++            self.allocated(took.bytes);
 +        }
 +        let mut state = self.lock();
 +        match made {
@@ -920,10 +948,10 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +        let host = self.host(now);
 +        let due = {
 +            let mut state = self.lock();
-+            let room = room(host, state.free_bytes(), host_keep());
++            let room = host.to_keep(state.free_bytes(), host_keep());
 +            state.due(room, quiet, now)
 +        };
-+        self.moved(due.0.iter().map(|(_, took)| took.bytes).sum(), 0);
++        self.host_lock().leaving += due.0.iter().map(|(_, took)| took.bytes).sum::<u64>();
 +        due
 +    }
 +
@@ -1222,6 +1250,28 @@ index 0000000000000000000000000000000000000000..8c7513c75b4b52a2d688bc57a685ef48
 +        // Short of it, what is too much goes.
 +        let keep = room(Some(700 * MIB), state.free_bytes(), HOST_KEEP);
 +        assert_eq!(state.due(keep, None, 3).0.len(), 3);
++    }
++
++    /// What was taken out to free, and is not freed yet, ends the want that took it out, and is no
++    /// room to make a slab in.
++    #[test]
++    fn slabs_on_their_way_out_count_once() {
++        let mut state = State::default();
++        for n in 1..=14 {
++            state.join(gone(n, LARGE_SLAB), 6, Sort::Large, true, 0);
++        }
++        let mut host = Room {
++            available: Some(700 * MIB),
++            ..Room::default()
++        };
++        let out = state.due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 1).0;
++        assert_eq!(out.len(), 3);
++        // Without it the next look takes as much again.
++        assert!(state.free_bytes() > host.to_keep(state.free_bytes(), HOST_KEEP));
++        let before = host.to_make(state.free_bytes());
++        host.leaving = out.iter().map(|(_, took)| took.bytes).sum();
++        assert!(state.due(host.to_keep(state.free_bytes(), HOST_KEEP), None, 2).0.is_empty());
++        assert_eq!(host.to_make(state.free_bytes()), before);
 +    }
 +
 +    #[test]

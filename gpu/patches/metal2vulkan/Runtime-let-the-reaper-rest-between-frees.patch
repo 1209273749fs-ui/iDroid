@@ -11,14 +11,28 @@ together. IDROID_REAPER_REST=0 turns it off.
 Upstream-Status: Pending
 Signed-off-by: Claude <noreply@anthropic.com>
 ---
- crates/metal2vulkan-runtime/src/reaper.rs | 22 ++++++++++++++++++++++
- 1 file changed, 22 insertions(+)
+ crates/metal2vulkan-runtime/src/reaper.rs | 26 ++++++++++++++++++++++-
+ 1 file changed, 25 insertions(+), 1 deletion(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/reaper.rs b/crates/metal2vulkan-runtime/src/reaper.rs
-index 62cf3b1b6fccba77a2c76c2d1b4f5383da12f92d..13d723ff2c06a16bcbb2d0b9fb1f5d413262f6b9 100644
+index 62cf3b1b6fccba77a2c76c2d1b4f5383da12f92d..cbd9bffb4469dab7b499a21d6e44e7cc7f3f3edf 100644
 --- a/crates/metal2vulkan-runtime/src/reaper.rs
 +++ b/crates/metal2vulkan-runtime/src/reaper.rs
-@@ -499,5 +499,27 @@ pub(crate) fn run(core: Arc<Core>) {
+@@ -187,10 +187,12 @@ impl Reaper {
+         if !matches!(job, Job::Teardown(_)) {
+             self.counters.rise(Gauge::ReleasesWaiting);
+         }
++        // A teardown ends the reaper's rest ([`rest`]) too.
++        let ends = matches!(job, Job::Teardown(_));
+         let wake = {
+             let mut state = lock(&self.state);
+             state.jobs.push_back(job);
+-            std::mem::take(&mut state.asleep)
++            std::mem::take(&mut state.asleep) || ends
+         };
+         if wake {
+             #[cfg(all(test, any(m2v_gpu, m2v_cpu_icd)))]
+@@ -499,5 +501,27 @@ pub(crate) fn run(core: Arc<Core>) {
          for job in jobs {
              do_job(&core, job);
          }
@@ -34,7 +48,7 @@ index 62cf3b1b6fccba77a2c76c2d1b4f5383da12f92d..13d723ff2c06a16bcbb2d0b9fb1f5d41
      }
  }
 +
-+/// How long the reaper rests after the jobs it took, which no job given meanwhile ends: about a
++/// How long the reaper rests after the jobs it took, which no job given meanwhile but a teardown ends: about a
 +/// frame at 120 Hz. Every thread that records gives it a job or two at a time, and each woke it
 +/// anew, over 4 times a frame on an iPhone Duo's host, to run beside that thread and take the
 +/// driver's locks from it. A free waits this much longer, which nothing waits for. None in tests,

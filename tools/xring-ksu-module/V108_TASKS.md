@@ -30,11 +30,11 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 
 | 组 | `ikernel.args` 末尾加 | `gpu-host.args` 末尾加 |
 |---|---|---|
-| A（S02） | 不加 | 不加 |
-| B（S03） | `--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536`、`--env`、`RVG_DOORBELL_TAKES=0`、`--env`、`IDROID_REAPER_REST=0` |
-| C（S04） | 不加（还原） | 不加（还原） |
+| A（S02） | `--log`、`frames` | 不加 |
+| B（S03） | `--log`、`frames`、`--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536`、`--env`、`RVG_DOORBELL_TAKES=0`、`--env`、`IDROID_REAPER_REST=0` |
+| C（S04） | `--log`、`frames` | 不加 |
 
-**一行只写一个词**，数字也单独一行。原有内容不要动。`gpu-host.args` 原来没有就新建，C 组前删掉新建的。
+**一行只写一个词**，数字也单独一行。原有内容不要动。`gpu-host.args` 原来没有就新建，C 组前删掉新建的。三组都要有 `--log`、`frames`，它只是多记每帧延迟。
 
 每组都照这个做：
 1. 按表改好设置，`am force-stop dev.idroid.panel`，再打开 iDroid，进桌面后等 90 秒。
@@ -48,7 +48,7 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 
 **S06 用户体感**：C 组设置下请用户随便用一会儿，只问一句：“现在开关应用的动画，比 v107 好、差不多、还是更差？”把**原话**写进说明。没问到就写“没测”。
 
-**S07 收尾**
+**S07 收尾**：先把 `ikernel.args` 和 `gpu-host.args` 还原成测试前的样子（原来没有的就删掉），再运行：
 ```
 cp $F/ikernel.log $F/gpu-host.log /data/local/tmp/idroid-boost.log $D/
 cat $F/ikernel.args > $D/args.after 2>/dev/null || : > $D/args.after

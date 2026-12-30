@@ -12,13 +12,14 @@ thread already did where its buffer waits. RVG_DOORBELL_TAKES=0 turns it off.
 Upstream-Status: Pending
 Signed-off-by: Claude <noreply@anthropic.com>
 ---
- crates/reims-vgpu-graphics/src/device.rs      | 70 ++++++++++++++-
- .../reims-vgpu-graphics/src/device/tests.rs   | 89 +++++++++++++++++++
- crates/reims-vgpu-graphics/src/ring.rs        |  8 ++
- 3 files changed, 166 insertions(+), 1 deletion(-)
+ crates/reims-vgpu-graphics/src/device.rs      | 125 ++++++++++++-
+ .../reims-vgpu-graphics/src/device/lanes.rs   |   7 +-
+ .../reims-vgpu-graphics/src/device/tests.rs   | 177 ++++++++++++++++++
+ crates/reims-vgpu-graphics/src/ring.rs        |   8 +
+ 4 files changed, 304 insertions(+), 13 deletions(-)
 
 diff --git a/crates/reims-vgpu-graphics/src/device.rs b/crates/reims-vgpu-graphics/src/device.rs
-index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908041bcd5d 100644
+index e41a7b225825b154c5519fe228b9709ac50b105a..ae88f90cf0c4bc8624897ef8e077dcc9c06cec75 100644
 --- a/crates/reims-vgpu-graphics/src/device.rs
 +++ b/crates/reims-vgpu-graphics/src/device.rs
 @@ -330,6 +330,21 @@ pub(crate) use vt::{
@@ -43,7 +44,22 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
  /// The most command queues whose plain doorbells the device routes to the host at once
  /// ([`Host::route_doorbell`]); a queue made past them keeps its doorbell on the device's write
  /// (on the guest's vCPU), and is counted. KVM keeps at most 1000 devices on a VM's MMIO bus, every
-@@ -2669,6 +2684,8 @@ struct Submit {
+@@ -1363,6 +1378,14 @@ pub(crate) struct Shared {
+     /// the control submission ring's lock, and only tried off the control thread, but by a
+     /// quiesce, which waits for it within its bound ([`Shared::quiesce`]).
+     taking: Mutex<()>,
++    /// A lane a doorbell's thread handed a message to and no thread could be started for
++    /// ([`Self::hand`]): the control thread serves it, before it takes more. One at most, as the
++    /// doorbell's thread takes nothing while there is one: a lane served alone may wait for a job
++    /// of another's.
++    owed_lane: Mutex<Option<Key>>,
++    /// The tests': no thread can be started for a lane.
++    #[cfg(test)]
++    no_lane_threads: AtomicBool,
+     /// The control completion ring.
+     completion: Mutex<Producer>,
+     /// Where posts onto the control completion ring wait for room.
+@@ -2669,6 +2692,8 @@ struct Submit {
      /// doorbell's thread may then take the ring's next message ([`Shared::download_on_doorbell`]).
      /// False on a queue's ring.
      asleep: bool,
@@ -52,15 +68,31 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
  }
  
  /// Who takes a message off ring 0 ([`Shared::take_one`]).
-@@ -3015,6 +3032,7 @@ impl Device {
+@@ -2680,6 +2705,10 @@ enum Taker {
+     /// count ([`Shared::take_for`]): only a message of a context's lane
+     /// ([`Shared::queue_takes`]).
+     Queue(u64),
++    /// A doorbell's thread ([`Shared::take_on_doorbell`]), at this reset count: as a queue's, but
++    /// it carries nothing out, whose host may hold a lock of its own meanwhile
++    /// ([`Shared::owed_lane`]).
++    Doorbell(u64),
+ }
+ 
+ /// What a take of ring 0 did ([`Shared::take_one`]).
+@@ -3015,8 +3044,12 @@ impl Device {
                  broken: false,
                  backlog: Backlog::with_room(),
                  asleep: false,
 +                slept_ns: 0,
              }),
              taking: Mutex::new(()),
++            owed_lane: Mutex::new(None),
++            #[cfg(test)]
++            no_lane_threads: AtomicBool::new(false),
              completion: Mutex::new(producer),
-@@ -4695,6 +4713,7 @@ impl Shared {
+             room: Room::default(),
+             room_poll_ns: AtomicU64::new(u64::try_from(ROOM_POLL.as_nanos()).unwrap_or(u64::MAX)),
+@@ -4695,6 +4728,7 @@ impl Shared {
                      broken: qs.submit_broken,
                      backlog: Backlog::default(),
                      asleep: false,
@@ -68,7 +100,20 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
                  }),
                  taken_seqno: AtomicU64::new(qs.taken_seqno),
                  taken_buffer_seqno: AtomicU64::new(qs.taken_buffer_seqno),
-@@ -6021,6 +6040,7 @@ impl Shared {
+@@ -5998,6 +6032,12 @@ impl Shared {
+     /// The control thread (the module doc).
+     fn control_thread(&self) {
+         while !self.ending() {
++            // Before it takes more, and for a quiesce, which waits for the lanes.
++            let owed = self.owed_lane.lock().take();
++            if let Some(key) = owed {
++                let shared = self.weak_self.get().cloned().unwrap_or_default();
++                serve_lane(&self.lanes, &shared, key, None);
++            }
+             if self.quiesced.load(Ordering::Acquire) {
+                 self.wake.sleep_for(None, Some(Duration::from_millis(20)));
+                 continue;
+@@ -6021,6 +6061,7 @@ impl Shared {
                          continue;
                      }
                      submit.asleep = true;
@@ -76,7 +121,76 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
                      (true, epoch)
                  }
              };
-@@ -6655,7 +6675,9 @@ impl Shared {
+@@ -6088,14 +6129,14 @@ impl Shared {
+             let epoch = self.epoch.load(Ordering::Acquire);
+             let next = match taker {
+                 Taker::Control => submit.consumer.next(&self.region),
+-                Taker::Queue(at) if at == epoch => match submit.consumer.peek(&self.region) {
++                Taker::Queue(at) | Taker::Doorbell(at) if at == epoch => match submit.consumer.peek(&self.region) {
+                     Ok(Some(message)) if Self::queue_takes(&message) => {
+                         submit.consumer.take(&self.region, &message);
+                         Ok(Some(message))
+                     }
+                     _ => return Took::Stop,
+                 },
+-                Taker::Queue(_) => return Took::Stop,
++                Taker::Queue(_) | Taker::Doorbell(_) => return Took::Stop,
+             };
+             // A guest post waiting for room, told with no ring held: after this take, or
+             // after the last, where the ring is empty.
+@@ -6131,7 +6172,8 @@ impl Shared {
+                     let answer = match Key::of(&message) {
+                         Some(key) => {
+                             if let Some(message) = self.download_here(key, message, epoch) {
+-                                self.hand(key, message, through, epoch);
++                                let here = !matches!(taker, Taker::Doorbell(_));
++                                self.hand(key, message, through, epoch, here);
+                             }
+                             None
+                         }
+@@ -6221,8 +6263,8 @@ impl Shared {
+     /// Hands `message`, taken at reset count `epoch`, ring 0's count through it `through`, to the
+     /// lane `key` ([`lanes`]), starting one of ring 0's threads for the lane where it has none and
+     /// none waits for a lane. Where no thread can be started, the lane's jobs are carried out
+-    /// here.
+-    fn hand(&self, key: Key, message: Message, through: u64, epoch: u64) {
++    /// here, or, unless `here`, on the control thread ([`Self::owed_lane`]), which the caller wakes.
++    fn hand(&self, key: Key, message: Message, through: u64, epoch: u64, here: bool) {
+         let hand = self
+             .lanes
+             .hand(key, message, through, epoch, &self.region, |surface| {
+@@ -6233,16 +6275,26 @@ impl Shared {
+         };
+         let lanes = Arc::clone(&self.lanes);
+         let shared = self.weak_self.get().cloned().unwrap_or_default();
+-        let started = crate::threads::spawn(lanes::thread_name(index), move || {
+-            serve_ring0(&lanes, &shared, index, key);
+-        });
++        let serve = move || serve_ring0(&lanes, &shared, index, key);
++        #[cfg(test)]
++        let started = match self.no_lane_threads.load(Ordering::SeqCst) {
++            true => Err(std::io::ErrorKind::WouldBlock.into()),
++            false => crate::threads::spawn(lanes::thread_name(index), serve),
++        };
++        #[cfg(not(test))]
++        let started = crate::threads::spawn(lanes::thread_name(index), serve);
+         if let Err(e) = started {
+             log::warn!(
+                 "{} could not be started ({e}): the messages of {key:?}'s lane are carried out on \
+                  the control thread",
+                 lanes::thread_name(index)
+             );
+-            self.lanes.unstarted(index, key);
++            if !here {
++                self.lanes.unstarted(index, None);
++                *self.owed_lane.lock() = Some(key);
++                return;
++            }
++            self.lanes.unstarted(index, Some(key));
+             let shared = self.weak_self.get().cloned().unwrap_or_default();
+             serve_lane(&self.lanes, &shared, key, None);
+         }
+@@ -6655,7 +6707,9 @@ impl Shared {
          let (ring_id, asks) = self.doorbell_value(value);
          if ring_id == u64::from(RGFX_CONTROL_RING_ID) {
              self.download_on_doorbell();
@@ -87,7 +201,7 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
              self.room.wake();
              return;
          }
-@@ -6671,6 +6693,51 @@ impl Shared {
+@@ -6671,6 +6725,56 @@ impl Shared {
          }
      }
  
@@ -99,7 +213,9 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
 +    /// connection saves the wake of one more thread, and its wait for a CPU, on the way of nearly
 +    /// every create and destroy. Nothing of the guest's may wait for room here, as the producer may
 +    /// be this thread's, nor is the control thread left asleep for longer than [`CONTROL_REST`]: it
-+    /// tells the guest the memory left. `RVG_DOORBELL_TAKES=0` turns this off.
++    /// tells the guest the memory left. It carries no message out, whatever fails
++    /// ([`Self::owed_lane`]), and waits for no more than the ring's and the lanes' locks, each held
++    /// for a take or a hand. `RVG_DOORBELL_TAKES=0` turns this off.
 +    fn take_on_doorbell(&self) -> bool {
 +        if !doorbell_takes() || self.quiesced.load(Ordering::Acquire) {
 +            return false;
@@ -109,6 +225,9 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
 +        };
 +        let epoch = self.epoch.load(Ordering::Acquire);
 +        for _ in 0..DOORBELL_TAKES {
++            if self.owed_lane.lock().is_some() {
++                return false;
++            }
 +            {
 +                let Some(mut submit) = self.submit.try_lock() else {
 +                    return false;
@@ -129,7 +248,7 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
 +                    return true;
 +                }
 +            }
-+            if self.take_one(Taker::Queue(epoch)) != Took::One {
++            if self.take_one(Taker::Doorbell(epoch)) != Took::One {
 +                return false;
 +            }
 +        }
@@ -139,7 +258,7 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
      /// [`Self::answer_on_doorbell`] for a doorbell rung for a buffer that asks, counting what kept
      /// it from the host, or that it was answered, where the trip is timed ([`trip`]).
      fn answer_rung(&self, queue: &Arc<QueueShared>) {
-@@ -7132,6 +7199,7 @@ impl Shared {
+@@ -7132,6 +7236,7 @@ impl Shared {
                  broken: false,
                  backlog: Backlog::default(),
                  asleep: false,
@@ -147,11 +266,74 @@ index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908
              }),
              taken_seqno: AtomicU64::new(0),
              taken_buffer_seqno: AtomicU64::new(0),
+diff --git a/crates/reims-vgpu-graphics/src/device/lanes.rs b/crates/reims-vgpu-graphics/src/device/lanes.rs
+index 8864415c4cb539253e921d7e54551402cfce267d..67bba7b200ea64bef33853b9680625b37087c64b 100644
+--- a/crates/reims-vgpu-graphics/src/device/lanes.rs
++++ b/crates/reims-vgpu-graphics/src/device/lanes.rs
+@@ -864,8 +864,9 @@ impl Lanes {
+ 
+     /// Ring 0's thread `index`, which [`Self::hand`] asked for to serve the lane `key`, could not
+     /// be started: the lane has no thread after all, and its jobs are carried out by whoever calls
+-    /// [`Self::next`] with no thread's index.
+-    pub(super) fn unstarted(&self, index: usize, key: Key) {
++    /// [`Self::next`] with no thread's index. `None` for `key` where that is another thread's to
++    /// do: the lane counts as served until it has, so none is started for it beside.
++    pub(super) fn unstarted(&self, index: usize, key: Option<Key>) {
+         let mut state = self.state.lock();
+         if let Some(slot) = state.threads.get_mut(index) {
+             *slot = None;
+@@ -874,7 +875,7 @@ impl Lanes {
+         {
+             state.made -= 1;
+         }
+-        if let Some(lane) = state.lanes.get_mut(&key) {
++        if let Some(lane) = key.and_then(|key| state.lanes.get_mut(&key)) {
+             lane.served = false;
+         }
+     }
 diff --git a/crates/reims-vgpu-graphics/src/device/tests.rs b/crates/reims-vgpu-graphics/src/device/tests.rs
-index ceef43d29c4ad1f144bf0fc09322e8f1ed671721..22ebb715173c262085036b6025e8e8ca96fafcba 100644
+index ceef43d29c4ad1f144bf0fc09322e8f1ed671721..6ed2e884814503138a3a7bd0a564c5af1401c038 100644
 --- a/crates/reims-vgpu-graphics/src/device/tests.rs
 +++ b/crates/reims-vgpu-graphics/src/device/tests.rs
-@@ -7089,6 +7089,95 @@ fn a_doorbell_s_thread_leaves_a_download_the_control_thread_must_take() {
+@@ -6044,6 +6044,8 @@ struct OrderSeen {
+     /// While shut, a `SURFACE_PAGES` the host carries out waits.
+     pages: Arc<AtomicBool>,
+     named: Arc<Mutex<Vec<u64>>>,
++    /// The objects of the `EVENT_CREATE`s, in order, and the thread each was carried out on.
++    events: Arc<Mutex<Vec<(u64, Option<String>)>>>,
+     region: Arc<OnceLock<Arc<Region>>>,
+     /// While set, the host carries a download out where the control thread offers it
+     /// ([`Host::try_surface_download`]); else it leaves each to the block's lane.
+@@ -6079,6 +6081,7 @@ impl OrderSeen {
+             gate: Arc::clone(&self.gate),
+             pages: Arc::clone(&self.pages),
+             named: Arc::clone(&self.named),
++            events: Arc::clone(&self.events),
+             region: Arc::clone(&self.region),
+             here: Arc::clone(&self.here),
+             downloaded_on: Arc::clone(&self.downloaded_on),
+@@ -6164,6 +6167,8 @@ struct OrderHost {
+     gate: Arc<AtomicBool>,
+     pages: Arc<AtomicBool>,
+     named: Arc<Mutex<Vec<u64>>>,
++    /// The objects of the `EVENT_CREATE`s, in order, and the thread each was carried out on.
++    events: Arc<Mutex<Vec<(u64, Option<String>)>>>,
+     region: Arc<OnceLock<Arc<Region>>>,
+     here: Arc<AtomicBool>,
+     downloaded_on: Arc<Mutex<Vec<Option<String>>>>,
+@@ -6254,6 +6259,11 @@ impl Host for OrderHost {
+     }
+     fn metal_message(&self, completion: &CompletionPoster, message: &[u8]) {
+         let (header, _) = RgfxMsgHeader::read_from_prefix(message).unwrap();
++        if header.r#type == RGFX_CMD_EVENT_CREATE {
++            // Its object's id lies where a destroy's does.
++            let obj = u64::from_le_bytes(message[16..24].try_into().unwrap());
++            self.events.lock().push((obj, thread_name()));
++        }
+         self.record(header.r#type);
+         match header.r#type {
+             RGFX_CMD_BUFFER_CREATE => {
+@@ -7089,6 +7099,173 @@ fn a_doorbell_s_thread_leaves_a_download_the_control_thread_must_take() {
      assert_eq!(on[on.len() - 2..], [control.clone(), control]);
  }
  
@@ -241,7 +423,85 @@ index ceef43d29c4ad1f144bf0fc09322e8f1ed671721..22ebb715173c262085036b6025e8e8ca
 +    }
 +    seen.wait_for(RGFX_CMD_EVENT_CREATE, ROUNDS as usize);
 +    settle();
-+    assert_eq!(seen.count(RGFX_CMD_EVENT_CREATE), ROUNDS as usize);
++    // Each once, and each context's in the order they were posted.
++    let events = seen.events.lock();
++    assert_eq!(events.len(), ROUNDS as usize);
++    for rest in 0..3u64 {
++        let of: Vec<u64> = (events.iter())
++            .filter(|(obj, _)| obj >> RGFX_CONTEXT_OBJ_ID_SHIFT == 4 + rest)
++            .map(|(obj, _)| obj & ((1 << RGFX_CONTEXT_OBJ_ID_SHIFT) - 1))
++            .collect();
++        let want: Vec<u64> = (1..=ROUNDS).filter(|n| n % 3 == rest).collect();
++        assert_eq!(of, want);
++    }
++}
++
++/// Where no thread can be started for a lane, a doorbell's thread carries nothing out: the control
++/// thread does, every message once and in each context's order.
++#[test]
++fn a_doorbell_s_thread_carries_no_message_out() {
++    let obj = |context: u32, n: u64| (u64::from(context) << RGFX_CONTEXT_OBJ_ID_SHIFT) | n;
++    let seen = OrderSeen::new();
++    let mut rig = seen.rig();
++    (rig.device.shared.no_lane_threads).store(true, Ordering::SeqCst);
++    let mut want = Vec::new();
++    for round in 0..50u64 {
++        wait_parked(&rig);
++        for n in 0..6 {
++            let id = obj(4 + (n % 2) as u32, round * 10 + n + 1);
++            want.push(id);
++            publish_next(&mut rig, object_message(RGFX_CMD_EVENT_CREATE, id));
++        }
++        rig.device
++            .mmio_write_taking(RGFX_REG_DOORBELL.into(), RGFX_CONTROL_RING_ID);
++        seen.wait_for(RGFX_CMD_EVENT_CREATE, want.len());
++    }
++    let events = seen.events.lock();
++    assert_eq!(events.iter().map(|e| e.0).collect::<Vec<_>>(), want);
++    let control = Some("reims-vgpu.graphics-control".to_owned());
++    assert!(events.iter().all(|e| e.1 == control), "{events:?}");
++}
++
++/// Quiesces, a reset and the device's end come between a doorbell's takes: none hangs or is
++/// refused, and no message is lost before the reset.
++#[test]
++fn doorbells_that_take_ring_0_meet_quiesces_a_reset_and_the_end() {
++    let seen = OrderSeen::new();
++    let mut rig = seen.rig();
++    let ring = |device: &Device| {
++        device.mmio_write_taking(RGFX_REG_DOORBELL.into(), RGFX_CONTROL_RING_ID);
++    };
++    let mut sent = 0usize;
++    for round in 0..40u64 {
++        for n in 0..20u64 {
++            let id = (4u64 << RGFX_CONTEXT_OBJ_ID_SHIFT) | (round * 20 + n + 1);
++            publish_next(&mut rig, object_message(RGFX_CMD_EVENT_CREATE, id));
++            sent += 1;
++            ring(&rig.device);
++        }
++        std::thread::scope(|s| {
++            let device = &rig.device;
++            s.spawn(move || {
++                assert!(device.quiesce().is_ok(), "the quiesce was refused");
++                device.unquiesce();
++            });
++            for _ in 0..20 {
++                ring(device);
++            }
++        });
++        seen.wait_for(RGFX_CMD_EVENT_CREATE, sent);
++    }
++    assert_eq!(seen.events.lock().len(), sent);
++    let last = (5u64 << RGFX_CONTEXT_OBJ_ID_SHIFT) | 1;
++    publish_next(&mut rig, object_message(RGFX_CMD_EVENT_CREATE, last));
++    std::thread::scope(|s| {
++        let device = &rig.device;
++        s.spawn(move || device.reset());
++        for _ in 0..200 {
++            ring(device);
++        }
++    });
++    drop(rig);
 +}
 +
  /// Each message that reads what a block's lane makes of the block waits for the lane through its

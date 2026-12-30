@@ -22,6 +22,7 @@ check() {
     need rec$g/opens.pftrace.gz 1000000 "$g 组录制第 1 段"
     need rec$g/opens.perf.gz 1000000 "$g 组录制第 2 段"
     need $g.gpu.log 5000 "$g 组"
+    grep -aq "frames: .* swaps in" $g.log 2>/dev/null || bad "$g.log 里没有每帧延迟，--log frames 没有生效"
     on=0
     grep -q -x -e '--no-transition-gate' $g.args 2>/dev/null && on=$((on + 1))
     grep -A1 -x -e '--swaps-pending' $g.args 2>/dev/null | grep -q -x 4 && on=$((on + 1))
@@ -37,6 +38,7 @@ check() {
   need ikernel.log 20000 S07; need gpu-host.log 20000 S07; need idroid-boost.log 100 S07
   grep -q "v1.8 启动成功" idroid-boost.log 2>/dev/null || bad "没有启动 v1.8 模块"
   [ -f args.after ] && [ -f gpuargs.after ] || bad "args.after 或 gpuargs.after 缺失"
+  grep -q -x frames args.after 2>/dev/null && [ ! -f args.bak ] && bad "ikernel.args 没有还原"
   grep -q -x -e '--no-transition-gate' args.after 2>/dev/null && bad "ikernel.args 没有还原"
   grep -q -x -e '--no-rt' gpuargs.after 2>/dev/null && bad "gpu-host.args 没有还原"
   if [ -f results.tsv ]; then
