@@ -1816,7 +1816,45 @@
 
 上限不再往上加，同意。
 
-**反重力**：（待填）
+**反重力（2026-12-30，只读源码调查，基线 `248b9af`）**
+
+#### ① `fileproviderd`（14.7 s）与 `spaceattributiond`（2.3 s）为什么持续扫文件
+
+1. **`getattrlist` 的 `ATTR_CMN_DOCUMENT_ID` 在 iOS 上恒返回 `0`（与 XNU 不一致）**
+   - **证实**：`ikernel` 向 iOS 声明支持 `ATTR_CMN_DOCUMENT_ID`（`0x100000`，`kernel/bsd_fs.cpp:1012, 1297-1300`）与 `FSIOC_CAS_BSDFLAGS`（`0xc00c4114`，`kernel/bsd_fs.cpp:1442-1470`）。但写侧分配（`kernel/darwin.cpp:277, 288-294`）和读侧返回（`kernel/bsd_fs.cpp:984, 1093-1098, 1169`、`kernel/darwin.cpp:594`）全部被 `if (g_macos_ssv ...)` 门控，而 iOS 上 `g_macos_ssv` 恒为 `false`（`kernel/darwin.cpp:456`）。因此在 iOS 上对文件/目录设置 `UF_TRACKED` 虽返回成功，写入 `user.idroid.flags` 的 `document` 仍为 `0`（`kernel/darwin.cpp:264`），`getattrlist` / `getattrlistbulk` 读 `ATTR_CMN_DOCUMENT_ID` 永远返回 **`0`**；`ATTR_CMN_GEN_COUNT`（`0x80000`）也恒返回 `0`（`kernel/bsd_fs.cpp:1168`）。XNU/APFS 上设置 `UF_TRACKED` 会原子分配非零持久 32 位 `document_id`。
+   - **推断**：v98 是 `#5556` 修好 `acl_set_fd` 后**首次成功建立 FPFS 域**（对比 5.100 与 5.102）。FPFS（`fileproviderd`）靠 `(inode, document_id, com.apple.fileprovider.* xattr)` 锚定条目；读回 `document_id == 0` 会被视为未完成追踪/失步，叠加 `bird` 约每 50 秒一次 `attempted reset`，触发反复对账重扫。
+2. **`fsevents` 在 iOS 上被完全静默，无事件流且 `CURRENT_ID` 恒为 `0`（与 XNU 不一致）**
+   - **证实**：`com.apple.fseventsd` 在 iOS 上保持启动（`tools/fwprep/launchd.go:502`），但 `fsevents::clone()` 在 `!d::g_macos_ssv` 时强行置 `types = 0`（`kernel/fsevents.cpp:308-309`），导致 `g_shared->wanted` 恒为 `0`（`kernel/fsevents.cpp:114-119`），不投递任何事件，且 `FSEVENTS_GET_CURRENT_ID` 恒返回 `0`（`kernel/fsevents.cpp:441-447`）；此外即使开启，当前也不产生内容/xattr/权限/document ID 变更事件（`kernel/fsevents.h:39-41`）。XNU 在 iOS 上正常递增单调 `event_id` 并投递事件。
+   - **推断 / 未知**：缺少 FSEvents 增量游标（`event_id == 0`）使 `fileproviderd` 在域初始化或 `bird` 重连时无法走增量恢复，只能回退全目录遍历（**推断**）；20 秒内是一次冷全扫尚未扫完、还是扫完立即重起下一轮，单凭现有 20 秒片段仍属**未知**。
+3. **创建/添加时间退化为 `ctime` + 扩展属性写入反触发 `kqueue` `NOTE_ATTRIB`（与 XNU 不一致）**
+   - **证实**：普通 `open(O_CREAT)`（`kernel/bsd.cpp:1166-1176`）与 `mkdir`（`kernel/bsd_fs.cpp:3145-3156`）不写 `user.idroid.crtime`；未显式调过 `setattrlist(ATTR_CMN_CRTIME)` 的文件/目录，在 `stat`（`kernel/darwin.cpp:131-132`）和 `getattrlist`（`kernel/bsd_fs.cpp:1150-1157, 1181`）里均把 Linux `st_ctim` 当作 `birthtime`（`CRTIME`）和 `ADDEDTIME` 返回。宿主上任何 `setxattr`（含 `fileproviderd` 写 `com.apple.fileprovider.*` 及 `ikernel` 写 `user.idroid.*`，`kernel/bsd_fs.cpp:4015-4049`、`kernel/darwin.cpp:155, 265, 398`）虽不改父目录 `mtime`（与 XNU 一致），但会推进自身 `st_ctim`：一来使客端看到的 **`birthtime` / `ADDEDTIME` 发生跳变**（XNU 上二者不可变），二来触发 Linux `inotify` `IN_ATTRIB` → `EVFILT_VNODE` `NOTE_ATTRIB`（`kernel/kevent.cpp:846, 857, 937-949`）。另外 `inotify_add_watch` 失败（如超出宿主 watch 上限）会被静默忽略（`kernel/kevent.cpp:907-910`，真机是否触顶**未知**）。
+   - **推断**：若 `fileproviderd` 监听目录 fd 的 `EVFILT_VNODE` 或校验目录/文件 `CRTIME`，写状态 xattr 本身就会唤醒 watcher 或使缓存签名失效。
+4. **为什么宿主侧热点是 `fstatat`、`getxattr/lgetxattr`、`pread`、`openat`、`readlinkat`（系统调用放大）**
+   - **证实**：① `direct_lookup`（`openat2`）仅在 `g_macos_ssv` 开启（`kernel/path.cpp:267`），且路径缓存只管 `/System`、`/usr`、`/bin`、`/sbin`（`kernel/path.cpp:100-117`）。iOS 访问 `/private/var/mobile/...`（含 `fstatat(dirfd, name)`：先 `readlink("/proc/self/fd/N")` 取目录路径 `kernel/path.cpp:477-481`，再从根逐层走 `resolve_impl`），每层目录都要调一次宿主 `lstat`（Bionic `fstatat`），遇符号链接调 `readlinkat`（`kernel/path.cpp:385, 433`）。② 每次非系统文件的 `do_stat`（`kernel/bsd.cpp:1258-1265, 4358-4367`）或 `do_getattrlist`（`kernel/bsd_fs.cpp:1001-1176`）还要串行调 3–5 次宿主 `*getxattr`（`user.idroid.owner` `darwin.cpp:831`、`mode` `857`、`flags` `565`、`crtime` `371`、`Security` `432`），外加 `fileproviderd` 自身读 `com.apple.fileprovider.*` xattr 与 SQLite `pread`。单次客端 `fstatat` 在宿主侧被放大为 **10+ 次内核调用**。
+   - **证实（`spaceattributiond` 2.3 s）**：`APFSIOC_DIR_STATS_OP`（`0xc1104a71`，`kernel/bsd_fs.cpp:4309-4359`）在 XNU/APFS 上是元数据常数级读取，而在 `ikernel` 中每次调用都通过 `dir_tree_size_fd`（`kernel/bsd_fs.cpp:289-346, 4343`）用 `openat` + `readdir` + `fstatat` 同步递归遍历整个目录子树。
+
+#### ② `bird` 为什么得到 `ENODEV`（19）后退出
+
+1. **`ikernel` 内所有可能向客端返回 `19`（`darwin::ENODEV_`，`kernel/darwin.h:16`）的位置清单（证实）**
+   - **显式返回 `ENODEV`（全仓仅 2 处）**：
+     1. `fcntl(fd, F_SETSTATICCONTENT /*68*/)`：`kernel/bsd.cpp:1897-1906`，仅对字符/块设备或磁盘镜像返回 `d::ENODEV_`（`1901`）；普通文件和目录返回 `0`（`1902-1904`），与 XNU 一致，**打开数据库或目录不会命中**。
+     2. `necp_client_action`：`kernel/bsd_net.cpp:5526-5530`，当 `fd` 是合法打开描述符但不在 `g_necp` 表中时返回 `d::err(ENODEV)`（`5530`），与 XNU 非 `DTYPE_NECP` 描述符行为一致，与打开账户目录/数据库无关。
+   - **宿主 Linux `errno == ENODEV (19)` 经 `darwin::err()` 原样透传（`kernel/darwin.cpp:20-74`）**：
+     - `darwin::err(e)` 中只有 `e == 19`（Linux `ENODEV`，落入 `21` 行 `1..34` 直通分支）会变成 Darwin `19`，`22-74` 行无其他错误码映射为 `19`。
+     - 打开云盘数据库或账户目录时，宿主调用链中可能返回 Linux `ENODEV` 的位置只有：
+       - **位置 B1 — `B_mmap` → `do_mmap` → `map_file` → Linux `mmap(2)`（`kernel/bsd.cpp:1319, 1327, 1358, 1366, 1428-1434`）**：Linux 对不支持 `f_op->mmap` 的描述符（典型如**目录 fd**——注意 `#5545` `kernel/darwin.cpp:89-91` 把 `O_EVTONLY` 改成普通 `O_RDONLY` 后，对目录 fd 调 `mmap` 在 Linux 上返回 `ENODEV=19` 而非原先 `O_PATH` 的 `EBADF=9`；XNU 对非 `VREG`/`VCHR` 做 `mmap` 同样返回 `ENODEV`）返回 `ENODEV`；或宿主特殊文件系统拒绝 SQLite WAL `-shm` 文件的 `MAP_SHARED`（Android 原生 `/data/user/0` `f2fs/ext4` 正常支持，除非底层挂载异常，**可能性低**）。
+       - **位置 B2 — `B_open*` → `do_open_impl`（`kernel/bsd.cpp:1166-1167, 1181`）打开 `/dev/*`**：`/dev/*` 路径会透传宿主（`kernel/path.cpp:452-470`），若打开未被 `bsd.cpp:1022-1157` 拦截且宿主驱动无设备的节点，Linux `open` 可回 `ENODEV`（IOKit 虚拟磁盘 `/dev/disk0s1s*` 缺镜像时在 `bsd.cpp:1026` 回 `ENXIO=6`，不回 `19`）。
+2. **若 v100 日志无 `answers ENODEV`：`bird` 用户态自己判定 `ENODEV` 的 3 处 iOS 卷/设备实现偏差（证实偏差 + 推断触发链）**
+   - **偏差 C1（最可疑）— `/private/var` 的 `st_dev` / `f_fsid` 与 `/dev/disk0s1s2` 及 IOKit `BSD Major/Minor` 失配**：
+     - **证实**：`kernel/bsd_fs.cpp:91` 将 `/private/var`（`from = "/dev/disk0s1s2"`）的 `fsid` 写死为 **`0x01000002`**（`major=1, minor=2`），`stat`/`fstat` 的 `st_dev`（`kernel/bsd.cpp:1220-1225, 4371`）与 `ATTR_CMN_DEVID`（`kernel/bsd_fs.cpp:1143`）均报 `0x01000002`。但 `tools/fwprep/registry.go:536, 541-542, 563` 给 Data 卷 `disk0s1s2` 分配的是 `BSD Major=1, BSD Minor=minor+3=5`，导致 `stat("/dev/disk0s1s2").st_rdev` 为 **`0x01000005`**（`kernel/bsd.cpp:1241-1245`、`kernel/iokit.cpp:7137-7142`），且 **IOKit 注册表里没有任何 `BSD Major=1, BSD Minor=2` 的节点**（只有 `0`、`1` 和 `4..10`）。XNU 上本地挂载卷的 `st_dev` 必须等于其挂载设备 `/dev/disk0s1s2` 的 `st_rdev` 及 IOKit `IOMedia` 的 `(BSD Major, BSD Minor)`。
+     - **推断**：`bird` 打开账户时，`BRCVolume`（`-setUpForStatfs:error:`）/ `APFS.framework` 按账户目录 `st_dev`（`1, 2`）去 IOKit 查 `AppleAPFSVolume` / `IOMedia` 或与 `/dev/disk0s1s2`（`1, 5`）核对设备号，查无此设备即在用户态生成 `NSPOSIXErrorDomain Code=19 (ENODEV)`，重置目录后再试依然失配，报 `Still unable to open account after attempted reset` 退出。
+   - **偏差 C2 — iOS Data 卷缺少 APFS Volume Group 标志与属性（仅 macOS 开启）**：
+     - **证实**：`MNT_EXT_ROOT_DATA_VOL`（`0x1`，`kernel/bsd_fs.cpp:383, 1266`）、`VOL_CAP_FMT_VOL_GROUPS`（`0x01000000`，`kernel/bsd_fs.cpp:1238-1241`）以及 IOKit `AppleAPFSVolume` 的 `VolGroupUUID`（`tools/fwprep/registry.go:541-546` 未写，`kernel/iokit.cpp:1523` 仅 `identity::mac()` 回填，导致 `AppleAPFSContainer` selector `44` 在 `kernel/iokit.cpp:8101-8150` 对 iOS 返回 `kIOReturnNotFound`）在 iOS 上全为 `0`/缺失。真机 iOS 的 System + Data 同样组成根 Volume Group 并带 `MNT_EXT_ROOT_DATA_VOL`。
+     - **推断**：若 iOS 27 `bird` / `FileProvider` 校验账户目录是否位于内置根 Data 卷组，缺失上述标志也会判定目标卷非有效设备（`ENODEV`）。
+   - **偏差 C3 — 未实现的 `fsctl`/`ffsctl` 一律填 `0` 返回成功 + iOS `DOCUMENT_ID` 恒为 `0`**：
+     - **证实**：`kernel/bsd_fs.cpp:3403-3413` 对未列在 `apfs_fsctl`（`4287-4368`）中的所有文件系统私有 `fsctl` 均把输出缓冲清零并返回 `0`（XNU 对未知请求返回 `ENOTTY`/`EINVAL`，对已支持 APFS 请求返回非零结构），配合 iOS `ATTR_CMN_DOCUMENT_ID` 恒为 `0`（`kernel/bsd_fs.cpp:1169`）。
+     - **推断**：若 `bird` 调某个未实现的 APFS `fsctl` 读取卷/设备标识并收到全 `0`，也可能在用户态判为 `ENODEV`（`kernel/bsd_fs.cpp:3405` 在开 `kMissing` 日志时可见具体 `req` 号）。
+   - **v100 真机验证判据**：看 v100 `ikernel.log` 有无 `answers ENODEV to pid <bird>`（`kernel/trap.cpp:196-202`）——**有**则直接锁定 B1/B2 的具体系统调用与参数；**没有**则坐实为用户态生成（优先修 C1 对齐 `kMounts` `fsid` 与 `registry.go` `BSD Minor`，其次核对 C2/C3）。
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
