@@ -704,6 +704,7 @@ std::atomic<int> g_cap_in_flight{0};
 std::atomic<int> g_cap_peak{0};
 std::atomic<int> g_cap_done{0};
 std::atomic<int> g_cap_gate{0};
+std::atomic<uint64_t> g_cap_spins{500000000ull};  // how long a worker holds on at most
 
 [[noreturn]] void cap_worker_upcall(uint64_t, uint64_t, uint64_t, const uint64_t*, uint64_t,
                                     uint64_t) {
@@ -712,7 +713,7 @@ std::atomic<int> g_cap_gate{0};
   while (cur > prev && !g_cap_peak.compare_exchange_weak(prev, cur, std::memory_order_relaxed)) {}
   // Hold the core in guest userspace on an atomic gate (cannot be optimized away) until the
   // test verifies no extra constrained workers were admitted past max_active.
-  for (uint64_t spins = 0; g_cap_gate.load(std::memory_order_acquire) == 0 && spins < 500000000ull;
+  for (uint64_t spins = 0; g_cap_gate.load(std::memory_order_acquire) == 0 && spins < g_cap_spins.load(std::memory_order_relaxed);
        ++spins) {
     asm volatile("yield" ::: "memory");
   }
@@ -802,6 +803,7 @@ bool test_constrained_cap_and_blocking() {
     motion::until = &until;
     threads::g_max_active_constrained_override = 6;
     threads::g_moving_app_workers = motion::kAppWorkers;
+    g_cap_spins.store(UINT64_MAX);  // past the window's end, for as long as the gate is closed
     for (const bool draws : {false, true}) {
       motion::on_lift();
       g_cap_in_flight.store(0);
@@ -818,8 +820,11 @@ bool test_constrained_cap_and_blocking() {
       // The window ends by itself; the first three are still at work, and nothing else is asked.
       for (int i = 0; i < 3000 && g_cap_in_flight.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
       const int after = g_cap_in_flight.load(std::memory_order_acquire);
-      if (after != 6) fprintf(stderr, "motion cap: %d of 6 run once the window is over\n", after);
-      if (after != 6) return false;
+      if (after != 6 || g_cap_done.load() != 0) {
+        fprintf(stderr, "motion cap: held %d, %d of 6 run once the window is over, %d done\n", held, after,
+                g_cap_done.load());
+        return false;
+      }
       g_cap_gate.store(1, std::memory_order_release);
       for (int i = 0; i < 4000 && g_cap_done.load(std::memory_order_acquire) < 6; ++i) usleep(1000);
       if (held != want || g_cap_done.load() != 6) {
@@ -828,6 +833,8 @@ bool test_constrained_cap_and_blocking() {
       }
       for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
     }
+    puts("workqueue: work held in motion comes as the window ends, with every worker still busy");
+    g_cap_spins.store(500000000ull);
     motion::until = nullptr;
     threads::g_moving_app_workers = 0;
     threads::g_max_active_constrained_override = 2;
