@@ -44,6 +44,12 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 5. **每组都录一次**：`sh record_opens.sh $D/recA`（`recB`、`recC`）。提示的两段期间都要一直交替开关照片和 App Store。
 6. 记一步：`sh step.sh $D S02 正常 "A 组开关 12 次并录制完，录制文件大小多少"`
 
+**S08 给下一版录显卡的分段**（约 3 分钟，C 组之后、S05 之前做）
+1. 在 `gpu-host.args` 加两行 `--env`、`M2V_TRACE_PASSES=8`，`ikernel.args` 保持 C 组的样子。重开 iDroid，进桌面后等 90 秒。
+2. `sh open_cycle.sh begin $D D`，照片、App Store 各开关 3 次，桌面左右滑 5 次，照片里上下滑 5 次，`sh open_cycle.sh end $D D`。
+3. 把刚加的两行删掉，重开 iDroid。这一组只录数据，**计时本身会拖慢，不要拿它评价流畅度**。
+4. `sh step.sh $D S08 正常 "D 组录完，D.gpu.log 多大"`
+
 **S05 快速看一眼**（C 组设置下）：照片放大一张大图、控制中心开合一次、播放视频 10 秒、桌面左右滑各 5 次（含负一屏和 App 资源库）。看有没有花屏、绿屏、画面顺序错乱、模糊背景变糊成块或有硬边。
 
 **S06 用户体感**：C 组设置下请用户随便用一会儿，只问一句：“现在开关应用的动画，比 v107 好、差不多、还是更差？”把**原话**写进说明。没问到就写“没测”。

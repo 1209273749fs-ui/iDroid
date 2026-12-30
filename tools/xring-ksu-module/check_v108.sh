@@ -35,6 +35,8 @@ check() {
     echo "信息：$g 组 $(grep -a 'real-time relay threads' $g.gpu.log 2>/dev/null | tail -n 1 | cut -c1-120)；$(awk '{print "实时上限 " $4}' $g.limits 2>/dev/null | head -n 1)"
     grep -aE "swap rhythm" $g.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($i == "rhythm:") f += $(i+1); if ($i == "beat") o += $(i+1)}} END {if (f) printf "信息：%s 组 %d 帧，准时 %.0f%%\n", g, f, o * 100 / f}'
   done
+  n=$(grep -ac "^m2v-passes" D.gpu.log 2>/dev/null); [ "${n:-0}" -ge 50 ] || bad "D.gpu.log 里只有 ${n:-0} 条分段记录，至少要 50 条（S08）"
+  grep -q "M2V_TRACE_PASSES" gpuargs.after 2>/dev/null && bad "gpu-host.args 里的 M2V_TRACE_PASSES 没有删掉"
   need ikernel.log 20000 S07; need gpu-host.log 20000 S07; need idroid-boost.log 100 S07
   grep -q "v1.8 启动成功" idroid-boost.log 2>/dev/null || bad "没有启动 v1.8 模块"
   [ -f args.after ] && [ -f gpuargs.after ] || bad "args.after 或 gpuargs.after 缺失"
@@ -42,7 +44,7 @@ check() {
   grep -q -x -e '--no-transition-gate' args.after 2>/dev/null && bad "ikernel.args 没有还原"
   grep -q -x -e '--no-rt' gpuargs.after 2>/dev/null && bad "gpu-host.args 没有还原"
   if [ -f results.tsv ]; then
-    for id in S01 S02 S03 S04 S05 S06 S07; do
+    for id in S01 S02 S03 S04 S05 S06 S07 S08; do
       line=$(awk -F'\t' -v id="$id" '$1 == id {l = $0} END {print l}' results.tsv)
       if [ -z "$line" ]; then bad "$id 没有记录"
       else case "$line" in *"	没测	"*) echo "没测：$id $(printf %s "$line" | cut -f5)"; SKIP=$((SKIP + 1)) ;;
