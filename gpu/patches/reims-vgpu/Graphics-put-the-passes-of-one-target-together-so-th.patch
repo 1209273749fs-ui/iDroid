@@ -1,0 +1,1451 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:50:43 +0000
+Subject: [PATCH] Graphics: put the passes of one target together, so they
+ share a rendering
+
+A compositor draws a screen in several passes with others between them that
+draw small pictures for it. On a tiled GPU each pass on the screen loads and
+stores the whole of it. The walk has the whole command buffer before it, so
+it moves an encoder that shares no memory with the passes on the screen
+ahead of them, or behind them; those then go on in one rendering, begun with
+the area and the attachments all of them need. An encoder that may reach
+more than its ops name, and an event, keep their places.
+
+RVG_FUSE=0 turns it off. Counted as fuse-passes, fuse-moved,
+fuse-kept-unknown, fuse-kept-shared and rt-renderings-joined.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ .../src/core/platform/resource.rs             |  17 +-
+ .../src/core/platform/values.rs               |  22 +
+ .../src/core/testkit/impls/resource.rs        |  17 +
+ .../src/rt_platform/buffer.rs                 |   9 +
+ .../src/rt_platform/descriptor.rs             |   1 +
+ .../src/rt_platform/device.rs                 |   2 +
+ .../src/rt_platform/render_pipeline.rs        |   4 +
+ .../src/rt_platform/texture.rs                |  10 +
+ .../reims-vgpu/src/graphics/decode/cmdbuf.rs  | 161 ++-
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 921 ++++++++++++++++++
+ crates/reims-vgpu/src/graphics/decode/mod.rs  |   5 +
+ 11 files changed, 1166 insertions(+), 3 deletions(-)
+ create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
+
+diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
+index 1515ab9c34d2cb40df70015570860bd97e2a2eed..a94e46766f1a5647d59d6a9be81e3c84d5bc25f2 100644
+--- a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
++++ b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
+@@ -16,7 +16,7 @@ use super::host_range::HostRange;
+ use super::made_again::ImportCapture;
+ use super::texture_contents::{Contents, ContentsInfo};
+ use super::types::{MtlRegion, MtlSize, NsRange, Swizzle};
+-use super::values::SurfacePlane;
++use super::values::{Footprint, SurfacePlane};
+ use super::{Encoded, Handle, Platform};
+ use crate::core::host::HostPtr;
+ 
+@@ -65,6 +65,11 @@ pub trait GpuResource<P: Platform>: Handle {
+ 
+ /// `MTLBuffer` (with `MTLBufferSPI`).
+ pub trait Buffer<P: Platform>: GpuResource<P> {
++    /// No Metal counterpart: the memory it is, where that is known and nothing else may share it
++    /// unseen; `None`, the default, where not.
++    fn footprint(&self) -> Option<Footprint> {
++        None
++    }
+     /// sel: contents
+     /// The buffer's CPU address; core reads and writes through it (never NULL-checked).
+     fn contents(&self) -> HostPtr;
+@@ -375,6 +380,11 @@ pub struct ImportedSurface<P: Platform> {
+ 
+ /// `MTLTexture` (with `MTLTextureSPI`).
+ pub trait Texture<P: Platform>: GpuResource<P> {
++    /// No Metal counterpart: the memory it is, where that is known and nothing else may share it
++    /// unseen; `None`, the default, where not.
++    fn footprint(&self) -> Option<Footprint> {
++        None
++    }
+     /// sel: arrayLength
+     fn array_length(&self) -> u64;
+ 
+@@ -703,6 +713,11 @@ pub trait RenderPipeline: Handle {
+     fn used_color_attachments(&self) -> u8 {
+         u8::MAX
+     }
++    /// No Metal counterpart: whether what its functions reach is what a draw's slots hold, of which
++    /// they write nothing. False, the default, where that is not known.
++    fn reads_slots_alone(&self) -> bool {
++        false
++    }
+     /// No Metal counterpart: the second step of the state's make, as
+     /// [`ComputePipeline::finish`] is a compute state's, run once on the thread that made it
+     /// before the state is stored for the guest's draws, or kept for the display's
+diff --git a/crates/reims-vgpu-vulkan/src/core/platform/values.rs b/crates/reims-vgpu-vulkan/src/core/platform/values.rs
+index 5492994b7f76cb7ceac2b5c7b1e3240e67fcbddf..9d11f33136733d5e9fe7465fd55d40535cf8249a 100644
+--- a/crates/reims-vgpu-vulkan/src/core/platform/values.rs
++++ b/crates/reims-vgpu-vulkan/src/core/platform/values.rs
+@@ -1041,6 +1041,24 @@ pub struct RateMapDesc {
+     pub mutability: Option<u64>,
+ }
+ 
++/// The memory a resource is: two of one `space` share memory where their ranges meet, and two of
++/// different spaces share none.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Footprint {
++    /// What its bytes are counted in: [`Self::HOST`], or a buffer or an image of the device's.
++    pub space: [u64; 2],
++    /// Its first byte there.
++    pub start: u64,
++    /// The end of its last.
++    pub end: u64,
++}
++
++impl Footprint {
++    /// The process's addresses. Memory whose footprint is not known may be memory there under
++    /// another address, or other such memory, and is none of any other space.
++    pub const HOST: [u64; 2] = [0, 0];
++}
++
+ /// How many colour attachments a render pass has.
+ pub const COLOR_ATTACHMENTS: usize = 8;
+ 
+@@ -1055,6 +1073,9 @@ pub struct RenderPassDesc<'a, P: Platform> {
+     pub prefer_own_inputs: bool,
+     /// The union of color slots used by the pass's draws. None if not known.
+     pub used_color_attachments: Option<u8>,
++    /// The next pass goes on in this one: the platform has it wait for what was encoded before it,
++    /// so that nothing the next one's draws read ends the rendering they share.
++    pub behind_earlier: bool,
+     /// Each names a texture; an attachment of none is none.
+     pub colors: [Option<AttachmentDesc<'a, P, ClearColor>>; COLOR_ATTACHMENTS],
+     pub depth: Option<AttachmentDesc<'a, P, f64>>,
+@@ -1083,6 +1104,7 @@ impl<P: Platform> Default for RenderPassDesc<'_, P> {
+             render_area_hint: None,
+             prefer_own_inputs: false,
+             used_color_attachments: None,
++            behind_earlier: false,
+             colors: [const { None }; COLOR_ATTACHMENTS],
+             depth: None,
+             stencil: None,
+diff --git a/crates/reims-vgpu-vulkan/src/core/testkit/impls/resource.rs b/crates/reims-vgpu-vulkan/src/core/testkit/impls/resource.rs
+index 371aacceba940192f021cff95d7024794a198434..8eda7dc68c5cc234b5ba9e471efb83fcec5e16d4 100644
+--- a/crates/reims-vgpu-vulkan/src/core/testkit/impls/resource.rs
++++ b/crates/reims-vgpu-vulkan/src/core/testkit/impls/resource.rs
+@@ -4,6 +4,7 @@
+ //! state's raising getters) log their selector and arguments and consult the script; the free
+ //! getters read the models.
+ 
++use crate::core::platform::values::Footprint;
+ use std::any::Any;
+ use std::sync::Arc;
+ 
+@@ -279,6 +280,14 @@ impl GpuResource<FakePlatform> for Fk<kind::Texture> {
+ }
+ 
+ impl Buffer<FakePlatform> for Fk<kind::Buffer> {
++    fn footprint(&self) -> Option<Footprint> {
++        let space = [1, self.unique_id_value()];
++        Some(Footprint {
++            space,
++            start: 0,
++            end: 1,
++        })
++    }
+     fn contents(&self) -> HostPtr {
+         self.buffer(|m| m.contents)
+     }
+@@ -456,6 +465,14 @@ fn over(
+ }
+ 
+ impl Texture<FakePlatform> for Fk<kind::Texture> {
++    fn footprint(&self) -> Option<Footprint> {
++        let space = [2, self.unique_id_value()];
++        Some(Footprint {
++            space,
++            start: 0,
++            end: 1,
++        })
++    }
+     fn array_length(&self) -> u64 {
+         self.texture(|m| m.desc.array_length)
+     }
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+index b8936bd147a328a4115ee0bb2789673305001a0a..65d20529cfebb91f9bd8de94742f23688a6a2534 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/buffer.rs
+@@ -281,6 +281,7 @@
+ //! each that goes unmade ([`DEFERRED_GONE_UNMADE_CODE`]); and each refusal of the memory
+ //! ([`DEFERRED_REFUSED_CODE`]).
+ 
++use crate::core::platform::values::Footprint;
+ use std::cell::Cell;
+ use std::collections::BTreeMap;
+ use std::ops::Range;
+@@ -4067,6 +4068,14 @@ impl Buffer<RtPlatform> for RtObj<RtBuffer> {
+         self.rt.get().is_some_and(rt::Buffer::device_copy_written)
+     }
+ 
++    /// rt's. None of a buffer whose memory is not made, and of one over a copy of host pages, whose
++    /// bytes are those pages' too.
++    fn footprint(&self) -> Option<Footprint> {
++        let made = self.rt.get().filter(|_| self.copied.is_none())?;
++        let rt::Footprint { space, start, end } = made.footprint()?;
++        Some(Footprint { space, start, end })
++    }
++
+     /// rt's: the Vulkan device address of its first byte (of a Managed buffer's device copy where
+     /// it has one); 0 for a deferred buffer whose memory is not made (the module's docs,
+     /// "Deferred memory").
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/descriptor.rs b/crates/reims-vgpu-vulkan/src/rt_platform/descriptor.rs
+index cdf5882394443f7699294832a69452a7153ea844..65e7292935b4002cfd8263965d84edf334f4a97f 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/descriptor.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/descriptor.rs
+@@ -299,6 +299,7 @@ impl RenderPassDesc<'_, RtPlatform> {
+         out.render_area_hint = self.render_area_hint;
+         out.prefer_own_inputs = self.prefer_own_inputs;
+         out.used_color_attachments = self.used_color_attachments;
++        out.behind_earlier = self.behind_earlier;
+         Ok(out)
+     }
+ 
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
+index 13085cbd223f8e90b859599d4f9dfb0e43b947ef..85c9586bff55e9e22f8f8cf15155d6c60cb52f60 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/device.rs
+@@ -312,6 +312,8 @@ counts! {
+     // The render passes that began with no wait at all, as they share nothing with those before
+     // them, of every encoder's: compute, blit and render.
+     "rt-passes-apart" passes_apart;
++    // The render encoders that went on in the rendering of the one before them.
++    "rt-renderings-joined" renderings_joined;
+     "rt-passes" passes;
+     "rt-unread-texture-declarations" unread_texture_declarations, degrades;
+     "rt-sparse-binds" sparse_binds;
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/render_pipeline.rs b/crates/reims-vgpu-vulkan/src/rt_platform/render_pipeline.rs
+index 2cc58f085b8810810f966f3992346d7043f779ce..ed4874c43bf2f77f491bb7d2fde94ca4a9d95987 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/render_pipeline.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/render_pipeline.rs
+@@ -920,6 +920,10 @@ impl RenderPipeline for RtObj<RtRenderPipeline> {
+         self.rt.used_color_attachments()
+     }
+ 
++    fn reads_slots_alone(&self) -> bool {
++        self.rt.reads_slots_alone()
++    }
++
+     /// The driver's creates of the state's main pipelines (its content's triangle or patch
+     /// class, and the line or point class its `inputPrimitiveTopology` names), which rt's make of
+     /// the state (`make`) leaves to `RenderPipelineState::finish_pipeline`, on this thread, as a
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/texture.rs b/crates/reims-vgpu-vulkan/src/rt_platform/texture.rs
+index 5ecb548e0ffedc79a46401a0608de91d8106356e..9289e7fe0f9811bd47d78bf0001315794ee8c53e 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/texture.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/texture.rs
+@@ -107,6 +107,7 @@
+ //! ([`COPY_CODE`]) and by bytes ([`COPY_BYTES_CODE`]): it may lie over the very bytes it is
+ //! given, where rt's write into it is a nonoverlapping copy.
+ 
++use crate::core::platform::values::Footprint;
+ use std::collections::{BTreeSet, VecDeque};
+ use std::ops::Range;
+ use std::sync::atomic::{AtomicPtr, AtomicU64, Ordering};
+@@ -1980,6 +1981,15 @@ impl Texture<RtPlatform> for RtObj<RtTexture> {
+         u64::from(self.rt().descriptor().texture_type.as_raw())
+     }
+ 
++    /// rt's. None of a tiled texture the platform takes from another's bytes.
++    fn footprint(&self) -> Option<Footprint> {
++        if self.tiled().is_some() {
++            return None;
++        }
++        let rt::Footprint { space, start, end } = self.rt().footprint()?;
++        Some(Footprint { space, start, end })
++    }
++
+     /// Its index, as [`Texture::resource_index`].
+     fn unique_identifier(&self) -> u64 {
+         u64::from(self.rt().gpu_resource_id().index)
+diff --git a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
+index 06148e0758101d6dd4c15f05c8d196c127e1eae0..ce86df1674d17bf0442690c5b657a1d3f25caa1e 100644
+--- a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
++++ b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
+@@ -2881,6 +2881,10 @@ impl<P: Platform> GraphicsDecoder<P> {
+         let again = (early.as_ref()).and_then(|early| early.outdated(self.own_changes.get()));
+         let again = again.map(|first| [&first, ops].concat());
+         let ops = again.as_deref().unwrap_or(ops);
++        // In the order the passes of one target follow each other in, where nothing of it is
++        // recorded ([`super::fuse`]).
++        let fused = (early.is_none()).then(|| self.fused(ops)).flatten();
++        let ops = fused.as_deref().unwrap_or(ops);
+         let mut recorded = early.and_then(|early| early.finish());
+         let mut cb = cb;
+         let mut ahead_of_pieces = None;
+@@ -3859,7 +3863,10 @@ impl<P: Platform> GraphicsDecoder<P> {
+         } else {
+             walk >= self.split_after()
+         };
++        // A cut between two passes that share a rendering has the second load what the first
++        // stored ([`super::fuse`]).
+         if !cuts
++            || self.goes_on.get()
+             || !encoder_follows(rest)
+             || s.in_flight.load(Ordering::Acquire) >= TAKE_IN_FLIGHT_MAX
+             || !self.may_commit_now()
+@@ -5165,13 +5172,16 @@ impl<P: Platform> GraphicsDecoder<P> {
+                     }
+                     built => built?,
+                 };
+-                let hints = render_pass_hints(rest, |id| {
++                let info = |id| {
+                     use reims_vgpu_vulkan::core::platform::resource::RenderPipeline as _;
+                     match self.get_render_pipeline(id).ok().flatten() {
+                         Some(p) => (p.uses_own_inputs(), Some(p.used_color_attachments())),
+                         None => (false, None),
+                     }
+-                });
++                };
++                let mut hints = render_pass_hints(rest, info);
++                pass.behind_earlier = with_those_behind(&mut hints, (body, rest), info);
++                self.goes_on.set(pass.behind_earlier);
+                 pass.render_area_hint = hints.render_area;
+                 pass.prefer_own_inputs = hints.prefer_own_inputs;
+                 pass.used_color_attachments = hints.used_colors;
+@@ -5188,6 +5198,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             RGFX_OP_ENCODER_BEGIN_COMPUTE => {
+                 already_open(encoder, "ENCODER_BEGIN_COMPUTE")?;
+                 self.in_blit.set(false);
++                self.goes_on.set(false);
+                 let desc = compute_pass(body)?;
+                 *encoder = Some(match cb.compute_encoder_for_pass(&desc) {
+                     Some(enc) => OpenEncoder::Compute(enc, refused::Marks::default()),
+@@ -5197,6 +5208,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             RGFX_OP_ENCODER_BEGIN_BLIT => {
+                 already_open(encoder, "ENCODER_BEGIN_BLIT")?;
+                 self.in_blit.set(true);
++                self.goes_on.set(false);
+                 *encoder = Some(match cb.blit_encoder() {
+                     Some(enc) => OpenEncoder::Blit(enc),
+                     None => unmade(RGFX_OP_GROUP_BLIT),
+@@ -5205,6 +5217,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             RGFX_OP_ENCODER_BEGIN_VIDEO => {
+                 already_open(encoder, "ENCODER_BEGIN_VIDEO")?;
+                 self.in_blit.set(false);
++                self.goes_on.set(false);
+                 let pass = RgfxOpVideoPass::read_from_prefix(body)
+                     .map(|(pass, _)| pass)
+                     .map_err(|_| op_fault("ENCODER_BEGIN_VIDEO: body too short"))?;
+@@ -5596,6 +5609,52 @@ struct RenderPassHints {
+     used_colors: Option<u8>,
+ }
+ 
++/// How many passes that go on in one are read for its hints, at most.
++const PASSES_JOINED: usize = 64;
++
++/// Adds to `hints`, those of the pass of body `body` with `rest` after its begin, what the passes
++/// that follow it at once and go on in it need of the rendering they share
++/// ([`super::fuse`]): its area, the attachments in it and whether they are read in place, as the
++/// first of them begins it. Answers whether there is one.
++fn with_those_behind(
++    hints: &mut RenderPassHints,
++    (body, rest): (&[u8], &[u8]),
++    mut pipeline_info: impl FnMut(u64) -> (bool, Option<u8>),
++) -> bool {
++    use super::fuse::{Pass, is_on, joint_area, next_pass};
++    let Some(first) = Pass::of(body).filter(|_| is_on()) else {
++        return false;
++    };
++    let whole = first.clears();
++    let mut rest = rest;
++    let mut any = false;
++    for _ in 0..PASSES_JOINED {
++        let Some((body, after)) = next_pass(rest) else {
++            break;
++        };
++        if !Pass::of(body).is_some_and(|next| first.goes_on(&next)) {
++            break;
++        }
++        let next = render_pass_hints(after, &mut pipeline_info);
++        // A pass that clears renders its whole area, whatever its hint is.
++        if !whole {
++            hints.render_area = match (hints.render_area, next.render_area) {
++                (Some(a), Some(b)) => match joint_area(a, b) {
++                    Some(both) => Some(both),
++                    None => break,
++                },
++                // One of them renders the whole of the target: the other costs nothing beside it.
++                _ => None,
++            };
++        }
++        hints.prefer_own_inputs |= next.prefer_own_inputs;
++        hints.used_colors = (hints.used_colors.zip(next.used_colors)).map(|(a, b)| a | b);
++        any = true;
++        rest = after;
++    }
++    any
++}
++
+ /// Pre-scans the render ops of one pass (`ops`, immediately after `ENCODER_BEGIN_RENDER`) up to
+ /// `ENCODER_END` in a single linear pass, returning:
+ /// - `render_area`: `[x, y, width, height]` covering the union of every draw's explicit scissor
+@@ -6605,6 +6664,104 @@ pub(super) mod tests {
+         ops
+     }
+ 
++    /// A render pass into `target`, loaded and stored, that samples `texture`, where not 0, and
++    /// draws from buffer 2 at `offset`.
++    fn pass_into(target: u64, texture: u64, offset: u64) -> Vec<u8> {
++        let pass = RgfxRenderPassDesc {
++            color_count: 1,
++            ..RgfxRenderPassDesc::default()
++        };
++        let color = RgfxRenderPassColorAttachment {
++            texture_obj_id: target,
++            load_action: 1,
++            store_action: 1,
++            ..RgfxRenderPassColorAttachment::default()
++        };
++        let mut ops = op(
++            RGFX_OP_ENCODER_BEGIN_RENDER,
++            &[pass.as_bytes(), color.as_bytes()].concat(),
++        );
++        if texture != 0 {
++            let texture = RgfxOpSetTexture {
++                texture_obj_id: texture,
++                index: 0,
++            };
++            ops.extend(op(RGFX_OP_RENDER_SET_FRAGMENT_TEXTURE, texture.as_bytes()));
++        }
++        ops.extend(draw_ops(2, offset, 0));
++        ops.extend(op(RGFX_OP_ENCODER_END, &[]));
++        ops
++    }
++
++    /// A walk draws a picture apart from the screen ahead of the passes on the screen, which then
++    /// follow each other ([`super::super::fuse`]); one made of the screen keeps its place.
++    #[test]
++    fn a_walk_puts_the_passes_of_a_target_together() {
++        let drawn = |ops: &[u8]| {
++            let (answer, calls) = walked(ops, true, &|_| {});
++            assert_eq!(answer, "Ok(Ok(()))");
++            (calls.into_iter())
++                .filter(|(sel, _)| *sel == "setVertexBuffer:offset:atIndex:")
++                .map(|(_, args)| format!("{args:?}"))
++                .collect::<Vec<_>>()
++        };
++        let at = |order: &[u64]| {
++            let passes: Vec<Vec<u8>> = order.iter().map(|&n| pass_into(4, 0, 16 * n)).collect();
++            drawn(&passes.concat())
++        };
++        let picture = [
++            pass_into(4, 0, 0),
++            pass_into(5, 0, 16),
++            pass_into(4, 5, 32),
++        ];
++        assert_eq!(drawn(&picture.concat()), at(&[1, 0, 2]));
++        let of_the_screen = [
++            pass_into(4, 0, 0),
++            pass_into(5, 4, 16),
++            pass_into(4, 5, 32),
++        ];
++        assert_eq!(drawn(&of_the_screen.concat()), at(&[0, 1, 2]));
++    }
++
++    /// The first pass of several that share a rendering has the area and the attachments of all,
++    /// and waits for what came before them; one whose area is far from its is left out.
++    #[test]
++    fn the_first_pass_of_a_rendering_has_the_area_of_all() {
++        let pass = |target: u64, rect: Option<[u64; 4]>| {
++            let whole = pass_into(target, 0, 0);
++            let (_, _, len) = next_op(&whole).expect("its begin");
++            let mut ops = whole[..len].to_vec();
++            if let Some([x, y, width, height]) = rect {
++                let rect = RgfxOpScissorRect {
++                    x,
++                    y,
++                    width,
++                    height,
++                };
++                ops.extend(op(RGFX_OP_RENDER_SET_SCISSOR_RECT, rect.as_bytes()));
++            }
++            ops.extend_from_slice(&whole[len..]);
++            ops
++        };
++        let area = |passes: &[Vec<u8>]| {
++            let ops = passes.concat();
++            let (_, body, len) = next_op(&ops).expect("its begin");
++            let info = |_| (false, Some(1));
++            let mut hints = render_pass_hints(&ops[len..], info);
++            let any = with_those_behind(&mut hints, (body, &ops[len..]), info);
++            (any, hints.render_area)
++        };
++        let (a, b) = (Some([0, 0, 64, 64]), Some([64, 0, 64, 64]));
++        let far = Some([200, 200, 8, 8]);
++        assert_eq!(area(&[pass(4, a)]), (false, Some([0, 0, 64, 64])));
++        let two = [pass(4, a), pass(4, b)];
++        assert_eq!(area(&two), (true, Some([0, 0, 128, 64])));
++        let apart = [pass(4, a), pass(4, far)];
++        assert_eq!(area(&apart), (false, Some([0, 0, 64, 64])));
++        assert_eq!(area(&[pass(4, a), pass(4, None)]), (true, None));
++        assert_eq!(area(&[pass(4, a), pass(5, b)]), (false, Some([0, 0, 64, 64])));
++    }
++
+     /// What a fresh decoder does with a command buffer of `ops`, sending its draws together
+     /// (`gathers`) or an op at a time, with `script` set on its platform first: its answer, and
+     /// each call it made of the platform from the message on, with the call's arguments.
+diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..54a03416998e3e9b75426829b2d014a01492dc40
+--- /dev/null
++++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
+@@ -0,0 +1,921 @@
++//! A command buffer's encoders put in an order in which the render passes of one target follow each
++//! other, where nothing can tell.
++//!
++//! A compositor draws a screen in many passes: it draws some of it, ends the pass, renders a small
++//! picture (a shadow, a blurred copy, a mask), and begins a pass on the screen again that loads
++//! what the first stored. On a tiled GPU each such pass writes the whole target from the tiles to
++//! memory and reads it back. The runtime goes on in one rendering across encoders of one target
++//! that follow each other (metal2vulkan-runtime's `joined`), but not across another's pass.
++//!
++//! The whole op stream is here before its walk, so this reads it first. Where a pass goes on in the
++//! target of an earlier one ([`Pass::goes_on`]), each encoder between the two is moved ahead of the
++//! earlier one where neither touches what the other writes, or left behind the later one where that
++//! holds of those two: then the two follow each other. What an encoder touches is its attachments
++//! and every object its ops name; an encoder that may touch more ([`Uses`]' `None`), an event's
++//! signal or wait, and anything not read here keep their places, and nothing moves across the last
++//! two. Every encoder is still walked once, whole, and the ops of each in their order.
++//!
++//! `RVG_FUSE=0` in the environment turns this off.
++
++use std::io::Write as _;
++use std::ops::Range;
++use std::sync::LazyLock;
++use std::time::{Duration, Instant};
++
++use reims_vgpu_graphics::ops::blit::{
++    RGFX_OP_BLIT_COPY_BUFFER_TO_BUFFER, RGFX_OP_BLIT_COPY_BUFFER_TO_TEXTURE,
++    RGFX_OP_BLIT_COPY_BUFFER_TO_TEXTURE_OPTIONS, RGFX_OP_BLIT_COPY_TEXTURE_REGION,
++    RGFX_OP_BLIT_COPY_TEXTURE_SLICES, RGFX_OP_BLIT_COPY_TEXTURE_TO_BUFFER,
++    RGFX_OP_BLIT_COPY_TEXTURE_TO_BUFFER_OPTIONS, RGFX_OP_BLIT_FILL_BUFFER,
++    RGFX_OP_BLIT_GENERATE_MIPMAPS, RGFX_OP_BLIT_OPTIMIZE_FOR_CPU,
++    RGFX_OP_BLIT_OPTIMIZE_FOR_CPU_SLICE, RGFX_OP_BLIT_OPTIMIZE_FOR_GPU,
++    RGFX_OP_BLIT_OPTIMIZE_FOR_GPU_SLICE, RgfxBlitOpCopyBufferToBuffer,
++    RgfxBlitOpCopyBufferToTexture, RgfxBlitOpCopyTextureRegion, RgfxBlitOpCopyTextureSlices,
++    RgfxBlitOpCopyTextureToBuffer, RgfxBlitOpFillBuffer, RgfxBlitOpGenerateMipmaps,
++};
++use reims_vgpu_graphics::ops::render::{
++    RGFX_OP_RENDER_UPDATE_FENCE, RGFX_OP_RENDER_USE_HEAPS, RGFX_OP_RENDER_USE_HEAPS_STAGES,
++    RGFX_OP_RENDER_USE_RESOURCES, RGFX_OP_RENDER_USE_RESOURCES_STAGES,
++    RGFX_OP_RENDER_WAIT_FOR_FENCE,
++};
++use reims_vgpu_graphics::ops::{
++    RGFX_OP_COMMIT_ORDER, RGFX_OP_ENCODER_BEGIN_BLIT, RGFX_OP_ENCODER_BEGIN_COMPUTE,
++    RGFX_OP_ENCODER_BEGIN_RENDER, RGFX_OP_ENCODER_BEGIN_VIDEO, RGFX_OP_ENCODER_END,
++    RGFX_OP_GUEST_TIMES, RGFX_OP_SCHEDULED_WANTED, RGFX_OP_SUBMITTED, RGFX_OP_SURFACE_ORDER,
++    RGFX_OP_SURFACE_USE, RGFX_OP_UPLOADS_WRITTEN, RGFX_PASS_FLAG_RT_ARRAY_LENGTH,
++    RGFX_PASS_FLAG_RT_SIZE, RGFX_RENDER_PASS_COLOR_OFFSET, RgfxRenderPassColorAttachment,
++    RgfxRenderPassDesc,
++};
++use reims_vgpu_vulkan::answer;
++use reims_vgpu_vulkan::core::platform::Platform;
++use reims_vgpu_vulkan::core::platform::resource::{Buffer as _, RenderPipeline as _, Texture as _};
++use reims_vgpu_vulkan::core::platform::values::Footprint;
++use reims_vgpu_vulkan::core::sync::Mutex;
++use zerocopy::FromBytes;
++
++use super::cmdbuf::next_op;
++use super::{GraphicsDecoder, ObjHandle, render};
++
++/// The encoders between two passes of one target that are looked at, at most.
++const BETWEEN: usize = 32;
++/// The encoders of a stream that are looked at, at most.
++const ENCODERS: usize = 512;
++
++/// `MTLLoadActionClear` and `MTLStoreActionStore`.
++const CLEAR: u32 = 2;
++const STORE: u32 = 1;
++
++/// Counts: the passes put right behind an earlier one of their target, the encoders moved ahead
++/// for them, and the passes whose place stayed, by why: an encoder between that may touch more
++/// than it names, and one that reads or writes what the passes do.
++pub(super) const JOINED: &str = "fuse-passes";
++pub(super) const MOVED: &str = "fuse-moved";
++pub(super) const KEPT_UNKNOWN: &str = "fuse-kept-unknown";
++pub(super) const KEPT_SHARED: &str = "fuse-kept-shared";
++
++/// Whether streams are put in order at all.
++pub(super) fn is_on() -> bool {
++    static ON: LazyLock<bool> =
++        LazyLock::new(|| std::env::var_os("RVG_FUSE").is_none_or(|v| v != "0"));
++    *ON
++}
++
++/// The memory of one thing an encoder touches; `None` where it is not known, which is none a
++/// footprint of the device's own names ([`Footprint::HOST`]).
++pub(super) type Memory = Option<Footprint>;
++
++/// The surface of the block `block`, whatever of it is touched and through which image: its
++/// shapes' images hold the same texels ([`super::surface_cache::shapes`]).
++fn surface(block: u64) -> Memory {
++    let space = [SURFACES, block];
++    Some(Footprint {
++        space,
++        start: 0,
++        end: 1,
++    })
++}
++
++/// The kind of space of [`surface`], and of [`ANY_TEXTURE`].
++const SURFACES: u64 = 3;
++
++/// A texture whose memory is not known: it may be a surface's, or any memory that is not known.
++const ANY_TEXTURE: Footprint = Footprint {
++    space: [SURFACES, u64::MAX],
++    start: 0,
++    end: 1,
++};
++
++impl<P: Platform> GraphicsDecoder<P> {
++    /// The memory the object `id` names is, added to `to`; `None` where it is none of a buffer's or
++    /// a texture's, or the object is not there.
++    fn add_memory(&self, id: u64, to: &mut Vec<Memory>) -> Option<()> {
++        if id == 0 {
++            return Some(());
++        }
++        let entry = self.entry(id)?;
++        let over = entry.span.filter(|_| entry.over_cache).map(|span| span.0);
++        let block = (entry.shape.as_ref().map(|shape| shape.block))
++            .or(entry.unshaped.as_ref().map(|unshaped| unshaped.block))
++            .or(over);
++        let memory = match &entry.handle {
++            ObjHandle::Buffer(buffer) => buffer.footprint(),
++            ObjHandle::Texture(texture) => Some(texture.footprint().unwrap_or(ANY_TEXTURE)),
++            _ => return None,
++        };
++        to.push(block.map_or(memory, surface));
++        Some(())
++    }
++
++    /// What the encoder whose ops `ops` are touches, or `None` where it may be more than its ops
++    /// name, or something other than memory: a fence, a heap, commands of an indirect buffer, a
++    /// function that writes or follows an address.
++    fn encoder_uses(&self, ops: &[u8]) -> Option<Uses> {
++        let (tag, body, len) = next_op(ops)?;
++        let mut uses = Uses::default();
++        match tag {
++            RGFX_OP_ENCODER_BEGIN_RENDER => self.pass_uses(body, &mut uses)?,
++            RGFX_OP_ENCODER_BEGIN_BLIT => {}
++            _ => return None,
++        }
++        let mut ops = &ops[len..];
++        // A stage's buffers and textures are named again and again.
++        let mut seen: Vec<u64> = Vec::new();
++        while let Some((op, body, len)) = next_op(ops) {
++            ops = &ops[len..];
++            if op == RGFX_OP_ENCODER_END {
++                return Some(uses);
++            }
++            if is_still(op) {
++                continue;
++            }
++            match tag {
++                RGFX_OP_ENCODER_BEGIN_RENDER => {
++                    self.render_op_uses(op, body, &mut seen, &mut uses)?
++                }
++                _ => self.blit_op_uses(op, body, &mut uses)?,
++            }
++        }
++        None
++    }
++
++    /// The attachments of the pass whose begin's body `body` is.
++    fn pass_uses(&self, body: &[u8], uses: &mut Uses) -> Option<()> {
++        let (desc, colors) = attachments(body)?;
++        let (depth, stencil) = (&desc.depth, &desc.stencil);
++        for id in [
++            depth.texture_obj_id,
++            depth.resolve_texture_obj_id,
++            stencil.texture_obj_id,
++            stencil.resolve_texture_obj_id,
++        ] {
++            self.add_memory(id, &mut uses.writes)?;
++        }
++        for color in records(colors) {
++            self.add_memory(color.texture_obj_id, &mut uses.writes)?;
++            self.add_memory(color.resolve_texture_obj_id, &mut uses.writes)?;
++        }
++        Some(())
++    }
++
++    fn render_op_uses(
++        &self,
++        tag: u16,
++        body: &[u8],
++        seen: &mut Vec<u64>,
++        uses: &mut Uses,
++    ) -> Option<()> {
++        match render::classify_pass_op(tag, body) {
++            render::PassOp::Unbounded | render::PassOp::UnboundedDraw => return None,
++            render::PassOp::SetPipeline(id) => {
++                let pipeline = self.get_render_pipeline(id).ok().flatten()?;
++                return pipeline.reads_slots_alone().then_some(());
++            }
++            _ => {}
++        }
++        if matches!(
++            tag,
++            RGFX_OP_RENDER_USE_HEAPS
++                | RGFX_OP_RENDER_USE_HEAPS_STAGES
++                | RGFX_OP_RENDER_USE_RESOURCES
++                | RGFX_OP_RENDER_USE_RESOURCES_STAGES
++                | RGFX_OP_RENDER_UPDATE_FENCE
++                | RGFX_OP_RENDER_WAIT_FOR_FENCE
++        ) {
++            return None;
++        }
++        let mut known = true;
++        let read = render::names(tag, body, &mut |id| {
++            if seen.contains(&id) {
++                return true;
++            }
++            seen.push(id);
++            let state = (self.entry(id)).is_some_and(|entry| {
++                matches!(
++                    entry.handle,
++                    ObjHandle::Sampler(_) | ObjHandle::DepthStencil(_)
++                )
++            });
++            known = state || self.add_memory(id, &mut uses.reads).is_some();
++            known
++        })?;
++        (read && known).then_some(())
++    }
++
++    fn blit_op_uses(&self, tag: u16, body: &[u8], uses: &mut Uses) -> Option<()> {
++        let (from, to) = match tag {
++            RGFX_OP_BLIT_COPY_BUFFER_TO_BUFFER => {
++                let (m, _) = RgfxBlitOpCopyBufferToBuffer::read_from_prefix(body).ok()?;
++                (m.source_buffer_obj_id, m.destination_buffer_obj_id)
++            }
++            RGFX_OP_BLIT_COPY_BUFFER_TO_TEXTURE | RGFX_OP_BLIT_COPY_BUFFER_TO_TEXTURE_OPTIONS => {
++                let (m, _) = RgfxBlitOpCopyBufferToTexture::read_from_prefix(body).ok()?;
++                (m.source_buffer_obj_id, m.destination_texture_obj_id)
++            }
++            RGFX_OP_BLIT_COPY_TEXTURE_TO_BUFFER | RGFX_OP_BLIT_COPY_TEXTURE_TO_BUFFER_OPTIONS => {
++                let (m, _) = RgfxBlitOpCopyTextureToBuffer::read_from_prefix(body).ok()?;
++                (m.source_texture_obj_id, m.destination_buffer_obj_id)
++            }
++            RGFX_OP_BLIT_COPY_TEXTURE_REGION => {
++                let (m, _) = RgfxBlitOpCopyTextureRegion::read_from_prefix(body).ok()?;
++                (m.source_texture_obj_id, m.destination_texture_obj_id)
++            }
++            RGFX_OP_BLIT_COPY_TEXTURE_SLICES => {
++                let (m, _) = RgfxBlitOpCopyTextureSlices::read_from_prefix(body).ok()?;
++                (m.source_texture_obj_id, m.destination_texture_obj_id)
++            }
++            RGFX_OP_BLIT_FILL_BUFFER => {
++                let (m, _) = RgfxBlitOpFillBuffer::read_from_prefix(body).ok()?;
++                (0, m.buffer_obj_id)
++            }
++            RGFX_OP_BLIT_GENERATE_MIPMAPS => {
++                let (m, _) = RgfxBlitOpGenerateMipmaps::read_from_prefix(body).ok()?;
++                (0, m.texture_obj_id)
++            }
++            RGFX_OP_BLIT_OPTIMIZE_FOR_CPU
++            | RGFX_OP_BLIT_OPTIMIZE_FOR_CPU_SLICE
++            | RGFX_OP_BLIT_OPTIMIZE_FOR_GPU
++            | RGFX_OP_BLIT_OPTIMIZE_FOR_GPU_SLICE => (0, 0),
++            _ => return None,
++        };
++        self.add_memory(from, &mut uses.reads)?;
++        self.add_memory(to, &mut uses.writes)
++    }
++
++    /// `ops`, a command buffer's whole stream, in the order [`fuse`] puts it in, counted; `None`
++    /// where that is the order it is in.
++    pub(super) fn fused(&self, ops: &[u8]) -> Option<Vec<u8>> {
++        if !is_on() {
++            return None;
++        }
++        let (out, fused) = fuse(ops, |encoder| self.encoder_uses(encoder));
++        for (code, n) in [
++            (JOINED, fused.joined),
++            (MOVED, fused.moved),
++            (KEPT_UNKNOWN, fused.unknown),
++            (KEPT_SHARED, fused.shared),
++        ] {
++            if n > 0 {
++                answer::count_measure_by(code, n);
++            }
++        }
++        say(&fused);
++        out
++    }
++}
++
++/// Adds `fused` to what was done since the last line, and writes one on stderr, at most each 5
++/// seconds.
++fn say(fused: &Fused) {
++    static OPEN: Mutex<Option<(Instant, u64, Fused)>> = Mutex::new(None);
++    let now = Instant::now();
++    let line = {
++        let mut open = OPEN.lock();
++        let (since, buffers, sum) = open.get_or_insert((now, 0, Fused::default()));
++        *buffers += 1;
++        sum.joined += fused.joined;
++        sum.moved += fused.moved;
++        sum.unknown += fused.unknown;
++        sum.shared += fused.shared;
++        let span = now.duration_since(*since);
++        if span < Duration::from_secs(5) {
++            return;
++        }
++        let (buffers, sum) = (*buffers, *sum);
++        *open = None;
++        format!(
++            "rvg-fuse over {:.1} s: {buffers} command buffers, {} passes put together, {} moved \
++             ahead, {} kept for the unknown, {} kept for what they share",
++            span.as_secs_f64(),
++            sum.joined,
++            sum.moved,
++            sum.unknown,
++            sum.shared
++        )
++    };
++    let _unwritten = writeln!(std::io::stderr().lock(), "{line}");
++}
++
++/// A pass's description and its colour attachments' records, where nothing is set but its size.
++fn attachments(body: &[u8]) -> Option<(RgfxRenderPassDesc, &[u8])> {
++    let (desc, _) = RgfxRenderPassDesc::read_from_prefix(body).ok()?;
++    if desc.flags & !(RGFX_PASS_FLAG_RT_ARRAY_LENGTH | RGFX_PASS_FLAG_RT_SIZE) != 0
++        || desc.color_count > 8
++    {
++        return None;
++    }
++    let start = RGFX_RENDER_PASS_COLOR_OFFSET as usize;
++    let len = desc.color_count as usize * size_of::<RgfxRenderPassColorAttachment>();
++    Some((desc, body.get(start..start + len)?))
++}
++
++fn records(colors: &[u8]) -> impl Iterator<Item = RgfxRenderPassColorAttachment> + use<'_> {
++    (colors.chunks_exact(size_of::<RgfxRenderPassColorAttachment>()))
++        .filter_map(|bytes| RgfxRenderPassColorAttachment::read_from_bytes(bytes).ok())
++}
++
++/// What an encoder touches: every use of it is in one of the two.
++#[derive(Clone, Debug, Default)]
++pub(super) struct Uses {
++    pub(super) reads: Vec<Memory>,
++    pub(super) writes: Vec<Memory>,
++}
++
++fn meets(a: &Memory, b: &Memory) -> bool {
++    match (a, b) {
++        (Some(a), Some(b)) if a.space == b.space => a.start < b.end && b.start < a.end,
++        (Some(one), Some(other)) | (Some(other), Some(one)) if *one == ANY_TEXTURE => {
++            other.space == Footprint::HOST || other.space[0] == SURFACES
++        }
++        (Some(_), Some(_)) => false,
++        (Some(one), None) | (None, Some(one)) => {
++            one.space == Footprint::HOST || *one == ANY_TEXTURE
++        }
++        (None, None) => true,
++    }
++}
++
++impl Uses {
++    fn apart(&self, other: &Uses) -> bool {
++        let clear = |of: &[Memory], from: &[Memory]| {
++            (of.iter()).all(|written| from.iter().all(|used| !meets(written, used)))
++        };
++        clear(&self.writes, &other.writes)
++            && clear(&self.writes, &other.reads)
++            && clear(&other.writes, &self.reads)
++    }
++}
++
++/// A render pass as its begin describes it, of a kind passes go on in.
++pub(super) struct Pass<'o> {
++    pub(super) desc: RgfxRenderPassDesc,
++    colors: &'o [u8],
++}
++
++impl<'o> Pass<'o> {
++    /// The pass of an `ENCODER_BEGIN_RENDER`'s body, where it stores each attachment and resolves
++    /// none, with nothing set but its size.
++    pub(super) fn of(body: &'o [u8]) -> Option<Self> {
++        let (desc, colors) = attachments(body)?;
++        let pass = Pass { desc, colors };
++        let mut any = false;
++        for color in pass.colors().filter(|color| color.texture_obj_id != 0) {
++            any = true;
++            if color.resolve_texture_obj_id != 0 || color.store_action != STORE {
++                return None;
++            }
++        }
++        let (depth, stencil) = (&pass.desc.depth, &pass.desc.stencil);
++        let resolves = depth.resolve_texture_obj_id != 0 || stencil.resolve_texture_obj_id != 0;
++        (any && !resolves).then_some(pass)
++    }
++
++    pub(super) fn colors(&self) -> impl Iterator<Item = RgfxRenderPassColorAttachment> + use<'o> {
++        records(self.colors)
++    }
++
++    /// Whether it clears an attachment: it then renders its whole area.
++    pub(super) fn clears(&self) -> bool {
++        let (depth, stencil) = (&self.desc.depth, &self.desc.stencil);
++        (self.colors()).any(|c| c.texture_obj_id != 0 && c.load_action == CLEAR)
++            || depth.texture_obj_id != 0 && depth.load_action == CLEAR
++            || stencil.texture_obj_id != 0 && stencil.load_action == CLEAR
++    }
++
++    /// Whether `next` renders into the same attachments and clears none.
++    pub(super) fn goes_on(&self, next: &Pass<'_>) -> bool {
++        let (a, b) = (&self.desc, &next.desc);
++        let place =
++            |c: &RgfxRenderPassColorAttachment| (c.texture_obj_id, c.level, c.slice, c.depth_plane);
++        a.color_count == b.color_count
++            && a.flags == b.flags
++            && a.render_target_array_length == b.render_target_array_length
++            && a.render_target_width == b.render_target_width
++            && a.render_target_height == b.render_target_height
++            && self
++                .colors()
++                .map(|c| place(&c))
++                .eq(next.colors().map(|c| place(&c)))
++            && (a.depth.texture_obj_id, a.depth.level, a.depth.slice)
++                == (b.depth.texture_obj_id, b.depth.level, b.depth.slice)
++            && (a.stencil.texture_obj_id, a.stencil.level, a.stencil.slice)
++                == (b.stencil.texture_obj_id, b.stencil.level, b.stencil.slice)
++            && !next.clears()
++    }
++}
++
++/// Whether framing op `tag` between two encoders does nothing where the walk meets it: the take
++/// carried it out, wherever it lies.
++fn is_still(tag: u16) -> bool {
++    matches!(
++        tag,
++        RGFX_OP_SURFACE_USE
++            | RGFX_OP_SUBMITTED
++            | RGFX_OP_SCHEDULED_WANTED
++            | RGFX_OP_SURFACE_ORDER
++            | RGFX_OP_COMMIT_ORDER
++            | RGFX_OP_GUEST_TIMES
++            | RGFX_OP_UPLOADS_WRITTEN
++    )
++}
++
++fn begins(tag: u16) -> bool {
++    matches!(
++        tag,
++        RGFX_OP_ENCODER_BEGIN_RENDER
++            | RGFX_OP_ENCODER_BEGIN_COMPUTE
++            | RGFX_OP_ENCODER_BEGIN_BLIT
++            | RGFX_OP_ENCODER_BEGIN_VIDEO
++    )
++}
++
++/// The render pass that begins right after the encoder whose ops `rest` starts with: its begin's
++/// body, and the ops after that.
++pub(super) fn next_pass(rest: &[u8]) -> Option<(&[u8], &[u8])> {
++    let mut ops = rest;
++    let mut ended = false;
++    while let Some((tag, body, len)) = next_op(ops) {
++        ops = &ops[len..];
++        match (ended, tag) {
++            (false, RGFX_OP_ENCODER_END) => ended = true,
++            (false, _) => {}
++            (true, RGFX_OP_ENCODER_BEGIN_RENDER) => return Some((body, ops)),
++            (true, tag) if is_still(tag) => {}
++            (true, _) => return None,
++        }
++    }
++    None
++}
++
++/// What lies at a place in a stream.
++enum Kind<'o> {
++    /// An encoder, with its pass where another may go on in it.
++    Encoder(Option<Pass<'o>>),
++    /// An op that does nothing at its place.
++    Still,
++    /// One nothing moves across.
++    Fixed,
++}
++
++struct Item<'o> {
++    at: Range<usize>,
++    kind: Kind<'o>,
++}
++
++/// The stream's encoders and the ops between them; `None` for one the walk may fault in, or of
++/// more than [`ENCODERS`].
++fn items(ops: &[u8]) -> Option<Vec<Item<'_>>> {
++    let mut items = Vec::new();
++    let mut at = 0;
++    let mut encoders = 0;
++    while at < ops.len() {
++        let (tag, body, len) = next_op(&ops[at..])?;
++        let start = at;
++        at += len;
++        let kind = if begins(tag) {
++            encoders += 1;
++            loop {
++                let (inner, _, len) = next_op(&ops[at..])?;
++                at += len;
++                if inner == RGFX_OP_ENCODER_END {
++                    break;
++                }
++                if begins(inner) {
++                    return None;
++                }
++            }
++            let render = tag == RGFX_OP_ENCODER_BEGIN_RENDER;
++            Kind::Encoder(render.then(|| Pass::of(body)).flatten())
++        } else if is_still(tag) {
++            Kind::Still
++        } else {
++            Kind::Fixed
++        };
++        items.push(Item {
++            at: start..at,
++            kind,
++        });
++    }
++    (encoders <= ENCODERS).then_some(items)
++}
++
++/// Whether some pass goes on in an earlier one with another encoder between, which costs a look
++/// at their begins alone.
++fn may_join(items: &[Item<'_>]) -> bool {
++    items.iter().enumerate().any(|(at, item)| {
++        let Kind::Encoder(Some(pass)) = &item.kind else {
++            return false;
++        };
++        let mut between = 0;
++        for earlier in items[..at].iter().rev() {
++            match &earlier.kind {
++                Kind::Fixed => return false,
++                Kind::Still => {}
++                Kind::Encoder(Some(earlier)) if earlier.goes_on(pass) => return between > 0,
++                Kind::Encoder(_) => between += 1,
++            }
++            if between > BETWEEN {
++                return false;
++            }
++        }
++        false
++    })
++}
++
++/// What putting a stream in order did.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++pub(super) struct Fused {
++    pub(super) joined: u64,
++    pub(super) moved: u64,
++    pub(super) unknown: u64,
++    pub(super) shared: u64,
++}
++
++/// `ops` with its encoders in the order the module's docs say, and what that did; no stream where
++/// the order is the same. `uses` answers what an encoder of the ops given touches, or `None` where
++/// it may be more than it can say.
++pub(super) fn fuse(
++    ops: &[u8],
++    mut uses: impl FnMut(&[u8]) -> Option<Uses>,
++) -> (Option<Vec<u8>>, Fused) {
++    let mut fused = Fused::default();
++    let Some(items) = items(ops).filter(|items| may_join(items)) else {
++        return (None, fused);
++    };
++    let mut known: Vec<Option<Option<Uses>>> = Vec::new();
++    known.resize_with(items.len(), || None);
++    let mut order: Vec<usize> = Vec::with_capacity(items.len());
++    for at in 0..items.len() {
++        let pass = match &items[at].kind {
++            Kind::Encoder(Some(pass)) => pass,
++            _ => {
++                order.push(at);
++                continue;
++            }
++        };
++        let goes_on = |of: usize| matches!(&items[of].kind, Kind::Encoder(Some(earlier)) if earlier.goes_on(pass));
++        // The last pass of its target, where nothing fixed and few encoders lie between.
++        let mut between = 0;
++        let mut found = None;
++        for (place, &of) in order.iter().enumerate().rev() {
++            match &items[of].kind {
++                Kind::Fixed => break,
++                Kind::Still => {}
++                Kind::Encoder(_) if goes_on(of) => {
++                    found = Some(place);
++                    break;
++                }
++                Kind::Encoder(_) => between += 1,
++            }
++            if between > BETWEEN {
++                break;
++            }
++        }
++        let Some(last) = found.filter(|_| between > 0) else {
++            order.push(at);
++            continue;
++        };
++        // The passes of the target that end there, each going on in the one before: what moves
++        // ahead goes ahead of them all.
++        let mut first = last;
++        for place in (0..last).rev() {
++            match &items[order[place]].kind {
++                Kind::Encoder(Some(earlier)) => {
++                    let Kind::Encoder(Some(later)) = &items[order[first]].kind else {
++                        break;
++                    };
++                    if !earlier.goes_on(later) {
++                        break;
++                    }
++                    first = place;
++                }
++                Kind::Still => {}
++                _ => break,
++            }
++        }
++        let mut look = |of: usize| {
++            if known[of].is_none() {
++                known[of] = Some(uses(&ops[items[of].at.clone()]));
++            }
++        };
++        look(at);
++        (order[first..].iter()).for_each(|&of| {
++            if matches!(items[of].kind, Kind::Encoder(_)) {
++                look(of);
++            }
++        });
++        let of = |of: usize| known[of].as_ref().and_then(Option::as_ref);
++        let is_encoder = |of: &usize| matches!(items[*of].kind, Kind::Encoder(_));
++        let apart = |a: usize, b: usize| match (of(a), of(b)) {
++            (Some(a), Some(b)) => Ok(a.apart(b)),
++            _ => Err(()),
++        };
++        let run: Vec<usize> = (order[first..=last].iter().copied())
++            .filter(is_encoder)
++            .collect();
++        let (mut ahead, mut behind) = (Vec::new(), Vec::<usize>::new());
++        let (mut unknown, mut stays) = (false, false);
++        for &between in order[last + 1..].iter().filter(|of| is_encoder(of)) {
++            let clear = (run.iter().chain(&behind)).try_fold(true, |clear, &other| {
++                apart(between, other).map(|apart| clear && apart)
++            });
++            match clear {
++                Ok(true) => ahead.push(between),
++                other => {
++                    // It stays: the later pass goes ahead of it, where the two are apart.
++                    match apart(between, at) {
++                        Ok(true) => behind.push(between),
++                        Ok(false) => {
++                            stays = true;
++                            unknown |= other.is_err();
++                        }
++                        Err(()) => (stays, unknown) = (true, true),
++                    }
++                }
++            }
++            if stays {
++                break;
++            }
++        }
++        if stays {
++            match unknown {
++                true => fused.unknown += 1,
++                false => fused.shared += 1,
++            }
++            order.push(at);
++            continue;
++        }
++        // The ops between encoders that do nothing at their place stay behind the last pass.
++        let still: Vec<usize> = (order[last + 1..].iter().copied())
++            .filter(|of| !is_encoder(of))
++            .collect();
++        order.truncate(last + 1);
++        fused.joined += 1;
++        fused.moved += ahead.len() as u64;
++        order.splice(first..first, ahead);
++        order.push(at);
++        order.extend(behind);
++        order.extend(still);
++    }
++    if fused.joined == 0 {
++        return (None, fused);
++    }
++    let mut out = Vec::with_capacity(ops.len());
++    for of in order {
++        out.extend_from_slice(&ops[items[of].at.clone()]);
++    }
++    debug_assert_eq!(out.len(), ops.len(), "every op once");
++    (Some(out), fused)
++}
++
++/// The area `[x, y, width, height]` a pass renders so that a later one may go on in it: both
++/// areas', where that is no more than rendering each costs by a quarter; `None` where it is.
++pub(super) fn joint_area(a: [u32; 4], b: [u32; 4]) -> Option<[u32; 4]> {
++    let end = |at: u32, len: u32| at.saturating_add(len);
++    let area = |r: [u32; 4]| u64::from(r[2]) * u64::from(r[3]);
++    let (x, y) = (a[0].min(b[0]), a[1].min(b[1]));
++    let width = end(a[0], a[2]).max(end(b[0], b[2])) - x;
++    let height = end(a[1], a[3]).max(end(b[1], b[3])) - y;
++    let both = [x, y, width, height];
++    (4 * area(both) <= 5 * (area(a) + area(b))).then_some(both)
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++    use crate::graphics::decode::cmdbuf::tests::op;
++    use reims_vgpu_graphics::ops::RGFX_OP_SIGNAL_EVENT;
++    use std::collections::HashMap;
++    use zerocopy::IntoBytes;
++
++    /// An encoder of the tests: a pass into `target`, cleared at first or loaded, that reads
++    /// `reads`. Its one op, of a tag of no meaning here, holds its number, so that each is told.
++    #[derive(Clone, Debug)]
++    struct Made {
++        target: u64,
++        clears: bool,
++        reads: Vec<u64>,
++        unknown: bool,
++    }
++
++    const MARK: u16 = 0x1fff;
++
++    fn bytes(n: usize, made: &Made) -> Vec<u8> {
++        let mut desc = RgfxRenderPassDesc::read_from_bytes(&[0; size_of::<RgfxRenderPassDesc>()])
++            .expect("a descriptor");
++        desc.color_count = 1;
++        let mut color = RgfxRenderPassColorAttachment::read_from_bytes(
++            &[0; size_of::<RgfxRenderPassColorAttachment>()],
++        )
++        .expect("an attachment");
++        color.texture_obj_id = made.target;
++        color.load_action = if made.clears { 2 } else { 1 };
++        color.store_action = 1;
++        let body = [desc.as_bytes(), color.as_bytes()].concat();
++        [
++            op(RGFX_OP_ENCODER_BEGIN_RENDER, &body),
++            op(MARK, &(n as u64).to_le_bytes()),
++            op(RGFX_OP_ENCODER_END, &[]),
++        ]
++        .concat()
++    }
++
++    fn image(id: u64) -> Memory {
++        Some(Footprint {
++            space: [2, id],
++            start: 0,
++            end: 1,
++        })
++    }
++
++    fn number(ops: &[u8]) -> Option<usize> {
++        let mut ops = ops;
++        while let Some((tag, body, len)) = next_op(ops) {
++            if tag == MARK {
++                return Some(u64::from_le_bytes(body[..8].try_into().unwrap()) as usize);
++            }
++            ops = &ops[len..];
++        }
++        None
++    }
++
++    /// The order the encoders of a stream lie in, an event op as `usize::MAX`.
++    fn order(ops: &[u8]) -> Vec<usize> {
++        (items(ops).expect("a stream").iter())
++            .filter_map(|item| match item.kind {
++                Kind::Encoder(_) => number(&ops[item.at.clone()]),
++                Kind::Still => None,
++                Kind::Fixed => Some(usize::MAX),
++            })
++            .collect()
++    }
++
++    fn run(made: &[Made], fixed_after: Option<usize>) -> (Vec<usize>, Fused) {
++        let mut ops = Vec::new();
++        for (n, encoder) in made.iter().enumerate() {
++            ops.extend(bytes(n, encoder));
++            if fixed_after == Some(n) {
++                ops.extend(op(RGFX_OP_SIGNAL_EVENT, &[0; 16]));
++            }
++        }
++        let (out, fused) = fuse(&ops, |ops| {
++            let made = &made[number(ops).expect("its number")];
++            (!made.unknown).then(|| Uses {
++                reads: made.reads.iter().map(|&id| image(id)).collect(),
++                writes: vec![image(made.target)],
++            })
++        });
++        (order(out.as_deref().unwrap_or(&ops)), fused)
++    }
++
++    fn pass(target: u64, reads: &[u64]) -> Made {
++        Made {
++            target,
++            clears: false,
++            reads: reads.to_vec(),
++            unknown: false,
++        }
++    }
++
++    #[test]
++    fn a_picture_apart_from_the_screen_goes_ahead_of_it() {
++        let screen = |reads: &[u64]| pass(1, reads);
++        let (order, fused) = run(&[screen(&[]), pass(2, &[7]), screen(&[2])], None);
++        assert_eq!(order, [1, 0, 2]);
++        assert_eq!((fused.joined, fused.moved), (1, 1));
++        // Several, each for a pass behind it, go ahead of all of them.
++        let many = [
++            screen(&[]),
++            pass(2, &[]),
++            screen(&[2]),
++            pass(3, &[2]),
++            screen(&[3]),
++        ];
++        assert_eq!(run(&many, None).0, [1, 3, 0, 2, 4]);
++    }
++
++    #[test]
++    fn a_picture_of_the_screen_keeps_its_place() {
++        let blur = [pass(1, &[]), pass(2, &[1]), pass(1, &[2])];
++        let (order, fused) = run(&blur, None);
++        assert_eq!(order, [0, 1, 2]);
++        assert_eq!((fused.joined, fused.shared), (0, 1));
++        // One the later pass reads nothing of goes behind it only where it reads none of it.
++        let late = [pass(1, &[]), pass(2, &[1]), pass(1, &[])];
++        assert_eq!(run(&late, None).0, [0, 1, 2]);
++        // The picture is drawn again before the later pass: what the earlier one read stays.
++        let reused = [pass(1, &[2]), pass(2, &[]), pass(1, &[2])];
++        assert_eq!(run(&reused, None).0, [0, 1, 2]);
++    }
++
++    #[test]
++    fn nothing_moves_past_what_is_not_known() {
++        let mut stream = [pass(1, &[]), pass(2, &[]), pass(1, &[2])];
++        assert_eq!(run(&stream, Some(0)).0, [0, usize::MAX, 1, 2]);
++        assert_eq!(run(&stream, Some(1)).0, [0, 1, usize::MAX, 2]);
++        stream[1].unknown = true;
++        let (order, fused) = run(&stream, None);
++        assert_eq!((order, fused.unknown), (vec![0, 1, 2], 1));
++        stream[1].unknown = false;
++        // A pass that clears goes on in none.
++        stream[2].clears = true;
++        assert_eq!(run(&stream, None).0, [0, 1, 2]);
++    }
++
++    #[test]
++    fn memory_that_is_not_known_may_be_the_host_s_alone() {
++        let host = |start, end| {
++            let space = Footprint::HOST;
++            Some(Footprint { space, start, end })
++        };
++        assert!(meets(&None, &host(0, 1)) && meets(&None, &None) && !meets(&None, &image(1)));
++        let any = Some(ANY_TEXTURE);
++        for other in [None, any, surface(7), host(0, 1)] {
++            assert!(meets(&any, &other) && meets(&other, &any), "{other:?}");
++        }
++        assert!(!meets(&any, &image(1)) && !meets(&image(1), &any));
++        assert!(!meets(&surface(7), &surface(8)) && meets(&surface(7), &surface(7)));
++        assert!(meets(&host(0, 9), &host(8, 9)) && !meets(&host(0, 8), &host(8, 9)));
++    }
++
++    #[test]
++    fn a_joint_area_is_not_much_more_than_both() {
++        assert_eq!(joint_area([0, 0, 9, 9], [2, 2, 3, 3]), Some([0, 0, 9, 9]));
++        assert_eq!(joint_area([0, 0, 4, 4], [4, 0, 4, 4]), Some([0, 0, 8, 4]));
++        assert_eq!(joint_area([0, 0, 4, 4], [90, 90, 4, 4]), None);
++    }
++
++    /// Streams made at random leave the same in every target as in the order encoded: each target
++    /// holds the history of the passes into it, each with what those it read held then.
++    #[test]
++    fn any_stream_draws_the_same() {
++        let mut state = 9u64;
++        let mut below = |n: u64| {
++            state = (state.wrapping_mul(6_364_136_223_846_793_005)).wrapping_add(1);
++            (state >> 33) % n
++        };
++        let draws = |made: &[Made], order: &[usize]| {
++            let mut held: HashMap<u64, u64> = HashMap::new();
++            for &n in order.iter().filter(|n| **n != usize::MAX) {
++                let of = &made[n];
++                let mix =
++                    |a: u64, b: u64| (a ^ b).wrapping_mul(0x9e37_79b9_7f4a_7c15).rotate_left(29);
++                let before = match of.clears {
++                    true => 1,
++                    false => held.get(&of.target).copied().unwrap_or(3),
++                };
++                let seen = (of.reads.iter()).fold(mix(before, n as u64 + 5), |seen, id| {
++                    mix(seen, held.get(id).copied().unwrap_or(*id))
++                });
++                held.insert(of.target, seen);
++            }
++            held
++        };
++        let mut joined = 0;
++        for _ in 0..4000 {
++            let made: Vec<Made> = (0..2 + below(14))
++                .map(|_| Made {
++                    target: 1 + if below(2) == 0 { 0 } else { below(6) },
++                    clears: below(6) == 0,
++                    reads: (0..below(3)).map(|_| 1 + below(9)).collect(),
++                    unknown: below(12) == 0,
++                })
++                .collect();
++            let fixed = (below(3) == 0).then(|| below(made.len() as u64) as usize);
++            let (after, fused) = run(&made, fixed);
++            let mut sorted: Vec<usize> =
++                after.iter().copied().filter(|&n| n != usize::MAX).collect();
++            assert_eq!(
++                draws(&made, &after),
++                draws(&made, &(0..made.len()).collect::<Vec<_>>())
++            );
++            sorted.sort_unstable();
++            assert_eq!(sorted, (0..made.len()).collect::<Vec<_>>());
++            if let (Some(fixed), Some(at)) = (fixed, after.iter().position(|&n| n == usize::MAX)) {
++                assert!(after[..at].iter().all(|&n| n <= fixed));
++                assert!(after[at + 1..].iter().all(|&n| n > fixed));
++            }
++            joined += fused.joined;
++        }
++        assert!(joined > 1000, "{joined} passes joined");
++    }
++}
+diff --git a/crates/reims-vgpu/src/graphics/decode/mod.rs b/crates/reims-vgpu/src/graphics/decode/mod.rs
+index 7b2075593f1bc52f06dfb28b4ad65d020e765da3..538ba57822e75513855e385d9b44fb325aa56688 100644
+--- a/crates/reims-vgpu/src/graphics/decode/mod.rs
++++ b/crates/reims-vgpu/src/graphics/decode/mod.rs
+@@ -235,6 +235,7 @@ pub(crate) mod early;
+ mod early_copy;
+ mod escape;
+ mod function_table;
++mod fuse;
+ #[cfg(test)]
+ mod fuzz;
+ mod helpers;
+@@ -1995,6 +1996,9 @@ pub struct GraphicsDecoder<P: Platform> {
+     /// The encoder being walked is a blit encoder, which writes only the destinations its ops
+     /// name ([`Self::texture_written`]), whatever its textures' usage.
+     in_blit: Cell<bool>,
++    /// Whether the last encoder the walk began is a pass that the one after it goes on in
++    /// ([`fuse`]).
++    goes_on: Cell<bool>,
+     /// The names of the work of the command buffer the message walks, from its begin, which a
+     /// lost device gives where it loses it in flight ([`WorkNames`]); none on a twin, whose
+     /// walk's chunks the message's walk notes in their order.
+@@ -2336,6 +2340,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             slot_pipeline: Cell::new(0),
+             slot_addresses: RefCell::new(Vec::new()),
+             in_blit: Cell::new(false),
++            goes_on: Cell::new(false),
+             work_names: RefCell::new(None),
+             firsts: Cell::new((0, 0)),
+             untaken: RefCell::new(None),

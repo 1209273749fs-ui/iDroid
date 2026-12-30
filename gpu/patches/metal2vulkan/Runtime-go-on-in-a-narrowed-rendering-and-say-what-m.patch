@@ -1,0 +1,459 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:50:43 +0000
+Subject: [PATCH] Runtime: go on in a narrowed rendering, and say what memory a
+ resource is
+
+A pass whose render area a hint narrowed never left its rendering open, so
+a compositor's passes on a part of the screen each stored and loaded it.
+A later pass whose own hint lies within that area goes on in it now, and
+one that lies beyond it does not.
+
+RenderPassDescriptor::behind_earlier has the first of such passes wait for
+what came before it: a draw of a later one that reads that would end the
+rendering for a barrier otherwise.
+
+Buffer::footprint, Texture::footprint and reads_slots_alone let a consumer
+tell which encoders it may put in another order. A sampled command buffer
+goes on in renderings as any other, so that what it measures is what runs.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/buffer.rs     | 29 +++++++++++-
+ crates/metal2vulkan-runtime/src/hazard.rs     | 35 +++++++++++++++
+ crates/metal2vulkan-runtime/src/joined.rs     |  1 +
+ crates/metal2vulkan-runtime/src/lib.rs        |  1 +
+ crates/metal2vulkan-runtime/src/memory.rs     | 10 +++++
+ crates/metal2vulkan-runtime/src/pass.rs       | 31 +++++++++++--
+ crates/metal2vulkan-runtime/src/pass_trace.rs | 17 +++++++
+ crates/metal2vulkan-runtime/src/render.rs     |  7 +++
+ .../src/render_encoder.rs                     | 11 +++--
+ .../src/tests/pass_join.rs                    | 45 +++++++++++++++++++
+ crates/metal2vulkan-runtime/src/texture.rs    | 18 +++++++-
+ 11 files changed, 196 insertions(+), 9 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/buffer.rs b/crates/metal2vulkan-runtime/src/buffer.rs
+index be8075ab5d3757884f9690933f9ed5f63c715023..1b2f637ddfdd4875c78e309a56f4de832883eea2 100644
+--- a/crates/metal2vulkan-runtime/src/buffer.rs
++++ b/crates/metal2vulkan-runtime/src/buffer.rs
+@@ -7,7 +7,7 @@ use crate::command::CommandBuffer;
+ use crate::counters::{Gauge, Metric, Part};
+ use crate::device::{Core, Device};
+ use crate::error::{Error, Refusal};
+-use crate::hazard::HeapId;
++use crate::hazard::{Footprint, HeapId};
+ use crate::memory::{Block, BlockId, Mapping, Memory, MemoryClass};
+ use crate::over::{ManagedOvers, Span};
+ use crate::submit::Held;
+@@ -995,6 +995,13 @@ impl Buffer {
+         BufferObject::length(self)
+     }
+ 
++    /// No Metal counterpart: the bytes it is, to tell two resources apart by; `None` where others
++    /// may share them in a way the bytes do not show: a heap's, a dma-buf's.
++    pub fn footprint(&self) -> Option<Footprint> {
++        let object = BufferObject::object(self);
++        BufferObject::footprint(object)
++    }
++
+     /// `contents`: the block's mapping plus the buffer's offset in a Shared block; `None` in a
+     /// Private one, where Metal answers `NULL`.
+     pub fn contents(&self) -> Option<NonNull<u8>> {
+@@ -1136,6 +1143,26 @@ pub(crate) trait BufferObject {
+         crate::coherence::Range::of_block(&inner.block.memory, inner.offset + offset, len, atom)
+     }
+ 
++    /// [`Buffer::footprint`].
++    fn footprint(&self) -> Option<Footprint> {
++        let object = self.object();
++        let memory = &object.block.memory;
++        if object.placement().is_some() || memory.is_seen_elsewhere() {
++            return None;
++        }
++        if let Some(bytes) = BufferObject::contents(self) {
++            let start = bytes.as_ptr() as u64;
++            return Some(Footprint {
++                space: Footprint::HOST,
++                start,
++                end: start.checked_add(BufferObject::length(self))?,
++            });
++        }
++        let (buffer, start) = self.device_range();
++        let end = start.checked_add(BufferObject::length(self))?;
++        Some(Footprint::device(vk::Handle::as_raw(buffer), start, end))
++    }
++
+     /// Whether shaders reach the buffer in Shared memory, which the host reads.
+     fn is_shared(&self) -> bool {
+         let inner = self.object();
+diff --git a/crates/metal2vulkan-runtime/src/hazard.rs b/crates/metal2vulkan-runtime/src/hazard.rs
+index aa32e04ba0ad7603b0d4c6a8fabd40815c2c8421..c93326ac8213a2e52aafd2c34a8f1ff757cc8202 100644
+--- a/crates/metal2vulkan-runtime/src/hazard.rs
++++ b/crates/metal2vulkan-runtime/src/hazard.rs
+@@ -45,6 +45,41 @@ impl Access {
+     }
+ }
+ 
++/// The memory a resource is ([`Buffer::footprint`](crate::Buffer::footprint),
++/// [`Texture::footprint`](crate::Texture::footprint)): two of one `space` share memory where their
++/// ranges meet, and two of different spaces share none.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Footprint {
++    /// What its bytes are counted in: [`Self::HOST`], or a buffer or an image of the device's.
++    pub space: [u64; 2],
++    /// Its first byte there.
++    pub start: u64,
++    /// The end of its last.
++    pub end: u64,
++}
++
++impl Footprint {
++    /// The process's addresses. Memory that has no footprint may be memory there under another
++    /// address, and is none of any other space.
++    pub const HOST: [u64; 2] = [0, 0];
++
++    /// Bytes `start..end` of the `VkBuffer` `buffer`.
++    pub(crate) fn device(buffer: u64, start: u64, end: u64) -> Footprint {
++        let space = [1, buffer];
++        Footprint { space, start, end }
++    }
++
++    /// The image of the texture of id `id`, whose memory nothing else reaches.
++    pub(crate) fn image(id: u32) -> Footprint {
++        let space = [2, u64::from(id)];
++        Footprint {
++            space,
++            start: 0,
++            end: 1,
++        }
++    }
++}
++
+ /// The own id [`Accesses::each`](crate::encoder::Accesses::each) gives with the id of an older
+ /// buffer whose bytes the buffer reached lies over: no resource's id.
+ pub(crate) const OVER: u32 = u32::MAX;
+diff --git a/crates/metal2vulkan-runtime/src/joined.rs b/crates/metal2vulkan-runtime/src/joined.rs
+index a69e9c33422c2e1bb0cf53cd072ceff5cc63b01f..33316cddfcc465e74d39cd6e896cffaced052b15 100644
+--- a/crates/metal2vulkan-runtime/src/joined.rs
++++ b/crates/metal2vulkan-runtime/src/joined.rs
+@@ -413,6 +413,7 @@ impl Building {
+             return None;
+         }
+         self.count(Metric::RenderingsJoined);
++        crate::pass_trace::joined();
+         self.open_pass.take()
+     }
+ 
+diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
+index a1097db6d3bc11cbede1cae2eaf6eb9324e56bbb..383bf34369b2d987d39d41c6bc73da8267659e49 100644
+--- a/crates/metal2vulkan-runtime/src/lib.rs
++++ b/crates/metal2vulkan-runtime/src/lib.rs
+@@ -236,6 +236,7 @@ pub use stage::{serve_stage, StageBreach, StageFill, StageRequest, StageSpans};
+ pub use surface::{
+     PlaneLayout, PlaneSpec, Surface, SurfaceCopy, SurfaceExport, SurfaceForm, SurfaceSpec,
+ };
++pub use hazard::Footprint;
+ pub use texture::{
+     HeapRange, PlannedBuffer, PlannedMemory, Region, RestoreFence, SizeAndAlign, StorageMode,
+     Texture, TextureContentsInfo, TextureDescriptor,
+diff --git a/crates/metal2vulkan-runtime/src/memory.rs b/crates/metal2vulkan-runtime/src/memory.rs
+index dfc24b2477a9ce4d8db27c74aca5b79befeae081..f96ce2b01cca5c7d171509371617d599a21a6f50 100644
+--- a/crates/metal2vulkan-runtime/src/memory.rs
++++ b/crates/metal2vulkan-runtime/src/memory.rs
+@@ -844,6 +844,16 @@ pub(crate) struct Bound {
+ }
+ 
+ impl Memory {
++    /// Whether something else may reach its bytes, or they may have an address besides the one here:
++    /// a dma-buf's, or an export's. An import of the process's own memory is what its address says.
++    pub(crate) fn is_seen_elsewhere(&self) -> bool {
++        let host = |own: &Own| {
++            let handle = crate::ImportHandle::HostMemory;
++            matches!(own, Own::Import { handle: of, .. } if *of == handle)
++        };
++        self.exported_dmabuf || self.own.as_ref().is_some_and(|own| !host(own))
++    }
++
+     /// The allocation the block is a range of; an image bound in the block binds at
+     /// [`base`](Self::base) plus its offset in the block.
+     pub(crate) fn device_memory(&self) -> vk::DeviceMemory {
+diff --git a/crates/metal2vulkan-runtime/src/pass.rs b/crates/metal2vulkan-runtime/src/pass.rs
+index a3e33b83a6dd58f7c8a326dfa0bbcf2de3eee1ce..94d5be6bb51fb423eca2f5cb5a88f0835f9ed461 100644
+--- a/crates/metal2vulkan-runtime/src/pass.rs
++++ b/crates/metal2vulkan-runtime/src/pass.rs
+@@ -504,6 +504,11 @@ pub struct RenderPassDescriptor {
+     /// count, and refusal semantics while avoiding dead GMEM/clear/secondary-command-buffer work.
+     /// Leaving this `None` keeps every attached colour.
+     pub used_color_attachments: Option<u8>,
++    /// No Metal counterpart: a later render encoder that goes on in this pass's rendering reads
++    /// what commands before this pass wrote. The pass then begins behind them, though it touches
++    /// none of it itself: a draw that did later would end the rendering for that barrier. Leaving
++    /// this `false` is always safe.
++    pub behind_earlier: bool,
+ }
+ 
+ impl RenderPassDescriptor {
+@@ -1350,6 +1355,8 @@ pub(crate) struct Pass {
+     pub(crate) set_positions: Vec<crate::SamplePosition>,
+     /// The pass is in OpenGL mode ([`RenderPassDescriptor::open_gl_mode_enabled`]).
+     pub(crate) open_gl: bool,
++    /// [`RenderPassDescriptor::behind_earlier`].
++    pub(crate) behind_earlier: bool,
+     /// On a device without the attachment feedback loop, the render pass objects, framebuffer and
+     /// clear values its begins name (`crate::render_pass`), which the encoder sets as it begins
+     /// the pass; `None` on a device with the loop, where the pass is a dynamic
+@@ -1391,6 +1398,7 @@ impl Default for Pass {
+             positions: None,
+             set_positions: Vec::new(),
+             open_gl: false,
++            behind_earlier: false,
+             still: 0,
+             objects: None,
+             stands_in: false,
+@@ -1430,10 +1438,7 @@ impl Pass {
+             .chain(&self.depth)
+             .chain(&self.stencil)
+             .peekable();
+-        // A subsequent encoder may draw outside the first one's scissor hint.
+-        self.render_area.extent.width == self.reach[0]
+-            && self.render_area.extent.height == self.reach[1]
+-            && !self.resolving
++        !self.resolving
+             && !self.stands_in
+             && self.planes.is_empty()
+             && self.still == 0
+@@ -1473,6 +1478,7 @@ impl Pass {
+         // The last of this pass's colour attachments names a texture ([`check`](Self::check)).
+         let (colors, past) = d.color_attachments.split_at(self.colors.len());
+         layers == self.layers
++            && self.holds(d.render_area_hint)
+             && [d.render_target_width, d.render_target_height] == self.size
+             && d.visibility_result_buffer.is_none()
+             && d.sample_positions.is_empty()
+@@ -1490,6 +1496,22 @@ impl Pass {
+             && (s.texture.is_none() || keeps(s.load_action, s.store_action, &s.resolve_texture))
+     }
+ 
++    /// Whether draws within `hint` ([`RenderPassDescriptor::render_area_hint`]), or anywhere where
++    /// there is none, stay within the pass's Vulkan render area.
++    fn holds(&self, hint: Option<[u32; 4]>) -> bool {
++        let (at, size) = (self.render_area.offset, self.render_area.extent);
++        let end = |from: i32, size: u32| i64::from(from) + i64::from(size);
++        let ends = [end(at.x, size.width), end(at.y, size.height)];
++        let whole = at.x == 0 && at.y == 0 && [size.width, size.height] == self.reach;
++        whole
++            || hint.is_some_and(|[x, y, width, height]| {
++                i64::from(x) >= i64::from(at.x)
++                    && i64::from(y) >= i64::from(at.y)
++                    && i64::from(x) + i64::from(width) <= ends[0]
++                    && i64::from(y) + i64::from(height) <= ends[1]
++            })
++    }
++
+     /// The first `count` colour attachments in Vulkan order, those that may be their subpass's own
+     /// inputs (`floor::Capabilities::in_place_colors`), retaining holes in the Metal attachments
+     /// and placing each second plane past the last of them.
+@@ -2590,6 +2612,7 @@ impl Pass {
+         )?;
+         self.set_positions.clone_from(&d.sample_positions);
+         self.open_gl = d.open_gl_mode_enabled;
++        self.behind_earlier = d.behind_earlier;
+         if self.open_gl && !core.capabilities.depth_clip_control {
+             return Err(gap(RenderPassKind::OpenGlMode));
+         }
+diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
+index 4514b418771f6643a7fdd572f0ea4c13979c0dc9..db3ebfaa86e065bb54f4e3622089cf10f0b56303 100644
+--- a/crates/metal2vulkan-runtime/src/pass_trace.rs
++++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
+@@ -85,6 +85,21 @@ const COSTS_FLOOR: u64 = 20_000_000;
+ const COSTS_KINDS: usize = 256;
+ const COSTS_NAMED: usize = 8;
+ 
++/// The render passes encoded since the last line, and the render encoders that went on in one
++/// (`crate::joined`), of every command buffer.
++static BEGUN: AtomicUsize = AtomicUsize::new(0);
++static JOINED: AtomicUsize = AtomicUsize::new(0);
++
++/// Counts a render pass encoded, its rendering its own or not.
++pub(crate) fn begun() {
++    BEGUN.fetch_add(1, Ordering::Relaxed);
++}
++
++/// Counts a render encoder that went on in the rendering before it.
++pub(crate) fn joined() {
++    JOINED.fetch_add(1, Ordering::Relaxed);
++}
++
+ impl Costs {
+     fn add(&mut self, kind: &str, nanos: u64, share: u64) {
+         if let Some(k) = self.kinds.iter_mut().find(|k| k.name == kind) {
+@@ -126,6 +141,8 @@ impl Costs {
+                 }
+             }
+         }
++        let [begun, joined] = [&BEGUN, &JOINED].map(|n| n.swap(0, Ordering::Relaxed));
++        let _ = write!(line, "; of all, {begun} passes, {joined} joined");
+         Some(line)
+     }
+ }
+diff --git a/crates/metal2vulkan-runtime/src/render.rs b/crates/metal2vulkan-runtime/src/render.rs
+index 2cb5e404cc49578f55dc3be7e1591e391abdfe45..26f40147dc4498ae11e5391c7e6141af478a05c4 100644
+--- a/crates/metal2vulkan-runtime/src/render.rs
++++ b/crates/metal2vulkan-runtime/src/render.rs
+@@ -6406,6 +6406,13 @@ impl RenderPipelineState {
+             || !draws.in_place_colors.is_empty()
+     }
+ 
++    /// No Metal counterpart: whether what its functions reach is what the draw's slots hold, of
++    /// which they write nothing: with the pass's attachments and the draw's own buffers, all a draw
++    /// with this pipeline touches.
++    pub fn reads_slots_alone(&self) -> bool {
++        self.inner.compiled.draws.slots_alone
++    }
++
+     /// No Metal counterpart: bitmask of Metal colour attachment indices (`0..8`) that draws with
+     /// this pipeline may write or read in place. Returns `u8::MAX` conservatively when the
+     /// pipeline uses a mesh shader, needs input-attachment blending, has imageless attachments,
+diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
+index 401021b7b0e36af97b674407e3bd3625641e172b..19f2dea5fcb5473a240b3492d600d390065f4a82 100644
+--- a/crates/metal2vulkan-runtime/src/render_encoder.rs
++++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
+@@ -1838,6 +1838,7 @@ impl CommandBuffer {
+             Some(joined) => {
+                 building.loops().pass();
+                 building.count(Metric::Passes);
++                crate::pass_trace::begun();
+                 let listed = building.uses().0.goes_on();
+                 let OpenPass {
+                     pass,
+@@ -2414,6 +2415,7 @@ fn begin(
+         false => building.overs_untracked(),
+     }
+     building.count(Metric::Passes);
++    crate::pass_trace::begun();
+     if let Some(trace) = building.pass_trace() {
+         let descriptor = match *source {
+             Source::New(d) => Some(d),
+@@ -8017,7 +8019,7 @@ impl RenderCommandEncoder {
+             First::Beside => true,
+             First::Behind => false,
+         };
+-        if !asked || self.earlier.queue || self.pass.resolving {
++        if !asked || self.earlier.queue || self.pass.resolving || self.pass.behind_earlier {
+             return false;
+         }
+         let unordered = recording(&mut self.building).unordered();
+@@ -11225,8 +11227,8 @@ impl RenderCommandEncoder {
+         let unordered = building.unordered();
+         let beside = unordered.waits() || unordered.beside();
+         unordered.pass_ended();
+-        // Each sampled encoder needs its own timestamp pair outside rendering.
+-        if building.pass_trace().is_none() && self.stays_open(&mut building) {
++        // A sampled command buffer's as any other's: its timestamps lie around the rendering.
++        if self.stays_open(&mut building) {
+             self.leave_open(building);
+             return;
+         }
+@@ -11678,6 +11680,9 @@ pub(crate) fn end_open(building: &mut Building, pass: &Pass, command: vk::Comman
+         loop_ends(&core, building, command);
+         pass.end(&core.device, command);
+     }
++    if let Some(trace) = building.pass_trace() {
++        trace.end(&core.device, command);
++    }
+     ended(building, command, &back);
+ }
+ 
+diff --git a/crates/metal2vulkan-runtime/src/tests/pass_join.rs b/crates/metal2vulkan-runtime/src/tests/pass_join.rs
+index 8203440557d28bec4173528360284795c3316175..d621f9dc22232e24badb680acc67dde8414eb8ae 100644
+--- a/crates/metal2vulkan-runtime/src/tests/pass_join.rs
++++ b/crates/metal2vulkan-runtime/src/tests/pass_join.rs
+@@ -696,6 +696,51 @@ mod on_device {
+         });
+     }
+ 
++    /// Encoders whose passes hint the area their draws lie in: one within the area of the rendering
++    /// open goes on in it, whether that asked to begin behind what came before or not, and one
++    /// beyond it does not. Every texel is the one its draw gives, those between them the clear's.
++    #[test]
++    fn every_device_goes_on_in_a_narrowed_rendering_that_holds_the_next_pass() {
++        each_device(|name, _, device| {
++            let scene = Scene::new(name, &device);
++            let hinted = |hint, behind_earlier| {
++                let mut d = pass(&scene.color, LoadAction::Load);
++                d.render_area_hint = hint;
++                d.behind_earlier = behind_earlier;
++                d
++            };
++            let row = |rows: u32| Some([0, 0, SIDE, rows]);
++            for behind in [false, true] {
++                // The renderings of a second pass hinted `second`, that draws the first of a row.
++                for (case, second, at, renderings) in [
++                    ("within", row(1), 1, 2),
++                    ("the same", row(2), SIDE, 2),
++                    ("beyond", row(3), 2 * SIDE, 3),
++                    ("the whole", None, 5 * SIDE, 3),
++                ] {
++                    let cb = scene.command_buffer();
++                    // The target's clear, in a command buffer of its own first.
++                    let clear = scene.command_buffer();
++                    scene.encoder(&clear, true).end_encoding();
++                    ran(name, &clear);
++                    for (d, cell) in [(hinted(row(2), behind), 0), (hinted(second, false), at)] {
++                        let mut encoder = scene.encoder_of(&cb, &d);
++                        encoder.set_scissor_rect(ScissorRect {
++                            x: 0,
++                            y: u64::from(cell / SIDE) as _,
++                            width: SIDE as _,
++                            height: 1,
++                        });
++                        draw_from(&mut encoder, &scene.staging, u64::from(cell) * APART);
++                        encoder.end_encoding();
++                    }
++                    let drawn = |cell: u32| (cell == 0 || cell == at).then_some(cell);
++                    scene.holds(case, &cb, renderings - 1, drawn);
++                }
++            }
++        });
++    }
++
+     /// Encoders that do not go on in the rendering before them: one that clears its attachment, one
+     /// of another attachment, one of a smaller render area, one with a visibility result buffer, and
+     /// one with a fill, a compute encoder or a signal between. Each draws what it would alone; and
+diff --git a/crates/metal2vulkan-runtime/src/texture.rs b/crates/metal2vulkan-runtime/src/texture.rs
+index 0d3a1f0388a718127d21ab2bbc3652f4de7cf9cf..ff2a189d045483ba6194a062ef1419c91622563b 100644
+--- a/crates/metal2vulkan-runtime/src/texture.rs
++++ b/crates/metal2vulkan-runtime/src/texture.rs
+@@ -54,7 +54,7 @@ use crate::error::{
+     YCbCrPlanesGap,
+ };
+ use crate::handed::Aliases;
+-use crate::hazard::{Access, HeapId};
++use crate::hazard::{Access, Footprint, HeapId};
+ use crate::host_bytes::HostBytes;
+ use crate::index_tables::{self, IndexTable};
+ use crate::last_used::take_idle;
+@@ -11370,6 +11370,22 @@ impl Texture {
+         TextureObject::gpu_resource_id(self)
+     }
+ 
++    /// No Metal counterpart: the memory it is, to tell two resources apart by: an image of its
++    /// own, which its views share, or the whole of the buffer it lies over. `None` where others may
++    /// share it in a way this does not show: a heap's texture, a surface's plane, an import.
++    pub fn footprint(&self) -> Option<Footprint> {
++        let object = TextureObject::object(self);
++        if object.plane_texture().is_some() {
++            return None;
++        }
++        if let Some(buffer) = object.over_buffer() {
++            return BufferObject::footprint(buffer);
++        }
++        object
++            .memory_alone()
++            .then(|| Footprint::image(object.root().id))
++    }
++
+     /// `textureType`, `pixelFormat`, `width` and the rest, as made. A view's `usage` is its base
+     /// texture's, which is what the view may be used with, where Metal's `usage` answers only
+     /// `ShaderRead` and `PixelFormatView` of a base of those, `ShaderWrite` and `RenderTarget`,

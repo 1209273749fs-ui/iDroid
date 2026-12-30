@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 交结果之前运行：sh check_v108.sh 目录。只读。
-D=${1:?用法: sh check_v108.sh 目录}
+# 交结果之前运行：sh check_v109.sh 目录。只读。
+D=${1:?用法: sh check_v109.sh 目录}
 cd "$D" || exit 1
 BAD=0; SKIP=0
 bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }
@@ -30,11 +30,18 @@ check() {
     grep -q -x -e 'IDROID_SLABS_KEEP_LEFT=1536' $g.gpuargs 2>/dev/null && on=$((on + 1))
     grep -q -x -e 'RVG_DOORBELL_TAKES=0' $g.gpuargs 2>/dev/null && on=$((on + 1))
     grep -q -x -e 'IDROID_REAPER_REST=0' $g.gpuargs 2>/dev/null && on=$((on + 1))
-    case $g in B) w=6 ;; *) w=0 ;; esac
-    [ "$on" = "$w" ] || bad "$g 组的设置不对：六项开关里有 $on 项，应为 $w 项"
+    grep -q -x -e 'RVG_FUSE=0' $g.gpuargs 2>/dev/null && on=$((on + 1))
+    case $g in B) w=7 ;; *) w=0 ;; esac
+    [ "$on" = "$w" ] || bad "$g 组的设置不对：七项开关里有 $on 项，应为 $w 项"
     echo "信息：$g 组 $(grep -a 'real-time relay threads' $g.gpu.log 2>/dev/null | tail -n 1 | cut -c1-120)；$(awk '{print "实时上限 " $4}' $g.limits 2>/dev/null | head -n 1)"
     grep -aE "swap rhythm" $g.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($i == "rhythm:") f += $(i+1); if ($i == "beat") o += $(i+1)}} END {if (f) printf "信息：%s 组 %d 帧，准时 %.0f%%\n", g, f, o * 100 / f}'
   done
+  for g in A B C; do
+    grep -a "^m2v-costs.*of all," $g.gpu.log 2>/dev/null | sed 's/.*of all, //' | awk -v g=$g '{p += $1; j += $3} END {if (p) printf "信息：%s 组共 %d 段绘制，合并 %d 段（%.0f%%）\n", g, p, j, j * 100 / p; else printf "信息：%s 组没有合并计数\n", g}'
+  done
+  grep -aq "^rvg-fuse over" A.gpu.log 2>/dev/null || bad "A.gpu.log 里没有 rvg-fuse 记录，版本或设置不对"
+  grep -aq "^rvg-fuse over" B.gpu.log 2>/dev/null && bad "B.gpu.log 里有 rvg-fuse 记录，RVG_FUSE=0 没有生效"
+  grep -q "RVG_FUSE" gpuargs.after 2>/dev/null && bad "gpu-host.args 里的 RVG_FUSE 没有删掉"
   n=$(grep -ac "^m2v-passes" D.gpu.log 2>/dev/null); [ "${n:-0}" -ge 50 ] || bad "D.gpu.log 里只有 ${n:-0} 条分段记录，至少要 50 条（S08）"
   grep -q "M2V_TRACE_PASSES" gpuargs.after 2>/dev/null && bad "gpu-host.args 里的 M2V_TRACE_PASSES 没有删掉"
   need ikernel.log 20000 S07; need gpu-host.log 20000 S07; need idroid-boost.log 100 S07

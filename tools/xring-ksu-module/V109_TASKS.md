@@ -1,9 +1,9 @@
-# v108 测试任务单（给小鱼）
+# v109 测试任务单（给小鱼）
 
-上次 v107 做得完整，数据直接帮我们找到了问题。**这次还是只测开关应用的动画**，大约 20 分钟。
+上次 v107 做得完整，数据直接帮我们找到了问题。**这次改了显卡画整屏的方式（v108 没有发布，内容都在 v109 里）**，重点看开关应用的动画有没有变顺、画面有没有画错，大约 25 分钟。
 
 ## 硬规矩
-1. **全部做完、`check_v108.sh` 通过，才能写结论。** 中途只能说“做到第几步”。
+1. **全部做完、`check_v109.sh` 通过，才能写结论。** 中途只能说“做到第几步”。
 2. **没做就写“没测”和原因**，不扣分；把没测写成正常，整份作废。
 3. **不许推测、不许用旧版本结果代替、不许编数字。**
 4. 每做完一项**当场**运行 `step.sh`。命令报错就原样记下，不要自己改步骤、次数和时间。
@@ -13,11 +13,11 @@
 ## 准备
 脚本和结果目录放在一起，用 root 运行。**模块升级到 v1.8**：在解压出来的 `idroid-boost-v1.8` 目录里运行 `sh start-without-install.sh`，看到“已启动 v1.8”。
 ```
-D=/data/local/tmp/v108_test; mkdir -p $D
+D=/data/local/tmp/v109_test; mkdir -p $D
 F=/data/data/dev.idroid.panel/files/duo
 ```
 
-**S01 装好并确认版本**：先启动 v1.8 模块，再直接覆盖安装 v108。打开 iDroid，等预热完进桌面，再等 3 分钟；照片、App Store 各开 3 次预热。然后：
+**S01 装好并确认版本**：先启动 v1.8 模块，再直接覆盖安装 v109。打开 iDroid，等预热完进桌面，再等 3 分钟；照片、App Store 各开 3 次预热。然后：
 ```
 V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)
 { echo "boot=$(head -1 $F/ikernel.boot)"; echo "package=$V"; } > $D/version.txt; cat $D/version.txt
@@ -31,7 +31,7 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 | 组 | `ikernel.args` 末尾加 | `gpu-host.args` 末尾加 |
 |---|---|---|
 | A（S02） | `--log`、`frames` | 不加 |
-| B（S03） | `--log`、`frames`、`--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536`、`--env`、`RVG_DOORBELL_TAKES=0`、`--env`、`IDROID_REAPER_REST=0` |
+| B（S03） | `--log`、`frames`、`--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536`、`--env`、`RVG_DOORBELL_TAKES=0`、`--env`、`IDROID_REAPER_REST=0`、`--env`、`RVG_FUSE=0` |
 | C（S04） | `--log`、`frames` | 不加 |
 
 **一行只写一个词**，数字也单独一行。原有内容不要动。`gpu-host.args` 原来没有就新建，C 组前删掉新建的。三组都要有 `--log`、`frames`，它只是多记每帧延迟。
@@ -50,7 +50,7 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 3. 把刚加的两行删掉，重开 iDroid。这一组只录数据，**计时本身会拖慢，不要拿它评价流畅度**。
 4. `sh step.sh $D S08 正常 "D 组录完，D.gpu.log 多大"`
 
-**S05 快速看一眼**（C 组设置下）：照片放大一张大图、控制中心开合一次、播放视频 10 秒、桌面左右滑各 5 次（含负一屏和 App 资源库）。看有没有花屏、绿屏、画面顺序错乱、模糊背景变糊成块或有硬边。
+**S05 快速看一眼**（C 组设置下）：照片放大一张大图、控制中心开合一次、播放视频 10 秒、桌面左右滑各 5 次（含负一屏和 App 资源库）。再加：打开应用文件夹、锁屏再解锁、下拉通知中心、多任务卡片来回滑 3 次。看有没有花屏、绿屏、画面顺序错乱（该在上面的跑到下面）、图标或小组件缺一块、模糊背景停在旧画面、变糊成块或有硬边。**这次最可能画错的就是这里**，看到一处就截图或录屏，再在 `gpu-host.args` 加两行 `--env`、`RVG_FUSE=0` 重开，看还有没有，两种结果都写下来，然后删掉这两行。
 
 **S06 用户体感**：C 组设置下请用户随便用一会儿，只问一句：“现在开关应用的动画，比 v107 好、差不多、还是更差？”把**原话**写进说明。没问到就写“没测”。
 
@@ -62,7 +62,7 @@ cat $F/gpu-host.args > $D/gpuargs.after 2>/dev/null || : > $D/gpuargs.after
 ```
 
 ## 交结果
-运行 `sh check_v108.sh $D`。不合格就补做，不许改文件凑数。通过后写 `结论.md` 并打包整个目录：
+运行 `sh check_v109.sh $D`。不合格就补做，不许改文件凑数。通过后写 `结论.md` 并打包整个目录：
 ```
 验收：抄 check.txt 最后一行
 没测的项：（没有写“无”）

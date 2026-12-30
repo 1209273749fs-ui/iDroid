@@ -78,3 +78,4 @@ Page-copies-do-not-wait-for-workers-that-have-not-be.patch
 Say-in-the-measures-how-long-the-longest-staged-fill.patch
 Guest-tell-a-shadow-s-unchanged-memory-by-a-digest-n.patch
 Take-ring-0-s-messages-on-the-doorbell-s-thread.patch
+Graphics-put-the-passes-of-one-target-together-so-th.patch
