@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.11 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.12 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.12 changes:
+# - Leaves the GPU's other clock alone: held at its ceiling, half the frames of an opening took 12 to
+#   14 ms to the glass, and 5 ms where the core's alone was held (v2.0.1, three runs in turn).
 # v1.11 changes:
 # - HyperOS puts its own floors back within a moment of ours, so ours are held: looked at every 0.1 s
 #   for as long as an app opens or closes.
@@ -100,13 +103,13 @@ kb_to_gb() {
   awk -v k="${1:-0}" 'BEGIN {printf "%.2f", k/1048576}'
 }
 
-# The GPU's floor as an app opens or closes. The core clock draws; the other one, which stays
-# near its lowest with iDroid in front, is held to feed it.
+# The GPU's floor as an app opens or closes. The core clock alone: the other one
+# raised too makes the frames later.
 SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
 DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
 FLOOR_CORE=1593600000
-FLOOR_TOP=1593600000
+FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
 FLOOR_FOR=15   # tenths of a second
 FLOOR_PID=""
@@ -155,7 +158,7 @@ top_wanted() {
   read -r mhz 2>/dev/null < "$TOP_FILE"
   case "$mhz" in
     ''|*[!0-9]*) want_top=$FLOOR_TOP ;;
-    *) [ "$mhz" -gt 1593 ] && want_top=$FLOOR_TOP || want_top=$((mhz * 1000000)) ;;
+    *) [ "$mhz" -gt 1593 ] && mhz=1593; want_top=$((mhz * 1000000)) ;;
   esac
 }
 
@@ -691,7 +694,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.11 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.12 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   if find_idroid_pid && is_idroid_foreground; then
