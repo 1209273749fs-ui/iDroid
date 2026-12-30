@@ -254,7 +254,7 @@ class WorkqTerminateTest(unittest.TestCase):
     def test_bsdthread_terminate_delegates_to_helper(self):
         body = extract_brace_block(self.src, r"trap::Sys bsdthread_terminate\(")
         self.assertIn("finish_exiting_worker(w);", body)
-        self.assertIn("w->waking.fetch_add(1", extract_brace_block(self.src, r"void start_worker\("))
+        self.assertIn("w->waking.fetch_add(1", extract_brace_block(self.src, r"bool start_worker\("))
 
     def test_negative_mutation_old_behavior_fails(self):
         old_behavior = """void finish_exiting_worker(Worker* w) {
