@@ -1,0 +1,639 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 14:02:49 +0000
+Subject: [PATCH] Runtime: go on in a rendering with scratch attachments
+
+Every pass a compositor draws on the screen has Memoryless colour attachments
+beside it, neither loaded nor stored. An encoder of such a pass left its
+rendering for the next one to go on in never: `left_open` took no Memoryless
+texture. Its draws lie in a secondary until it ends, so that the stores can be
+left out; now the secondary itself is left open, and what ends the rendering
+runs it. The pass after goes on in it, though its scratch texture is another of
+the same kind, as Metal defines nothing of what one holds at its start.
+
+A pass with no draw whose end left its stores out is not gone on in: an
+interruption there would load what they left out. M2V_JOIN_SCRATCH=0 turns it
+off. The pass costs line also tells the passes that did not go on in one of
+their own target right before them.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
+---
+ crates/metal2vulkan-runtime/src/joined.rs     |  17 ++-
+ crates/metal2vulkan-runtime/src/pass.rs       | 103 ++++++++++++--
+ crates/metal2vulkan-runtime/src/pass_trace.rs |  12 +-
+ .../src/render_encoder.rs                     | 130 ++++++++++++------
+ .../metal2vulkan-runtime/src/tests/layouts.rs |   6 +
+ .../src/tests/pass_join.rs                    | 101 ++++++++++++++
+ 6 files changed, 311 insertions(+), 58 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/joined.rs b/crates/metal2vulkan-runtime/src/joined.rs
+index 33316cddfcc465e74d39cd6e896cffaced052b15..8986fb483732b2a1c02707cd88c1ba111cb637cd 100644
+--- a/crates/metal2vulkan-runtime/src/joined.rs
++++ b/crates/metal2vulkan-runtime/src/joined.rs
+@@ -38,7 +38,7 @@ use crate::error::Error;
+ use crate::hazard::Access;
+ use crate::kept::{ByKind, Lent};
+ use crate::over::Reached;
+-use crate::pass::{Pass, RenderPassDescriptor};
++use crate::pass::{DiscardMask, Pass, RenderPassDescriptor};
+ use crate::render::RenderPipelineState;
+ use crate::texture::{TextureInner, TextureObject};
+ use crate::times;
+@@ -319,6 +319,10 @@ fn memory(texture: &Arc<TextureInner>) -> Result<[Option<Bytes>; 2], Unknown> {
+ pub(crate) struct OpenPass {
+     pub(crate) pass: Box<Pass>,
+     pub(crate) command: vk::CommandBuffer,
++    /// `command` is a secondary, which the rendering's end executes (`crate::render_encoder`).
++    pub(crate) secondary: bool,
++    /// The stores the rendering's end leaves out, where it is `secondary`.
++    pub(crate) discard: DiscardMask,
+     pub(crate) state: PassState,
+ }
+ 
+@@ -392,9 +396,13 @@ impl Building {
+     #[inline(never)]
+     fn end_pass(&mut self, open: OpenPass) {
+         let OpenPass {
+-            mut pass, command, ..
++            mut pass,
++            command,
++            secondary,
++            discard,
++            ..
+         } = open;
+-        crate::render_encoder::end_open(self, &pass, command);
++        crate::render_encoder::end_open(self, &pass, command, secondary.then_some(discard));
+         pass.clear();
+         self.gpu_kept().pass = Some(pass);
+     }
+@@ -410,6 +418,9 @@ impl Building {
+             || self.owed().is_some()
+             || self.unordered().is_memory()
+         {
++            if (self.open_pass.as_ref()).is_some_and(|open| open.pass.is_of_target(d)) {
++                crate::pass_trace::refused();
++            }
+             return None;
+         }
+         self.count(Metric::RenderingsJoined);
+diff --git a/crates/metal2vulkan-runtime/src/pass.rs b/crates/metal2vulkan-runtime/src/pass.rs
+index 94d5be6bb51fb423eca2f5cb5a88f0835f9ed461..b59878b191dc832ff54434062c1e3fe0dbe1aa00 100644
+--- a/crates/metal2vulkan-runtime/src/pass.rs
++++ b/crates/metal2vulkan-runtime/src/pass.rs
+@@ -1407,6 +1407,32 @@ impl Default for Pass {
+     }
+ }
+ 
++/// Whether a rendering with attachments of `Memoryless` storage may be gone on in: unless
++/// `M2V_JOIN_SCRATCH=0`.
++fn joins_scratch() -> bool {
++    static ON: std::sync::LazyLock<bool> =
++        std::sync::LazyLock::new(|| std::env::var_os("M2V_JOIN_SCRATCH").is_none_or(|v| v != "0"));
++    *ON
++}
++
++fn scratch(texture: &Texture) -> bool {
++    texture.descriptor().storage_mode == crate::StorageMode::Memoryless
++}
++
++/// Whether two textures are of `Memoryless` storage and of one kind, so that where a pass neither
++/// loads nor stores the one, the other holds as much.
++fn both_scratch(a: &Texture, b: &Texture) -> bool {
++    let (x, y) = (a.descriptor(), b.descriptor());
++    scratch(a)
++        && scratch(b)
++        && x.texture_type == y.texture_type
++        && x.pixel_format == y.pixel_format
++        && x.sample_count == y.sample_count
++        && [x.width, x.height, x.depth] == [y.width, y.height, y.depth]
++        && [x.mipmap_level_count, x.array_length] == [y.mipmap_level_count, y.array_length]
++        && x.usage == y.usage
++}
++
+ #[cfg(test)]
+ thread_local! {
+     /// The walks of a pass's resolves ([`Pass::resolves`]) on this thread, which a test reads.
+@@ -1432,7 +1458,8 @@ impl Pass {
+     /// Whether a later render encoder may go on in a rendering of it (`crate::joined`): it has an
+     /// attachment, and its rendering's end does no more than store each: it resolves nothing,
+     /// renders each in its own image, none of it read-only, at the device's own sample positions.
+-    /// A plane of a 3D texture and a texture of `Memoryless` storage are not taken.
++    /// A plane of a 3D texture is not taken. A texture of `Memoryless` storage is: a pass that goes
++    /// on finds what it holds undefined ([`goes_on`](Self::goes_on)).
+     pub(crate) fn left_open(&self) -> bool {
+         let mut each = (self.colors.iter().flatten())
+             .chain(&self.depth)
+@@ -1444,15 +1471,24 @@ impl Pass {
+             && self.still == 0
+             && self.set_positions.is_empty()
+             && each.peek().is_some()
+-            && each.all(|t| {
+-                t.ycbcr.is_none() && !t.attachment.volume && !TextureObject::memoryless(&t.texture)
+-            })
++            && each.all(|t| t.ycbcr.is_none() && !t.attachment.volume)
++            && (joins_scratch() || !self.has_scratch())
++    }
++
++    /// Whether an attachment is of `Memoryless` storage.
++    fn has_scratch(&self) -> bool {
++        (self.targets()).any(|t| TextureObject::memoryless(&t.texture))
+     }
+ 
+     /// Whether the pass `d` describes goes on in a rendering of this one, which stored each
+     /// attachment ([`left_open`](Self::left_open)): it has the same attachments, each at the same
+     /// level and slice, loads each or does not care for it, renders the same area and layers in
+     /// the same OpenGL mode, and resolves nothing.
++    ///
++    /// An attachment of `Memoryless` storage it neither loads nor stores starts with nothing Metal
++    /// defines, so another such texture of the same kind stands for it, and one past this pass's
++    /// last, which no draw of `d` uses, is left out as this pass left it out
++    /// ([`prune_unused_memoryless`](Self::prune_unused_memoryless)).
+     pub(crate) fn goes_on(&self, d: &RenderPassDescriptor) -> bool {
+         let layers = d.render_target_array_length.max(1);
+         let same = |texture: &Option<Texture>, t: Option<&Target>, [level, slice]: [u32; 2]| match (
+@@ -1461,16 +1497,20 @@ impl Pass {
+             (None, None) => true,
+             (Some(texture), Some(t)) => {
+                 let [first, layer] = texture.base();
+-                <crate::texture::Texture as crate::kept::Handle>::address(texture)
++                (<crate::texture::Texture as crate::kept::Handle>::address(texture)
+                     == <crate::texture::Texture as crate::kept::Handle>::address(&t.texture)
++                    || both_scratch(texture, &t.texture))
+                     && t.attachment.level == first + level
+                     && t.attachment.layer == layer + slice
+             }
+             _ => false,
+         };
+-        // Its load writes nothing, and its store is a store alone.
+-        let keeps = |load, store, resolve: &Option<Texture>| {
++        // Its load writes nothing, and its store is a store alone. One of `Memoryless` storage is
++        // neither loaded nor stored: this pass's end may discard it.
++        let keeps = |load, store, resolve: &Option<Texture>, of: &Option<Texture>| {
+             load != LoadAction::Clear
++                && (load == LoadAction::DontCare && store == StoreAction::DontCare
++                    || !of.as_ref().is_some_and(scratch))
+                 && ops(load, store).is_ok()
+                 && matches!(resolving(store, resolve.is_some()), Ok(false))
+         };
+@@ -1487,13 +1527,54 @@ impl Pass {
+             && colors.iter().zip(&self.colors).all(|(c, target)| {
+                 same(&c.texture, target.as_ref(), [c.level, c.slice])
+                     && (c.texture.is_none()
+-                        || keeps(c.load_action, c.store_action, &c.resolve_texture))
++                        || keeps(
++                            c.load_action,
++                            c.store_action,
++                            &c.resolve_texture,
++                            &c.texture,
++                        ))
++            })
++            && (past.iter().zip(self.colors.len()..)).all(|(c, at)| {
++                let unused = || {
++                    d.used_color_attachments
++                        .is_some_and(|used| used >> at & 1 == 0)
++                };
++                (c.texture.as_ref()).is_none_or(|of| {
++                    scratch(of)
++                        && unused()
++                        && keeps(
++                            c.load_action,
++                            c.store_action,
++                            &c.resolve_texture,
++                            &c.texture,
++                        )
++                })
+             })
+-            && past.iter().all(|c| c.texture.is_none())
+             && same(&z.texture, self.depth.as_ref(), [z.level, z.slice])
+-            && (z.texture.is_none() || keeps(z.load_action, z.store_action, &z.resolve_texture))
++            && (z.texture.is_none()
++                || keeps(
++                    z.load_action,
++                    z.store_action,
++                    &z.resolve_texture,
++                    &z.texture,
++                ))
+             && same(&s.texture, self.stencil.as_ref(), [s.level, s.slice])
+-            && (s.texture.is_none() || keeps(s.load_action, s.store_action, &s.resolve_texture))
++            && (s.texture.is_none()
++                || keeps(
++                    s.load_action,
++                    s.store_action,
++                    &s.resolve_texture,
++                    &s.texture,
++                ))
++    }
++
++    /// Whether the pass `d` describes loads this one's first colour attachment, whatever else it has.
++    pub(crate) fn is_of_target(&self, d: &RenderPassDescriptor) -> bool {
++        let (first, target) = (&d.color_attachments[0], self.colors.first());
++        let address = <crate::texture::Texture as crate::kept::Handle>::address;
++        first.load_action == LoadAction::Load
++            && (first.texture.as_ref().zip(target.and_then(Option::as_ref)))
++                .is_some_and(|(texture, t)| address(texture) == address(&t.texture))
+     }
+ 
+     /// Whether draws within `hint` ([`RenderPassDescriptor::render_area_hint`]), or anywhere where
+diff --git a/crates/metal2vulkan-runtime/src/pass_trace.rs b/crates/metal2vulkan-runtime/src/pass_trace.rs
+index db3ebfaa86e065bb54f4e3622089cf10f0b56303..d78e12515396528cd937a7a69ff2f65ea7a0303a 100644
+--- a/crates/metal2vulkan-runtime/src/pass_trace.rs
++++ b/crates/metal2vulkan-runtime/src/pass_trace.rs
+@@ -89,12 +89,19 @@ const COSTS_NAMED: usize = 8;
+ /// (`crate::joined`), of every command buffer.
+ static BEGUN: AtomicUsize = AtomicUsize::new(0);
+ static JOINED: AtomicUsize = AtomicUsize::new(0);
++/// Those that followed one of their own target at once and did not go on in it.
++static REFUSED: AtomicUsize = AtomicUsize::new(0);
+ 
+ /// Counts a render pass encoded, its rendering its own or not.
+ pub(crate) fn begun() {
+     BEGUN.fetch_add(1, Ordering::Relaxed);
+ }
+ 
++/// Counts a render encoder that began a rendering right behind an open one of its target.
++pub(crate) fn refused() {
++    REFUSED.fetch_add(1, Ordering::Relaxed);
++}
++
+ /// Counts a render encoder that went on in the rendering before it.
+ pub(crate) fn joined() {
+     JOINED.fetch_add(1, Ordering::Relaxed);
+@@ -141,8 +148,9 @@ impl Costs {
+                 }
+             }
+         }
+-        let [begun, joined] = [&BEGUN, &JOINED].map(|n| n.swap(0, Ordering::Relaxed));
+-        let _ = write!(line, "; of all, {begun} passes, {joined} joined");
++        let [begun, joined, refused] =
++            [&BEGUN, &JOINED, &REFUSED].map(|n| n.swap(0, Ordering::Relaxed));
++        let _ = write!(line, "; of all, {begun} passes, {joined} joined, {refused} not though next to one of their target");
+         Some(line)
+     }
+ }
+diff --git a/crates/metal2vulkan-runtime/src/render_encoder.rs b/crates/metal2vulkan-runtime/src/render_encoder.rs
+index 19f2dea5fcb5473a240b3492d600d390065f4a82..307bc68493f423c24fba89700590be5eb7ff6945 100644
+--- a/crates/metal2vulkan-runtime/src/render_encoder.rs
++++ b/crates/metal2vulkan-runtime/src/render_encoder.rs
+@@ -1834,6 +1834,7 @@ impl CommandBuffer {
+         };
+         // An encoder that goes on in the rendering of the one before it begins nothing: its pass
+         // is that one's, checked, moved and marked (`crate::joined`).
++        let mut secondary = None;
+         let (pass, opened, joined) = match joined {
+             Some(joined) => {
+                 building.loops().pass();
+@@ -1843,8 +1844,11 @@ impl CommandBuffer {
+                 let OpenPass {
+                     pass,
+                     command,
++                    secondary: in_secondary,
++                    discard,
+                     state,
+                 } = joined;
++                secondary = in_secondary.then_some(discard);
+                 let opened = Opened {
+                     command,
+                     visibility: None,
+@@ -1893,6 +1897,11 @@ impl CommandBuffer {
+             ),
+             Source::Continued(from) => (crate::pass::DiscardMask::EMPTY, from.results.continued()),
+         };
++        // What the encoder that began the rendering leaves to its end still is.
++        let (discard, secondary) = match secondary {
++            Some(discard) => (discard, true),
++            None => (discard, false),
++        };
+         let [width, height] = pass.area;
+         let keeps_unordered = !core.raster_order_all
+             && core.unordered_writes()
+@@ -1912,7 +1921,7 @@ impl CommandBuffer {
+             building: Some(building),
+             command,
+             discard,
+-            secondary: false,
++            secondary,
+             tables,
+             memoryless: false,
+             samples_away: false,
+@@ -5853,7 +5862,9 @@ impl RenderCommandEncoder {
+             for copy in plan.iter().filter(left) {
+                 copied_bytes.add(copy.area.texels() * s.texel, copy.own_pixel, copy.moment);
+             }
+-            if let Some(read) = (reads.iter()).find(|read| read.texture.hazard_id() == s.bytes.hazard) {
++            if let Some(read) =
++                (reads.iter()).find(|read| read.texture.hazard_id() == s.bytes.hazard)
++            {
+                 crate::shadow_trace::copied(crate::shadow_trace::Copy {
+                     size: s.base_extent,
+                     format: read.texture.format(),
+@@ -10670,43 +10681,13 @@ impl RenderCommandEncoder {
+             return;
+         }
+         let secondary = self.command;
+-        let (primary, ready) = self.building().end_secondary(secondary);
+-        self.command = primary;
+         self.secondary = false;
+-        self.count_rendering();
+-        let device = &self.core.device;
+-        if ready {
+-            let mask = if finished {
+-                self.discard
+-            } else {
+-                crate::pass::DiscardMask::EMPTY
+-            };
+-            let discarded = if let Some(objects) = &self.pass.objects {
+-                // SAFETY: the primary is outside rendering. The secondary inherited this pass
+-                // and framebuffer. The command buffer keeps the objects until retirement.
+-                unsafe { objects.execute(device, primary, &self.pass, Some(secondary), mask) }
+-            } else {
+-                // SAFETY: the primary is outside rendering. The ended secondary inherits the
+-                // dynamic pass's attachment formats, view mask and sample count.
+-                unsafe {
+-                    self.pass.begin_dynamic(
+-                        device,
+-                        primary,
+-                        false,
+-                        vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS,
+-                        mask,
+-                    );
+-                    device.cmd_execute_commands(primary, &[secondary]);
+-                }
+-                mask
+-            };
+-            if let Some(trace) = self.building().pass_trace() {
+-                trace.discard(discarded);
+-            }
+-        } else {
+-            // SAFETY: the same primary, recording inline. Commit will report the failed end.
+-            unsafe { self.pass.begin(device, primary, false) };
+-        }
++        let mask = match finished {
++            true => self.discard,
++            false => crate::pass::DiscardMask::EMPTY,
++        };
++        let building = recording(&mut self.building);
++        self.command = execute(&self.core, building, &self.pass, secondary, mask);
+         // A resume records inline. Executing the secondary left the primary's state undefined.
+         self.reset_draw_state();
+     }
+@@ -11207,6 +11188,7 @@ impl RenderCommandEncoder {
+         if self.building.is_none() {
+             return;
+         }
++        let drawless = !self.begun;
+         if !self.begun {
+             let owes = self.pass.clears_any() || self.pass.resolving || self.results.open();
+             if owes && !self.resolve_loaded() {
+@@ -11217,7 +11199,12 @@ impl RenderCommandEncoder {
+         if self.pass.resolving {
+             self.written_again();
+         }
+-        self.execute_secondary(true);
++        // A pass with no draw that left its stores out as it began is not one to go on in: an
++        // interruption there would load what they left out.
++        let stays = !(drawless && !self.discard.is_empty()) && self.stays_open();
++        if !stays {
++            self.execute_secondary(true);
++        }
+         let Some(mut building) = self.building.take() else {
+             return;
+         };
+@@ -11228,7 +11215,7 @@ impl RenderCommandEncoder {
+         let beside = unordered.waits() || unordered.beside();
+         unordered.pass_ended();
+         // A sampled command buffer's as any other's: its timestamps lie around the rendering.
+-        if self.stays_open(&mut building) {
++        if stays {
+             self.leave_open(building);
+             return;
+         }
+@@ -11556,7 +11543,8 @@ impl RenderCommandEncoder {
+     /// Whether the encoder's end leaves its rendering open for a render encoder that goes on in it
+     /// (`crate::joined`): the rendering's end would do no more than store its attachments, which
+     /// its draws wrote and nothing else, and no image its draws read waits to move back.
+-    fn stays_open(&self, building: &mut Building) -> bool {
++    fn stays_open(&mut self) -> bool {
++        let building = recording(&mut self.building);
+         self.begun
+             && !self.wrote
+             && !(self.read_beyond != 0 || self.beyond_owed)
+@@ -11602,6 +11590,8 @@ impl RenderCommandEncoder {
+         building.leave_open(OpenPass {
+             pass,
+             command,
++            secondary: self.secondary,
++            discard: self.discard,
+             state,
+         });
+         self.command_buffer.close_encoder(building);
+@@ -11665,8 +11655,19 @@ fn ended(building: &mut Building, command: vk::CommandBuffer, back: &InlineBarri
+ 
+ /// Ends the rendering of `pass` in `command` that its encoder's end left open (`crate::joined`), as
+ /// that end does every other.
+-pub(crate) fn end_open(building: &mut Building, pass: &Pass, command: vk::CommandBuffer) {
++///
++/// Where its draws lie in a secondary, `discard` is the stores left out as the primary runs it.
++pub(crate) fn end_open(
++    building: &mut Building,
++    pass: &Pass,
++    command: vk::CommandBuffer,
++    discard: Option<crate::pass::DiscardMask>,
++) {
+     let core = Arc::clone(building.device.core());
++    let command = match discard {
++        Some(mask) => execute(&core, building, pass, command, mask),
++        None => command,
++    };
+     let mut back = InlineBarriers::new();
+     for t in pass.targets() {
+         rendered_into(building.unordered(), t);
+@@ -11686,6 +11687,51 @@ pub(crate) fn end_open(building: &mut Building, pass: &Pass, command: vk::Comman
+     ended(building, command, &back);
+ }
+ 
++/// Ends `secondary`, which holds the draws of a rendering of `pass`, and begins the rendering in
++/// its primary with them, the stores of `mask` left out: the primary, inside the rendering.
++fn execute(
++    core: &Core,
++    building: &mut Building,
++    pass: &Pass,
++    secondary: vk::CommandBuffer,
++    mask: crate::pass::DiscardMask,
++) -> vk::CommandBuffer {
++    let (primary, ready) = building.end_secondary(secondary);
++    if pass.objects.is_none() {
++        building.rendering();
++    }
++    let device = &core.device;
++    if !ready {
++        // SAFETY: the primary is outside any rendering and records inline. The commit will report
++        // the failed end.
++        unsafe { pass.begin(device, primary, false) };
++        return primary;
++    }
++    let discarded = if let Some(objects) = &pass.objects {
++        // SAFETY: the primary is outside rendering. The secondary inherited this pass
++        // and framebuffer. The command buffer keeps the objects until retirement.
++        unsafe { objects.execute(device, primary, pass, Some(secondary), mask) }
++    } else {
++        // SAFETY: the primary is outside rendering. The ended secondary inherits the
++        // dynamic pass's attachment formats, view mask and sample count.
++        unsafe {
++            pass.begin_dynamic(
++                device,
++                primary,
++                false,
++                vk::RenderingFlags::CONTENTS_SECONDARY_COMMAND_BUFFERS,
++                mask,
++            );
++            device.cmd_execute_commands(primary, &[secondary]);
++        }
++        mask
++    };
++    if let Some(trace) = building.pass_trace() {
++        trace.discard(discarded);
++    }
++    primary
++}
++
+ /// Notes in `unordered` that the pass being encoded reads `texture`, its second plane too, and
+ /// answers whether an earlier rendering wrote either with no barrier since. A texture buffer's
+ /// bytes are a buffer's, whose writes order themselves.
+diff --git a/crates/metal2vulkan-runtime/src/tests/layouts.rs b/crates/metal2vulkan-runtime/src/tests/layouts.rs
+index 16857bd4f753bba049e5a502cf727f1a8a06e640..a7b02cb451765ab9e0ba167c6298730abba62258 100644
+--- a/crates/metal2vulkan-runtime/src/tests/layouts.rs
++++ b/crates/metal2vulkan-runtime/src/tests/layouts.rs
+@@ -3224,6 +3224,7 @@ mod on_device {
+             let mut buffers = Buffers::new(&device);
+             let positions = buffers.of(&device, &floats(&[-1.0, -1.0, 3.0, -1.0, -1.0, 3.0]));
+             let colors = buffers.of(&device, &floats(&[1.0, 0.0, 0.0, 1.0].repeat(3)));
++            let after = buffers.of(&device, &[0; 16]);
+             let mut td = TextureDescriptor::new(TextureType::Type2D, format, 256, 128);
+             td.usage = TextureUsage::RENDER_TARGET;
+             td.storage_mode = StorageMode::Shared;
+@@ -3275,6 +3276,11 @@ mod on_device {
+                     enc.interrupt_for_test().unwrap();
+                 }
+                 enc.end_encoding();
++                // The encoder leaves its rendering open: the next command ends it, and only then
++                // does it begin with the stores it needs (`crate::joined`).
++                let mut blit = cb.blit_command_encoder().unwrap();
++                blit.fill_buffer(&after, 0..16, 0).unwrap();
++                blit.end_encoding();
+                 let areas = super::record().areas[&handle].clone();
+                 assert!(!areas.is_empty(), "{name}");
+                 for (object, area) in areas {
+diff --git a/crates/metal2vulkan-runtime/src/tests/pass_join.rs b/crates/metal2vulkan-runtime/src/tests/pass_join.rs
+index d621f9dc22232e24badb680acc67dde8414eb8ae..1f477d2e79da2d29020e3aeecdc73ea7d9617abf 100644
+--- a/crates/metal2vulkan-runtime/src/tests/pass_join.rs
++++ b/crates/metal2vulkan-runtime/src/tests/pass_join.rs
+@@ -350,6 +350,107 @@ mod on_device {
+         });
+     }
+ 
++    /// Encoders whose pass has an attachment of `Memoryless` storage beside the stored one, neither
++    /// loaded nor stored, share one rendering: of one such texture, or each of its own. The draws
++    /// after an interruption find what the ones before it drew, and a pass with no draw, whose
++    /// clear alone it stores, is one of its own.
++    #[test]
++    fn every_device_joins_renderings_with_scratch_attachments() {
++        each_device_in_both_forms(|name, _, device| {
++            let scene = Scene::new(name, &device);
++            let mut two = vertex_state(PixelFormat::RGBA8Unorm);
++            two.color_attachments[1] = Some(ColorAttachmentDescriptor::new(PixelFormat::R32Float));
++            let two = state(name, &device, &two);
++            let scratch = || {
++                let mut d =
++                    TextureDescriptor::new(TextureType::Type2D, PixelFormat::R32Float, SIDE, SIDE);
++                d.usage = TextureUsage::RENDER_TARGET;
++                d.storage_mode = StorageMode::Memoryless;
++                (device.new_texture_for_views(&d)).expect("a scratch texture")
++            };
++            const DRAWS: u32 = 6;
++            let of = |load, scratch: &Texture| {
++                let mut d = pass(&scene.color, load);
++                d.color_attachments[1].texture = Some(scratch.clone());
++                d.color_attachments[1].load_action = LoadAction::DontCare;
++                d.color_attachments[1].store_action = StoreAction::DontCare;
++                d
++            };
++            let one = scratch();
++            let whole = &scene.staging;
++            let run = |case: &str, own: bool, interrupts: Option<u32>, drawless: bool, area: bool| {
++                let cb = scene.command_buffer();
++                let mut renderings = 1;
++                if drawless {
++                    let d = of(LoadAction::Clear, &one);
++                    (cb.render_command_encoder(&d).expect("an encoder")).end_encoding();
++                    renderings += 1;
++                }
++                for cell in 0..DRAWS {
++                    let at = u64::from(cell) * APART;
++                    let load = match cell == 0 && !drawless {
++                        true => LoadAction::Clear,
++                        false => LoadAction::Load,
++                    };
++                    let mut d = of(load, &if own { scratch() } else { one.clone() });
++                    if area {
++                        d.render_area_hint = Some([0, 0, 8, 1]);
++                    }
++                    let mut encoder = cb.render_command_encoder(&d).expect("an encoder");
++                    (encoder.set_render_pipeline_state(&two)).expect("the state");
++                    draw_from(&mut encoder, whole, at);
++                    if interrupts == Some(cell) {
++                        encoder.interrupt_for_test().expect("an interruption");
++                        renderings += 1;
++                        draw_from(&mut encoder, whole, at);
++                    }
++                    encoder.end_encoding();
++                }
++                scene.holds(case, &cb, renderings, |cell| {
++                    (cell < DRAWS).then_some(cell)
++                });
++            };
++            run("one scratch texture", false, None, false, false);
++            run("a scratch texture each", true, None, false, false);
++            run("interrupted in the first", false, Some(0), false, false);
++            run("interrupted in a later one", true, Some(3), false, false);
++            run("a pass with no draw first", false, None, true, false);
++            run("a part of the target", false, None, true, true);
++        });
++    }
++
++    /// A pass whose scratch attachment is cleared, or loaded, is a rendering of its own.
++    #[test]
++    fn every_device_keeps_a_pass_that_clears_its_scratch_apart() {
++        each_device(|name, _, device| {
++            let scene = Scene::new(name, &device);
++            let mut d =
++                TextureDescriptor::new(TextureType::Type2D, PixelFormat::R32Float, SIDE, SIDE);
++            d.usage = TextureUsage::RENDER_TARGET;
++            d.storage_mode = StorageMode::Memoryless;
++            let scratch = device.new_texture_for_views(&d).expect("a scratch texture");
++            let mut two = vertex_state(PixelFormat::RGBA8Unorm);
++            two.color_attachments[1] = Some(ColorAttachmentDescriptor::new(PixelFormat::R32Float));
++            let two = state(name, &device, &two);
++            let cb = scene.command_buffer();
++            for cell in 0..3u32 {
++                let load = match cell {
++                    0 => LoadAction::Clear,
++                    _ => LoadAction::Load,
++                };
++                let mut d = pass(&scene.color, load);
++                d.color_attachments[1].texture = Some(scratch.clone());
++                d.color_attachments[1].load_action = LoadAction::Clear;
++                d.color_attachments[1].store_action = StoreAction::DontCare;
++                let mut encoder = cb.render_command_encoder(&d).expect("an encoder");
++                (encoder.set_render_pipeline_state(&two)).expect("the state");
++                draw_from(&mut encoder, &scene.staging, u64::from(cell) * APART);
++                encoder.end_encoding();
++            }
++            scene.holds("cleared scratch", &cb, 3, |cell| (cell < 3).then_some(cell));
++        });
++    }
++
+     /// More draws than a segment's list of ranges holds ([`RANGES`](crate::joined::RANGES)), each
+     /// of a range of one buffer that touches no other: one rendering still, every cell drawn; and
+     /// the draws' encoders of two draws each, whose buffers count whole: the copies into buffers of

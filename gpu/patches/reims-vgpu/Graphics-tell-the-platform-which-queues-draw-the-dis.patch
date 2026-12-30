@@ -1,0 +1,133 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 14:02:49 +0000
+Subject: [PATCH] Graphics: tell the platform which queues draw the display
+
+The process that made the texture on the scanout is the compositor; the others'
+command buffers may wait for its (metal2vulkan-runtime's `share`).
+
+Signed-off-by: Claude <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
+---
+ .../src/core/platform/command.rs               |  7 +++++++
+ .../reims-vgpu-vulkan/src/rt_platform/queue.rs |  7 +++++++
+ crates/reims-vgpu/src/graphics.rs              |  1 +
+ .../reims-vgpu/src/graphics/decode/cmdbuf.rs   |  1 +
+ crates/reims-vgpu/src/graphics/decode/early.rs |  1 +
+ crates/reims-vgpu/src/graphics/decode/mod.rs   | 18 ++++++++++++++++++
+ 6 files changed, 35 insertions(+)
+
+diff --git a/crates/reims-vgpu-vulkan/src/core/platform/command.rs b/crates/reims-vgpu-vulkan/src/core/platform/command.rs
+index c79f15985786ca08dd576affba60f65a9f31a7a4..e58d68e88ab08853b0dc4a43d7d5835538f66f3e 100644
+--- a/crates/reims-vgpu-vulkan/src/core/platform/command.rs
++++ b/crates/reims-vgpu-vulkan/src/core/platform/command.rs
+@@ -292,6 +292,13 @@ pub trait CommandQueue<P: Platform>: Handle {
+     /// sel: setLabel: — for the queues of the host's video. No path reaches it under a handler: a
+     /// raise inside it dies at the send.
+     fn set_label(&self, label: &str);
++    /// No Metal call: a guest's process makes the queue's command buffers, the one that draws the
++    /// display where `display`. While that one draws, the platform may keep the others' work off
++    /// the device's queue but for a little, so that the display's waits behind no more. Nothing, the
++    /// default, where the platform has one order for all.
++    fn set_guest_class(&self, display: bool) {
++        let _ = display;
++    }
+ }
+ 
+ /// `id<MTLCommandBuffer>` (`MTLCommandBufferSPI` included).
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/queue.rs b/crates/reims-vgpu-vulkan/src/rt_platform/queue.rs
+index 49e3521a19c981051e16a9a79f116268a7a14d1e..bfaf5e00a2ca1b20958861c37bbd61169068b4a1 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/queue.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/queue.rs
+@@ -59,4 +59,11 @@ impl CommandQueue<RtPlatform> for RtObj<RtQueue> {
+     fn set_label(&self, label: &str) {
+         let _ = label;
+     }
++
++    fn set_guest_class(&self, display: bool) {
++        self.rt.set_class(match display {
++            true => rt::QueueClass::Display,
++            false => rt::QueueClass::Guest,
++        });
++    }
+ }
+diff --git a/crates/reims-vgpu/src/graphics.rs b/crates/reims-vgpu/src/graphics.rs
+index d444ac6274b09c2652c90afaf43954f89c6f5c13..b1d65ecbf1de26ac7749033509dc00e196b1591b 100644
+--- a/crates/reims-vgpu/src/graphics.rs
++++ b/crates/reims-vgpu/src/graphics.rs
+@@ -7591,6 +7591,7 @@ impl<P: ApiPlatform> GraphicsControl<P> {
+                 // The process that made the texture over the surface the display shows owns the
+                 // scanout (WindowServer): its compiles go first.
+                 self.pool.favour(owner);
++                decoder.display_of(owner);
+                 // The rt platform's boot diagnostics count over-copies a frame, and name the
+                 // compositor by it.
+                 reims_vgpu_vulkan::rt_platform::diag::presented(owner);
+diff --git a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
+index ddc8731de35171df3c73797727f398e69b14b199..e6f5c0df9dfa6f8809157071e1b3700662fffd97 100644
+--- a/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
++++ b/crates/reims-vgpu/src/graphics/decode/cmdbuf.rs
+@@ -2618,6 +2618,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+         // The bytes it wrote in its `Managed` chunks reach their GPU copies by its commit, before
+         // its work, as a range message of each before it would bring them.
+         let uploaded = self.uploads_written(&take.written);
++        self.tell_class(m.queue_obj_id, queue);
+         // Refused, the refills its uses ask, which the guest asks once, are owed to the next.
+         let Some(cb) = queue.command_buffer() else {
+             self.surface_caches.lost_refills(&take.uses);
+diff --git a/crates/reims-vgpu/src/graphics/decode/early.rs b/crates/reims-vgpu/src/graphics/decode/early.rs
+index 8f2b578edc2606477032c5bcb7dd862c962ead78..38aff13e4a529acb74c88ce9f72dad726be16c18 100644
+--- a/crates/reims-vgpu/src/graphics/decode/early.rs
++++ b/crates/reims-vgpu/src/graphics/decode/early.rs
+@@ -619,6 +619,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+         if made >= TAKE_IN_FLIGHT_MAX {
+             return None;
+         }
++        self.tell_class(queue, of);
+         let cb = of.command_buffer()?;
+         Some(Recording {
+             decoder: self.for_pieces(queue),
+diff --git a/crates/reims-vgpu/src/graphics/decode/mod.rs b/crates/reims-vgpu/src/graphics/decode/mod.rs
+index 538ba57822e75513855e385d9b44fb325aa56688..8a9c2f2b056dcab987949f94d30076365ac1d86c 100644
+--- a/crates/reims-vgpu/src/graphics/decode/mod.rs
++++ b/crates/reims-vgpu/src/graphics/decode/mod.rs
+@@ -1463,6 +1463,9 @@ pub(crate) struct Shared<P: Platform> {
+     makes: Arc<super::makes::Makes>,
+     /// Says that the GPU stands still, by the oldest command buffer committed.
+     stands: Arc<super::standstill::Standstill>,
++    /// The context of the process that made the texture the display shows, 0 before the first
++    /// ([`GraphicsDecoder::display_of`]).
++    display: std::sync::atomic::AtomicU32,
+     /// The device's BAR 2 region: the host memory the over-host-memory buffers
+     /// and heaps are placed over. Held so it stays mapped while the decoder's
+     /// objects live; declared last so the contexts drop before it (a buffer
+@@ -2276,6 +2279,7 @@ impl<P: Platform> GraphicsDecoder<P> {
+             pace_waits: std::sync::atomic::AtomicU64::new(0),
+             makes: Arc::default(),
+             stands: super::standstill::Standstill::watched(),
++            display: std::sync::atomic::AtomicU32::new(0),
+             region,
+         });
+         // What the decoder holds, in the host's summary where it is on (`summary::kept`).
+@@ -4117,6 +4121,20 @@ impl<P: Platform> GraphicsDecoder<P> {
+         self.entry(obj_id).map(|e| &e.handle)
+     }
+ 
++    /// The process of context `context` draws the display, from here on.
++    pub(crate) fn display_of(&self, context: u32) {
++        (self.shared.display).store(context, std::sync::atomic::Ordering::Relaxed);
++    }
++
++    /// Tells the platform whose `queue`, the queue `obj_id`, is, as a command buffer of it is about
++    /// to be made: the display's, or another process's. Before the first present none is told.
++    pub(super) fn tell_class(&self, obj_id: u64, queue: &P::CommandQueue) {
++        let display = (self.shared.display).load(std::sync::atomic::Ordering::Relaxed);
++        if display != 0 {
++            queue.set_guest_class(context_of(obj_id) == display);
++        }
++    }
++
+     /// The counts of the command queue `obj_id` names, where it is one the current context may
+     /// name.
+     pub(super) fn queue_counts(&self, obj_id: u64) -> Option<&QueueCounts> {

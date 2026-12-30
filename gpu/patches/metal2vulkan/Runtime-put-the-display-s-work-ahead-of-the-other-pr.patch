@@ -1,0 +1,567 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 14:02:49 +0000
+Subject: [PATCH] Runtime: put the display's work ahead of the other processes'
+
+All queues share one VkQueue, which runs in the order given, so a frame of the
+compositor's waits behind all an app put there before it. The device's user says
+whose each queue is. While the display's draws, the others together keep on the
+device what runs and at most 5 ms behind it (M2V_DISPLAY_FIRST in milliseconds,
+0 for no bound); one of theirs always runs where none does, and a host wait
+sends what it waits for as before. Told in an m2v-share line each 5 s.
+
+Signed-off-by: Claude <noreply@anthropic.com>
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
+---
+ crates/metal2vulkan-runtime/src/lib.rs        |   2 +
+ crates/metal2vulkan-runtime/src/queue.rs      |  18 ++-
+ crates/metal2vulkan-runtime/src/share.rs      | 139 ++++++++++++++++++
+ crates/metal2vulkan-runtime/src/submit.rs     | 120 +++++++++++++--
+ .../metal2vulkan-runtime/src/tests/command.rs |  55 +++++++
+ 5 files changed, 324 insertions(+), 10 deletions(-)
+ create mode 100644 crates/metal2vulkan-runtime/src/share.rs
+
+diff --git a/crates/metal2vulkan-runtime/src/lib.rs b/crates/metal2vulkan-runtime/src/lib.rs
+index 383bf34369b2d987d39d41c6bc73da8267659e49..35aae6233797508a3ced57e108842a06e6484d44 100644
+--- a/crates/metal2vulkan-runtime/src/lib.rs
++++ b/crates/metal2vulkan-runtime/src/lib.rs
+@@ -101,6 +101,7 @@ mod sampler;
+ mod settle;
+ mod shadow;
+ mod shadow_trace;
++mod share;
+ mod stage;
+ mod slabs;
+ mod staging;
+@@ -225,6 +226,7 @@ pub use pipeline::{ComputePipelineState, DispatchVariant};
+ pub use pixel_format_info::{PixelFormatInfo, TextureLevelInfo, TextureLevelQuery};
+ pub use positions::SamplePosition;
+ pub use queue::CommandQueue;
++pub use share::QueueClass;
+ pub use render::RenderPipelineState;
+ pub use render_encoder::{
+     IndexBuffer, KeptWhole, PassCut, PatchIndexBuffers, ProvokingVertexMode, RenderCommandEncoder,
+diff --git a/crates/metal2vulkan-runtime/src/queue.rs b/crates/metal2vulkan-runtime/src/queue.rs
+index f6941bb0cbe2cf5b6a4a720f044e95bf5c256d64..484ad58cedd91455d5cf0778646b82220c62eb5c 100644
+--- a/crates/metal2vulkan-runtime/src/queue.rs
++++ b/crates/metal2vulkan-runtime/src/queue.rs
+@@ -5,7 +5,8 @@ use crate::counters::{Counters, Gauge};
+ use crate::device::{lock, Core, Device};
+ use crate::error::{Error, Refusal};
+ use crate::fault::Recent;
+-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
++use crate::share::QueueClass;
++use std::sync::atomic::{AtomicBool, AtomicU64, AtomicU8, Ordering};
+ use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
+ 
+ /// `MTLCommandQueue`: one FIFO on the submit thread. Every queue submits to the device's one
+@@ -38,6 +39,8 @@ pub(crate) struct QueueInner {
+     run: AtomicU64,
+     /// Its command buffers retired with their GPU times ([`retired`](Self::retired)).
+     retired: AtomicU64,
++    /// Whose it is ([`class`](Self::class)).
++    class: AtomicU8,
+     pub(crate) counters: Counters,
+     /// The device, without keeping it: a command buffer handle that outlives the device's
+     /// handles holds its queue, and neither keeps the device from its teardown.
+@@ -100,6 +103,7 @@ impl Device {
+                 last_scheduled: AtomicU64::new(0),
+                 run: AtomicU64::new(u64::MAX),
+                 retired: AtomicU64::new(0),
++                class: AtomicU8::new(0),
+                 counters: core.counters.clone(),
+                 core: Arc::downgrade(core),
+                 number,
+@@ -115,6 +119,12 @@ impl Device {
+ }
+ 
+ impl CommandQueue {
++    /// No Metal counterpart: whose command buffers the queue takes, so that the display's go before
++    /// the other processes' (`crate::share`). [`QueueClass::Own`] until told.
++    pub fn set_class(&self, class: QueueClass) {
++        self.inner.class.store(class as u8, Ordering::Relaxed);
++    }
++
+     /// `commandBuffer`: waits, as Metal does, while the queue's maximum count of its command
+     /// buffers are made and not yet completed, or until [`Device::quiesce`], which ends the wait.
+     /// `commandBufferWithUnretainedReferences` is the same call: what a command buffer keeps is one
+@@ -268,6 +278,12 @@ impl QueueInner {
+             Some(next_run((run != u64::MAX).then_some(run), nanos))
+         });
+         self.retired.fetch_add(1, Ordering::Relaxed);
++        crate::share::ran(self.class(), nanos);
++    }
++
++    /// Whose command buffers it takes (`crate::share`).
++    pub(crate) fn class(&self) -> QueueClass {
++        QueueClass::of(self.class.load(Ordering::Relaxed))
+     }
+ 
+     /// One of its command buffers is committed untimed, so its retirement tells no run: where none
+diff --git a/crates/metal2vulkan-runtime/src/share.rs b/crates/metal2vulkan-runtime/src/share.rs
+new file mode 100644
+index 0000000000000000000000000000000000000000..4b856d679dc644d07e01fe790a1240285fecf55b
+--- /dev/null
++++ b/crates/metal2vulkan-runtime/src/share.rs
+@@ -0,0 +1,139 @@
++//! The display's work first: what the other processes' queues may put on the device while the
++//! compositor draws.
++//!
++//! Every queue's command buffers go to one `VkQueue`, which runs them in the order given: a
++//! compositor's frame, small and due at the next refresh, waits behind all an app put there
++//! before it. The device's user names which queues are the compositor's and which are other
++//! processes' ([`CommandQueue::set_class`](crate::CommandQueue::set_class)). While the compositor
++//! draws, those of the second kind together keep on the device what runs and no more than
++//! [`share`] behind it (`crate::submit::Fifo::has_room`), and the rest of theirs waits its turn in
++//! the runtime, where a frame of the compositor's passes it. One of theirs always runs where none
++//! does, a host wait still sends what it waits for, and a fence's or an event's order is kept as it
++//! is for any command buffer held for room. With the display at rest nothing is held for it.
++
++use std::io::Write as _;
++use std::sync::atomic::{AtomicU64, Ordering::Relaxed};
++use std::sync::{LazyLock, Mutex};
++use std::time::{Duration, Instant};
++
++/// Whose command buffers a queue takes.
++#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
++#[repr(u8)]
++pub enum QueueClass {
++    /// The device user's own, or not told: never held for the display.
++    #[default]
++    Own,
++    /// The process that draws the display.
++    Display,
++    /// Another process.
++    Guest,
++}
++
++impl QueueClass {
++    pub(crate) fn of(raw: u8) -> QueueClass {
++        match raw {
++            1 => QueueClass::Display,
++            2 => QueueClass::Guest,
++            _ => QueueClass::Own,
++        }
++    }
++}
++
++/// How long after its last submission the display still counts as drawing: three refreshes at 60
++/// Hz.
++pub(crate) const DRAWS_FOR: Duration = Duration::from_millis(50);
++
++/// The expected GPU run, in nanoseconds, that the guests' queues together may keep behind what runs
++/// while the display draws: `M2V_DISPLAY_FIRST` in milliseconds, 5 unset, 0 for no such bound.
++pub(crate) fn share() -> Option<u64> {
++    static SHARE: LazyLock<Option<u64>> = LazyLock::new(|| {
++        let set = std::env::var("M2V_DISPLAY_FIRST").ok();
++        of_text(set.as_deref())
++    });
++    *SHARE
++}
++
++fn of_text(set: Option<&str>) -> Option<u64> {
++    let ms = set.and_then(|ms| ms.trim().parse().ok()).unwrap_or(5u64);
++    (ms > 0).then(|| ms.min(1000) * 1_000_000)
++}
++
++/// Whether guests' queues with the expected runs `in_flight` on the device, oldest first
++/// (`u64::MAX` for one not known), have room for `run` more.
++pub(crate) fn has_room(in_flight: &[(u64, u64)], run: u64, share: u64) -> bool {
++    let behind = (in_flight.iter().skip(1)).fold(run, |sum, &(_, run)| sum.saturating_add(run));
++    in_flight.is_empty() || behind <= share
++}
++
++/// The GPU run of the command buffers of each class, by [`QueueClass`], since the last line.
++static RAN: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
++/// The groups held for the display since the last line, how long in all, and the longest, in
++/// nanoseconds.
++static HELD: [AtomicU64; 3] = [const { AtomicU64::new(0) }; 3];
++
++pub(crate) fn ran(class: QueueClass, nanos: u64) {
++    RAN[class as usize].fetch_add(nanos, Relaxed);
++}
++
++/// A group went that was held for the display for `held`.
++pub(crate) fn held(held: Duration) {
++    let nanos = held.as_nanos() as u64;
++    HELD[0].fetch_add(1, Relaxed);
++    HELD[1].fetch_add(nanos, Relaxed);
++    HELD[2].fetch_max(nanos, Relaxed);
++}
++
++/// Writes a line on stderr of what ran and was held, at most each 5 seconds, where the display drew.
++pub(crate) fn tell(now: Instant) {
++    static SINCE: Mutex<Option<Instant>> = Mutex::new(None);
++    let mut since = SINCE
++        .lock()
++        .unwrap_or_else(|poisoned| poisoned.into_inner());
++    let from = *since.get_or_insert(now);
++    let span = now.saturating_duration_since(from);
++    if span < Duration::from_secs(5) {
++        return;
++    }
++    *since = Some(now);
++    drop(since);
++    let [own, display, guest] = RAN.each_ref().map(|n| n.swap(0, Relaxed) as f64 / 1e6);
++    let [count, sum, most] = HELD.each_ref().map(|n| n.swap(0, Relaxed));
++    if display == 0.0 {
++        return;
++    }
++    let _ = writeln!(
++        std::io::stderr().lock(),
++        "m2v-share over {:.1} s: GPU ms of the display {display:.0}, of the guests {guest:.0}, own \
++         {own:.0}; {count} groups held for the display, {:.1} ms in all, longest {:.1} ms",
++        span.as_secs_f64(),
++        sum as f64 / 1e6,
++        most as f64 / 1e6
++    );
++}
++
++#[cfg(test)]
++mod tests {
++    use super::*;
++
++    #[test]
++    fn guests_keep_a_share_behind_what_runs() {
++        const MS: u64 = 1_000_000;
++        assert!(
++            has_room(&[], u64::MAX, 5 * MS),
++            "none runs: one always goes"
++        );
++        assert!(has_room(&[(1, 90 * MS)], 5 * MS, 5 * MS));
++        assert!(!has_room(&[(1, 90 * MS)], 5 * MS + 1, 5 * MS));
++        assert!(has_room(&[(1, MS), (2, 2 * MS)], 3 * MS, 5 * MS));
++        assert!(!has_room(&[(1, MS), (2, 3 * MS)], 3 * MS, 5 * MS));
++        assert!(!has_room(&[(1, MS)], u64::MAX, 5 * MS), "a run not known");
++    }
++
++    #[test]
++    fn the_share_is_set_in_milliseconds() {
++        assert_eq!(of_text(None), Some(5_000_000));
++        assert_eq!(of_text(Some("8")), Some(8_000_000));
++        assert_eq!(of_text(Some("0")), None);
++        assert_eq!(of_text(Some("x")), Some(5_000_000));
++    }
++}
+diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
+index a71205b92f065c7ebbc39758cf1760f040cd874d..6137d04fe617c7c74d5b5b262eaf895ff9b6e8fb 100644
+--- a/crates/metal2vulkan-runtime/src/submit.rs
++++ b/crates/metal2vulkan-runtime/src/submit.rs
+@@ -74,6 +74,7 @@ use crate::over::{self, Leans, PrivateOvers, Sides};
+ use crate::queue::QueueInner;
+ use crate::record::{self, Reach, Recorder};
+ use crate::replaces::{Replace, Replaces};
++use crate::share::QueueClass;
+ use crate::staging::{At, Oldest, Region, Stage, BAND_LEN, REGIONS, REGION_LEN};
+ use crate::texture::{Homing, Image, OverCopy, Restoring, TextureInner, TextureObject, Zeroing};
+ use crate::tiled;
+@@ -137,8 +138,14 @@ pub(crate) const UNMEASURED_RUN: u64 = GROUP_RUN / UNSEEN_JOINS as u64;
+ /// `held`, `unseen` of them joined since the queue's last retirement: only while the sum with its
+ /// own stays within [`GROUP_RUN`] and fewer than [`UNSEEN_JOINS`] joined unseen. Else the group
+ /// goes first and the command buffer leads the next.
++#[cfg(test)]
+ pub(crate) fn joins(held: u64, unseen: usize, run: Option<u64>) -> bool {
+-    run.is_some_and(|run| held.saturating_add(run) <= GROUP_RUN) && unseen < UNSEEN_JOINS
++    joins_within(GROUP_RUN, held, unseen, run)
++}
++
++/// [`joins`], the sum within `most`.
++fn joins_within(most: u64, held: u64, unseen: usize, run: Option<u64>) -> bool {
++    run.is_some_and(|run| held.saturating_add(run) <= most) && unseen < UNSEEN_JOINS
+ }
+ 
+ /// Whether a group of `members` command buffers goes member by member as it is sent, its queue's
+@@ -304,6 +311,8 @@ pub(crate) struct Work {
+ pub(crate) struct WorkState {
+     /// The queues with command buffers enqueued, committed, held or in flight.
+     fifos: Vec<Fifo>,
++    /// When a queue of the display's last submitted (`crate::share`).
++    displayed: Option<Instant>,
+     /// The device's queues made, those dropped since the last was made left out: whose last
+     /// command buffers a lost device's fault report names (`crate::fault::recent`).
+     queues: Vec<Weak<QueueInner>>,
+@@ -443,6 +452,19 @@ struct Fifo {
+     held_since: Option<Hold>,
+     /// How long its heads were held at events' waits, for the cause of a command buffer's wait.
+     spent: Spent,
++    /// Where its command buffers make room for the display's now ([`WorkState::share`]).
++    shares: Option<Shares>,
++    /// Since when it holds what it would have sent but for the display.
++    kept_since: Option<Instant>,
++}
++
++/// What a guest's queue may put on the device while the display draws (`crate::share`).
++struct Shares {
++    /// The bound, in nanoseconds.
++    share: u64,
++    /// The submissions of every guest's queue not yet seen complete, oldest first, as
++    /// [`Fifo::in_flight`].
++    in_flight: Vec<(u64, u64)>,
+ }
+ 
+ /// A queue's head held at an event's wait.
+@@ -1282,6 +1304,7 @@ impl Work {
+             lost: AtomicBool::new(false),
+             state: Mutex::new(WorkState {
+                 fifos: Vec::new(),
++                displayed: None,
+                 queues: Vec::new(),
+                 queues_made: 0,
+                 next_seq: 0,
+@@ -2849,6 +2872,8 @@ impl WorkState {
+                     behind: 0,
+                     held_since: None,
+                     spent: Spent::default(),
++                    shares: None,
++                    kept_since: None,
+                 });
+                 self.fifos.len() - 1
+             }
+@@ -3086,11 +3111,11 @@ impl WorkState {
+         let waits = match &fifo.group {
+             Some(group) => {
+                 !group.leans.conflicts(&segments[0].overs)
+-                    && (signals || !group.takes(run, fifo.queue.retired()))
++                    && (signals || !group.takes(run, fifo.queue.retired(), fifo.most()))
+                     && !fifo.goes(self.closed)
+             }
+             None => {
+-                let room = room(&fifo.in_flight, run.unwrap_or(u64::MAX));
++                let room = fifo.has_room(run.unwrap_or(u64::MAX));
+                 signals && !(self.closed || self.through(fifo) >= head.place || room)
+             }
+         };
+@@ -3127,7 +3152,12 @@ impl WorkState {
+     fn wakes_at(&self) -> u64 {
+         (self.fifos.iter())
+             .filter(|fifo| self.may_go_for_room(fifo))
+-            .map(|fifo| (fifo.in_flight.front()).map_or(0, |&(value, _)| value))
++            .map(|fifo| match &fifo.shares {
++                // Any guest's submission seen complete may leave it room.
++                Some(shares) => shares.in_flight.first().copied(),
++                _ => fifo.in_flight.front().copied(),
++            })
++            .map(|first| first.map_or(0, |(value, _)| value))
+             .min()
+             .unwrap_or(u64::MAX)
+     }
+@@ -3219,6 +3249,50 @@ impl WorkState {
+         })
+     }
+ 
++    /// Notes for each queue of a guest what the guests' queues have on the device, where the display
++    /// draws now: it has something committed or in flight, or submitted within
++    /// [`DRAWS_FOR`](crate::share::DRAWS_FOR). Where it does not, none is held for it.
++    fn share(&mut self) {
++        let Some(share) = crate::share::share() else {
++            return;
++        };
++        let is = |fifo: &Fifo, class| fifo.queue.class() == class;
++        if !self.fifos.iter().any(|fifo| is(fifo, QueueClass::Guest)) {
++            return;
++        }
++        let draws = |fifo: &Fifo| {
++            is(fifo, QueueClass::Display)
++                && (fifo.group.is_some() || !fifo.in_flight.is_empty() || fifo.head().is_some())
++        };
++        let draws = self.fifos.iter().any(draws)
++            || (self.displayed).is_some_and(|at| at.elapsed() < crate::share::DRAWS_FOR);
++        let mut in_flight: Vec<(u64, u64)> = Vec::new();
++        if draws {
++            for fifo in self.fifos.iter().filter(|fifo| is(fifo, QueueClass::Guest)) {
++                in_flight.extend(&fifo.in_flight);
++            }
++            in_flight.sort_unstable_by_key(|&(value, _)| value);
++        }
++        for fifo in &mut self.fifos {
++            fifo.shares = (draws && is(fifo, QueueClass::Guest)).then(|| Shares {
++                share,
++                in_flight: in_flight.clone(),
++            });
++            let run = fifo.group.as_ref().map(|group| group.run);
++            let kept = run.is_some_and(|run| fifo.may_go_alone_with(run) && !fifo.has_room(run));
++            match kept {
++                true => {
++                    fifo.kept_since.get_or_insert_with(Instant::now);
++                }
++                false => {
++                    if let Some(since) = fifo.kept_since.take() {
++                        crate::share::held(since.elapsed());
++                    }
++                }
++            }
++        }
++    }
++
+     /// Forgets the submissions seen complete by `completed`, and the FIFOs left with nothing.
+     fn settle(&mut self, completed: u64) {
+         self.fifos.retain_mut(|fifo| {
+@@ -3306,6 +3380,7 @@ impl WorkState {
+         }
+         let run = (fifo.head()).and_then(|head| expects(&self.changes.captured, fifo, head));
+         let by_room = (fifo.head()).is_some_and(|head| takes_piece(&self.changes.captured, head));
++        let most = fifo.most();
+         let Some(entry) = fifo.entries.front_mut() else {
+             return Step::Idle;
+         };
+@@ -3345,7 +3420,7 @@ impl WorkState {
+         let leads = pending.next == 0;
+         if let (true, Some(group)) = (leads, &fifo.group) {
+             let after = group.leads.last().copied().unwrap_or(0);
+-            if !group.takes(run, retired)
++            if !group.takes(run, retired, most)
+                 || (!group.wrote.is_empty()
+                     && (self.changes.captured).names_written(
+                         after,
+@@ -3552,6 +3627,7 @@ impl WorkState {
+             && group.takes(
+                 expects(&self.changes.captured, fifo, pending),
+                 fifo.queue.retired(),
++                fifo.most(),
+             )
+             && self.next_ready() == Some((index, false))
+     }
+@@ -3580,7 +3656,7 @@ impl WorkState {
+         batch.apart = apart(batch.starts.len() as u64, fifo.queue.expected_run());
+         // A group held that goes with room goes as a completion left it, whatever else would have
+         // sent it now.
+-        batch.held &= room(&fifo.in_flight, batch.run);
++        batch.held &= fifo.has_room(batch.run);
+         if batch.held {
+             core.counters.count(Metric::HeldStarts);
+         }
+@@ -3719,6 +3795,11 @@ impl WorkState {
+             false => value,
+         };
+         fifo.in_flight.push_back((value, batch.run));
++        if fifo.queue.class() == QueueClass::Display {
++            let now = Instant::now();
++            self.displayed = Some(now);
++            crate::share::tell(now);
++        }
+         // The events it signals are at their values once it completes (`crate::event`).
+         for (event, _) in batch.segments.iter().flat_map(|staged| &staged.counted) {
+             event.submitted_at(value);
+@@ -3801,9 +3882,11 @@ impl Batch {
+     /// Whether a command buffer of its queue that leads joins it, the queue's expected run being
+     /// `run` and `retired` of its command buffers retired: while it holds fewer than [`GROUP`],
+     /// as [`joins`] answers.
+-    fn takes(&self, run: Option<u64>, retired: u64) -> bool {
++    ///
++    /// The runs sum to at most `most` ([`Fifo::most`]).
++    fn takes(&self, run: Option<u64>, retired: u64, most: u64) -> bool {
+         let unseen = if self.seen == retired { self.unseen } else { 0 };
+-        !self.pieces && self.count < GROUP && joins(self.run, unseen, run)
++        !self.pieces && self.count < GROUP && joins_within(most, self.run, unseen, run)
+     }
+ 
+     /// The copies between Managed buffers' device copies and the textures over them that go ahead
+@@ -3883,6 +3966,24 @@ fn lies_over(texture: &Arc<TextureInner>, buffer: u32, range: (u64, u64)) -> boo
+ }
+ 
+ impl Fifo {
++    /// Whether there is room on the device for a group of expected run `run`: its own queue's
++    /// ([`room`]), and, while the display draws, a guest's ([`has_room`](crate::share::has_room)).
++    fn has_room(&self, run: u64) -> bool {
++        self.may_go_alone_with(run)
++            && (self.shares.as_ref())
++                .is_none_or(|of| crate::share::has_room(&of.in_flight, run, of.share))
++    }
++
++    /// Whether its own queue has room for a group of expected run `run`.
++    fn may_go_alone_with(&self, run: u64) -> bool {
++        room(&self.in_flight, run)
++    }
++
++    /// The most expected run a group of it holds ([`GROUP_RUN`]).
++    fn most(&self) -> u64 {
++        self.shares.as_ref().map_or(GROUP_RUN, |of| of.share)
++    }
++
+     /// Its head's pending part, where its head is committed.
+     fn head(&self) -> Option<&Pending> {
+         self.entries.front().and_then(Entry::pending)
+@@ -3902,7 +4003,7 @@ impl Fifo {
+     fn goes(&self, stop: bool) -> bool {
+         self.group.as_ref().is_some_and(|group| {
+             let through = self.through(group.by_room);
+-            stop || through >= group.first || room(&self.in_flight, group.run)
++            stop || through >= group.first || self.has_room(group.run)
+         })
+     }
+ 
+@@ -4274,6 +4375,7 @@ fn pass<'a>(core: &'a Core, mut state: MutexGuard<'a, WorkState>) -> MutexGuard<
+         }
+         let now = times::host_time();
+         state.busy_until(now);
++        state.share();
+         let step = match then.take() {
+             Some(index) => Step::Goes(index),
+             None => state.step(now, core, &mut joined, &mut ended),
+diff --git a/crates/metal2vulkan-runtime/src/tests/command.rs b/crates/metal2vulkan-runtime/src/tests/command.rs
+index 627bf806f1e4f1566c35e880dbc7d06fdbae1e29..19faedb3c6c9fad07bfc97825983d8371619e9d0 100644
+--- a/crates/metal2vulkan-runtime/src/tests/command.rs
++++ b/crates/metal2vulkan-runtime/src/tests/command.rs
+@@ -7374,6 +7374,61 @@ pub(crate) mod on_device {
+         drop((first, second, once, warm, arena, device));
+     }
+ 
++    /// While the display's queue has work on the device, the guests' queues together keep what runs
++    /// and a share behind it there (`crate::share`): a long command buffer of a second guest, whose
++    /// own queue has nothing in flight, is held, one of the display's committed after it goes
++    /// first, and so does a short one of a guest's within the share. The held one goes as the first
++    /// guest's completes, or at once where a host waits for it. With queues told nothing, none is
++    /// held.
++    #[test]
++    fn every_device_holds_the_guests_long_work_while_the_display_draws() {
++        use crate::share::QueueClass;
++        each_device(|name, _, device| {
++            for (told, waited) in [(true, false), (true, true), (false, false)] {
++                let mut arena = Arena::new(&device);
++                let count = || device.counters().metrics().submissions;
++                let [display, one, two, three] = [(); 4].map(|()| queue(&device));
++                if told {
++                    display.set_class(QueueClass::Display);
++                    for guest in [&one, &two, &three] {
++                        guest.set_class(QueueClass::Guest);
++                    }
++                }
++                let mut busy = Busy::new(&device);
++                busy.commit(name, &one);
++                busy.commit(name, &display);
++                let before = count();
++                let made = |of: &CommandQueue, run: u64, to: &Buffer| {
++                    let made = of.command_buffer().expect("a command buffer");
++                    made.queue().set_run_for_test(run);
++                    fill(&made, to, 1);
++                    made.commit().expect("a commit");
++                    made
++                };
++                let long = made(&two, 12_000_000, &arena.buffer());
++                within(name, || {
++                    long.status() != CommandBufferStatus::Committed && device.core().work.taken_in()
++                });
++                assert_eq!(count() - before, u64::from(!told), "{name}: the long one");
++                let shown = made(&display, 1_000_000, &arena.buffer());
++                within(name, || count() - before == 1 + u64::from(!told));
++                let short = made(&three, 1_000_000, &arena.buffer());
++                within(name, || count() - before == 2 + u64::from(!told));
++                if waited {
++                    let waits = long.clone();
++                    let waiter = thread::spawn(move || waits.wait_until_completed());
++                    within(name, || count() - before == 3);
++                    busy.open();
++                    let _ = waiter.join().expect("the waiter");
++                }
++                busy.open();
++                for command_buffer in [&long, &shown, &short] {
++                    finished(name, command_buffer);
++                }
++            }
++        });
++    }
++
+     /// A completion that cannot leave room pokes no submit pass (`Work::completed`): while a
+     /// queue holds X behind a group sent member by member, S, A and L, and one more submission,
+     /// Y, the members ahead of the group's last complete without poking the submit thread, and

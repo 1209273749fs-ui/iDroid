@@ -28,9 +28,9 @@ Signed-off-by: Claude <noreply@anthropic.com>
  .../src/rt_platform/texture.rs                |   10 +
  .../reims-vgpu/src/graphics/decode/cmdbuf.rs  |  170 ++-
  .../reims-vgpu/src/graphics/decode/early.rs   |  160 ++-
- crates/reims-vgpu/src/graphics/decode/fuse.rs | 1096 +++++++++++++++++
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 1223 +++++++++++++++++
  crates/reims-vgpu/src/graphics/decode/mod.rs  |    5 +
- 12 files changed, 1502 insertions(+), 11 deletions(-)
+ 12 files changed, 1629 insertions(+), 11 deletions(-)
  create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
@@ -792,10 +792,10 @@ index 1fb30c43bd099458499414980be142064c8d5d68..8f2b578edc2606477032c5bcb7dd862c
      /// queue's given back; and the queue's next buffer is recorded in its turn. A queue records one
 diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9bf4704a6
+index 0000000000000000000000000000000000000000..bcf7a999be977e6d1652369fb164bb9ecee27c25
 --- /dev/null
 +++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
-@@ -0,0 +1,1096 @@
+@@ -0,0 +1,1223 @@
 +//! A command buffer's encoders put in an order in which the render passes of one target follow each
 +//! other, where nothing can tell.
 +//!
@@ -839,7 +839,7 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +use reims_vgpu_graphics::ops::render::{
 +    RGFX_OP_RENDER_UPDATE_FENCE, RGFX_OP_RENDER_USE_HEAPS, RGFX_OP_RENDER_USE_HEAPS_STAGES,
 +    RGFX_OP_RENDER_USE_RESOURCES, RGFX_OP_RENDER_USE_RESOURCES_STAGES,
-+    RGFX_OP_RENDER_WAIT_FOR_FENCE,
++    RGFX_OP_RENDER_WAIT_FOR_FENCE, RgfxOpFenceStages,
 +};
 +use reims_vgpu_graphics::ops::{
 +    RGFX_OP_COMMIT_ORDER, RGFX_OP_ENCODER_BEGIN_BLIT, RGFX_OP_ENCODER_BEGIN_COMPUTE,
@@ -851,7 +851,9 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +};
 +use reims_vgpu_vulkan::answer;
 +use reims_vgpu_vulkan::core::platform::Platform;
-+use reims_vgpu_vulkan::core::platform::resource::{Buffer as _, RenderPipeline as _, Texture as _};
++use reims_vgpu_vulkan::core::platform::resource::{
++    Buffer as _, GpuResource as _, RenderPipeline as _, Texture as _,
++};
 +use reims_vgpu_vulkan::core::platform::values::Footprint;
 +use reims_vgpu_vulkan::core::sync::Mutex;
 +use zerocopy::FromBytes;
@@ -864,9 +866,15 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +/// The encoders of a stream that are looked at, at most.
 +const ENCODERS: usize = 512;
 +
-+/// `MTLLoadActionClear` and `MTLStoreActionStore`.
++/// `MTLLoadActionDontCare`, `MTLLoadActionClear`, `MTLStoreActionDontCare` and
++/// `MTLStoreActionStore`.
++const LOAD_NOTHING: u32 = 0;
 +const CLEAR: u32 = 2;
++const STORE_NOTHING: u32 = 0;
 +const STORE: u32 = 1;
++
++/// `MTLStorageModeMemoryless`.
++const MEMORYLESS: u64 = 3;
 +
 +/// Counts: the passes put right behind an earlier one of their target, the encoders moved ahead
 +/// for them, and the passes whose place stayed, by why: an encoder between that may touch more
@@ -875,6 +883,30 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +pub(super) const MOVED: &str = "fuse-moved";
 +pub(super) const KEPT_UNKNOWN: &str = "fuse-kept-unknown";
 +pub(super) const KEPT_SHARED: &str = "fuse-kept-shared";
++
++/// Why what an encoder touches is not known.
++#[derive(Clone, Copy)]
++enum Unknown {
++    /// It is neither a render nor a blit encoder, or its begin sets what is not read here.
++    Encoder,
++    /// A pipeline that may reach more than its slots hold.
++    Pipeline,
++    /// An op that is not read here: a heap's use, an indirect buffer's commands, a tile's.
++    Op,
++    /// An object whose memory is not known.
++    Object,
++}
++
++/// How many encoders were not known, by [`Unknown`], since the last line of [`say`].
++static UNKNOWN: [AtomicU32; 4] = [const { AtomicU32::new(0) }; 4];
++
++impl Unknown {
++    #[cold]
++    fn told<T>(self) -> Option<T> {
++        UNKNOWN[self as usize].fetch_add(1, Ordering::Relaxed);
++        None
++    }
++}
 +
 +/// Whether streams are put in order at all.
 +pub(super) fn is_on() -> bool {
@@ -964,6 +996,16 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +    })
 +}
 +
++/// The fence `id`, which an update writes and a wait reads: encoders that name one keep their
++/// order.
++fn fence(id: u64) -> Memory {
++    Some(Footprint {
++        space: [5, id],
++        start: 0,
++        end: 1,
++    })
++}
++
 +/// The kind of space of [`surface`], and of [`ANY_TEXTURE`].
 +const SURFACES: u64 = 3;
 +
@@ -1023,9 +1065,11 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +        let (tag, body, len) = next_op(ops)?;
 +        let mut uses = Uses::default();
 +        match tag {
-+            RGFX_OP_ENCODER_BEGIN_RENDER => self.pass_uses(body, &mut uses)?,
++            RGFX_OP_ENCODER_BEGIN_RENDER => {
++                (self.pass_uses(body, &mut uses)).or_else(|| Unknown::Encoder.told())?
++            }
 +            RGFX_OP_ENCODER_BEGIN_BLIT => {}
-+            _ => return None,
++            _ => return Unknown::Encoder.told(),
 +        }
 +        let mut ops = &ops[len..];
 +        // A stage's buffers and textures are named again and again.
@@ -1042,7 +1086,7 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +                RGFX_OP_ENCODER_BEGIN_RENDER => {
 +                    self.render_op_uses(op, body, &mut seen, &mut uses)?
 +                }
-+                _ => self.blit_op_uses(op, body, &mut uses)?,
++                _ => (self.blit_op_uses(op, body, &mut uses)).or_else(|| Unknown::Op.told())?,
 +            }
 +        }
 +        None
@@ -1061,10 +1105,22 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +            self.add_memory(id, &mut uses.writes)?;
 +        }
 +        for color in records(colors) {
++            // What it holds is nothing before the pass and after it, and no other command can read
++            // it: passes that share one are none the less apart.
++            if is_scratch(&color) && self.is_memoryless(color.texture_obj_id) {
++                continue;
++            }
 +            self.add_memory(color.texture_obj_id, &mut uses.writes)?;
 +            self.add_memory(color.resolve_texture_obj_id, &mut uses.writes)?;
 +        }
 +        Some(())
++    }
++
++    fn is_memoryless(&self, id: u64) -> bool {
++        self.entry(id).is_some_and(|entry| match &entry.handle {
++            ObjHandle::Texture(texture) => texture.storage_mode() == MEMORYLESS,
++            _ => false,
++        })
 +    }
 +
 +    fn render_op_uses(
@@ -1075,23 +1131,34 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +        uses: &mut Uses,
 +    ) -> Option<()> {
 +        match render::classify_pass_op(tag, body) {
-+            render::PassOp::Unbounded | render::PassOp::UnboundedDraw => return None,
++            render::PassOp::Unbounded | render::PassOp::UnboundedDraw => {
++                return Unknown::Op.told();
++            }
 +            render::PassOp::SetPipeline(id) => {
-+                let pipeline = self.get_render_pipeline(id).ok().flatten()?;
-+                return pipeline.reads_slots_alone().then_some(());
++                let known = (self.get_render_pipeline(id).ok().flatten())
++                    .is_some_and(|pipeline| pipeline.reads_slots_alone());
++                return known.then_some(()).or_else(|| Unknown::Pipeline.told());
 +            }
 +            _ => {}
 +        }
-+        if matches!(
-+            tag,
-+            RGFX_OP_RENDER_USE_HEAPS
-+                | RGFX_OP_RENDER_USE_HEAPS_STAGES
-+                | RGFX_OP_RENDER_USE_RESOURCES
-+                | RGFX_OP_RENDER_USE_RESOURCES_STAGES
-+                | RGFX_OP_RENDER_UPDATE_FENCE
-+                | RGFX_OP_RENDER_WAIT_FOR_FENCE
-+        ) {
-+            return None;
++        match tag {
++            // The pipelines reach what the slots hold alone, so a resource made resident for them
++            // beside the slots is one they do not reach.
++            RGFX_OP_RENDER_USE_RESOURCES
++            | RGFX_OP_RENDER_USE_RESOURCES_STAGES
++            | RGFX_OP_RENDER_USE_HEAPS
++            | RGFX_OP_RENDER_USE_HEAPS_STAGES => return Some(()),
++            RGFX_OP_RENDER_UPDATE_FENCE | RGFX_OP_RENDER_WAIT_FOR_FENCE => {
++                let Ok((m, _)) = RgfxOpFenceStages::read_from_prefix(body) else {
++                    return Unknown::Op.told();
++                };
++                match tag {
++                    RGFX_OP_RENDER_UPDATE_FENCE => uses.writes.push(fence(m.fence_obj_id)),
++                    _ => uses.reads.push(fence(m.fence_obj_id)),
++                }
++                return Some(());
++            }
++            _ => {}
 +        }
 +        let mut known = true;
 +        let read = render::names(tag, body, &mut |id| {
@@ -1107,8 +1174,12 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +            });
 +            known = state || self.add_memory(id, &mut uses.reads).is_some();
 +            known
-+        })?;
-+        (read && known).then_some(())
++        });
++        match read {
++            Some(read) if read && known => Some(()),
++            Some(_) => Unknown::Object.told(),
++            None => Unknown::Op.told(),
++        }
 +    }
 +
 +    fn blit_op_uses(&self, tag: u16, body: &[u8], uses: &mut Uses) -> Option<()> {
@@ -1192,9 +1263,12 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +        }
 +        let (buffers, sum) = (*buffers, *sum);
 +        *open = None;
++        let [encoder, pipeline, op, object] =
++            UNKNOWN.each_ref().map(|n| n.swap(0, Ordering::Relaxed));
 +        format!(
 +            "rvg-fuse over {:.1} s: {buffers} command buffers, {} passes put together, {} moved \
-+             ahead, {} kept for the unknown, {} kept for what they share",
++             ahead, {} kept for the unknown, {} kept for what they share; encoders not known by \
++             kind {encoder}, pipeline {pipeline}, op {op}, object {object}",
 +            span.as_secs_f64(),
 +            sum.joined,
 +            sum.moved,
@@ -1221,6 +1295,13 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +fn records(colors: &[u8]) -> impl Iterator<Item = RgfxRenderPassColorAttachment> + use<'_> {
 +    (colors.chunks_exact(size_of::<RgfxRenderPassColorAttachment>()))
 +        .filter_map(|bytes| RgfxRenderPassColorAttachment::read_from_bytes(bytes).ok())
++}
++
++/// Whether a pass neither loads what `color` holds nor stores it.
++fn is_scratch(color: &RgfxRenderPassColorAttachment) -> bool {
++    color.load_action != 1
++        && color.store_action == STORE_NOTHING
++        && color.resolve_texture_obj_id == 0
 +}
 +
 +/// What an encoder touches: every use of it is in one of the two.
@@ -1265,16 +1346,22 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +}
 +
 +impl<'o> Pass<'o> {
-+    /// The pass of an `ENCODER_BEGIN_RENDER`'s body, where it stores each attachment and resolves
-+    /// none, with nothing set but its size.
++    /// The pass of an `ENCODER_BEGIN_RENDER`'s body, where it stores a colour attachment and
++    /// resolves none, with nothing set but its size. Each other colour attachment it stores too, or
++    /// it is scratch, which the pass neither loads nor stores, as each pass of a screen has beside
++    /// the screen.
 +    pub(super) fn of(body: &'o [u8]) -> Option<Self> {
 +        let (desc, colors) = attachments(body)?;
 +        let pass = Pass { desc, colors };
 +        let mut any = false;
 +        for color in pass.colors().filter(|color| color.texture_obj_id != 0) {
-+            any = true;
-+            if color.resolve_texture_obj_id != 0 || color.store_action != STORE {
++            if color.resolve_texture_obj_id != 0 {
 +                return None;
++            }
++            match color.store_action {
++                STORE => any = true,
++                _ if is_scratch(&color) => {}
++                _ => return None,
 +            }
 +        }
 +        let (depth, stencil) = (&pass.desc.depth, &pass.desc.stencil);
@@ -1294,20 +1381,25 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +            || stencil.texture_obj_id != 0 && stencil.load_action == CLEAR
 +    }
 +
-+    /// Whether `next` renders into the same attachments and clears none.
++    /// Whether `next` renders into the same attachments and clears none. A scratch attachment
++    /// `next` finds undefined may be another texture: the runtime tells whether it is one like it
++    /// (metal2vulkan-runtime's `Pass::goes_on`).
 +    pub(super) fn goes_on(&self, next: &Pass<'_>) -> bool {
 +        let (a, b) = (&self.desc, &next.desc);
-+        let place =
-+            |c: &RgfxRenderPassColorAttachment| (c.texture_obj_id, c.level, c.slice, c.depth_plane);
++        let same = |(a, b): (RgfxRenderPassColorAttachment, RgfxRenderPassColorAttachment)| {
++            let place = |c: &RgfxRenderPassColorAttachment| (c.level, c.slice, c.depth_plane);
++            let undefined = is_scratch(&a) && is_scratch(&b) && b.load_action == LOAD_NOTHING;
++            place(&a) == place(&b)
++                && (a.texture_obj_id == b.texture_obj_id
++                    || undefined && a.texture_obj_id != 0 && b.texture_obj_id != 0)
++                && (is_scratch(&a) == is_scratch(&b) || a.texture_obj_id == 0)
++        };
 +        a.color_count == b.color_count
 +            && a.flags == b.flags
 +            && a.render_target_array_length == b.render_target_array_length
 +            && a.render_target_width == b.render_target_width
 +            && a.render_target_height == b.render_target_height
-+            && self
-+                .colors()
-+                .map(|c| place(&c))
-+                .eq(next.colors().map(|c| place(&c)))
++            && self.colors().zip(next.colors()).all(same)
 +            && (a.depth.texture_obj_id, a.depth.level, a.depth.slice)
 +                == (b.depth.texture_obj_id, b.depth.level, b.depth.slice)
 +            && (a.stencil.texture_obj_id, a.stencil.level, a.stencil.slice)
@@ -1623,6 +1715,8 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +        clears: bool,
 +        reads: Vec<u64>,
 +        unknown: bool,
++        /// Its scratch attachment beside the target, where not 0.
++        scratch: u64,
 +    }
 +
 +    const MARK: u16 = 0x1fff;
@@ -1630,7 +1724,7 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +    fn bytes(n: usize, made: &Made) -> Vec<u8> {
 +        let mut desc = RgfxRenderPassDesc::read_from_bytes(&[0; size_of::<RgfxRenderPassDesc>()])
 +            .expect("a descriptor");
-+        desc.color_count = 1;
++        desc.color_count = if made.scratch == 0 { 1 } else { 2 };
 +        let mut color = RgfxRenderPassColorAttachment::read_from_bytes(
 +            &[0; size_of::<RgfxRenderPassColorAttachment>()],
 +        )
@@ -1638,7 +1732,12 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +        color.texture_obj_id = made.target;
 +        color.load_action = if made.clears { 2 } else { 1 };
 +        color.store_action = 1;
-+        let body = [desc.as_bytes(), color.as_bytes()].concat();
++        let mut body = [desc.as_bytes(), color.as_bytes()].concat();
++        if made.scratch != 0 {
++            color.texture_obj_id = made.scratch;
++            (color.load_action, color.store_action) = (LOAD_NOTHING, STORE_NOTHING);
++            body.extend_from_slice(color.as_bytes());
++        }
 +        [
 +            op(RGFX_OP_ENCODER_BEGIN_RENDER, &body),
 +            op(MARK, &(n as u64).to_le_bytes()),
@@ -1701,6 +1800,7 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +            clears: false,
 +            reads: reads.to_vec(),
 +            unknown: false,
++            scratch: 0,
 +        }
 +    }
 +
@@ -1719,6 +1819,32 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +            screen(&[3]),
 +        ];
 +        assert_eq!(run(&many, None).0, [1, 3, 0, 2, 4]);
++    }
++
++    /// Each pass on a screen has a scratch attachment beside it, which it neither loads nor stores.
++    #[test]
++    fn passes_with_scratch_attachments_go_on_in_each_other() {
++        let screen = |reads: &[u64], scratch: u64| Made {
++            scratch,
++            ..pass(1, reads)
++        };
++        for later in [50, 60] {
++            let passes = [screen(&[], 50), pass(2, &[7]), screen(&[2], later)];
++            let (order, fused) = run(&passes, None);
++            assert_eq!((order, fused.joined), (vec![1, 0, 2], 1));
++        }
++        // One without it is another kind of pass, and so is one that stores nothing at all.
++        let passes = [screen(&[], 50), pass(2, &[7]), screen(&[2], 0)];
++        assert_eq!(run(&passes, None).1, Fused::default());
++        let ops = bytes(0, &screen(&[], 50));
++        let (_, body, _) = next_op(&ops).expect("its begin");
++        assert!(Pass::of(body).is_some());
++        let mut body = body.to_vec();
++        let at = RGFX_RENDER_PASS_COLOR_OFFSET as usize;
++        let len = size_of::<RgfxRenderPassColorAttachment>();
++        let scratch = body[at + len..at + 2 * len].to_vec();
++        body[at..at + len].copy_from_slice(&scratch);
++        assert!(Pass::of(&body).is_none());
 +    }
 +
 +    #[test]
@@ -1871,6 +1997,7 @@ index 0000000000000000000000000000000000000000..3f44b105026edc51989a1390997b26b9
 +                    clears: below(6) == 0,
 +                    reads: (0..below(3)).map(|_| 1 + below(9)).collect(),
 +                    unknown: below(12) == 0,
++                    scratch: 50 * below(2) * (1 + below(2)),
 +                })
 +                .collect();
 +            let fixed = (below(3) == 0).then(|| below(made.len() as u64) as usize);
