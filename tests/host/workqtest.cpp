@@ -833,7 +833,7 @@ bool test_constrained_cap_and_blocking() {
       }
       for (int i = 0; i < 200 && threads::active_constrained_count() != 0; ++i) usleep(1000);
     }
-    puts("workqueue: work held in motion comes as the window ends, with every worker still busy");
+    fputs("workqueue: work held in motion comes as the window ends, with every worker still busy\n", stderr);  // a fork's stdout is not flushed
     g_cap_spins.store(500000000ull);
     motion::until = nullptr;
     threads::g_moving_app_workers = 0;
@@ -1470,7 +1470,7 @@ bool test_pushes() {
   {
     threads::LockPush probe(port);
     if (!th->pushed) {
-      puts("workqueue: niceness not usable here, pushes not checked");
+      fputs("workqueue: niceness not usable here, pushes not checked\n", stderr);  // a fork's stdout is not flushed
       peer.end.store(true);
       return pthread_join(t, nullptr) == 0;
     }
@@ -1502,7 +1502,7 @@ bool test_pushes() {
   if (pthread_join(t, nullptr) != 0) return false;
   threads::override_end(port, 0x30);
   threads::qos_nice_reset_self();
-  if (ok) puts("workqueue: pushes end with their waiters and resources, each alone");
+  if (ok) fputs("workqueue: pushes end with their waiters and resources, each alone\n", stderr);  // a fork's stdout is not flushed
   return ok;
 }
 
@@ -1534,7 +1534,7 @@ bool test_no_thread_at_all() {
             threads::g_admission_owed.load());
     return false;
   }
-  puts("workqueue: requests made while no thread can be made run later, with no other request");
+  fputs("workqueue: requests made while no thread can be made run later, with no other request\n", stderr);  // a fork's stdout is not flushed
   return true;
 }
 
@@ -1568,7 +1568,8 @@ bool test_override_end_race() {
       return false;
     }
   }
-  puts("workqueue: no override stays on a thread that ends as it is given");
+  if (!threads::pushes_usable()) fputs("workqueue: niceness not usable here, the race not checked\n", stderr);
+  fputs("workqueue: no override stays on a thread that ends as it is given\n", stderr);  // a fork's stdout is not flushed
   return true;
 }
 

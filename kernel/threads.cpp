@@ -292,6 +292,7 @@ void qos_thread_ends(ThreadHost* th) {
 }
 }  // namespace
 
+bool pushes_usable() { return pushes_on(); }
 int override_count() { return g_noverrides.load(); }
 
 LockPush::LockPush(uint32_t port) {

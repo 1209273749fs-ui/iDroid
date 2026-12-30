@@ -156,6 +156,7 @@ extern int g_max_active_constrained_override;  // 0 = host ncpu
 extern std::atomic<int> g_fail_worker_create_count;         // >0: simulate create_host_thread failure
 int active_constrained_count();
 int worker_count();
+bool pushes_usable();
 int override_count();  // the overrides that hold now
 // Queued work had no thread, and the one that sees to such work could not be made either: threads
 // that come through a trap try again (trap.cpp), and one with nobody else to do it stays at it.
