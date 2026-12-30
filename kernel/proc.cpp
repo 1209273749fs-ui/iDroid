@@ -96,6 +96,12 @@ namespace {
 namespace d = idroid::darwin;
 enum : uint32_t { kIdle, kStarting, kStarted };
 std::atomic<uint32_t> g_reaper{kIdle};
+// FNV-1a, never 0.
+uint32_t path_hash(const char* s) {
+  uint32_t h = 2166136261u;
+  for (; *s; ++s) h = (h ^ static_cast<uint8_t>(*s)) * 16777619u;
+  return h ? h : 1;
+}
 bool g_frame_thread_sent = false;
 
 pid_t fork_guest(int32_t inherit_shm_child_pid = 0) {
@@ -298,6 +304,7 @@ struct Table {
   std::atomic<bool> panel_hidden;              // shared cancel flag for shell resume-warm threads
   std::atomic<uint32_t> panel_resume_gen;      // bumped and futex-woken on qualifying panel resume
   std::atomic<pid_t> panel_resume_skip_pid;    // host PID already warming locally (avoid double warm)
+  std::atomic<uint32_t> idled[128];  // by path_hash: a daemon that ended idle and has not run since
   std::atomic<uint32_t> sb_tweak_crashes;  // consecutive startup crashes of tweak-injected SpringBoard
   std::atomic<int64_t> sb_last_exec_ns;    // steady_clock ns of last SpringBoard exec
   std::atomic<uint32_t> backboardd_crashes;  // how often backboardd has crashed in this boot
@@ -1921,6 +1928,9 @@ static void clear_assumed_identity();
       ILOG(kFrames, "home-cores: watching for the first swap after a touch");
     }
   }
+  // Whether what asks for a service that ended idle still wakes launchd (ipc.cpp's ReadyWatch).
+  if (uint32_t hash = path_hash(resolved); g && g->idled[hash % std::size(g->idled)].compare_exchange_strong(hash, 0))
+    logf("ikernel: %s runs again after its idle-exit", resolved);
   if (g && is_resume_warm_shell(resolved)) {
     static std::atomic<pid_t> resume_warm_pid{0};
     const pid_t me = getpid();
@@ -3628,6 +3638,7 @@ void shed_under_pressure() {
       ++idle_killed;
       idle_history.reaped(idle_cands[i].path, now);
       history.shed(idle_cands[i].path, now);
+      g->idled[path_hash(idle_cands[i].path) % std::size(g->idled)] = path_hash(idle_cands[i].path);
       logf("ikernel: jetsam: pid %d (%s, host %d) idle-exit after %lld s %s",
            idle_cands[i].pid, idle_cands[i].path, idle_cands[i].host,
            static_cast<long long>((now - idle_cands[i].stamp_ns) / 1000000000LL),

@@ -4,7 +4,7 @@
 #   sh step.sh 目录 编号 正常|异常|没测 "看到了什么 / 没测的原因"
 D=$1; ID=$2; R=$3; NOTE=$4
 [ -n "$NOTE" ] && [ -d "$D" ] || { echo '用法: sh step.sh 目录 编号 正常|异常|没测 "看到了什么"'; exit 1; }
-case "$ID" in S[0-9][0-9]|C[0-9][0-9]) ;; *) echo "编号不对：$ID（S01–S10、C01–C18）"; exit 1 ;; esac
+case "$ID" in S[0-9][0-9]|C[0-9][0-9]) ;; *) echo "编号不对：$ID（S01–S10、C01–C20）"; exit 1 ;; esac
 case "$R" in 正常|异常|没测) ;; *) echo "结果只能是 正常、异常、没测"; exit 1 ;; esac
 [ "$(printf %s "$NOTE" | wc -c)" -ge 24 ] || { echo "写具体一点：做了什么、看到了什么（至少 8 个字）"; exit 1; }
 NOTE=$(printf %s "$NOTE" | tr '\t\n' '  ')
