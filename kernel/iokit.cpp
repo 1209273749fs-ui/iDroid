@@ -3748,7 +3748,9 @@ void display_power(int d, bool on) {
     const int shown = g_displays->shown.load(std::memory_order_acquire);
     const int hinged = g_displays->hinged.load(std::memory_order_acquire);
     int want = shown;
-    if (!on && d == shown && d != hinged && g_displays->on[1 - d].load(std::memory_order_acquire)) {
+    // Only with a second panel: on any other phone the second display is never powered off
+    // either, and the swaps of the one there is would go unshown from here on.
+    if (!on && identity::get().panel2_width && d == shown && d != hinged && g_displays->on[1 - d].load(std::memory_order_acquire)) {
       want = 1 - d;
     }
     if (want != shown) {
