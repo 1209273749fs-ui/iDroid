@@ -54,6 +54,7 @@ build_lib() {
             AR="$NDK_BIN/llvm-ar" \
             NM="$NDK_BIN/llvm-nm" \
             RANLIB="$NDK_BIN/llvm-ranlib" &&
+        lib_tuning &&
         cargo rustc --release --target $T -p reims-vgpu-c --lib --crate-type cdylib \
             --no-default-features -- -C link-arg=-Wl,-soname,libreims_vgpu.so &&
         cargo build --release --target $T -p reims-vgpu \
@@ -70,6 +71,22 @@ build_lib() {
         "$RVG/crates/reims-vgpu-c/tests/c/harness.c" -L "$DIST/lib" -lreims_vgpu \
         -Wl,-rpath,'$ORIGIN/../lib' -o "$DIST/bin/harness"
     echo "built $DIST"
+}
+
+# How the library is compiled: for the CPUs of IDROID_GPU_CPU, xring-o3 unless it is generic, and
+# as one whole. Without it every atomic was an ldaxr/stlxr loop (74 000 of them, and no CAS or
+# LDADD), as Android's baseline is Armv8.0, and code went inline only within a crate's sixteenth.
+# Its CPU time lies over a thousand places of the library, none above 2%, so there is no one to
+# mend. The features are Armv8.4's without pointer authentication's: the library then needs such a
+# CPU, which every iPhone Duo host has (an XRING O3 has Armv9.2). SVE and SME are left out: the
+# vectors are short.
+lib_tuning() {
+    [ "${IDROID_GPU_CPU:-xring-o3}" = generic ] && return 0
+    local features=+lse,+lse2,+rcpc,+rcpc2,+crc,+aes,+sha2,+dotprod,+fp16,+flagm
+    # Joined to the flags the tree's own .cargo/config.toml has for the target.
+    export CARGO_TARGET_AARCH64_LINUX_ANDROID_RUSTFLAGS="-C target-feature=$features -Z tune-cpu=c1-pro" \
+        CFLAGS_aarch64_linux_android="-march=armv8.4-a+crypto+nopauth -O3" \
+        CARGO_PROFILE_RELEASE_LTO=fat CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
 }
 
 # Third-party license notices for components statically linked into libreims_vgpu.so on Android

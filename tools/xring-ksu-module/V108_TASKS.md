@@ -31,7 +31,7 @@ V=$(dumpsys package dev.idroid.panel | grep -m1 -o 'versionCode=[0-9]*' | cut -d
 | 组 | `ikernel.args` 末尾加 | `gpu-host.args` 末尾加 |
 |---|---|---|
 | A（S02） | 不加 | 不加 |
-| B（S03） | `--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536` |
+| B（S03） | `--swaps-pending`、`4`、`--no-transition-gate` | `--no-rt`、`--env`、`IDROID_SLABS_KEEP_LEFT=1536`、`--env`、`RVG_DOORBELL_TAKES=0`、`--env`、`IDROID_REAPER_REST=0` |
 | C（S04） | 不加（还原） | 不加（还原） |
 
 **一行只写一个词**，数字也单独一行。原有内容不要动。`gpu-host.args` 原来没有就新建，C 组前删掉新建的。

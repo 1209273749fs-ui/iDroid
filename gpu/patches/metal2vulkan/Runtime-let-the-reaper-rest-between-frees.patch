@@ -1,0 +1,48 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:12:24 +0000
+Subject: [PATCH] Runtime: let the reaper rest between frees
+
+Each thread that records gives the reaper a job or two at a time, and each woke
+it: over 4 wakes a frame as apps opened on an XRING O3, a third of them within
+20 us of its last sleep. It rests 8 ms after what it took, so a frame's frees go
+together. IDROID_REAPER_REST=0 turns it off.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/reaper.rs | 22 ++++++++++++++++++++++
+ 1 file changed, 22 insertions(+)
+
+diff --git a/crates/metal2vulkan-runtime/src/reaper.rs b/crates/metal2vulkan-runtime/src/reaper.rs
+index 62cf3b1b6fccba77a2c76c2d1b4f5383da12f92d..13d723ff2c06a16bcbb2d0b9fb1f5d413262f6b9 100644
+--- a/crates/metal2vulkan-runtime/src/reaper.rs
++++ b/crates/metal2vulkan-runtime/src/reaper.rs
+@@ -499,5 +499,27 @@ pub(crate) fn run(core: Arc<Core>) {
+         for job in jobs {
+             do_job(&core, job);
+         }
++        // What the frame gives up from here on goes together.
++        if let Some(rest) = rest() {
++            let state = lock(&reaper.state);
++            let _ = (reaper.changed)
++                .wait_timeout_while(state, rest, |state| {
++                    !state.stop && !state.jobs.iter().any(|job| matches!(job, Job::Teardown(_)))
++                })
++                .unwrap_or_else(PoisonError::into_inner);
++        }
+     }
+ }
++
++/// How long the reaper rests after the jobs it took, which no job given meanwhile ends: about a
++/// frame at 120 Hz. Every thread that records gives it a job or two at a time, and each woke it
++/// anew, over 4 times a frame on an iPhone Duo's host, to run beside that thread and take the
++/// driver's locks from it. A free waits this much longer, which nothing waits for. None in tests,
++/// or with `IDROID_REAPER_REST=0`.
++fn rest() -> Option<std::time::Duration> {
++    static REST: std::sync::OnceLock<bool> = std::sync::OnceLock::new();
++    let on = *REST.get_or_init(|| {
++        !cfg!(test) && std::env::var("IDROID_REAPER_REST").map_or(true, |v| v.trim() != "0")
++    });
++    on.then_some(std::time::Duration::from_millis(8))
++}

@@ -1,0 +1,268 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Wed, 30 Dec 2026 09:12:24 +0000
+Subject: [PATCH] Take ring 0's messages on the doorbell's thread
+
+Every create and destroy of a guest process woke the control thread, which did
+nothing but hand it to its context's lane: some 7 wakes a frame as apps opened on
+an XRING O3, each behind other threads for a CPU. Where the control thread sleeps
+with nothing in flight, the doorbell's thread hands them on itself, as a queue's
+thread already did where its buffer waits. RVG_DOORBELL_TAKES=0 turns it off.
+
+Upstream-Status: Pending
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/reims-vgpu-graphics/src/device.rs      | 70 ++++++++++++++-
+ .../reims-vgpu-graphics/src/device/tests.rs   | 89 +++++++++++++++++++
+ crates/reims-vgpu-graphics/src/ring.rs        |  8 ++
+ 3 files changed, 166 insertions(+), 1 deletion(-)
+
+diff --git a/crates/reims-vgpu-graphics/src/device.rs b/crates/reims-vgpu-graphics/src/device.rs
+index e41a7b225825b154c5519fe228b9709ac50b105a..11967e0bd185431c846b5bb035201908041bcd5d 100644
+--- a/crates/reims-vgpu-graphics/src/device.rs
++++ b/crates/reims-vgpu-graphics/src/device.rs
+@@ -330,6 +330,21 @@ pub(crate) use vt::{
+ /// buffer to its queue's thread.
+ const DOORBELL_READS: usize = 32;
+ 
++/// How many of ring 0's messages a doorbell's thread takes itself ([`Shared::take_on_doorbell`])
++/// before it leaves the rest to the control thread.
++const DOORBELL_TAKES: usize = 64;
++
++/// How long the control thread sleeps, in nanoseconds, before a doorbell wakes it again whatever
++/// the doorbell's thread could take: with the wake it tells the guest the memory left.
++const CONTROL_REST: u64 = if cfg!(test) { u64::MAX } else { 100_000_000 };
++
++/// Whether a doorbell's thread takes ring 0's messages ([`Shared::take_on_doorbell`]):
++/// `RVG_DOORBELL_TAKES=0` leaves them all to the control thread.
++fn doorbell_takes() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var("RVG_DOORBELL_TAKES").map_or(true, |v| v.trim() != "0"))
++}
++
+ /// The most command queues whose plain doorbells the device routes to the host at once
+ /// ([`Host::route_doorbell`]); a queue made past them keeps its doorbell on the device's write
+ /// (on the guest's vCPU), and is counted. KVM keeps at most 1000 devices on a VM's MMIO bus, every
+@@ -2669,6 +2684,8 @@ struct Submit {
+     /// doorbell's thread may then take the ring's next message ([`Shared::download_on_doorbell`]).
+     /// False on a queue's ring.
+     asleep: bool,
++    /// When it went to sleep last ([`now_ns`]).
++    slept_ns: u64,
+ }
+ 
+ /// Who takes a message off ring 0 ([`Shared::take_one`]).
+@@ -3015,6 +3032,7 @@ impl Device {
+                 broken: false,
+                 backlog: Backlog::with_room(),
+                 asleep: false,
++                slept_ns: 0,
+             }),
+             taking: Mutex::new(()),
+             completion: Mutex::new(producer),
+@@ -4695,6 +4713,7 @@ impl Shared {
+                     broken: qs.submit_broken,
+                     backlog: Backlog::default(),
+                     asleep: false,
++                    slept_ns: 0,
+                 }),
+                 taken_seqno: AtomicU64::new(qs.taken_seqno),
+                 taken_buffer_seqno: AtomicU64::new(qs.taken_buffer_seqno),
+@@ -6021,6 +6040,7 @@ impl Shared {
+                         continue;
+                     }
+                     submit.asleep = true;
++                    submit.slept_ns = now_ns();
+                     (true, epoch)
+                 }
+             };
+@@ -6655,7 +6675,9 @@ impl Shared {
+         let (ring_id, asks) = self.doorbell_value(value);
+         if ring_id == u64::from(RGFX_CONTROL_RING_ID) {
+             self.download_on_doorbell();
+-            self.wake.wake();
++            if !self.take_on_doorbell() {
++                self.wake.wake();
++            }
+             self.room.wake();
+             return;
+         }
+@@ -6671,6 +6693,51 @@ impl Shared {
+         }
+     }
+ 
++    /// Takes ring 0's messages on this thread, a doorbell's, where the control thread sleeps with
++    /// every answer of what it took posted: each while it is one of a context's lane
++    /// ([`Self::queue_takes`]), handed to its lane as the control thread would. Whether the ring is
++    /// empty then, so the control thread sleeps on, its `consumer_idle` as it set it. Otherwise it
++    /// is woken, and finds what is left as it would have. A host with a thread for each guest
++    /// connection saves the wake of one more thread, and its wait for a CPU, on the way of nearly
++    /// every create and destroy. Nothing of the guest's may wait for room here, as the producer may
++    /// be this thread's, nor is the control thread left asleep for longer than [`CONTROL_REST`]: it
++    /// tells the guest the memory left. `RVG_DOORBELL_TAKES=0` turns this off.
++    fn take_on_doorbell(&self) -> bool {
++        if !doorbell_takes() || self.quiesced.load(Ordering::Acquire) {
++            return false;
++        }
++        let Some(_taking) = self.taking.try_lock() else {
++            return false;
++        };
++        let epoch = self.epoch.load(Ordering::Acquire);
++        for _ in 0..DOORBELL_TAKES {
++            {
++                let Some(mut submit) = self.submit.try_lock() else {
++                    return false;
++                };
++                if !submit.asleep
++                    || !self.started()
++                    || submit.broken
++                    || self.ending()
++                    || self.epoch.load(Ordering::Acquire) != epoch
++                    || self.reset_owed.load(Ordering::Acquire)
++                    || self.control_handing.load(Ordering::Acquire)
++                    || now_ns().saturating_sub(submit.slept_ns) >= CONTROL_REST
++                    || submit.consumer.producer_waits(&self.region)
++                {
++                    return false;
++                }
++                if matches!(submit.consumer.peek(&self.region), Ok(None)) {
++                    return true;
++                }
++            }
++            if self.take_one(Taker::Queue(epoch)) != Took::One {
++                return false;
++            }
++        }
++        false
++    }
++
+     /// [`Self::answer_on_doorbell`] for a doorbell rung for a buffer that asks, counting what kept
+     /// it from the host, or that it was answered, where the trip is timed ([`trip`]).
+     fn answer_rung(&self, queue: &Arc<QueueShared>) {
+@@ -7132,6 +7199,7 @@ impl Shared {
+                 broken: false,
+                 backlog: Backlog::default(),
+                 asleep: false,
++                slept_ns: 0,
+             }),
+             taken_seqno: AtomicU64::new(0),
+             taken_buffer_seqno: AtomicU64::new(0),
+diff --git a/crates/reims-vgpu-graphics/src/device/tests.rs b/crates/reims-vgpu-graphics/src/device/tests.rs
+index ceef43d29c4ad1f144bf0fc09322e8f1ed671721..22ebb715173c262085036b6025e8e8ca96fafcba 100644
+--- a/crates/reims-vgpu-graphics/src/device/tests.rs
++++ b/crates/reims-vgpu-graphics/src/device/tests.rs
+@@ -7089,6 +7089,95 @@ fn a_doorbell_s_thread_leaves_a_download_the_control_thread_must_take() {
+     assert_eq!(on[on.len() - 2..], [control.clone(), control]);
+ }
+ 
++/// A ring-0 doorbell's thread hands the messages of contexts' lanes to them itself while the
++/// control thread sleeps on, its `consumer_idle` as it was, so the guest rings for the next; and
++/// one the control thread must take wakes it, with what lies behind.
++#[test]
++fn a_doorbell_s_thread_takes_what_goes_to_contexts_lanes() {
++    let obj = |context: u32, n: u64| (u64::from(context) << RGFX_CONTEXT_OBJ_ID_SHIFT) | n;
++    let seen = OrderSeen::new();
++    let mut rig = seen.rig();
++    let bell = |rig: &Rig| {
++        rig.device
++            .mmio_write_taking(RGFX_REG_DOORBELL.into(), RGFX_CONTROL_RING_ID);
++    };
++    let taken = |rig: &Rig| {
++        rig.region()
++            .atomic_u64(RGFX_CONTROL_SUBMIT_OFFSET + 0x40)
++            .load(Ordering::SeqCst)
++    };
++    let idle = |rig: &Rig| {
++        rig.region()
++            .atomic_u32(RGFX_CONTROL_SUBMIT_OFFSET + 0x80)
++            .load(Ordering::SeqCst)
++    };
++    for round in 1..=3u64 {
++        wait_parked(&rig);
++        for n in 0..4 {
++            publish_next(
++                &mut rig,
++                object_message(RGFX_CMD_EVENT_CREATE, obj(4 + (n % 2) as u32, round * 10 + n)),
++            );
++        }
++        bell(&rig);
++        assert_eq!(taken(&rig), rig.produced, "not all taken when the write returned");
++        assert_eq!(idle(&rig), RGFX_CONSUMER_ASLEEP, "the guest would not ring again");
++        assert!(rig.device.shared.submit.lock().asleep, "the control thread was woken");
++        seen.wait_for(RGFX_CMD_EVENT_CREATE, round as usize * 4);
++    }
++    // A present between two: the control thread takes it and the one behind.
++    wait_parked(&rig);
++    publish_next(&mut rig, object_message(RGFX_CMD_EVENT_CREATE, obj(4, 50)));
++    let shown = publish_next(&mut rig, present(0));
++    publish_next(&mut rig, object_message(RGFX_CMD_EVENT_CREATE, obj(4, 51)));
++    bell(&rig);
++    assert_eq!(rig.complete(), (shown, RGFX_STATUS_OK));
++    seen.wait_for(RGFX_CMD_EVENT_CREATE, 14);
++    assert_eq!(taken(&rig), rig.produced);
++}
++
++/// A doorbell's thread that takes ring 0 while others ring too loses and doubles no message, and
++/// each context's go in order.
++#[test]
++fn doorbells_that_take_ring_0_lose_no_message() {
++    const ROUNDS: u64 = 3000;
++    let seen = OrderSeen::new();
++    let mut rig = seen.rig();
++    for n in 1..=ROUNDS {
++        let context = 4 + (n % 3) as u32;
++        publish_next(
++            &mut rig,
++            object_message(
++                RGFX_CMD_EVENT_CREATE,
++                (u64::from(context) << RGFX_CONTEXT_OBJ_ID_SHIFT) | n,
++            ),
++        );
++        std::sync::atomic::fence(Ordering::SeqCst);
++        let idle = rig
++            .region()
++            .atomic_u32(RGFX_CONTROL_SUBMIT_OFFSET + 0x80)
++            .load(Ordering::SeqCst);
++        // As the guest rings: only a consumer that sleeps.
++        if idle == RGFX_CONSUMER_ASLEEP {
++            rig.device
++                .mmio_write_taking(RGFX_REG_DOORBELL.into(), RGFX_CONTROL_RING_ID);
++        }
++        // Not past the ring's room.
++        while rig.produced
++            - rig
++                .region()
++                .atomic_u64(RGFX_CONTROL_SUBMIT_OFFSET + 0x40)
++                .load(Ordering::SeqCst)
++            > 2048
++        {
++            std::thread::yield_now();
++        }
++    }
++    seen.wait_for(RGFX_CMD_EVENT_CREATE, ROUNDS as usize);
++    settle();
++    assert_eq!(seen.count(RGFX_CMD_EVENT_CREATE), ROUNDS as usize);
++}
++
+ /// Each message that reads what a block's lane makes of the block waits for the lane through its
+ /// position, whichever context posts it: a buffer over a pages block, a buffer over a surface's
+ /// pages, a download and a release. A message of another context's, or one over another block, goes
+diff --git a/crates/reims-vgpu-graphics/src/ring.rs b/crates/reims-vgpu-graphics/src/ring.rs
+index 0e4b8986967ec91285fddf728a57706b3b9f04d4..a17372dd8268a78eab87b38265e934b6b78c6ce2 100644
+--- a/crates/reims-vgpu-graphics/src/ring.rs
++++ b/crates/reims-vgpu-graphics/src/ring.rs
+@@ -543,6 +543,14 @@ impl Consumer {
+         waiting.load(Ordering::SeqCst) == 1 && waiting.swap(0, Ordering::SeqCst) == 1
+     }
+ 
++    /// Whether the guest's producer waits for room, which stays told ([`Self::room_wanted`]).
++    pub(crate) fn producer_waits(&self, region: &Region) -> bool {
++        region
++            .atomic_u32(self.at.header + PRODUCER_WAITING)
++            .load(Ordering::SeqCst)
++            != 0
++    }
++
+     /// While the host works on something other than the ring's take (a walk the queue's service
+     /// thread carries out), after which it takes the ring again: sets `consumer_idle` to
+     /// [`RGFX_CONSUMER_WALKING`] and issues a full fence, so the guest rings its doorbell for a

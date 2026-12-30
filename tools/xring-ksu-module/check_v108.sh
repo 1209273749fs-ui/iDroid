@@ -27,8 +27,10 @@ check() {
     grep -A1 -x -e '--swaps-pending' $g.args 2>/dev/null | grep -q -x 4 && on=$((on + 1))
     grep -q -x -e '--no-rt' $g.gpuargs 2>/dev/null && on=$((on + 1))
     grep -q -x -e 'IDROID_SLABS_KEEP_LEFT=1536' $g.gpuargs 2>/dev/null && on=$((on + 1))
-    case $g in B) w=4 ;; *) w=0 ;; esac
-    [ "$on" = "$w" ] || bad "$g 组的设置不对：四项开关里有 $on 项，应为 $w 项"
+    grep -q -x -e 'RVG_DOORBELL_TAKES=0' $g.gpuargs 2>/dev/null && on=$((on + 1))
+    grep -q -x -e 'IDROID_REAPER_REST=0' $g.gpuargs 2>/dev/null && on=$((on + 1))
+    case $g in B) w=6 ;; *) w=0 ;; esac
+    [ "$on" = "$w" ] || bad "$g 组的设置不对：六项开关里有 $on 项，应为 $w 项"
     echo "信息：$g 组 $(grep -a 'real-time relay threads' $g.gpu.log 2>/dev/null | tail -n 1 | cut -c1-120)；$(awk '{print "实时上限 " $4}' $g.limits 2>/dev/null | head -n 1)"
     grep -aE "swap rhythm" $g.log 2>/dev/null | awk -v g=$g '{for (i = 1; i <= NF; i++) {if ($i == "rhythm:") f += $(i+1); if ($i == "beat") o += $(i+1)}} END {if (f) printf "信息：%s 组 %d 帧，准时 %.0f%%\n", g, f, o * 100 / f}'
   done

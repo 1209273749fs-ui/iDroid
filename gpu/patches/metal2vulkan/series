@@ -119,3 +119,4 @@ Skip-Keep-Restore-on-aarch64-Android-ARM-Mali-linear.patch
 Mali-G2-defer-host-import-frees-until-in-flight-GPU-.patch
 Runtime-name-the-largest-shadow-copies-and-the-most-.patch
 Runtime-give-images-past-the-texture-blocks-ranges-o.patch
+Runtime-let-the-reaper-rest-between-frees.patch
