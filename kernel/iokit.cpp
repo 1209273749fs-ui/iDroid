@@ -4349,7 +4349,7 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
     if (phase == 0) {
       down_x = x, down_y = y, down_ms = motion::now_ms();
     } else if (phase >= 2 && motion::switches(f.from_edge, motion::now_ms() - down_ms, x - down_x, y - down_y)) {
-      motion::on_switch();
+      motion::on_switch(motion::swiped(f.from_edge, x - down_x, y - down_y));
     }
     if (phase >= 2) g_touch_lifted_ns.store(now_ns(), std::memory_order_relaxed);
     g_touch_down.store(phase < 2, std::memory_order_relaxed);
@@ -6265,7 +6265,7 @@ void panel_key(uint32_t key, bool down) {
     if (page == kUsagePageConsumer && usage == 0x40 && !down) {
       home_cores::begin();
       motion::on_lift();
-      motion::on_switch();
+      motion::on_switch(true);
     }
     enqueue_key(*d, page, usage, down);
   }

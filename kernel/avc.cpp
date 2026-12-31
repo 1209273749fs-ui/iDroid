@@ -42,13 +42,21 @@ void log_line(const char* msg, Size len) {
 }
 
 // One line about a video session, for a phone's log. No formatting: this runs as guest code.
-void log_choice(unsigned codec, const char* what) {
-  char line[112];
+void log_choice(unsigned codec, const char* what, int number = -1) {
+  char line[128];
   Size n = 0;
   auto add = [&](const char* t) { while (*t && n < sizeof line - 1) line[n++] = *t++; };
   add("ikernel: video session ");
   add(codec == kHevc ? "hvc1" : codec == kVp9 ? "vp09" : codec == kAv1 ? "av01" : "avc1");
   add(what);
+  if (number >= 0) {
+    char digits[12];
+    Size d = sizeof digits;
+    digits[--d] = 0;
+    do digits[--d] = static_cast<char>('0' + number % 10); while (number /= 10);
+    add(" ");
+    add(digits + d);
+  }
   line[n++] = '\n';
   log_line(line, n);
 }
@@ -156,8 +164,8 @@ struct Api {
   }
 
   int connect(unsigned codec) const {
-    const char* path = codec == kVp9 ? kVp9Device : codec == kAv1 ? kAv1Device : codec == kHevc ? kHevcDevice : kDevice;
-    return open(path, 2);  // O_RDWR
+    char name[24];
+    return open(device_name(codec, name), 2);  // O_RDWR
   }
 };
 
@@ -672,12 +680,13 @@ static int create_decoder(unsigned type, Ref allocator, Ref* out, unsigned codec
   int fd = api.connect(codec);
   if (fd < 0) {
     int* err = api.error ? api.error() : nullptr;
-    log_choice(codec, !err ? ": the phone's decoder declined, left to iOS"
+    log_choice(codec, !err ? ": the phone's decoder declined, no error to read, left to iOS"
                       : *err == 13 ? ": not allowed to open the phone's decoder (EACCES), left to iOS"
                       : *err == 16 ? ": too many videos, or no answer in time (EBUSY), left to iOS"
                       : *err == 61 ? ": nobody listens (ECONNREFUSED), left to iOS"
                       : *err == 2  ? ": no socket of the phone's decoder (ENOENT), left to iOS"
-                                   : ": the phone's decoder declined, left to iOS");
+                                   : ": the phone's decoder declined, left to iOS, error",
+               !err || *err == 13 || *err == 16 || *err == 61 || *err == 2 ? -1 : *err);
     return fallback();
   }
   int rc = api.CMDerivedObjectCreate(allocator, &table, api.VTVideoDecoderGetClassID(), out);

@@ -101,7 +101,19 @@ void test_targets() {
 
 }  // namespace
 
+void test_device_name() {
+  // What opens the device is guest code, and ikernel takes a path from guest memory alone: a name
+  // out of this image failed every session with EFAULT.
+  for (unsigned codec : {kAvc, kHevc, kVp9, kAv1}) {
+    char out[24];
+    const char* name = device_name(codec, out);
+    check(name == out, "a device's name is on the caller's stack");
+    check(device_codec(name) == codec, "and is that of the codec");
+  }
+}
+
 int main() {
+  test_device_name();
   test_admitted();
   test_device_codec();
   test_mac_codecs_and_is_service();

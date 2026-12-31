@@ -294,18 +294,23 @@ Sys send_video_surface(int fd, uint64_t arg) {
   return Sys::ok(result == avc::Transfer::Complete ? 0 : 1);
 }
 
-Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 0) {
+Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 0, const char** step = nullptr) {
+  const char* unused;
+  const char*& at = step ? *step : unused;  // for a log: where it failed
+  at = "the socket";
   sockaddr_un address{};
   address.sun_family = AF_UNIX;
   if (const int plen = snprintf(address.sun_path, sizeof(address.sun_path), "%s/../%s", path::root(), name);
       plen < 0 || static_cast<size_t>(plen) >= sizeof(address.sun_path)) return Sys::fail(d::ENAMETOOLONG_);
   int fd = socket(AF_UNIX, SOCK_STREAM | ((flags & O_CLOEXEC) ? SOCK_CLOEXEC : 0), 0);
   if (fd < 0) return host(fd);
+  at = "connect";
   if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
     const int err = errno;
     close(fd);
     return Sys::fail(d::err(err));
   }
+  at = "whose it is";
   ucred peer{};
   socklen_t peer_len = sizeof(peer);
   if (getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &peer_len) != 0 || peer.uid != getuid()) {
@@ -321,6 +326,7 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
     }
   } else if (decoder) {
     // A missing decoder reply must not stall the guest's media daemon.
+    at = "its time limits";
     timeval timeout{4, 0};
     if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) ||
         setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout))) {
@@ -333,13 +339,17 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));
     setsockopt(fd, SOL_SOCKET, SO_SNDBUF, &sndbuf, sizeof(sndbuf));
     uint8_t admitted;
-    if (recv(fd, &admitted, 1, 0) != 1 || !avc::admitted(admitted, decoder)) {
+    at = "no answer in 4 s, or turned away";
+    const ssize_t got = recv(fd, &admitted, 1, 0);
+    if (got == 1) at = "no such decoder on this phone";
+    if (got != 1 || !avc::admitted(admitted, decoder)) {
       close(fd);
       return Sys::fail(d::EBUSY_);
     }
     // Only the wallpaper factory asks the listener to inspect its open movie
     // and reserve a decoder. Decline here while the guest can still fall back.
     if (decoder & avc::kAerial) {
+      at = "the wallpaper";
       constexpr char request[] = "IHA0";
       uint8_t ready;
       if (send(fd, request, 4, MSG_NOSIGNAL) != 4 || recv(fd, &ready, 1, 0) != 1 || ready != 1) {
@@ -350,6 +360,7 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
   }
   // Bridge sockets stand in for host devices (AVC decoder, camera): a disconnected
   // host must report EPIPE instead of killing the media daemon with SIGPIPE.
+  at = "its flags";
   int fl = fcntl(fd, F_GETFL);
   if (fl < 0 || fcntl(fd, F_SETFL, fl | O_NOATIME | ((flags & O_NONBLOCK) ? O_NONBLOCK : 0)) != 0) {
     const int err = errno;
@@ -1096,15 +1107,22 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     return host(fd);
   }
   if (unsigned codec = avc::requested ? avc::device_codec(host_path) : 0) {
-    if (!(avc::registered.load() & codec)) return Sys::fail(d::EACCES_);
-    if (!avc::is_service(g_exe_path) || (lflags & O_ACCMODE) != O_RDWR)
-      return Sys::fail(d::EACCES_);
+    auto refused = [&](int error, const char* at) {
+      static std::atomic<int> told{0};
+      if (told.fetch_add(1, std::memory_order_relaxed) < 20)
+        logf("ikernel: pid %d (%s): %s not opened at \"%s\": error %d", proc::self_pid(), g_exe_path, host_path, at, error);
+      return Sys::fail(error);
+    };
+    if (!(avc::registered.load() & codec)) return refused(d::EACCES_, "not registered");
+    if (!avc::is_service(g_exe_path) || (lflags & O_ACCMODE) != O_RDWR) return refused(d::EACCES_, "who asks");
     // A reattached listener must understand the entire negotiated protocol.
     unsigned required = codec;
     if (codec == avc::kHevc && avc::active.aerial) required |= avc::kAerial;
     if (avc::active.mac) required |= avc::kSurfaces;
     forced_cloexec = true;
-    return open_bridge(lflags | O_CLOEXEC, "avc.sock", 0, required);
+    const char* at = "";
+    Sys r = open_bridge(lflags | O_CLOEXEC, "avc.sock", 0, required, &at);
+    return r.err ? refused(r.err, at) : r;
   }
   if (!strcmp(host_path, "/dev/idroid-folder")) {
     if ((lflags & O_ACCMODE) != O_RDWR || !folder_provider()) return Sys::fail(d::EACCES_);

@@ -1,5 +1,10 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.24 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.25 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.25 changes:
+# - A game's pauses of 2 s gave it the whole clock again for the next 5 s, 11 of 29 s in all (v2.1.2,
+#   DEVELOPMENT_LOG 5.161). Who taps for 5 s without a rest twice within a minute is playing: from then
+#   on only a rest of 10 s counts, and touches raise nothing. A swipe home ends that at once ("h" of
+#   iDroid v2.1.3), so apps opened and closed in quick turns keep their floor. Scrolling is as it was.
 # v1.24 changes:
 # - The GPU's floor costs less while a finger is down: its whole clock for the first 0.4 s of a touch,
 #   then about half until 1.5 s after the last word. It stood at the whole clock for over half of a
@@ -182,6 +187,8 @@ FLOOR_FOR=150    # hundredths of a second, after an app's opening or closing and
 FLOOR_FIRST=40   # of a touch: with the whole clock. Then with half of it.
 FLOOR_MOST=500   # without a rest: who goes on for longer is left to Android
 FLOOR_REST=200   # what a rest is
+FLOOR_LONG=1000  # and for who plays: has had the 5 s of taps twice within
+FLOOR_PLAY=6000  # this long
 FLOOR_HALF=700000000  # the lowest clock from here up
 FLOOR_PID=""
 FIFO=""         # where the pipe was found
@@ -257,12 +264,16 @@ half_clock() {
   [ "$half" = "$FLOOR_CORE" ] && half=$FLOOR_HALF
 }
 
-# A word: "t" of a finger that is down, moves or lifts, else of an app that opens or closes. Until when
+# A word: "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
+# before the "s" of a swipe home, which ends a game. Until when
 # the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
 # both, an app opened out of a long scroll would have none.
 heed() {
   read_clock
-  if [ "$1" = t ]; then
+  if [ "$1" = h ]; then
+    tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_spent=-$FLOOR_PLAY
+  elif [ "$1" = t ]; then
+    [ "$tap_rest" = "$FLOOR_LONG" ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && return
     [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now
     fresh=$((now - touch_last)); touch_last=$now
     [ $((now - touch_run)) -ge "$FLOOR_MOST" ] && { half_end=0; return; }
@@ -270,9 +281,16 @@ heed() {
     half_end=$((now + FLOOR_FOR))
     [ "$half_end" -gt $((touch_run + FLOOR_MOST)) ] && half_end=$((touch_run + FLOOR_MOST))
   elif [ "$1" = s ]; then
-    [ $((now - tap_last)) -ge "$FLOOR_REST" ] && tap_run=$now
+    if [ $((now - tap_last)) -ge "$tap_rest" ]; then
+      tap_run=$now; tap_out=0
+      [ $((now - tap_spent)) -ge "$FLOOR_PLAY" ] && tap_rest=$FLOOR_REST
+    fi
     tap_last=$now
-    [ $((now - tap_run)) -ge "$FLOOR_MOST" ] && { let_go=$((let_go + 1)); whole_end=0; return; }
+    if [ $((now - tap_run)) -ge "$FLOOR_MOST" ]; then
+      [ "$tap_out" = 0 ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && tap_rest=$FLOOR_LONG
+      tap_out=1; tap_spent=$now; let_go=$((let_go + 1)); whole_end=0
+      return
+    fi
     whole_end=$((now + FLOOR_FOR))
     [ "$whole_end" -gt $((tap_run + FLOOR_MOST)) ] && whole_end=$((tap_run + FLOOR_MOST))
   fi
@@ -457,7 +475,7 @@ switch_floor() {
   [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
   aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
-  touch_last=0; touch_run=0; tap_last=0; tap_run=0; whole_end=0; half_end=0; let_go=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0
   part=""
   half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
@@ -1329,7 +1347,7 @@ heal_floor
 heal_hold
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.24 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.25 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

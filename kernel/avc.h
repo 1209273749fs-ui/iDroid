@@ -36,6 +36,17 @@ inline unsigned device_codec(const char* path) {
   return 0;
 }
 
+// The name for a call of the guest's open(2), which has to be in guest memory: ikernel refuses a pointer
+// into its own image, such as one of the names above, with EFAULT. `out` is on the guest's stack.
+inline const char* device_name(unsigned codec, char (&out)[24]) {
+  const char* name = codec == kVp9 ? kVp9Device : codec == kAv1 ? kAv1Device : codec == kHevc ? kHevcDevice : kDevice;
+  static_assert(sizeof kDevice <= sizeof out && sizeof kHevcDevice <= sizeof out && sizeof kVp9Device <= sizeof out &&
+                sizeof kAv1Device <= sizeof out);
+  char* to = out;
+  do *to++ = *name; while (*name++);
+  return out;
+}
+
 // Private request on the decoder device. Translate a locked, contiguous
 // pool buffer to a range of the GPU's surface RAM. No host pointer or
 // file descriptor is returned to the guest.

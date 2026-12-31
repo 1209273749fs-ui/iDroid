@@ -83,7 +83,10 @@ inline Told tell(const char* word, size_t size) {
   ::close(fd);
   return r;
 }
-inline void tell_switch() { tell("s\n", 2); }  // where it is full, the reader has enough to go by
+// Where it is full, the reader has enough to go by. "h" says first that this one leaves an app: the
+// helper takes an endless run of taps for a game, which is over then. One that knows no "h" passes
+// over it.
+inline void tell_switch(bool home) { home ? tell("h\ns\n", 4) : tell("s\n", 2); }
 
 // The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on
 // HyperOS 4 the main thread of an app or of SpringBoard keeps CPUs 4-9 whatever this program asks
@@ -129,16 +132,20 @@ inline void on_lift() {
 }
 // A lift that opens or closes an app, as far as the touch tells: a tap, or a finger that came in
 // over an edge. Not a flick: a list that slides on needs its pictures decoded at once.
-inline void on_switch() {
+inline void on_switch(bool home = false) {
   if (!first_until) return;
   const uint32_t end = now_ms() + kSwitchMs;
   first_until->store(end ? end : 1, std::memory_order_relaxed);
-  tell_switch();
+  tell_switch(home);
 }
 constexpr uint32_t kTapMs = 300;
 constexpr float kTapTravel = 0.02f;  // of the screen's width or height
 constexpr bool switches(bool from_edge, uint32_t held_ms, float dx, float dy) {
   return from_edge || (held_ms < kTapMs && dx < kTapTravel && dx > -kTapTravel && dy < kTapTravel && dy > -kTapTravel);
+}
+// Of one that came in over an edge: a swipe, not a tap beside the edge as a game has them.
+constexpr bool swiped(bool from_edge, float dx, float dy) {
+  return from_edge && (dx >= kTapTravel || dx <= -kTapTravel || dy >= kTapTravel || dy <= -kTapTravel);
 }
 inline uint32_t switching_ms() {
   return first_until ? remaining(first_until->load(std::memory_order_relaxed), now_ms()) : 0;
