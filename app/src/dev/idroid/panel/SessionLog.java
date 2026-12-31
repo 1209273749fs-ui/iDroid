@@ -110,7 +110,7 @@ final class SessionLog {
                 ApplicationExitInfo i = last(c, owner);
                 // (Not that of an earlier process with the same number.)
                 if (i != null && i.getTimestamp() >= since)
-                    return forceStop(i.getReason(), i.getDescription(), c.getPackageName());
+                    return BootRecord.forceStop(i.getReason(), i.getDescription(), c.getPackageName());
                 if (SystemClock.uptimeMillis() >= deadline) return false;
                 SystemClock.sleep(20);
             }
@@ -129,12 +129,6 @@ final class SessionLog {
         long deadline = SystemClock.uptimeMillis() + 6000;  // one that was killed leaves the file
         while (f.exists() && Math.abs(System.currentTimeMillis() - f.lastModified()) < 6000
                 && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(20);
-    }
-
-    /** ("stop dev.idroid.panel due to from pid 123": a task swiped away has the same reason, another text.) */
-    static boolean forceStop(int reason, String description, String app) {
-        return reason == ApplicationExitInfo.REASON_USER_REQUESTED && description != null
-                && description.startsWith("stop " + app);
     }
 
     private static volatile long awaited;  // since when the user waits for iOS's picture; 0: not

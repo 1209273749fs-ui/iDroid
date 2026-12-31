@@ -47,6 +47,16 @@ final class BootRecord {
     }
 
     /**
+     * Whether an app's process that ended so was force-stopped. dumpsys has "stop dev.idroid.panel
+     * due to from process:123", and the app is told "[FORCE STOP] stop dev.idroid.panel due to ...".
+     * A task swiped away has the same reason, and "remove task".
+     */
+    static boolean forceStop(int reason, String description, String app) {
+        return reason == 10 /* ApplicationExitInfo.REASON_USER_REQUESTED */ && description != null
+                && description.contains("stop " + app + " ");
+    }
+
+    /**
      * Why the system that answers the panel is not one to go on with, or null to keep it.
      * `sameVersion`: it has to be from this version of the app, and one that left no record is not.
      */

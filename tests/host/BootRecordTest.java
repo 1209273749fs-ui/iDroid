@@ -16,6 +16,12 @@ public final class BootRecordTest {
         check(BootRecord.host(Arrays.asList("ikernel", "--gpu", host, "--gpu", "/tmp/mine")).isEmpty(), "own host");
         check(BootRecord.host(Arrays.asList("ikernel", "--gpu")).isEmpty(), "no value");
 
+        String app = "dev.idroid.panel", stop = "stop dev.idroid.panel due to from process:20559";
+        check(BootRecord.forceStop(10, stop, app) && BootRecord.forceStop(10, "[FORCE STOP] " + stop, app), "stopped");
+        check(!BootRecord.forceStop(10, "[REMOVE TASK] remove task", app), "swiped away");
+        check(!BootRecord.forceStop(16, "stop dev.idroid.panel due to killDueToPackageUpdate", app), "updated");
+        check(!BootRecord.forceStop(10, null, app) && !BootRecord.forceStop(2, "", app), "other ends");
+
         File home = Files.createTempDirectory("boot-record").toFile();
         check(BootRecord.unusable(home, 5, true, h -> false) != null, "no record, this version wanted");
         check(BootRecord.unusable(home, 5, false, h -> true) == null, "no record, any version");

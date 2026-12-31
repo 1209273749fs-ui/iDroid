@@ -3588,6 +3588,7 @@ void touch_trace(uint32_t phase) {
   TouchTrace& t = g_touch_trace;
   if (phase == 0) {
     touch_trace_end();
+    t = {};  // the moves of the finger before, after its first quarter of a second
     t.down = now;
     t.rest = g_trace_last_lift ? static_cast<long long>(now - g_trace_last_lift) : -1;
     t.sliding = g_trace_last_shown && now - g_trace_last_shown < 50;
