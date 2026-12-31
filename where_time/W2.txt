@@ -1,0 +1,9 @@
+ 57.0%  0
+  8.2% discover 17362
+  6.1% simpleperf 23319
+  5.7%  110
+  4.6% libgpuhost.so 1496
+  2.9% backboardd 4435
+  2.3% system_server 9019
+  1.8%  2492
+  1.1%  2491

@@ -1,0 +1,45 @@
+安装的版本 0.0-unknown（2603）
+测试前就开着的开关：
+H1 29 次采样，平均 5.0 W，电池 31.0 -> 31.0 度，显卡平均 444 MHz
+H0 28 次采样，平均 5.6 W，电池 30.9 -> 31.3 度，显卡平均 516 MHz
+W1 57 次采样，平均 6.0 W，电池 31.0 -> 31.8 度，显卡平均 854 MHz
+W2 57 次采样，平均 3.4 W，电池 30.9 -> 30.2 度，显卡平均 326 MHz
+== H1 画了几帧
+3211 帧，30.2 秒，平均每秒 106，最低 55，最高 121
+== H1 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：7434 次，平均每秒 297 次（5 段）
+bili-universal（266）→ backboardd：6138 次，平均每秒 205 次（6 段）
+WidgetRenderer_D（223）→ backboardd：326 次，平均每秒 105 次（1 段）
+     12 0 elsewhere, 0 not counted
+== H1 解码会话
+    134 video session avc1: connected to the phone's decoder
+    133 video session avc1: the phone's decoder cannot take this stream, width 160 90
+    133 video session avc1: pictures that iOS's own decoder took 1
+    133 video session avc1: in iOS's own decoder, asked whether hardware decodes it, told yes; width, height, pictures 160 90 0
+    133 video session avc1: goes on in iOS's own decoder
+      1 video session avc1: the phone's decoder has started, width 852 480
+      1 video session avc1: its table of properties has, of 2, 2
+      1 video session avc1: in the phone's decoder, asked whether hardware decodes it, told yes; width, height, pictures 852 480 0
+== H0 画了几帧
+3383 帧，30.2 秒，平均每秒 112，最低 72，最高 121
+== H0 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：7456 次，平均每秒 311 次（5 段）
+bili-universal（258）→ backboardd：6208 次，平均每秒 207 次（6 段）
+     11 0 elsewhere, 0 not counted
+== H0 解码会话
+== W1 画了几帧
+7251 帧，60.4 秒，平均每秒 120，最低 120，最高 121
+== W1 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：9735 次，平均每秒 176 次（12 段）
+WidgetRenderer_D（226）→ backboardd：332 次，平均每秒 553 次（1 段）
+discover（268）→ backboardd：4122 次，平均每秒 69 次（12 段）
+     25 0 elsewhere, 0 not counted
+== W1 解码会话
+== W2 画了几帧
+1883 帧，61.2 秒，平均每秒 31，最低 29，最高 33
+== W2 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：3515 次，平均每秒 70 次（11 段）
+discover（257）→ backboardd：3939 次，平均每秒 66 次（12 段）
+     23 0 elsewhere, 0 not counted
+== W2 解码会话
+== 没测的

@@ -1,0 +1,35 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/v2.1.5/H0.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 15982
+Event count: 39955000000
+
+Overhead  Command          Shared Object
+54.01%    swapper          [kernel.kallsyms]
+4.84%     unknown          [kernel.kallsyms]
+3.08%     videocodecd      /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.44
+3.06%     simpleperf       [kernel.kallsyms]
+2.33%     backboardd       unknown
+1.98%     bili-universal   /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+1.98%     backboardd       /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+1.37%     backboardd       [kernel.kallsyms]
+0.79%     bili-universal   [kernel.kallsyms]
+0.79%     libikernel.so    unknown
+0.66%     backboardd       /data/data/dev.idroid.panel/files/duo/root/System/Library/Extensions/reims-graphics.bundle/reims-graphics
+0.63%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.63%     bili-universal   unknown
+0.56%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.54%     mali-event-hand  [kernel.kallsyms]
+0.51%     m2v-host         [kernel.kallsyms]
+0.50%     rvg-lane-0x1000  /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libreims_vgpu.so
+0.49%     unknown          /vendor/lib/modules/16k-mode/xr_compress.ko
+0.44%     mediaplaybackd   [kernel.kallsyms]
+0.41%     UMMS-AnonReclai  [kernel.kallsyms]
+0.36%     bili-universal   /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/356E19CF-F117-402C-92AB-CD4B183A1420/bili-universal.app/bili-universal
+0.36%     libikernel.so    /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01
+0.36%     simpleperf       /system/lib64/libunwindstack.so
+0.34%     pidof            [kernel.kallsyms]
+0.33%     m2v-submit       /vendor/lib64/egl/libGLES_mali.so
+0.33%     rvg-helper       /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libreims_vgpu.so
+0.32%     rvg-ring0-0      /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libreims_vgpu.so
+0.31%     mediaplaybackd   /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so

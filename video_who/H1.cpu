@@ -1,0 +1,81 @@
+0 合计 370
+1 81.9 3345 bili-universal
+1 79.2 20522 libgpuhost.so
+1 70.9 22976 backboardd
+1 14.8 15814 surfaceflinger
+1 13.5 9019 system_server
+1 11.5 23320 audiomxd
+1 10.6 30705 ev.idroid.panel
+1 10.7 15487 android.hardwar
+1 7.1 9236 mediaplaybackd
+1 6.2 30471 napi/dummy#-0
+1 4.3 30470 xring_thread
+1 4.5 2040 mali-gpuq-kthread
+1 3.5 8621 android.hardwar
+1 3.6 22954 SpringBoard
+1 2.0 12574 ndroid.systemui
+1 2.1 30469 napi/dummy#-0
+1 2.3 27876 videocodecd
+1 2.5 269 disp_commit_0
+1 2.9 1769 android.hardwar
+1 1.0 1827 android.hardwar
+1 1.0 30473 napi/dummy#-0
+1 1.1 10984 sh
+1 1.2 22997 logd
+1 1.3 13792 kworker/u41:0-mali_kcpu_wq_20522_18799
+1 1.4 29963 kworker/u41:12-ipa_ctrl_wq
+1 1.5 28911 kworker/u41:10-mali_kcpu_wq_20522_18799
+1 1.5 9292 mediaparserd
+1 1.8 8615 audioserver
+1 1.9 20607 libidroidrelay.
+1 0.0 110 kswapd0
+1 0.0 12481 iaomi.hypercomm
+1 0.0 13010 logcat
+1 0.0 13184 iptables-restor
+1 0.0 13187 ip6tables-resto
+1 0.0 13260 mdl_coll
+1 0.0 1334 psimon
+1 0.0 1386 hypsys_vendor
+1 0.0 1446 mtk_trb_srv0_01000
+1 0.0 14568 kworker/9:1-mm_percpu_wq
+1 0.0 14597 aomi.cameramind
+2 33.8 22976/24144 backboardd : backboardd
+2 18.8 3345/3345 bili-universal : bili-universal
+2 10.1 15814/15814 surfaceflinger : surfaceflinger
+2 9.2 20522/20638 libgpuhost.so : m2v-complete
+2 9.6 20522/9797 libgpuhost.so : rvg-lane-0x1000
+2 8.0 23320/9526 audiomxd : audiomxd
+2 8.4 20522/20626 libgpuhost.so : mali-event-hand
+2 8.4 22976/24068 backboardd : backboardd
+2 6.2 30471/30471 napi/dummy#-0 : napi/dummy#-0
+2 6.7 20522/20637 libgpuhost.so : m2v-submit
+2 5.0 20522/24102 libgpuhost.so : gpu-client-3
+2 5.4 3345/3641 bili-universal : bili-universal
+2 5.6 3345/3546 bili-universal : bili-universal
+2 4.0 3345/3850 bili-universal : bili-universal
+2 4.1 3345/8935 bili-universal : bili-universal
+2 4.3 20522/7097 libgpuhost.so : rvg-ring0-0
+2 4.3 30470/30470 xring_thread : xring_thread
+2 4.5 15487/15897 android.hardwar : commitDSI-0
+2 4.5 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 4.7 20522/9728 libgpuhost.so : rvg-ring0-1
+2 4.9 22976/24104 backboardd : backboardd
+2 3.0 20522/8182 libgpuhost.so : rvg-helper
+2 3.0 20522/9802 libgpuhost.so : rvg-helper
+2 3.1 3345/9028 bili-universal : bili-universal
+2 3.2 22976/23513 backboardd : backboardd
+2 3.3 3345/3499 bili-universal : bili-universal
+2 3.5 22976/24118 backboardd : backboardd
+2 3.5 3345/9008 bili-universal : bili-universal
+2 3.7 20522/20659 libgpuhost.so : reims-vgpu.wind
+2 3.7 9019/9673 system_server : SensorService
+2 3.8 3345/3651 bili-universal : bili-universal
+2 2.0 12574/12574 ndroid.systemui : ndroid.systemui
+2 2.0 22976/24146 backboardd : backboardd
+2 2.0 30705/20809 ev.idroid.panel : audio-link
+2 2.0 3345/9017 bili-universal : bili-universal
+2 2.1 20522/20668 libgpuhost.so : gpu-service
+2 2.1 20522/24397 libgpuhost.so : display-link-rx
+2 2.1 30469/30469 napi/dummy#-0 : napi/dummy#-0
+2 2.1 3345/3490 bili-universal : bili-universal
+2 2.1 3345/3712 bili-universal : bili-universal

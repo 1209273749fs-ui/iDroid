@@ -1,0 +1,71 @@
+--------- beginning of main
+01-01 03:34:24.498 30705 12633 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:24.498 30705 12633 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:24.517 30705 12641 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:24.517 30705 12641 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:25.497 30705 12735 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:25.498 30705 12735 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:25.517 30705 12742 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:25.517 30705 12742 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:26.497 30705 12791 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:26.497 30705 12791 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:26.518 30705 12803 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:26.518 30705 12803 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:27.494 30705 12852 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:27.494 30705 12852 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:27.514 30705 12876 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:27.515 30705 12876 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:28.495 30705 12925 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:28.496 30705 12925 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:28.521 30705 12932 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:28.521 30705 12932 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:29.494 30705 12960 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:29.494 30705 12960 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:29.521 30705 12968 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:29.521 30705 12968 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:30.494 30705 13025 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:30.495 30705 13025 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:30.517 30705 13032 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:30.518 30705 13032 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:31.501 30705 13068 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:31.501 30705 13068 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:31.521 30705 13094 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:31.521 30705 13094 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:32.498 30705 13148 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:32.499 30705 13148 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:32.518 30705 13156 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:32.518 30705 13156 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:33.494 30705 13217 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:33.495 30705 13217 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:33.517 30705 13226 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:33.517 30705 13226 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:33.635 30705  9047 I iDroidVideo: c2.xring.avc.decoder so far frames=1 direct=0
+01-01 03:34:33.639 30705  9047 I iDroidVideo: AVC frames=1 submitted=1 direct=0
+01-01 03:34:34.495 30705 13283 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:34.496 30705 13283 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:34.520 30705 13297 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:34.520 30705 13297 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:35.496 30705 13313 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:35.496 30705 13313 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:35.522 30705 13339 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:35.523 30705 13339 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:36.494 30705 13594 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:36.494 30705 13594 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:36.516 30705 13600 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:36.516 30705 13600 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:37.500 30705 13617 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:37.501 30705 13617 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:37.525 30705 13628 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:37.525 30705 13628 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:38.497 30705 13668 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:38.498 30705 13668 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:38.521 30705 13675 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:38.521 30705 13675 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:39.497 30705 13694 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:39.498 30705 13694 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 03:34:39.515 30705 13701 I iDroidVideo: AVC asked: 160x90 profile 100 level 10
+01-01 03:34:39.515 30705 13701 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+ikernel: registering Android AVC decoder
+ikernel: registered Android AVC decoder
+ikernel: registering Android HEVC decoder
+ikernel: registered Android HEVC decoder

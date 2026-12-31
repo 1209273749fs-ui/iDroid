@@ -1,0 +1,81 @@
+0 合计 257
+1 85.7 17362 discover
+1 44.7 1496 libgpuhost.so
+1 31.7 4435 backboardd
+1 13.4 9019 system_server
+1 9.8 4855 audiomxd
+1 7.4 15814 surfaceflinger
+1 7.7 21526 ev.idroid.panel
+1 6.5 2040 mali-gpuq-kthread
+1 4.5 8621 android.hardwar
+1 4.6 15487 android.hardwar
+1 3.3 1769 android.hardwar
+1 3.7 4396 SpringBoard
+1 2.3 8615 audioserver
+1 2.4 12574 ndroid.systemui
+1 1.0 269 disp_commit_0
+1 1.1 1303 xrs_rx_read_thread
+1 1.2 20449 sh
+1 1.8 98 kcompactd0
+1 0.0 1 init
+1 0.0 10795 devicecheckd
+1 0.0 10856 Spotlight
+1 0.0 10981 WidgetRenderer_
+1 0.0 11256 com.apple.Cloud
+1 0.0 11632 WeChat
+1 0.0 12481 iaomi.hypercomm
+1 0.0 12643 atc
+1 0.0 12732 PhotosPosterPro
+1 0.0 1298 irq/465-xiaomi_tp
+1 0.0 13010 logcat
+1 0.0 13121 maild
+1 0.0 13260 mdl_coll
+1 0.0 1334 psimon
+1 0.0 13493 adid
+1 0.0 1386 hypsys_vendor
+1 0.0 1481 f2fs_ckpt-254:76
+1 0.0 1483 f2fs_discard-254:76
+1 0.0 15 ksoftirqd/0
+1 0.0 15296 .xring.geofence
+1 0.0 15432 busybox
+1 0.0 15545 sh
+2 42.7 17362/19735 discover : discover
+2 15.1 4435/5354 backboardd : backboardd
+2 9.2 4855/19747 audiomxd : audiomxd
+2 7.5 17362/19736 discover : discover
+2 6.3 17362/17362 discover : discover
+2 6.5 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 5.2 15814/15814 surfaceflinger : surfaceflinger
+2 5.5 1496/20136 libgpuhost.so : rvg-lane-0x1000
+2 5.7 1496/1597 libgpuhost.so : m2v-complete
+2 4.0 17362/17503 discover : discover
+2 4.3 9019/9673 system_server : SensorService
+2 4.4 1496/1596 libgpuhost.so : m2v-submit
+2 3.3 1769/1799 android.hardwar : android.hardwar
+2 3.4 8621/12987 android.hardwar : DAP (aidl_v4)
+2 3.5 17362/17528 discover : discover
+2 3.6 1496/20038 libgpuhost.so : rvg-ring0-0
+2 3.8 1496/1586 libgpuhost.so : mali-event-hand
+2 2.0 1496/21736 libgpuhost.so : rvg-ring0-2
+2 2.0 21526/1861 ev.idroid.panel : audio-link
+2 2.0 4435/4992 backboardd : backboardd
+2 2.1 17362/17500 discover : discover
+2 2.2 17362/17533 discover : discover
+2 2.3 12574/12574 ndroid.systemui : ndroid.systemui
+2 2.3 8615/8702 audioserver : AudioOut_15
+2 2.4 17362/17750 discover : discover
+2 2.5 21526/1851 ev.idroid.panel : motion-sensors
+2 2.6 17362/17554 discover : discover
+2 2.7 17362/17550 discover : discover
+2 1.0 15487/15503 android.hardwar : binder:15487_1
+2 1.0 17362/17463 discover : discover
+2 1.0 17362/19730 discover : discover
+2 1.0 21526/1340 ev.idroid.panel : Thread-9
+2 1.0 269/269 disp_commit_0 : disp_commit_0
+2 1.0 4435/4664 backboardd : backboardd
+2 1.1 1303/1303 xrs_rx_read_thread : xrs_rx_read_thread
+2 1.1 1496/19795 libgpuhost.so : rvg-queue-0xc00
+2 1.1 4435/5300 backboardd : backboardd
+2 1.2 1496/1702 libgpuhost.so : reims-vgpu.wind
+2 1.2 15487/18839 android.hardwar : binder:15487_6
+2 1.2 20449/20449 sh : sh

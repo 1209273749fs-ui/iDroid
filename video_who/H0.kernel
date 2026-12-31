@@ -1,0 +1,17 @@
+ikernel: swap rhythm: 589 frames in 5.0 s of motion (colour plain): 1 beat 573, 2 15, 3 1, 4 0, more 0; 9 of them one and a half; longest 22.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 1146 in 5.0 s to backboardd (1146 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 286 in 4.0 s to backboardd (286 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 505 frames in 5.0 s of motion (colour plain): 1 beat 412, 2 88, 3 5, 4 0, more 0; 3 of them one and a half; longest 24.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 1034 in 5.0 s to backboardd (1034 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 498 frames in 5.0 s of motion (colour plain): 1 beat 394, 2 100, 3 4, 4 0, more 0; 5 of them one and a half; longest 25.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 924 in 5.0 s to backboardd (924 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 595 frames in 5.0 s of motion (colour plain): 1 beat 589, 2 6, 3 0, 4 0, more 0; 7 of them one and a half; longest 18.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 1084 in 5.0 s to backboardd (1084 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 6216 in 5.0 s to backboardd (6216 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 593 frames in 5.0 s of motion (colour plain): 1 beat 580, 2 13, 3 0, 4 0, more 0; 13 of them one and a half; longest 19.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 1092 in 5.0 s to backboardd (1092 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 270 in 5.0 s to backboardd (270 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 587 frames in 5.0 s of motion (colour plain): 1 beat 573, 2 14, 3 0, 4 0, more 0; 11 of them one and a half; longest 18.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 258) sent 928 in 5.0 s to backboardd (928 0 0 0 by id, 0 elsewhere, 0 not counted)

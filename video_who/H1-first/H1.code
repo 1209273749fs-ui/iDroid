@@ -1,0 +1,33 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/v2.1.5/H1.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 15340
+Event count: 38350000000
+
+Overhead  Command          Shared Object
+62.59%    swapper          [kernel.kallsyms]
+4.00%     simpleperf       [kernel.kallsyms]
+3.17%     unknown          [kernel.kallsyms]
+1.86%     backboardd       unknown
+1.04%     libikernel.so    unknown
+0.94%     bili-universal   [kernel.kallsyms]
+0.90%     bili-universal   /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+0.85%     backboardd       /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+0.85%     backboardd       [kernel.kallsyms]
+0.76%     bili-universal   unknown
+0.72%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.53%     backboardd       /data/data/dev.idroid.panel/files/duo/root/System/Library/Extensions/reims-graphics.bundle/reims-graphics
+0.44%     simpleperf       /system/bin/simpleperf
+0.40%     mediaplaybackd   /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+0.40%     rvg-lane-0x1000  /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libreims_vgpu.so
+0.39%     com.apple.WebKi  /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+0.38%     DAP (aidl_v4)    /vendor/lib64/soundfx/libswdapaidl.so
+0.37%     audiomxd         /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.44
+0.37%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.36%     com.apple.WebKi  unknown
+0.36%     simpleperf       /system/lib64/libunwindstack.so
+0.35%     bili-universal   /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/356E19CF-F117-402C-92AB-CD4B183A1420/bili-universal.app/bili-universal
+0.35%     pidof            [kernel.kallsyms]
+0.34%     libikernel.so    /data/app/~~rtaJmGNKSp3ZaBV5xFQkZg==/dev.idroid.panel-YwYMZUsAKJBFKGLi7nLccw==/lib/arm64/libikernel.so
+0.34%     simpleperf       /system/lib64/liblzma.so
+0.31%     mali-mem-purge   [kernel.kallsyms]

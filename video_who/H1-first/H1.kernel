@@ -1,0 +1,23 @@
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 288 in 4.9 s to backboardd (288 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 276 frames in 5.0 s of motion (colour plain): 1 beat 45, 2 143, 3 84, 4 4, more 0; 7 of them one and a half; longest 34.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 552 in 5.0 s to backboardd (552 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 294 in 5.0 s to backboardd (294 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 260 frames in 5.0 s of motion (colour plain): 1 beat 20, 2 146, 3 89, 4 5, more 0; 14 of them one and a half; longest 34.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 554 in 5.0 s to backboardd (554 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 288 in 4.9 s to backboardd (288 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 261 frames in 5.0 s of motion (colour plain): 1 beat 33, 2 126, 3 96, 4 5, more 1; 10 of them one and a half; longest 40.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 556 in 5.0 s to backboardd (556 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 448 in 5.0 s to backboardd (448 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 288 in 4.9 s to backboardd (288 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 260 frames in 5.0 s of motion (colour plain): 1 beat 23, 2 135, 3 100, 4 2, more 0; 15 of them one and a half; longest 31.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 558 in 5.0 s to backboardd (558 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 319 in 5.0 s to backboardd (319 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 288 in 4.9 s to backboardd (288 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 266 frames in 5.0 s of motion (colour plain): 1 beat 33, 2 138, 3 92, 4 3, more 0; 13 of them one and a half; longest 35.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 568 in 5.0 s to backboardd (568 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: com.apple.WebKit (pid 294) sent 294 in 5.0 s to backboardd (294 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 267 frames in 5.0 s of motion (colour plain): 1 beat 38, 2 132, 3 96, 4 1, more 0; 18 of them one and a half; longest 30.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: bili-universal (pid 288) sent 568 in 5.0 s to backboardd (568 0 0 0 by id, 0 elsewhere, 0 not counted)

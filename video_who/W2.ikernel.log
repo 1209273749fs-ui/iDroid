@@ -1,0 +1,656 @@
+ikernel: display beat 240 a second for a 120 Hz screen
+ikernel: cpu_topo: 10 CPUs (6 P, 4 E)
+ikernel: a thread that watches for work does it at rest, by WFET
+ikernel: torch: flash present, available=1, on=0, max_strength=100
+ikernel: battery: 71%, on battery, status 3, 3927 mV, -815 mA, 4055 mAh, 106 cycles
+ikernel: wifi: on, associated, sec=3, rssi=-24 dBm, freq=5200 MHz, 1733 Mbps, en0 IPv4=present
+loader: mapped dyld_shared_cache_arm64e_x1.idroid-islands (exec_maps=102 ro_ranges=106 overflow=0)
+[pid 6 fd 2] Obliterator: In INIT check
+[pid 6 fd 2] Obliterator: No obliteration needed, continue booting, returning 0
+[pid 7 fd 2] create_and_register_exclave_path_if_needed:890: Skipping the registration of the exclaves writable storage
+[pid 10 fd 2] About to call the FIPS_POST function in the corecrypto.dylib
+isa_compat: pid 2105 (/usr/libexec/cc_fips_test) hit 10000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a61240 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 2105 (/usr/libexec/cc_fips_test) hit 100000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0c3c0 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 2105 (/usr/libexec/cc_fips_test) hit 1000000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0cbc4 tracked=0 corecrypto=1 cache=1)
+ikernel: panel link on /data/user/0/dev.idroid.panel/files/duo/panel.sock
+ikernel: panel link on 127.0.0.1:27042
+hid: touchscreen id=0x10000033b uuid=<main> notify_port=34051 queue=0x311888000
+hid: touchscreen2 id=0x10000033c uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832 notify_port=36099 queue=0x311988000
+ikernel: microphone: iOS has an audio input
+ikernel: audio link on /data/user/0/dev.idroid.panel/files/duo/audio.sock
+ikernel: audio link on 127.0.0.1:27043
+ikernel: speaker: 48000 Hz, 2 channels, 32 bits
+ikernel: volume link on /data/user/0/dev.idroid.panel/files/duo/volume.sock
+hid: hinge #1 deg=0.0 state=1 hinged=0
+hid: the host's hinge ran from 0.0 to 179.0 deg; iOS is told 180.0
+hid: hinge #2 deg=180.0 state=3 hinged=1
+hid: hinge #3 deg=180.0 state=3 hinged=1
+hid: hinge #4 deg=180.0 state=3 hinged=1
+ikernel: colour backboardd: iomfb_populate_matched_displays: Local call to iomfb_match_callback
+iokit: frame_info display=0 on=1 mask=0 port=147459
+iokit: frame_info display=1 on=1 mask=0 port=158723
+ikernel: backlight property DisplayBrightnessNitsNVRAM = <integer size="32">0x66f4d0</integer>
+ikernel: backlight property CompensationTweak = (not a number)
+ikernel: colour backboardd: Failed to initialize AOD module
+ikernel: colour backboardd: Failed to move temporary segment: /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local/820435421528879 into segment list with error, Error Domain=BiomeStorageError Code=1 "Replace failed" UserInfo={NSLocalizedDescription=Replace failed}
+ikernel: colour backboardd: Unable to lastFrameStoreOrCreateWithTimestamp and   creation also failed for /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local
+ikernel: colour backboardd: Failed to assign a frameStore for: /private/var/db/biome/streams/restricted/Device.Display.TrueTone
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+iokit: RequestPowerChange display=0 on=1 shown=0 hinged=1 uuid=(none)
+iokit: RequestPowerChange display=1 on=1 shown=0 hinged=1 uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: framebuffer property enableSBIM = (not a number)
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+iokit: SwapEnd display=0 sz=1760 delta=0 id=2 surf=2 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=1 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+framebuffer: active display switched to 1 (2007x2853, hinged=1)
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+iokit: outer SwapEnd while inner shown count=1 surface=5 layers=1
+iokit: SwapEnd display=0 sz=1760 delta=0 id=4 surf=5 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=3 surf=6 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=5 surf=9 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+ikernel: sync error in apsd: NSCocoaErrorDomain 4099
+ikernel: sync error in apsd: NSPOSIXErrorDomain 19
+iokit: SwapEnd display=1 sz=1760 delta=0 id=6 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=7 surf=6 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=8 surf=9 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: outer SwapEnd while inner shown count=2 surface=11 layers=1
+iokit: outer SwapEnd while inner shown count=3 surface=2 layers=1
+hid: hinge #5 deg=180.0 state=3 hinged=1
+ikernel: asset nsurlsessiond: restoreState: com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Client com.apple.MobileAsset.DownloadService is a daemon or non-SpringBoard application
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Session <3C0EFB9C-CE13-4040-903E-38C274BF42C6> is for <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession> using resource timeout: 604800.000000, request timeout: 120.000000 allowsCellularAccess: 0, allowsExpensiveAccess: 0, al
+hid: virtual Home button made by /System/Library/CoreServices/AssistiveTouch.app/assistivetouchd
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset error in nsurlsessiond: NSCocoaErrorDomain 4
+ikernel: asset error in nsurlsessiond: NSPOSIXErrorDomain 2
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <77D9BBB7-A663-4078-9ADC-DD76038FBA22>.<37> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <77D9BBB7-A663-4078-9ADC-DD76038FBA22>.<37> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: sync error in apsd: com.apple.MobileActivation.ErrorDomain -1
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <77D9BBB7-A663-4078-9ADC-DD76038FBA22>.<37> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: bt open_endpoint in -> fd 17
+ikernel: bt open_endpoint out -> fd 19
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+iokit: outer SwapEnd while inner shown count=4 surface=5 layers=1
+ikernel: light sensor als: every 99000 us
+ikernel: ambient light #0: 6.9 lux, x 0.3127 y 0.3291
+ikernel: light sensor als: every 100000 us
+ikernel: colour backboardd: Modules not ready: Caching CBAutoBrightnessAvailable property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationAvailable property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationEnabled property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionALSSuppression property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: ambient light #1: 6.9 lux, x 0.3127 y 0.3291
+ikernel: ambient light #2: 6.9 lux, x 0.4101 y 0.3932
+ikernel: bt Duo setup seq=1 opcode=0xfc06 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=2 opcode=0xff0b len=16 status=0 replyBytes=7
+ikernel: bt Duo setup seq=3 opcode=0xfe44 len=24 status=0 replyBytes=7
+ikernel: bt Duo setup seq=4 opcode=0x0c03 len=0 status=0 replyBytes=7
+ikernel: bt Duo setup seq=5 opcode=0x1001 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=6 opcode=0x1002 len=0 status=0 replyBytes=71
+ikernel: bt Duo setup seq=7 opcode=0x1009 len=0 status=0 replyBytes=13
+ikernel: bt Duo setup seq=8 opcode=0x1003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=9 opcode=0x1004 len=1 status=0 replyBytes=17
+ikernel: bt Duo setup seq=10 opcode=0x2003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=11 opcode=0x0c01 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=12 opcode=0x2001 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=13 opcode=0x0c56 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=14 opcode=0x0c6d len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=15 opcode=0x2002 len=0 status=0 replyBytes=10
+ikernel: bt Duo setup seq=16 opcode=0x201c len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=17 opcode=0x200f len=0 status=0 replyBytes=8
+ikernel: bt Duo setup seq=18 opcode=0x1005 len=0 status=0 replyBytes=14
+ikernel: bt Duo setup seq=19 opcode=0x0c33 len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=20 opcode=0x0c31 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=21 opcode=0x0c5b len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=22 opcode=0x0c45 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=23 opcode=0x0c13 len=248 status=0 replyBytes=7
+ikernel: bt Duo setup seq=24 opcode=0x0c52 len=241 status=0 replyBytes=7
+ikernel: bt Duo setup seq=25 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfff8 len=0
+ikernel: bt Duo setup seq=26 opcode=0xfff8 len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=27 opcode=0xfdf3 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=28 opcode=0xfe01 len=4 status=0 replyBytes=11
+ikernel: bt Duo setup seq=29 opcode=0xfe85 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=30 opcode=0xffa3 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=31 opcode=0xff71 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=32 opcode=0xfda3 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=33 opcode=0xff69 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=34 opcode=0xffea len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=35 opcode=0xff4a len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=36 opcode=0xff4b len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=37 opcode=0xff4c len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=38 opcode=0xfeec len=33 status=0 replyBytes=7
+ikernel: bt Duo setup seq=39 opcode=0xfe8a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=40 opcode=0xfdad len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=41 opcode=0xfd10 len=9 status=0 replyBytes=7
+ikernel: bt Duo setup seq=42 opcode=0xfd10 len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=43 opcode=0xfd73 len=0 status=0 replyBytes=11
+ikernel: bt Duo setup seq=44 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=45 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=46 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=47 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=48 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=49 opcode=0xfd46 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=50 opcode=0xffde len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=51 opcode=0xfdac len=4 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfe9e len=0
+ikernel: bt Duo setup seq=52 opcode=0xfe9e len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=53 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=54 opcode=0xfdc0 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=55 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=56 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=57 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=58 opcode=0xffbd len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=59 opcode=0xfe19 len=31 status=0 replyBytes=7
+ikernel: bt Duo setup seq=60 opcode=0xff77 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=61 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=62 opcode=0xff7a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=63 opcode=0xff1e len=42 status=0 replyBytes=7
+ikernel: bt Duo scan seq=63 p0=0x02 scanning=0 discovering=0
+ikernel: bt Duo setup seq=64 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=65 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=66 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=67 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=68 opcode=0xfe79 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=69 opcode=0xfe79 len=12 status=18 replyBytes=7
+ikernel: bt Duo setup seq=70 opcode=0xfe72 len=2 status=0 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: sync error in cdpd: com.apple.security.sos.error 1050
+ikernel: account error in itunesstored: NSCocoaErrorDomain 4099
+ikernel: store ipc itunesstored 1 30104
+ikernel: bt Duo setup seq=71 opcode=0xfe3b len=4 status=18 replyBytes=7
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.856301+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.860108+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [KeyManager] 
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.860270+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [KeyManager] 
+ikernel: swap rhythm: 121 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 4, 3 4, 4 46, more 67; 1 of them one and a half; longest 71.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 121 frames late, 41.5 ms each: the compositor ran 1.2 ms and stood ready 1.9 (121 known), Home ran 5.3 ms and stood ready 2.9 (121 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 121 of 121 after
+ikernel: the outer display drew 4 frames meanwhile, which nothing shows
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.946528+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [DEFAULT] 
+ikernel: asset com.apple.Mobile: Starting up service | com.apple.MobileAsset.DownloadService.Builtin
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.947859+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [StartService]: Initializing DownloadManager: Taking com.apple.MobileAsset.DownloadService.Initializing transaction
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.948415+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.948443+0900 com.apple.MobileAsset.DownloadService.Builtin[166:7504] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [MADownloadServiceBuiltin]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.Builtin.StartupTransaction
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.948656+0900 com.apple.MobileAsset.DownloadService.Builtin[166:8050] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:46.949319+0900 com.apple.MobileAsset.DownloadService.Builtin[166:8071] [Download] 
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: store step 7 3
+ikernel: store step 7 5
+ikernel: framebuffer property enableSBIM = (not a number)
+ikernel: asset mobileassetd: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.mobileassetd.client.com.apple.corespeechd) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1 gdmf.apple.com:443 in_progress parent-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset mobileassetd: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.mobileassetd.client.com.apple.corespeechd) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C2 gdmf.apple.com:443 in_progress parent-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C2.1.1 17.23.18.34:443 in_progress socket-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1.1.1 17.23.18.34:443 in_progress socket-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: store step 3 3
+ikernel: store step 3 5
+ikernel: sync error in syncdefaultsd: NSOSStatusErrorDomain -50
+ikernel: store step 4 7
+ikernel: asset error in mobileassetd: NSOSStatusErrorDomain -67808
+ikernel: store step 4 3
+ikernel: store step 4 5
+ikernel: account error in appleaccountd: AKAuthenticationError -7097
+ikernel: sync error in cdpd: AKAuthenticationError -7013
+ikernel: sync error in cdpd: AKAuthenticationError -7075
+ikernel: sync error in cdpd: CDPStateError -5700
+ikernel: account error in akd: NSCocoaErrorDomain 4099
+ikernel: store ipc akd 1 30104
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "<main>",.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: swap rhythm: 120 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 4, 3 6, 4 45, more 65; 0 of them one and a half; longest 98.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 120 frames late, 41.8 ms each: the compositor ran 1.0 ms and stood ready 2.9 (120 known), Home ran 2.1 ms and stood ready 0.4 (120 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 120 of 120 after
+ikernel: the outer display drew 1 frames meanwhile, which nothing shows
+ikernel: sync error in cdpd: CDPStateError -5304
+ikernel: store step 8 3
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <77D9BBB7-A663-4078-9ADC-DD76038FBA22>.<37> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: Evaluating new XPC connection <NSXPCConnection: 0xa80ee1540> connection from pid 166 on mach service named com.apple.nsurlsessiond with client bundle identifier com.apple.MobileAsset.DownloadService.Builtin
+ikernel: store step 8 5
+ikernel: asset nsurlsessiond: Using value from entitlement for bundle ID | com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: Capturing boost activity from com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> client com.apple.MobileAsset.DownloadService connected result (N), XPC(N) proxy(N) for com.apple.MobileAsset.DownloadManager.DownloadSession
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: reconnecting existing session
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Session: com.apple.MobileAsset.DownloadManager.DownloadSession get tasks for reconnection: {.    32 = "<__NSCFURLSessionTaskInfo: 0xa810c5c00>";.    37 = "<__NSCFURLSessionTaskInfo: 0xa810c5dc0>";.    35 = "<__NSCFURLSessionTaskInfo: 0xa810c5a40>";.}
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Using XPC connection <NSXPCConnection: 0xa80ee1540> connection from pid 166 on mach service named com.apple.nsurlsessiond for client com.apple.MobileAsset.DownloadService with identifier com.apple.MobileAsset.DownloadManager.DownloadSession and PID 166
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: instructed to send pending callbacks
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Delivering pending events immediately for client session: <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>. Signalled already: 0, isHandlingBackgroundSession: 0
+ikernel: ambient light #100: 6.9 lux, x 0.3474 y 0.3600
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <?>.<0> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <8A5220A7-4A10-4764-A3D0-76DBB993D51B>.<38> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <8A5220A7-4A10-4764-A3D0-76DBB993D51B>.<38> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.MobileAsset.DownloadService) to UUID. This could lead to incorrect policies and accounting.
+ikernel: colour backboardd: Modules not ready: Caching CBUIOrientation property
+ikernel: store step 2 3
+ikernel: asset error in nsurlsessiond: NSURLErrorDomain -1001
+ikernel: asset nsurlsessiond: NDSession <3C0EFB9C-CE13-4040-903E-38C274BF42C6> Task <8A5220A7-4A10-4764-A3D0-76DBB993D51B>.<38> for client com.apple.MobileAsset.DownloadService completed with error - code: -1001
+ikernel: asset com.apple.Mobile: 2027-01-01 03:43:54.273401+0900 com.apple.MobileAsset.DownloadService.Builtin[166:8050] [Default] 
+ikernel: asset error in com.apple.Mobile: NSURLErrorDomain -1001
+ikernel: colour backboardd: Modules not ready: Caching DominoStateUpdate property
+ikernel: store step 2 5
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=72 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e"}
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4"}
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717"}
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 79) | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [Manager]: Download already being tracked | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4 | AutoJobId:N/A
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.startDownloadWithParameters
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Taken the com.apple.MobileAsset.DownloadService.getDownloadSessionType transaction
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadSessionType
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 79) | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717
+ikernel: asset com.apple.Mobile: [Manager]: Download already being tracked | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717 | AutoJobId:N/A
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.startDownloadWithParameters
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset error in mobileassetd: NSCocoaErrorDomain 4099
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=73 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: sync error in cloudd: CDPStateError -5403
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=74 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: account error in appstored: NSCocoaErrorDomain 4099
+ikernel: store ipc appstored 1 30104
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=75 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=76 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=77 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=78 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: swap rhythm: 122 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 7, 3 7, 4 37, more 69; 2 of them one and a half; longest 96.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 120 frames late, 41.9 ms each: the compositor ran 1.0 ms and stood ready 3.0 (120 known), Home ran 20.1 ms and stood ready 8.4 (120 known)
+ikernel: swap timing: 2 frames in time, 9.8 ms each: the compositor ran 0.6 ms and stood ready 5.1 (2 known), Home ran 1.8 ms and stood ready 2.6 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 120 of 122 after
+ikernel: transactions to the compositor: assistivetouchd (pid 107) sent 210 in 4.8 s to backboardd (197 1 12 0 by id, 0 elsewhere, 0 not counted)
+ikernel: location: demand -> 0
+ikernel: colour backboardd: Modules not ready: Caching DisplayAutoBrightnessStatus property
+ikernel: colour backboardd: Modules not ready: Caching UserInteractedWithUI property
+ikernel: light sensor als: every 400000 us
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=79 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=80 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=81 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+iokit: RequestPowerChange display=0 on=0 shown=1 hinged=1 uuid=(none)
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=82 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=83 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=84 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=85 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=86 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=87 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=88 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=89 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=90 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=91 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=92 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=93 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=94 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=95 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=96 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=97 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=98 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=99 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=100 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=101 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3c1e0> connection from pid 134 on mach service named com.apple.sirittsd
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3cbe0> connection from pid 134 on mach service named com.apple.sirittsd
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3d220> connection from pid 134 on mach service named com.apple.sirittsd
+ikernel: bt Duo setup seq=102 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=103 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=104 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=105 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching ActivateALS property
+ikernel: bt Duo setup seq=106 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=107 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=108 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=109 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=110 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=111 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=112 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=113 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=114 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=115 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=116 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=117 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=118 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=119 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=120 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=121 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=122 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+ikernel: bt Duo setup seq=123 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=124 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=125 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=126 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=127 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=128 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=129 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=130 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=131 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=132 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=133 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 1170 in 4.7 s to backboardd (571 3 579 17 by id, 0 elsewhere, 0 not counted)
+ikernel: speech error in sirittsd: com.apple.UnifiedAssetFramework 5000
+ikernel: speech sirittsd: -[UAFAssetSetConsistencyToken lock:] Failed to lock Asset Set Consistency Token 781E61FF-71A5-4514-97B7-D3C788901A5F for assetSet com.apple.modelcatalog with atomic instance (null) rootsV2InstanceId (null) (unlocked with ref count 0) experimentActivated NO bootUUID 6AE38AF8-70E0-476D-B551-5BA2A9B1F0C1 isBootUUIDCurren
+ikernel: speech sirittsd: lock failed for: com.apple.modelcatalog, 781E61FF-71A5-4514-97B7-D3C788901A5F. Atttempting to reset state
+ikernel: speech sirittsd: Task finished: 0x0000000a80d41f40, request id: 727560605, error: success
+ikernel: speech sirittsd: Invalid question bit value 'TQ'
+ikernel: bt Duo setup seq=134 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=135 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=136 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=137 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=138 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=139 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=140 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=141 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=142 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=143 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=144 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=145 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/acronym.txt
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/initialism.txt
+ikernel: speech sirittsd: Invalidation handler: Connection cannot be formed.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa81137d80: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b0c0: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b120: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b180: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: store step 6 3
+ikernel: store step 6 5
+ikernel: transactions to the compositor: WidgetRenderer_D (pid 217) sent 263 in 3.1 s to backboardd (261 2 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 185 frames in 5.0 s of motion (colour plain): 1 beat 29, 2 64, 3 19, 4 27, more 46; 10 of them one and a half; longest 78.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 156 frames late, 30.4 ms each: the compositor ran 3.3 ms and stood ready 3.4 (156 known), Home ran 11.4 ms and stood ready 5.8 (156 known)
+ikernel: swap timing: 29 frames in time, 8.9 ms each: the compositor ran 3.5 ms and stood ready 1.6 (29 known), Home ran 2.2 ms and stood ready 1.9 (29 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 156 of 185 after
+ikernel: the outer display drew 2 frames meanwhile, which nothing shows
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 7308 in 5.0 s to backboardd (7244 6 56 2 by id, 0 elsewhere, 0 not counted)
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 406 in 4.0 s to backboardd (406 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: ambient light #200: 9.4 lux, x 0.3688 y 0.3754
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: account error in akd: AKAuthenticationError -7097
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+ikernel: ambient light #300: 9.4 lux, x 0.3586 y 0.3684
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 464 in 5.0 s to backboardd (464 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 4.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 290 in 4.0 s to backboardd (290 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+hid: touch down #1 shown=1 -> touchscreen2 (queue=0x311988000 notify=36099) xy=(0.897,0.365)
+hid: touch_put #1 touchscreen2 phase=0 sender=0x10000033c queued=1 head=0->0 tail=0->380 xy=(0.897,0.365)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 2553, may 3878 of 4358
+frame-cores: pid 4396 tid 4396 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 4435 tid 5354 compositor: CPUs 4-9 of 0-9
+frame-cores: pid 4396 tid 4396 app: CPUs 8-9 given by the helper, it has 8-9
+hid: touch_put #2 touchscreen2 phase=2 sender=0x10000033c queued=1 head=18240->18240 tail=18620->19000 xy=(0.897,0.662)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 4756 in 5.0 s to backboardd (4756 0 0 0 by id, 0 elsewhere, 0 not counted)
+hid: touch down #2 shown=1 -> touchscreen2 (queue=0x311988000 notify=36099) xy=(0.897,0.365)
+hid: touch_put #3 touchscreen2 phase=0 sender=0x10000033c queued=1 head=19000->19000 tail=19000->19380 xy=(0.897,0.365)
+hid: touch_put #4 touchscreen2 phase=2 sender=0x10000033c queued=1 head=37240->37240 tail=37620->38000 xy=(0.897,0.662)
+hid: touch down #3 shown=1 -> touchscreen2 (queue=0x311988000 notify=36099) xy=(0.126,0.382)
+hid: touch_put #5 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38000->38000 tail=38000->38380 xy=(0.126,0.382)
+hid: touch_put #6 touchscreen2 phase=2 sender=0x10000033c queued=1 head=38000->38000 tail=38380->38760 xy=(0.126,0.382)
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 17362 tid 17362 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 17362 tid 17362 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: ambient light #400: 9.4 lux, x 0.3834 y 0.3785
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 7109 in 5.0 s to backboardd (6991 0 117 1 by id, 0 elsewhere, 0 not counted)
+ikernel: bt Duo setup seq=146 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=147 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=148 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=149 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: transactions to the compositor: WidgetRenderer_D (pid 217) sent 798 in 0.8 s to backboardd (798 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 1062 in 4.9 s to backboardd (885 0 175 2 by id, 0 elsewhere, 0 not counted)
+ikernel: pid 265 (/private/preboot/Cryptexes/OS/System/Library/ExtensionKit/Extensions/GPUExtension.appex/com.apple.WebKit.GPU, host 18244) ended by pid 26 (runningboardd): signal 9
+hid: touch down #4 shown=1 -> touchscreen2 (queue=0x311988000 notify=36099) xy=(0.828,0.050)
+hid: touch_put #7 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38760->38760 tail=38760->39140 xy=(0.828,0.050)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2246, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+hid: touch_put #8 touchscreen2 phase=2 sender=0x10000033c queued=1 head=38760->38760 tail=39140->39520 xy=(0.828,0.050)
+frame-cores: pid 17362 tid 17362 app: CPUs 8-9 asked for and not given, it has 4-9
+hid: touch down #5 shown=1 -> touchscreen2 (queue=0x311988000 notify=36099) xy=(0.321,0.953)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 885 in 4.8 s to backboardd (884 1 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 395 frames in 5.0 s of motion (colour plain): 1 beat 266, 2 93, 3 21, 4 8, more 7; 29 of them one and a half; longest 84.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 129 frames late, 21.7 ms each: the compositor ran 5.5 ms and stood ready 0.7 (129 known), Home ran 1.7 ms and stood ready 0.2 (129 known)
+ikernel: swap timing: 266 frames in time, 8.3 ms each: the compositor ran 3.8 ms and stood ready 0.4 (266 known), Home ran 1.9 ms and stood ready 0.1 (266 known)
+ikernel: late frames by touch: 10 of 65 with the finger down, 1 of 11 within 50 ms of its lift, 118 of 319 after
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction(intentionally delayed) | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: transactions to the compositor: discover (pid 257) sent 254 in 3.2 s to backboardd (243 11 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 170 (/private/var/containers/Bundle/Application/2E5E5D3D-1026-4570-818C-742487759917/Weather.app/Extensions/WeatherFace.appex/WeatherFace, host 7887) idle-exit after 120 s suspended
+ikernel: jetsam: pid 176 (/System/Library/PrivateFrameworks/AmbientUI.framework/PlugIns/InfographPoster.appex/InfographPoster, host 8104) idle-exit after 120 s suspended
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 413 in 4.1 s to backboardd (413 0 0 0 by id, 0 elsewhere, 0 not counted)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2246, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3148 of 4358
+ikernel: swap rhythm: 506 frames in 5.0 s of motion (colour plain): 1 beat 429, 2 60, 3 11, 4 2, more 4; 17 of them one and a half; longest 52.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 77 frames late, 19.3 ms each: the compositor ran 3.6 ms and stood ready 0.2 (77 known), Home ran 1.1 ms and stood ready 0.1 (77 known)
+ikernel: swap timing: 429 frames in time, 8.2 ms each: the compositor ran 2.6 ms and stood ready 0.1 (429 known), Home ran 0.5 ms and stood ready 0.0 (429 known)
+ikernel: late frames by touch: 26 of 203 with the finger down, 2 of 15 within 50 ms of its lift, 49 of 288 after
+ikernel: transactions to the compositor: discover (pid 257) sent 1653 in 5.0 s to backboardd (1649 4 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 413 in 4.0 s to backboardd (413 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 226 (/System/Library/PrivateFrameworks/AppleAccountUI.framework/PlugIns/AAUIFollowUpExtension.appex/AAUIFollowUpExtension, host 11420) idle-exit after 120 s suspended
+ikernel: jetsam: pid 207 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 10619) idle-exit after 120 s suspended
+ikernel: transactions to the compositor: discover (pid 257) sent 192 in 2.4 s to backboardd (192 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 413 in 4.0 s to backboardd (413 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 180 (/System/Library/ExtensionKit/Extensions/ClockPosterExtension.appex/ClockPosterExtension, host 8159) idle-exit after 120 s suspended
+ikernel: jetsam: pid 186 (/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex/CollectionsPoster, host 8338) idle-exit after 120 s suspended
+ikernel: jetsam: pid 178 (/System/Library/ExtensionKit/Extensions/PhotosClockPoster.appex/PhotosClockPoster, host 8138) idle-exit after 121 s suspended
+ikernel: jetsam: pid 181 (/System/Library/ExtensionKit/Extensions/PhotosMemoriesPoster.appex/PhotosMemoriesPoster, host 8191) idle-exit after 121 s suspended
+ikernel: jetsam: pid 169 (/System/Library/ExtensionKit/Extensions/WidgetFaceExtension.appex/WidgetFaceExtension, host 7866) idle-exit after 122 s suspended
+ikernel: jetsam: pid 171 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleClockPosterExtension.appex/SimpleClockPosterExtension, host 7903) idle-exit after 122 s suspended
+ikernel: jetsam: pid 175 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleDigitalPosterExtension.appex/SimpleDigitalPosterExtension, host 8054) idle-exit after 123 s suspended
+ikernel: jetsam: pid 188 (/System/Library/ExtensionKit/Extensions/AmbientPhotoFramePosterProvider.appex/AmbientPhotoFramePosterProvider, host 8499) idle-exit after 123 s suspended
+ikernel: transactions to the compositor: discover (pid 257) sent 192 in 3.7 s to backboardd (188 4 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 174 (/Applications/ImagePlaygroundPosterApp.app/Extensions/ImagePlaygroundPosterExtension.appex/ImagePlaygroundPosterExtension, host 8020) idle-exit after 124 s suspended
+ikernel: jetsam: pid 172 (/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/PhotosPosterProvider, host 7924) idle-exit after 124 s suspended
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 472 in 4.9 s to backboardd (472 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 173 (/System/Library/ExtensionKit/Extensions/CalendarPosterExtension.appex/CalendarPosterExtension, host 7974) idle-exit after 125 s suspended
+ikernel: jetsam: pid 237 (/private/var/containers/Bundle/Application/5398B73C-CB09-431C-8F01-2A301D7AC05B/Health.app/PlugIns/HealthBalanceWidgetExtension.appex/HealthBalanceWidgetExtension, host 12030) idle-exit after 123 s suspended
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: jetsam: pid 234 (/private/var/containers/Bundle/Application/C3E27E57-8946-4440-A821-4CD058BAC4EF/Install.app/PlugIns/Folder.appex/Folder, host 11953) idle-exit after 123 s suspended
+ikernel: transactions to the compositor: discover (pid 257) sent 909 in 5.0 s to backboardd (893 16 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 436 frames in 5.0 s of motion (colour plain): 1 beat 312, 2 94, 3 14, 4 10, more 6; 8 of them one and a half; longest 43.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 124 frames late, 20.0 ms each: the compositor ran 4.3 ms and stood ready 0.2 (124 known), Home ran 0.5 ms and stood ready 0.1 (124 known)
+ikernel: swap timing: 312 frames in time, 8.1 ms each: the compositor ran 3.3 ms and stood ready 0.2 (312 known), Home ran 0.2 ms and stood ready 0.0 (312 known)
+ikernel: late frames by touch: 3 of 33 with the finger down, 0 of 6 within 50 ms of its lift, 121 of 397 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 649 in 5.0 s to backboardd (649 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 360 in 5.0 s to backboardd (358 2 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: ambient light #500: 9.4 lux, x 0.3828 y 0.3782
+ikernel: swap rhythm: 179 frames in 5.0 s of motion (colour plain): 1 beat 28, 2 13, 3 5, 4 130, more 3; 1 of them one and a half; longest 39.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 151 frames late, 31.8 ms each: the compositor ran 4.7 ms and stood ready 0.2 (151 known), Home ran 0.4 ms and stood ready 0.0 (151 known)
+ikernel: swap timing: 28 frames in time, 8.2 ms each: the compositor ran 2.8 ms and stood ready 0.5 (28 known), Home ran 0.1 ms and stood ready 0.0 (28 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 151 of 179 after
+ikernel: jetsam: pid 215 (/System/Library/ExtensionKit/Extensions/HomeWidgetIntentsExtension.appex/HomeWidgetIntentsExtension, host 10964) idle-exit after 120 s suspended
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 309 in 5.0 s to backboardd (309 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 206 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 10601) idle-exit after 140 s suspended
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2390, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: speaker: sound begins (the app listens)
+ikernel: transactions to the compositor: discover (pid 257) sent 357 in 5.0 s to backboardd (357 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 206 frames in 5.0 s of motion (colour plain): 1 beat 55, 2 32, 3 3, 4 109, more 7; 1 of them one and a half; longest 53.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 151 frames late, 30.2 ms each: the compositor ran 5.2 ms and stood ready 0.1 (151 known), Home ran 0.5 ms and stood ready 0.1 (151 known)
+ikernel: swap timing: 55 frames in time, 8.4 ms each: the compositor ran 3.6 ms and stood ready 0.1 (55 known), Home ran 0.1 ms and stood ready 0.0 (55 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 1 within 50 ms of its lift, 150 of 205 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 548 in 5.0 s to backboardd (548 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+ikernel: transactions to the compositor: discover (pid 257) sent 555 in 5.0 s to backboardd (551 4 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 238 frames in 5.0 s of motion (colour plain): 1 beat 10, 2 157, 3 9, 4 59, more 3; 8 of them one and a half; longest 46.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 228 frames late, 21.6 ms each: the compositor ran 3.9 ms and stood ready 0.4 (228 known), Home ran 0.9 ms and stood ready 0.3 (228 known)
+ikernel: swap timing: 10 frames in time, 10.5 ms each: the compositor ran 3.0 ms and stood ready 0.3 (10 known), Home ran 0.5 ms and stood ready 0.1 (10 known)
+ikernel: late frames by touch: 85 of 90 with the finger down, 3 of 4 within 50 ms of its lift, 140 of 144 after
+ikernel: jetsam: pid 203 (/private/var/containers/Bundle/Application/934799FB-1934-4880-92ED-2A45B1BB2621/FindMy.app/PlugIns/FindMyWidgetItems.appex/FindMyWidgetItems, host 10572) idle-exit after 120 s suspended
+ikernel: jetsam: pid 201 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidgetLockScreen.appex/HomeWidgetLockScreen, host 10567) idle-exit after 120 s suspended
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 348 in 5.0 s to backboardd (348 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 205 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidget.appex/HomeWidget, host 10595) idle-exit after 121 s suspended
+ikernel: jetsam: pid 204 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeEnergyWidgetsExtension.appex/HomeEnergyWidgetsExtension, host 10584) idle-exit after 120 s suspended
+ikernel: transactions to the compositor: discover (pid 257) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 8, 3 3, 4 142, more 2; 0 of them one and a half; longest 40.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 155 frames late, 32.4 ms each: the compositor ran 4.9 ms and stood ready 0.2 (155 known), Home ran 0.4 ms and stood ready 0.1 (155 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 155 of 155 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 270 in 4.0 s to backboardd (270 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 18, 3 5, 4 110, more 19; 2 of them one and a half; longest 56.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 152 frames late, 32.7 ms each: the compositor ran 4.8 ms and stood ready 0.1 (152 known), Home ran 0.4 ms and stood ready 0.0 (152 known)
+ikernel: swap timing: 3 frames in time, 10.7 ms each: the compositor ran 4.8 ms and stood ready 0.3 (3 known), Home ran 0.1 ms and stood ready 0.0 (3 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 152 of 155 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 6, 3 2, 4 146, more 0; 1 of them one and a half; longest 36.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 154 frames late, 32.5 ms each: the compositor ran 4.4 ms and stood ready 0.1 (154 known), Home ran 0.3 ms and stood ready 0.0 (154 known)
+ikernel: swap timing: 2 frames in time, 11.1 ms each: the compositor ran 3.2 ms and stood ready 0.3 (2 known), Home ran 0.1 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 154 of 156 after
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 152 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 14, 3 1, 4 122, more 13; 4 of them one and a half; longest 54.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 150 frames late, 33.3 ms each: the compositor ran 4.8 ms and stood ready 0.1 (150 known), Home ran 0.4 ms and stood ready 0.0 (150 known)
+ikernel: swap timing: 2 frames in time, 12.1 ms each: the compositor ran 3.1 ms and stood ready 0.1 (2 known), Home ran 0.1 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 150 of 152 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 319 in 5.0 s to backboardd (319 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 324 in 5.0 s to backboardd (324 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 7, 3 2, 4 142, more 3; 1 of them one and a half; longest 49.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 154 frames late, 32.5 ms each: the compositor ran 4.7 ms and stood ready 0.0 (154 known), Home ran 0.4 ms and stood ready 0.0 (154 known)
+ikernel: swap timing: 1 frames in time, 11.5 ms each: the compositor ran 3.7 ms and stood ready 0.0 (1 known), Home ran 0.4 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 154 of 155 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 271 in 4.0 s to backboardd (271 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <85A3E52B-7E43-45F6-BF57-A1D853CD16E3>.<35>
+ikernel: ambient light #600: 9.4 lux, x 0.3759 y 0.3799
+ikernel: transactions to the compositor: discover (pid 257) sent 327 in 4.9 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 26, 3 3, 4 100, more 24; 3 of them one and a half; longest 54.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.8 ms each: the compositor ran 5.1 ms and stood ready 0.1 (153 known), Home ran 0.4 ms and stood ready 0.1 (153 known)
+ikernel: swap timing: 1 frames in time, 11.6 ms each: the compositor ran 3.8 ms and stood ready 0.1 (1 known), Home ran 0.4 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 154 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: jetsam: pid 209 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 10719) idle-exit after 181 s suspended
+ikernel: transactions to the compositor: discover (pid 257) sent 333 in 5.0 s to backboardd (333 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 8, 3 2, 4 138, more 5; 1 of them one and a half; longest 52.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.7 ms each: the compositor ran 4.9 ms and stood ready 0.1 (153 known), Home ran 0.8 ms and stood ready 0.1 (153 known)
+ikernel: swap timing: 1 frames in time, 9.6 ms each: the compositor ran 4.4 ms and stood ready 0.0 (1 known), Home ran 0.2 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 154 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 405 in 5.0 s to backboardd (405 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 333 in 5.0 s to backboardd (333 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 6, 3 2, 4 145, more 1; 0 of them one and a half; longest 39.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 154 frames late, 32.6 ms each: the compositor ran 4.9 ms and stood ready 0.1 (154 known), Home ran 0.4 ms and stood ready 0.0 (154 known)
+ikernel: swap timing: 1 frames in time, 8.9 ms each: the compositor ran 2.4 ms and stood ready 0.0 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 154 of 155 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 268 in 4.0 s to backboardd (268 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 12, 3 2, 4 130, more 9; 2 of them one and a half; longest 55.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.7 ms each: the compositor ran 5.1 ms and stood ready 0.1 (153 known), Home ran 0.4 ms and stood ready 0.0 (153 known)
+ikernel: swap timing: 1 frames in time, 12.3 ms each: the compositor ran 4.8 ms and stood ready 0.0 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 154 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 324 in 5.0 s to backboardd (324 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 16, 3 4, 4 119, more 14; 1 of them one and a half; longest 54.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.6 ms each: the compositor ran 4.8 ms and stood ready 0.1 (153 known), Home ran 0.4 ms and stood ready 0.0 (153 known)
+ikernel: swap timing: 3 frames in time, 10.0 ms each: the compositor ran 3.1 ms and stood ready 0.1 (3 known), Home ran 0.1 ms and stood ready 0.0 (3 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 156 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 324 in 5.0 s to backboardd (324 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 6, 3 3, 4 142, more 2; 0 of them one and a half; longest 49.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.7 ms each: the compositor ran 5.3 ms and stood ready 0.2 (153 known), Home ran 0.4 ms and stood ready 0.0 (153 known)
+ikernel: swap timing: 2 frames in time, 10.4 ms each: the compositor ran 4.8 ms and stood ready 0.2 (2 known), Home ran 0.2 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 155 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 333 in 5.0 s to backboardd (333 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 22, 3 1, 4 114, more 16; 1 of them one and a half; longest 53.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 153 frames late, 32.7 ms each: the compositor ran 4.9 ms and stood ready 0.1 (153 known), Home ran 0.4 ms and stood ready 0.0 (153 known)
+ikernel: swap timing: 1 frames in time, 12.4 ms each: the compositor ran 3.6 ms and stood ready 0.0 (1 known), Home ran 0.2 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 153 of 154 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 257) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 6, 3 0, 4 147, more 1; 1 of them one and a half; longest 37.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 154 frames late, 32.7 ms each: the compositor ran 4.9 ms and stood ready 0.2 (154 known), Home ran 0.4 ms and stood ready 0.1 (154 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 154 of 154 after
+ikernel: transactions to the compositor: WidgetRenderer_D (pid 217) sent 275 in 0.6 s to backboardd (275 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: ambient light #700: 9.4 lux, x 0.3819 y 0.3835
+ikernel: transactions to the compositor: discover (pid 257) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 175 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 44, 3 4, 4 122, more 3; 0 of them one and a half; longest 38.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 173 frames late, 28.9 ms each: the compositor ran 4.3 ms and stood ready 0.2 (173 known), Home ran 0.8 ms and stood ready 0.1 (173 known)
+ikernel: swap timing: 2 frames in time, 9.8 ms each: the compositor ran 4.7 ms and stood ready 0.4 (2 known), Home ran 1.3 ms and stood ready 0.4 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 173 of 175 after
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 3127 in 5.0 s to backboardd (3126 1 0 0 by id, 0 elsewhere, 0 not counted)
