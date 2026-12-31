@@ -5,7 +5,7 @@
 #   sh go.sh back     不小心切出 iDroid 时，回到 iOS
 #   sh go.sh skip "原因"   这一步实在做不了：写下原因，跳过
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 1
-P=dev.idroid.panel; F=/data/data/$P/files/duo; D=/data/local/tmp/v2.1.4; APK=iDroid-v2.1.4-COMMIT8.apk; MOD=idroid-xring-boost-v1.26.zip
+P=dev.idroid.panel; F=/data/data/$P/files/duo; D=/data/local/tmp/v2.1.4; APK=iDroid-v2.1.4-e6d4bcaf.apk; MOD=idroid-xring-boost-v1.26.zip
 NC=/data/adb/idroid-no-cores; NF=/data/adb/idroid-no-gpu-floor
 [ "$(id -u)" = 0 ] || { echo "不是 root。请运行：su -mm -c 'sh $HERE/go.sh'"; exit 1; }
 mkdir -p $D; PERF=4; export PERF
