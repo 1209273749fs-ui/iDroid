@@ -726,14 +726,16 @@ stop_hold() {
 # killProcessGroup), and iOS's processes begin there as the app's children: whatever ended the app
 # ended iOS, and the next visit booted it anew. In uid_U/ios they stay, and iDroid goes on with the
 # system it finds. Three things that ending the app did are then this module's to do: iOS ends at once
-# where the app was force-stopped, soon where memory is short, and ten minutes after the app.
+# where the app was force-stopped, soon where memory stays short, and two hours after the app. (Where
+# iDroid is opened again before the first is seen, it ends that iOS itself: BootRecord.)
 # Not with a file /data/adb/idroid-no-own-group.
 CGROUP="${CGROUP:-/sys/fs/cgroup}"
 CPUCTL="${CPUCTL:-/dev/cpuctl}"
 NO_OWN="${NO_OWN:-/data/adb/idroid-no-own-group}"
 AWAY_FULL="${AWAY_FULL:-/data/adb/idroid-away-full}"
-SHORT_KB=1572864      # 1.5 GiB: Android ends apps to get memory, and without the app this is one
-GONE_LONGEST=300      # ticks
+SHORT_KB=1048576      # 1 GiB: Android ends apps to get memory, and without the app this is one.
+SHORT_TICKS=5         # ticks in a row: a camera that opens takes that much for a moment
+GONE_LONGEST=3600     # ticks
 OWN=""                # the group's directory
 OWN_FAILED=0
 GONE=0                # ticks without the app while iOS runs
@@ -775,7 +777,7 @@ own_group() {
   case "$group" in */uid_[0-9]*/pid_"$IDROID_PID") ;; *) return ;; esac
   from="$CGROUP$group"
   OWN="${from%/pid_*}/ios"
-  moved=0
+  moved=0; stuck=0
   while read -r p; do
     [ "$p" = "$IDROID_PID" ] && continue
     is_ios_program "$p" || continue
@@ -786,14 +788,14 @@ own_group() {
       return
     fi
     echo "$p" 2>/dev/null > "$OWN/cgroup.procs"
-    group_of "$p"
-    if [ "$CGROUP$group" = "$OWN" ]; then moved=$((moved + 1)); elif [ -d "$PROC/$p" ]; then
-      OWN_FAILED=$((OWN_FAILED + 1))
-      [ "$OWN_FAILED" = 5 ] && log "【iOS 没有自己的进程组】进程移不过去，应用被结束时 iOS 仍会一起结束"
-      return
-    fi
+    if group_of "$p" && [ "$CGROUP$group" = "$OWN" ]; then moved=$((moved + 1))
+    elif is_ios_program "$p"; then stuck=1; fi  # (one that is ending has no program any more)
   done 2>/dev/null < "$from/cgroup.procs"
   [ "$moved" -gt 0 ] && log "iOS 有了自己的进程组：移入 $moved 个进程（$OWN）"
+  if [ "$stuck" = 0 ]; then OWN_FAILED=0; else
+    OWN_FAILED=$((OWN_FAILED + 1))
+    [ "$OWN_FAILED" = 5 ] && log "【iOS 没有自己的进程组】进程移不过去，应用被结束时 iOS 仍会一起结束"
+  fi
 }
 
 find_own() {
@@ -827,51 +829,60 @@ mind_ios() {
     log "iDroid 应用进程没了，iOS 还在。原因：$(dumpsys activity exit-info "$PKG" 2>/dev/null | grep -m 1 -o 'reason=.*' | cut -c 1-120)"
   fi
   if [ "$GONE" -le 3 ] || [ $((GONE % 15)) = 0 ]; then
-    case "$(dumpsys package "$PKG" 2>/dev/null | grep -m 1 -o ' stopped=[a-z]*')" in
+    case "$(dumpsys package "$PKG" 2>/dev/null | grep -m 1 '^ *User 0:' | grep -o ' stopped=[a-z]*')" in
       *true) end_ios "应用被强行停止"; return ;;
     esac
   fi
   avail=$(mem_avail_kb)
   if [ -n "$avail" ] && [ "$avail" -lt "$SHORT_KB" ]; then SHORT=$((SHORT + 1)); else SHORT=0; fi
-  [ "$SHORT" -ge 2 ] && { end_ios "应用已被系统结束，而且可用内存只有 $((avail / 1024)) MiB"; return; }
-  [ "$GONE" -ge "$GONE_LONGEST" ] && end_ios "应用结束已有 10 分钟，没有再打开"
+  [ "$SHORT" -ge "$SHORT_TICKS" ] && { end_ios "应用已被系统结束，而且可用内存只有 $((avail / 1024)) MiB"; return; }
+  [ "$GONE" -ge "$GONE_LONGEST" ] && end_ios "应用结束已有 2 小时，没有再打开"
 }
 
 # While something else is in front, iOS goes on with a cap on how much of a CPU a thread seems to
 # need: Android then keeps it on slow CPUs and slow clocks. Its threads' CPUs stay as they are, for
 # iOS puts back what it read of them, and what it read under a limit would then stay for good.
 # Not with a file /data/adb/idroid-away-full.
-AWAY_CAP=25           # percent
+AWAY_CAP=25           # percent; 50 where iOS is to be heard out of sight
 SLOW_AFTER=15         # ticks
 SLOW=0
 SLOW_FAILED=0
-BACK=/top-app
+NAP_FIFO="${NAP_FIFO:-/data/local/tmp/idroid-nap.fifo}"  # nobody writes to it: a sleep with no program
 AWAY_AT=0; AWAY_CPU=0
 
 ios_cpu() { awk '/^usage_usec/ {printf "%d", $2 / 1000000; exit}' "$OWN/cpu.stat" 2>/dev/null; }
 
+# Only with the cpu controller in a hierarchy of its own: in the common one the group for the CPU
+# would take the processes from iOS's own.
 slow_ios() {
   [ "$SLOW" = 1 ] || [ "$SLOW_FAILED" = 1 ] || [ -e "$AWAY_FULL" ] || ! populated "$OWN" && return
+  first=""
+  read -r first 2>/dev/null < "$OWN/cgroup.procs"
+  [ -n "$first" ] || return
   g="$CPUCTL/idroid-away"
-  [ -d "$g" ] || mkdir "$g" 2>/dev/null
-  if ! write_val "$AWAY_CAP" "$g/cpu.uclamp.max" || ! find_fifo; then
+  [ -p "$NAP_FIFO" ] || mkfifo "$NAP_FIFO" 2>/dev/null
+  if ! group_of "$first" cpu || [ ! -d "$CPUCTL/top-app" ] || [ ! -p "$NAP_FIFO" ] ||
+      { [ ! -d "$g" ] && ! mkdir "$g" 2>/dev/null; } || ! write_val "$AWAY_CAP" "$g/cpu.uclamp.max"; then
+    [ -d "/proc/$first" ] || return  # it has just ended: at the next look
     SLOW_FAILED=1
-    log "【回到安卓后 iOS 不会放慢】这个系统没有需要的接口"
+    log "【回到安卓后 iOS 不会放慢】这个系统没有需要的接口（$(tr '\n' ' ' < "/proc/$first/cgroup")）"
     return
   fi
-  write_val 256 "$g/cpu.shares"
-  first=""
-  while read -r p; do
-    [ -n "$first" ] || { group_of "$p" cpu && case "$group" in /idroid-away) ;; *) BACK=$group; first=1 ;; esac; }
-    echo "$p" 2>/dev/null > "$g/cgroup.procs"
-  done 2>/dev/null < "$OWN/cgroup.procs"
-  exec 4<> "$FIFO"
+  cap=$AWAY_CAP
+  for p in "/data/data/$PKG" "$PROC/${IDROID_PID:-1}/root/data/data/$PKG"; do
+    grep -q 'name="background-audio" value="true"' "$p/shared_prefs/panel.xml" 2>/dev/null && cap=50 && break
+  done
+  write_val "$cap" "$g/cpu.uclamp.max"
+  write_val 512 "$g/cpu.shares"
+  while read -r p; do echo "$p" 2>/dev/null > "$g/cgroup.procs"; done 2>/dev/null < "$OWN/cgroup.procs"
+  exec 4<> "$NAP_FIFO"
   SLOW=1
   AWAY_AT=$SECONDS; AWAY_CPU=$(ios_cpu)
-  log "回到安卓 30 秒了，iOS 放慢（从 $BACK 移出，用量上限 $AWAY_CAP%）"
+  log "回到安卓后 iOS 放慢（原来在 $group，用量上限 $cap%）"
 }
 
-# The cap goes first, with one write; the processes follow.
+# The cap goes first, with one write; the processes follow, to the group of what is in front, where
+# they were from their start.
 fast_ios() {
   g="$CPUCTL/idroid-away"
   [ -d "$g" ] || return
@@ -881,7 +892,7 @@ fast_ios() {
     left=0
     while read -r p; do
       left=1
-      echo "$p" 2>/dev/null > "$CPUCTL$BACK/cgroup.procs"
+      echo "$p" 2>/dev/null > "$CPUCTL/top-app/cgroup.procs"
     done 2>/dev/null < "$g/cgroup.procs"
     [ "$left" = 0 ] && break
   done
@@ -893,15 +904,15 @@ fast_ios() {
   fi
 }
 
-# Between two looks. A slowed iOS is to be fast again as soon as it is in front: a word on the pipe
-# (a touch), or the app's group.
+# Between two looks. A slowed iOS is to be fast again as soon as it is in front, also with an iDroid
+# that has just been started.
 nap() {
   [ "$SLOW" = 1 ] || { sleep 2; return; }
   n=0
   while [ "$n" -lt 8 ]; do
-    word=""
-    read -t 0.25 -r word <&4 && [ -n "$word" ] && { fast_ios; return; }
-    [ -n "$IDROID_PID" ] && group_of "$IDROID_PID" cpuset && [ "$group" = /top-app ] && { fast_ios; return; }
+    read -t 0.25 -r word <&4
+    [ -n "$IDROID_PID" ] || [ $((n % 2)) = 1 ] || find_idroid_pid
+    [ -n "$IDROID_PID" ] && group_of "$IDROID_PID" cpuset && [ "$group" = /top-app ] && { fast_ios; AWAY_TICKS=0; return; }
     n=$((n + 1))
   done
 }
@@ -1233,7 +1244,7 @@ while true; do
     fi
   else
     AWAY_TICKS=$((AWAY_TICKS + 1))
-    [ "$AWAY_TICKS" = "$SLOW_AFTER" ] && slow_ios
+    [ "$AWAY_TICKS" -ge "$SLOW_AFTER" ] && slow_ios
     if [ "$BOOSTED" -eq 1 ]; then
       if [ "$AWAY_TICKS" -ge "$LEAVE_DEBOUNCE" ]; then
         leave_boost

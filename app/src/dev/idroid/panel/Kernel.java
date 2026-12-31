@@ -1234,6 +1234,8 @@ final class Kernel {
         // and starts anew. The Duo's is also ended where another version of the app booted it.
         String why = BootRecord.unusable(home(c), versionCode(c), Device.current(c) == Device.DUO,
                 DisplayLink::nobodyListens);
+        // The module ends iOS where the app was force-stopped. Opened again at once, it had no time to.
+        if (why == null && SessionLog.forceStopped(c)) why = "the app was force-stopped";
         if (why != null) Log.w(TAG, "not going on with the system that runs: " + why);
         return why == null;
     }
@@ -1616,6 +1618,7 @@ final class Kernel {
      */
     /** A process of the last system that killAll waited for was still there. */
     private static volatile boolean stillEnding;
+    private static volatile boolean heldBefore;  // and the boot before was refused for it
     private static final long SYSTEM_EXIT_MS = 10000;
 
     private static void stopForBoot(Context c) {
@@ -1660,7 +1663,7 @@ final class Kernel {
         int uid = android.os.Process.myUid();
         int mine = 0;
         java.util.List<Integer> hosts = new java.util.ArrayList<>();
-        java.util.List<Integer> ended = new java.util.ArrayList<>();
+        java.util.List<long[]> ended = new java.util.ArrayList<>();  // pid and start time
         for (File e : entries) {
             int pid;
             try {
@@ -1684,8 +1687,9 @@ final class Kernel {
                 if (others != watch && watchProcess(e) != watch) continue;
                 String exe = exePath(Os.readlink("/proc/" + pid + "/exe"));
                 if (exe.endsWith("/libikernel.so")) {
+                    long began = procStartTime(pid);
                     android.os.Process.killProcess(pid);
-                    ended.add(pid);
+                    ended.add(new long[] { pid, began });
                 } else if (exe.endsWith("/" + Gpu.HOST)) {
                     hosts.add(pid);
                 } else {
@@ -1719,26 +1723,39 @@ final class Kernel {
                     break;
                 }
             }
-            if (new File("/proc/" + pid).exists()) android.os.Process.killProcess(pid);
+            if (new File("/proc/" + pid).exists()) {
+                long began = procStartTime(pid);
+                android.os.Process.killProcess(pid);
+                ended.add(new long[] { pid, began });
+            }
         }
         // Where memory is short a killed process may take seconds to end. Until it has, it can still
         // write to the files that the next boot opens.
         deadline = android.os.SystemClock.uptimeMillis() + SYSTEM_EXIT_MS;
         boolean left = false;
-        for (int pid : ended) {
-            while (runs(pid) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
-            left |= runs(pid);
+        for (long[] p : ended) {
+            while (runs(p) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
+            left |= runs(p);
         }
-        stillEnding = left;
+        // One that is held in the kernel (a frozen one, or one that waits for the disk) has been
+        // killed and runs none of its own code again: the second try goes on beside it.
+        if (left && heldBefore) Log.w(TAG, "killed processes of the last system are held in the kernel: going on");
+        stillEnding = left && !heldBefore;
+        heldBefore = stillEnding;
     }
 
-    /** Whether the process still is one: a zombie holds no file, and only waits for its parent. */
-    private static boolean runs(int pid) {
+    /**
+     * Whether that process, and not a later one with its number, still is one: a zombie holds no
+     * file, and only waits for its parent.
+     */
+    private static boolean runs(long[] process) {
+        final int pid = (int) process[0];
+        if (process[1] < 0 || procStartTime(pid) != process[1]) return false;
         try {
             String stat = new String(Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()),
                     java.nio.charset.StandardCharsets.ISO_8859_1);
             int paren = stat.lastIndexOf(')');
-            return paren < 0 || paren + 2 >= stat.length() || "ZX".indexOf(stat.charAt(paren + 2)) < 0;
+            return paren < 0 || paren + 2 >= stat.length() || "ZXx".indexOf(stat.charAt(paren + 2)) < 0;
         } catch (IOException | RuntimeException e) {
             return false;
         }

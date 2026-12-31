@@ -46,22 +46,38 @@ final class SessionLog {
         return java.util.Arrays.copyOfRange(all, from, all.length);
     }
 
-    /** How the app's process before this one ended, or "" where Android does not say. */
-    static String lastExit(Context c) {
-        if (Build.VERSION.SDK_INT < 30) return "";
+    /** How the app's main process before this one ended, or null where Android does not say. */
+    private static ApplicationExitInfo last(Context c) {
+        if (Build.VERSION.SDK_INT < 30) return null;
         try {
             List<ApplicationExitInfo> all = c.getSystemService(ActivityManager.class)
                     .getHistoricalProcessExitReasons(c.getPackageName(), 0, 8);
-            for (ApplicationExitInfo i : all) {
-                if (!c.getPackageName().equals(i.getProcessName())) continue;  // not one like :watch
-                long ago = (System.currentTimeMillis() - i.getTimestamp()) / 1000;
-                return "the app's last process " + i.getPid() + " ended " + ago + " s ago, reason " + i.getReason()
-                        + " (" + i.getDescription() + "), importance " + i.getImportance();
-            }
+            for (ApplicationExitInfo i : all)
+                if (c.getPackageName().equals(i.getProcessName())) return i;  // not one like :watch
         } catch (RuntimeException e) {
             Log.w("iDroid", "cannot ask how the app ended", e);
         }
-        return "";
+        return null;
+    }
+
+    static String lastExit(Context c) {
+        ApplicationExitInfo i = last(c);
+        if (i == null) return "";
+        long ago = (System.currentTimeMillis() - i.getTimestamp()) / 1000;
+        return "the app's last process " + i.getPid() + " ended " + ago + " s ago, reason " + i.getReason()
+                + " (" + i.getDescription() + "), importance " + i.getImportance();
+    }
+
+    /** Whether the app's last process was force-stopped, by the user or for them. */
+    static boolean forceStopped(Context c) {
+        ApplicationExitInfo i = last(c);
+        return i != null && forceStop(i.getReason(), i.getDescription(), c.getPackageName());
+    }
+
+    /** ("stop dev.idroid.panel due to from pid 123": a task swiped away has the same reason, another text.) */
+    static boolean forceStop(int reason, String description, String app) {
+        return reason == ApplicationExitInfo.REASON_USER_REQUESTED && description != null
+                && description.startsWith("stop " + app);
     }
 
     private static volatile long awaited;  // since when the user waits for iOS's picture; 0: not

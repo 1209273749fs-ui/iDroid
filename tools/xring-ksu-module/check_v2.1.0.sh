@@ -21,10 +21,10 @@ check() {
   skipped S03 || { mode K1 kill; mode K2 kill; for f in K1.3.png K2.3.png; do need $f 5000 S03; done
     grep -q 'iDroid 应用回来了' K1.mode 2>/dev/null || bad "K1 的模块日志里没有“应用回来了”"; }
   skipped S04 || { mode W1 away
-    grep -q '回到安卓 30 秒了，iOS 放慢' W1.mode 2>/dev/null || echo "异常：离开后没有放慢（$(grep -m1 不会放慢 idroid-boost.log 2>/dev/null)）"
+    grep -q '回到安卓后 iOS 放慢' W1.mode 2>/dev/null || echo "异常：离开后没有放慢（$(grep -m1 不会放慢 idroid-boost.log 2>/dev/null)）"
     s=$(sed -n 's/^== .*uptime //p' W1.mode 2>/dev/null | head -n 1); e=$(sed -n 's/^== .*uptime //p' W1.mode 2>/dev/null | tail -n 1)
     [ $((${e:-0} - ${s:-0})) -ge 350 ] || bad "W1 只有 $((${e:-0} - ${s:-0})) 秒，至少 350"; }
-  skipped S05 || mode X1 stop
+  skipped S05 || { mode X1 stop; mode X2 again; }
   skipped S06 || { n=$(grep -c '^touch: ' touch.txt 2>/dev/null); [ "${n:-0}" -ge 30 ] || bad "touch.txt 只有 ${n:-0} 行，至少 30"
     for k in 'at rest' 'on a moving picture'; do echo "信息：按下 $k $(grep -c "down $k" touch.txt 2>/dev/null) 次"; done; }
   need session.log 40 S08; need exit.txt 20 S08; need ikernel.log 20000 S08; need gpu-host.log 1000 S08; need idroid-thermal.log 100 S08

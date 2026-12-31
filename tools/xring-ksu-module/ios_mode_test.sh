@@ -4,9 +4,10 @@
 #   sh ios_mode_test.sh kill 目录 编号    只结束 iDroid 应用进程（模拟被系统杀掉），60 秒后再打开
 #   sh ios_mode_test.sh away 目录 编号    回到安卓 6 分钟，看 iOS 用多少处理器，再回来
 #   sh ios_mode_test.sh stop 目录 编号    强行停止：iOS 必须跟着结束
+#   sh ios_mode_test.sh again 目录 编号   强行停止后马上打开：必须是重新开机的 iOS
 P=dev.idroid.panel; F=/data/data/$P/files/duo
 W=$1; D=$2; G=$3
-[ -n "$G" ] && [ -d "$D" ] || { echo '用法: sh ios_mode_test.sh kill|away|stop 目录 编号'; exit 1; }
+[ -n "$G" ] && [ -d "$D" ] || { echo '用法: sh ios_mode_test.sh kill|away|stop|again 目录 编号'; exit 1; }
 O=$D/$G.mode; : > "$O"
 say() { echo "$*" | tee -a "$O"; }
 own() { ls -d /sys/fs/cgroup/apps/uid_*/ios /sys/fs/cgroup/uid_*/ios 2>/dev/null | head -n 1; }
@@ -24,7 +25,7 @@ look() {
   say "== $1 $(date '+%H:%M:%S') uptime $(cut -d. -f1 /proc/uptime)"
   say "app $(main) launchd $(first) ios_processes $(cat "$(own)/cgroup.procs" 2>/dev/null | wc -l) avail_kb $(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
   a=$(main); [ -n "$a" ] && say "app_group $(tr '\n' ' ' < /proc/$a/cgroup)"
-  f=$(first); f=${f#* }; [ -n "$f" ] && say "ios_group $(tr '\n' ' ' < /proc/$f/cgroup)"
+  f=$(first); f=${f#* }; [ -n "$f" ] && say "ios_group $(tr '\n' ' ' < /proc/$f/cgroup) $(tr '\n' ' ' < "$(own)/cgroup.events")"
 }
 L0=$(wc -l < $F/session.log 2>/dev/null || echo 0); B0=$(wc -l < /data/local/tmp/idroid-boost.log)
 look 之前
@@ -52,6 +53,9 @@ case "$W" in
     left=$(cat "$(own)/cgroup.procs" 2>/dev/null | wc -l)
     look "强行停止 $n 秒后"
     [ "$left" = 0 ] && say "结果 stop 合格：$n 秒内全部结束" || say "结果 stop 不合格：还剩 $left 个进程" ;;
+  again)
+    am force-stop $P; open; sleep 45; look "强行停止后马上打开"; F1=$(first)
+    if [ -n "$F1" ] && [ "$F0" != "$F1" ]; then say "结果 again 合格：是重新开机的 iOS"; else say "结果 again 不合格：[$F0] [$F1]"; fi ;;
 esac
 { echo "== session.log"; tail -n +$((L0 + 1)) $F/session.log 2>/dev/null || tail -n 5 $F/session.log
   echo "== idroid-boost.log"; tail -n 25 /data/local/tmp/idroid-boost.log; } >> "$O"
