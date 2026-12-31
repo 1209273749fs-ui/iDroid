@@ -151,7 +151,7 @@ esac
 [ "$N" = 0 ] && [ ! -e $D/told ] && { : > $D/told; say_step 0; exit 0; }
 case $N in
   0) v=$(dumpsys package $P | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2); n=$(dumpsys package $P | grep -m1 versionName | cut -d= -f2)
-     on; rm -f $F/video.off
+     on; rm -f $F/video.off $F/video.copy
      if ! tail -n 400 /data/local/tmp/idroid-boost.log 2>/dev/null | grep 'idroid-boostd v' | tail -n 1 | grep -q 'v1\.25' || ! [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null)" ]; then
        mkdir -p $D/mod && unzip -oq $MOD -d $D/mod && cp start-without-install.sh $D/mod/ && sh $D/mod/start-without-install.sh || { echo "【停】模块没有启动，把上面的字原样发回"; exit 1; }
      fi
