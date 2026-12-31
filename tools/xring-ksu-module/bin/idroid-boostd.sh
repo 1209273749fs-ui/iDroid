@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.17 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.18 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.18 changes:
+# - Keeps the pages of iOS's shared libraries that many processes use in memory (384 MiB at most) while
+#   iOS is in front, with iDroid's own program (ikernel --hold-cache, iDroid v2.0.5). Over half of
+#   kswapd0's time as iOS started went into asking who uses them (v2.0.4, 20 s after a start). It lets go
+#   by itself where memory runs short and ends with iDroid. /data/adb/idroid-hold-mib holds another
+#   number of MiB, 0 for none.
 # v1.17 changes:
 # - Forgets what the LRU was only once it reads back as undone.
 # - The minute's record tells the oom_score_adj of iDroid's main process: it alone is not kept from
@@ -526,6 +532,47 @@ watch_gpu_host() {
   [ -n "$now" ] && HOST_ADJ=$(read_val "/proc/$now/oom_score_adj")
 }
 
+# iOS's shared libraries. The program is iDroid's own; its files are looked at through iDroid's process,
+# for a root shell may not see them.
+HOLD_LOG="/data/local/tmp/idroid-hold.log"
+HOLD_LIST="/data/adb/idroid-hold.list"
+HOLD_DIR="files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"
+HOLD_PID=""
+HOLD_FOR=""
+start_hold() {
+  [ -n "$HOLD_PID" ] && [ -d "/proc/$HOLD_PID" ] && return
+  if [ "$HOLD_FOR" = "$IDROID_PID" ]; then  # tried with this iDroid: once is enough
+    [ -n "$HOLD_PID" ] && log "【公共库常驻内存自己结束了】原因看 $HOLD_LOG"
+    HOLD_PID=""
+    return
+  fi
+  # It lies beside the GPU host, which goes by its own name; a guest process goes by its iOS one.
+  p=$(pidof libgpuhost.so 2>/dev/null)
+  exe=$(readlink "/proc/${p%% *}/exe" 2>/dev/null)
+  exe="${exe%/*}/libikernel.so"
+  [ -x "$exe" ] || return
+  HOLD_PID=""; HOLD_FOR="$IDROID_PID"
+  mib=$(read_val /data/adb/idroid-hold-mib)
+  case "$mib" in ''|*[!0-9]*) mib=384 ;; esac
+  [ "$mib" -gt 0 ] || { log "iOS 公共库常驻内存：已关闭"; return; }
+  # An older iDroid does not know the word, and would start as if it had been given a program.
+  grep -q -a -e '--hold-cache' "$exe" 2>/dev/null || { log "这个版本的 iDroid 没有公共库常驻内存功能"; return; }
+  for dir in "/data/data/$PKG/$HOLD_DIR" "/proc/$IDROID_PID/root/data/data/$PKG/$HOLD_DIR"; do
+    [ -d "$dir" ] && break
+    dir=""
+  done
+  [ -n "$dir" ] || { log "【公共库常驻内存没有启动】找不到 iOS 公共库目录"; return; }
+  echo "== $(date '+%m-%d %H:%M:%S') PID $IDROID_PID 上限 $mib MiB" >> "$HOLD_LOG"
+  "$exe" --hold-cache "$dir" "$mib" "$HOLD_LIST" "$IDROID_PID" >> "$HOLD_LOG" 2>&1 &
+  HOLD_PID=$!
+  log "iOS 公共库常驻内存：已启动 (PID $HOLD_PID，上限 $mib MiB)"
+}
+
+stop_hold() {
+  [ -n "$HOLD_PID" ] && kill "$HOLD_PID" 2>/dev/null
+  HOLD_PID=""; HOLD_FOR=""
+}
+
 apply_xring_tuning() {
   place_reclaim ff
   choose_swappiness
@@ -771,6 +818,7 @@ enter_boost() {
   allow_realtime
   apply_xring_tuning
   start_floor
+  start_hold
   reclaim_ram_once_for_pid
   protect_idroid_children
   BOOSTED=1
@@ -783,6 +831,7 @@ enter_boost() {
 
 leave_boost() {
   stop_floor
+  stop_hold
   allow_forced_apps
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
@@ -808,7 +857,7 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.17 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.18 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -820,6 +869,7 @@ while true; do
       TICKS=$((TICKS + 1))
       hold_reclaim
       start_floor
+      start_hold
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
         STOPPED=1
         stop_android_apps

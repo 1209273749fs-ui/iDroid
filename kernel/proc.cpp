@@ -3373,18 +3373,22 @@ void shed_under_pressure() {
   if (now - last < 1000000000LL) return;
   if (!last_ns.compare_exchange_strong(last, now)) return;
 
-  long total_kb = 0, avail_kb = -1, swap_total_kb = 0, swap_free_kb = 0;
+  long total_kb = 0, avail_kb = -1, locked_kb = 0, swap_total_kb = 0, swap_free_kb = 0;
   int seen = 0;
   if (FILE* f = fopen("/proc/meminfo", "re")) {
     char line[128];
-    while (seen < 4 && fgets(line, sizeof line, f)) {
+    while (seen < 5 && fgets(line, sizeof line, f)) {
       if (sscanf(line, "MemTotal: %ld", &total_kb) == 1) { ++seen; continue; }
       if (sscanf(line, "MemAvailable: %ld", &avail_kb) == 1) { ++seen; continue; }
+      if (sscanf(line, "Mlocked: %ld", &locked_kb) == 1) { ++seen; continue; }
       if (sscanf(line, "SwapTotal: %ld", &swap_total_kb) == 1) { ++seen; continue; }
       if (sscanf(line, "SwapFree: %ld", &swap_free_kb) == 1) { ++seen; continue; }
     }
     fclose(f);
   }
+  // The pages of the shared cache that are held in memory (cache_hold.h) counted as available before
+  // they were, and are let go long before the host has to end processes: they end none here.
+  if (avail_kb >= 0) avail_kb += std::min(locked_kb, 1024L * 1024);
   const auto pressure = memory_pressure().sample(total_kb, avail_kb);
   if (pressure.incomplete) {
     g->pressure.store(pressure);

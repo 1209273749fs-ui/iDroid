@@ -21,6 +21,7 @@
 #include "battery.h"
 #include "bluetooth.h"
 #include "bluetooth_audio.h"
+#include "cache_hold.h"
 #include "cellular.h"
 #include "cpu_topo.h"
 #include "darwin.h"
@@ -111,6 +112,7 @@ void host_rejects_syscall(int, siginfo_t* si, void*) {
 }  // namespace
 
 int main(int argc, char** argv) {
+  if (argc > 1 && !strcmp(argv[1], "--hold-cache")) return cache_hold::run(argc - 2, argv + 2);
   {
     struct sigaction sa{};
     sa.sa_sigaction = host_rejects_syscall;

@@ -9,4 +9,4 @@ if [ -f "$PIDFILE" ]; then
   fi
   rm -f "$PIDFILE"
 fi
-rm -rf /data/adb/idroid-xring-boost /data/local/tmp/idroid-boost.state
+rm -rf /data/adb/idroid-xring-boost /data/local/tmp/idroid-boost.state /data/adb/idroid-hold.list /data/local/tmp/idroid-hold.log

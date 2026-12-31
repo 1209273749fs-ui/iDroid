@@ -154,8 +154,6 @@ bool is_ui_shell(const char* path);
 // interactive UI shells).
 bool interactive_main_thread();
 bool draws_the_ui();  // the Home Screen or the compositor
-// True once exec_image_impl has already registered the launching app's main thread with gpu-host.
-bool frame_thread_sent();
 // Whether bsdthread_register should register the calling process's main thread into gpu-host's
 // 31-slot ADPF guest hint session (interactive apps and UI shells not yet registered at cold
 // launch, excluding background widget/poster/complication .appex extensions).
