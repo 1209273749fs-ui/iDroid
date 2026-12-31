@@ -40,6 +40,8 @@ check() {
       [ "${s:-0}" -ge "$end" ] && [ "${s:-0}" -gt 0 ] || bad "$g$n 不在上一段之后"
       end=${e:-0}
       grep -q -x -e frames $g$n.args 2>/dev/null || bad "$g$n.args 里没有 frames"
+      if grep -q -x -e --no-start-order $g$n.args 2>/dev/null; then order=off; else order=on; fi
+      [ $order = $r ] || bad "$g$n 的开机排队是 $order，应为 $r（看 $g$n.args）"
       [ "$(cat $g$n.floor 2>/dev/null)" = on ] || bad "$g$n 的开关提速不对，应为 on"
       need $g$n.log 1000 "$g$n"
     done
