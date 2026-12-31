@@ -511,6 +511,12 @@ final class VideoDecoderLink implements Closeable {
             stream.checkReply(outputEos, decodeOrder);
         }
 
+        // While it plays too: a player that is stopped by force never gets to the line at the end.
+        private void countFrame() {
+            if (++delivered == 1 || delivered == 60 || delivered % 300 == 0)
+                Log.i(TAG, codec.getName() + " so far frames=" + delivered + " direct=" + frames.direct);
+        }
+
         private boolean receive(DataOutputStream out, long waitUs) throws IOException, ErrnoException {
             int index = codec.dequeueOutputBuffer(info, waitUs);
             if (index == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
@@ -530,7 +536,7 @@ final class VideoDecoderLink implements Closeable {
                 tag = stream.takeTag(info.presentationTimeUs);
                 try (Image image = codec.getOutputImage(index)) {
                     if (sendOrPack(out, tag, image)) {
-                        delivered++;
+                        countFrame();
                         return true;
                     }
                 }
@@ -541,7 +547,7 @@ final class VideoDecoderLink implements Closeable {
             int luma = stream.width * stream.height * (p010 ? 2 : 1);
             frames.write(out, tag, ByteBuffer.wrap(pixels, 0, luma),
                     ByteBuffer.wrap(pixels, luma, luma / 2), null);
-            delivered++;
+            countFrame();
             return true;
         }
 

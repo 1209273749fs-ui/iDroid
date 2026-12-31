@@ -259,7 +259,44 @@ static void transfer(End end) {
   close(link[1]);
 }
 
+// An app that is frozen in the middle of a picture: the call ends, the fence tells when it goes on.
+static void frozen_writer() {
+  int link[2];
+  assert(!socketpair(AF_UNIX, SOCK_STREAM, 0, link));
+  int ram = static_cast<int>(syscall(SYS_memfd_create, "test", 1));
+  assert(ram >= 0 && !ftruncate(ram, 16));
+  timeval timeout{0, 100000};
+  assert(!setsockopt(link[0], SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout));
+  int held = -1;
+  std::thread app([&] {
+    uint8_t bytes[9], token;
+    iovec io{bytes, sizeof bytes};
+    int fds[2];
+    alignas(cmsghdr) char control[CMSG_SPACE(sizeof fds)]{};
+    msghdr msg{};
+    msg.msg_iov = &io;
+    msg.msg_iovlen = 1;
+    msg.msg_control = control;
+    msg.msg_controllen = sizeof control;
+    assert(recvmsg(link[1], &msg, MSG_WAITALL) == sizeof bytes);
+    memcpy(fds, CMSG_DATA(CMSG_FIRSTHDR(&msg)), sizeof fds);
+    assert(read(fds[0], &token, 1) == 1);
+    close(fds[1]);
+    held = fds[0];
+  });
+  idroid::trap::VideoFence fence;
+  assert(write_surface(fence, link[0], ram, 4, 8, 50) == Transfer::Writing);
+  app.join();
+  assert(!stopped_writing(fence.writer, 0));
+  close(held);
+  assert(stopped_writing(fence.writer, 0));
+  close(ram);
+  close(link[0]);
+  close(link[1]);
+}
+
 int main() {
+  frozen_writer();
   rlimit files;
   assert(!getrlimit(RLIMIT_NOFILE, &files));
   if (files.rlim_cur < idroid::fileport::kPrivate + 2) {

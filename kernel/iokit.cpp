@@ -4339,6 +4339,10 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   auto sample = fingers[finger];
   auto& f = hover ? sample : fingers[finger];
   if (!hover && (phase == 0) == f.down) return;  // a second down, or a move or up with no contact
+  // 2 mm of the panel count as its rim (below).
+  const int display = g_nodes[d.node].name == "touchscreen2" ? 1 : 0;
+  const float rim_x = 2.0f / 25.4f * kPanelPpi / panel_width(display),
+              rim_y = 2.0f / 25.4f * kPanelPpi / panel_height(display);
   if (!hover && !car && !finger) {
     if (log_on(Log::kFrames)) touch_trace(phase);
     home_cores::on_touch_phase(phase);
@@ -4346,10 +4350,12 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
     phase < 2 ? motion::on_touch() : motion::on_lift();
     static float down_x, down_y;  // as f, by the thread that has the panel's input
     static uint32_t down_ms;
+    static bool from_bottom;
     if (phase == 0) {
+      from_bottom = !touchpad && y > 1 - rim_y;
       down_x = x, down_y = y, down_ms = motion::now_ms();
     } else if (phase >= 2 && motion::switches(f.from_edge, motion::now_ms() - down_ms, x - down_x, y - down_y)) {
-      motion::on_switch(motion::swiped(f.from_edge, x - down_x, y - down_y));
+      motion::on_switch(motion::swiped_home(from_bottom, phase, y - down_y));
     }
     if (phase >= 2) g_touch_lifted_ns.store(now_ns(), std::memory_order_relaxed);
     g_touch_down.store(phase < 2, std::memory_order_relaxed);
@@ -4363,14 +4369,11 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   uint32_t change = hover ? (kRange | kPosition) : phase == 1 ? kPosition : (kRange | kTouch);
   // A contact that begins at the rim of the sensor is a finger coming in over the edge
   // of the glass; the sensor says so, and edge swipes (Home, Control Center, back) are
-  // only recognized for touches that began that way. 2 mm of the panel count as the rim.
-  const int display = g_nodes[d.node].name == "touchscreen2" ? 1 : 0;
-  const float kRimX = 2.0f / 25.4f * kPanelPpi / panel_width(display),
-              kRimY = 2.0f / 25.4f * kPanelPpi / panel_height(display);
+  // only recognized for touches that began that way.
   // The sensor keeps saying so for every report of that contact, to its lift: UIKit's edge pan
   // recognizers read the flag from each sample, and one that needs some travel before it
   // begins (the Home gesture from the bottom edge) fails on moves without it.
-  if (phase == 0) f.from_edge = !car && !touchpad && (f.x < kRimX || f.x > 1 - kRimX || f.y < kRimY || f.y > 1 - kRimY);
+  if (phase == 0) f.from_edge = !car && !touchpad && (f.x < rim_x || f.x > 1 - rim_x || f.y < rim_y || f.y > 1 - rim_y);
   if (phase == 3) change |= kCancel;
   if (!hover && f.from_edge) change |= kFromEdgeTip;
   const bool mac = identity::mac();

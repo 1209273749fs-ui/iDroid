@@ -26,6 +26,7 @@ restart() {
   l=$(wc -l < $F/session.log 2>/dev/null || echo 0)
   am start -n $P/.MainActivity </dev/null >/dev/null 2>&1; echo "正在重新打开 iDroid，约 1 分钟，请等着……"
   n=0; while [ $n -lt 150 ]; do tail -n +$((l + 1)) $F/session.log 2>/dev/null | grep -q shown && break; sleep 1; n=$((n + 1)); done
+  [ $n -lt 150 ] || { echo "【停】2 分半了 iOS 桌面还没出来。看一下手机屏幕，把看到的写下来，再运行一次 sh go.sh"; exit 1; }
   read -r t x < /proc/uptime; echo "${t%.*}" > $D/opened; sleep "$1"; front
 }
 do_this() { # 操作的人看到的话，每次都用同样的样子
@@ -47,11 +48,18 @@ heat() {
 off() {
   : > $NF; n=0
   while [ $n -lt 20 ]; do
-    sleep 0.5; a=""; b=""; c=0; read -r a b c d 2>/dev/null < /data/adb/idroid-floor.state
-    if [ "${c:-0}" = 0 ]; then m=0; read -r m 2>/dev/null < /sys/class/devfreq/gpufreq_core/min_freq; note 关提速 "模块已放手，系统自己的下限 $m"; return 0; fi
+    sleep 0.5; let_go && { m=0; read -r m 2>/dev/null < /sys/class/devfreq/gpufreq_core/min_freq; note 关提速 "模块已放手，系统自己的下限 $m"; return 0; }
     n=$((n + 1))
   done
-  note 关提速 "10 秒后模块仍抬着：$a $b $c $d"; echo "【停】模块没有放开显卡的最低频率（$a $b $c $d），把这句话发回"; on; exit 1
+  note 关提速 "10 秒后还不能确认放手：$a $b $c $d"; echo "【停】不能确认模块放开了显卡的最低频率（$a $b $c $d），把这句话发回"; on; exit 1
+}
+# 只有完整读到三个数、第三个是 0 才算放手：正好写到一半时读到的是空的。文件从来没有过，说明这次一次都没抬过
+let_go() {
+  a=""; b=""; c=""; d=""
+  if [ ! -e /data/adb/idroid-floor.state ]; then [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null || echo none)" ]; return; fi
+  read -r a b c d 2>/dev/null < /data/adb/idroid-floor.state
+  case "$a$b" in ''|*[!0-9]*) return 1;; esac
+  [ -n "$b" ] && [ "$c" = 0 ]
 }
 # iOS 刚打开的几分钟里后台在忙，录出来偏高：等到打开后满 $1 秒
 calm() {
@@ -145,7 +153,8 @@ case $1 in
   back) front; echo "已经回到 iOS。接着做没做完的那一步："; say_step "$N"; exit 0;;
   skip) [ -n "$2" ] || { echo '要写原因：sh go.sh skip "原因"'; exit 1; }
         note "第 $((N + 1)) 步" "没测：$2"; on
-        [ "$N" = 3 ] && { : > $F/video.off; chmod 644 $F/video.off; restart 20; }  # 下一步要的是关掉硬件解码的
+        [ "$N" = 3 ] && { : > $F/video.off; chmod 644 $F/video.off; restart 20; calm 120; }  # 下一步要的是关掉硬件解码的
+        [ "$N" = 4 ] && rm -f $F/video.off
         next; N=$((N + 1)); [ $N -lt 8 ] && say_step $N; exit 0;;
 esac
 [ "$N" = 0 ] && [ ! -e $D/told ] && { : > $D/told; say_step 0; exit 0; }
@@ -168,14 +177,14 @@ case $N in
      screencap -p $D/A5.png; echo "截图 $D/A5.png：看视频画面正不正常"
      decoder A5; note A5 哔哩哔哩
      cp $F/ikernel.log $D/ikernel.A.log; cp $F/gpu-host.log $D/gpu-host.A.log
-     : > $F/video.off; chmod 644 $F/video.off; restart 20;;
-  4) calm 120; c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码";;
+     : > $F/video.off; chmod 644 $F/video.off; restart 20; calm 120;;  # 先等够，再请人放视频：不然录到的是视频中间
+  4) c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码";;
   5) back_test;;
   6) echo "正在等用户。手机震两下就是告诉用户：到你了。你不要碰屏幕。"; buzz 2 500; wait_key; buzz 1 200
      heat play A7 30 ProductName; off; heat play C7 30 ProductName; on; buzz 3 500; note A7C7 音游;;
   7) [ -s $D/user.txt ] || { echo "还没有 $D/user.txt。先问用户，把原话存进去。"; say_step 7; exit 1; }
      cp $F/ikernel.log $F/gpu-host.log $F/session.log /data/local/tmp/idroid-boost.log /data/local/tmp/idroid-thermal.log $D/ 2>/dev/null
-     on; settings put system screen_off_timeout "$(cat $D/lock.old 2>/dev/null || echo 120000)"
+     on; rm -f $F/video.off $F/video.copy; settings put system screen_off_timeout "$(cat $D/lock.old 2>/dev/null || echo 120000)"
      bad=""; for g in A1 A4 A5 B5 A7 C7; do [ -s $D/$g.sum ] && [ -s $D/$g.cpu ] || bad="$bad $g"; done
      [ -s $D/nav.txt ] || bad="$bad 返回手势"; [ -s $D/user.txt ] || bad="$bad 用户的话"
      for g in A1 A4 A5 B5 A7 C7; do [ -s $D/$g.sum ] && echo "$g $(cat $D/$g.sum)"; done | tee $D/check.txt

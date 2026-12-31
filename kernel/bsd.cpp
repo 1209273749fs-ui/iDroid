@@ -39,6 +39,7 @@
 #include <new>
 #include <unordered_map>
 #include <utility>
+#include <memory>
 #include <vector>
 
 #include "avc.h"
@@ -258,6 +259,34 @@ bool folder_provider() {
   return match;
 }
 
+// Surfaces that the app had begun to fill and had not finished when its session was given up. Each
+// stays, so that a late write meets no other picture, until its fence says that the app has stopped.
+struct LateSurface {
+  std::unique_ptr<VideoFence> fence;
+  uint32_t id;
+  int32_t pid;  // whose descriptor and reference it is: not a fork child's
+};
+std::mutex g_late_lock;
+std::vector<LateSurface> g_late_surfaces;
+
+void let_go_of_late_surfaces() {
+  std::vector<LateSurface> over;
+  {
+    std::lock_guard<std::mutex> hold(g_late_lock);
+    for (size_t i = g_late_surfaces.size(); i--;) {
+      if (g_late_surfaces[i].pid != proc::self_pid()) {
+        (void)g_late_surfaces[i].fence.release();  // its descriptors went at the fork
+        g_late_surfaces.erase(g_late_surfaces.begin() + static_cast<ptrdiff_t>(i));
+        continue;
+      }
+      if (!avc::stopped_writing(g_late_surfaces[i].fence->writer, 0)) continue;
+      over.push_back(std::move(g_late_surfaces[i]));
+      g_late_surfaces.erase(g_late_surfaces.begin() + static_cast<ptrdiff_t>(i));
+    }
+  }
+  for (auto& s : over) iosurface::let_go(s.id);
+}
+
 // A decoder can fill a locked IOSurface in place. Only send the device
 // RAM to the app's authenticated video socket, never an arbitrary fd.
 Sys send_video_surface(int fd, uint64_t arg) {
@@ -288,7 +317,16 @@ Sys send_video_surface(int fd, uint64_t arg) {
     return Sys::fail(d::EINVAL_);
   // The app writes the pages itself, and does not stop where this process is killed.
   if (!iosurface::keep(frame.id)) return Sys::fail(d::EINVAL_);
-  auto result = avc::write_surface(fd, ram, static_cast<uint32_t>(at), static_cast<uint32_t>(frame.uv - frame.y));
+  let_go_of_late_surfaces();
+  auto fence = std::make_unique<VideoFence>();
+  auto result = avc::write_surface(*fence, fd, ram, static_cast<uint32_t>(at), static_cast<uint32_t>(frame.uv - frame.y), 3000);
+  if (result == avc::Transfer::Writing) {
+    std::lock_guard<std::mutex> hold(g_late_lock);
+    g_late_surfaces.push_back({std::move(fence), frame.id, proc::self_pid()});
+    logf("ikernel: pid %d (%s): the app has not finished a video picture, surface %u is kept (%zu now)", proc::self_pid(),
+         g_exe_path, frame.id, g_late_surfaces.size());
+    return Sys::ok(1);
+  }
   iosurface::let_go(frame.id);
   if (result == avc::Transfer::Fallback) return Sys::fail(d::EIO_);
   return Sys::ok(result == avc::Transfer::Complete ? 0 : 1);
@@ -304,6 +342,18 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
       plen < 0 || static_cast<size_t>(plen) >= sizeof(address.sun_path)) return Sys::fail(d::ENAMETOOLONG_);
   int fd = socket(AF_UNIX, SOCK_STREAM | ((flags & O_CLOEXEC) ? SOCK_CLOEXEC : 0), 0);
   if (fd < 0) return host(fd);
+  if (decoder) {
+    // A decoder that does not answer must not stall the guest's media daemon, nor one whose queue is
+    // full: connect(2) waits for as long as a send.
+    at = "its time limits";
+    timeval timeout{4, 0};
+    if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) ||
+        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout))) {
+      const int err = errno;
+      close(fd);
+      return Sys::fail(d::err(err));
+    }
+  }
   at = "connect";
   if (connect(fd, reinterpret_cast<sockaddr*>(&address), sizeof(address)) != 0) {
     const int err = errno;
@@ -325,15 +375,6 @@ Sys open_bridge(int flags, const char* name, uint8_t stream, unsigned decoder = 
       return Sys::fail(d::err(err));
     }
   } else if (decoder) {
-    // A missing decoder reply must not stall the guest's media daemon.
-    at = "its time limits";
-    timeval timeout{4, 0};
-    if (setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof(timeout)) ||
-        setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof(timeout))) {
-      const int err = errno;
-      close(fd);
-      return Sys::fail(d::err(err));
-    }
     int rcvbuf = 4 * 1024 * 1024;
     int sndbuf = 512 * 1024;
     setsockopt(fd, SOL_SOCKET, SO_RCVBUF, &rcvbuf, sizeof(rcvbuf));

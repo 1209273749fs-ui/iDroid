@@ -143,10 +143,10 @@ constexpr float kTapTravel = 0.02f;  // of the screen's width or height
 constexpr bool switches(bool from_edge, uint32_t held_ms, float dx, float dy) {
   return from_edge || (held_ms < kTapMs && dx < kTapTravel && dx > -kTapTravel && dy < kTapTravel && dy > -kTapTravel);
 }
-// Of one that came in over an edge: a swipe, not a tap beside the edge as a game has them.
-constexpr bool swiped(bool from_edge, float dx, float dy) {
-  return from_edge && (dx >= kTapTravel || dx <= -kTapTravel || dy >= kTapTravel || dy <= -kTapTravel);
-}
+// Up from the bottom edge and lifted, not taken back: the way home. A game's notes at the other edges,
+// Control Center and a swipe back are none. With the screen turned the bottom is another edge, and
+// this says nothing: the helper then takes a rest of 10 s for the end of a game.
+constexpr bool swiped_home(bool from_bottom, uint32_t phase, float dy) { return from_bottom && phase == 2 && dy <= -0.05f; }
 inline uint32_t switching_ms() {
   return first_until ? remaining(first_until->load(std::memory_order_relaxed), now_ms()) : 0;
 }

@@ -33,10 +33,23 @@ namespace idroid::avc {
 // If Android claimed it first, the last read end closes after the final
 // plane write (also on exception or process death), independently of the
 // socket. The guest keeps its pixel buffer locked until this function exits.
-enum class Transfer { Fallback, Complete, Failed };
+// Writing: it had not stopped after `patience_ms` (its process may be frozen). The caller keeps the
+// pixels and the fence until stopped_writing().
+enum class Transfer { Fallback, Complete, Failed, Writing };
 
-inline Transfer write_surface(int socket, int ram, uint32_t start, uint32_t uv) {
-  trap::VideoFence fence;
+// Whether the other side has closed its read end, the only proof that it writes no more. The caller's
+// own read end is dropped before. An error of poll is no proof.
+inline bool stopped_writing(int writer, int patience_ms) {
+  pollfd end{writer, 0, 0};
+  int n;
+  do {
+    end.revents = 0;
+    n = poll(&end, 1, patience_ms);
+  } while (n < 0 && errno == EINTR);
+  return n == 1 && (end.revents & (POLLERR | POLLHUP));
+}
+
+inline Transfer write_surface(trap::VideoFence& fence, int socket, int ram, uint32_t start, uint32_t uv, int patience_ms) {
   uint8_t mode = 1;
   if (fence.writer < 0) return Transfer::Fallback;
   ssize_t tok;
@@ -138,11 +151,15 @@ inline Transfer write_surface(int socket, int ram, uint32_t start, uint32_t uv) 
       // The worker has started copying. A socket timeout or an interrupted
       // poll is not evidence that its independent memory writes stopped.
       fence.drop_reader();
-      pollfd writer{fence.writer, 0, 0};
-      while (poll(&writer, 1, -1) < 0 && errno == EINTR) {}
+      if (!stopped_writing(fence.writer, patience_ms)) return Transfer::Writing;
     }
   }
   return done ? Transfer::Complete : Transfer::Failed;
+}
+
+inline Transfer write_surface(int socket, int ram, uint32_t start, uint32_t uv) {
+  trap::VideoFence fence;
+  return write_surface(fence, socket, ram, start, uv, -1);
 }
 
 }  // namespace idroid::avc
