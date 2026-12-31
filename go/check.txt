@@ -1,0 +1,13 @@
+A1 19 次采样，平均 1.2 W，电池 30.9 -> 30.7 度，显卡平均 293 MHz
+A4 28 次采样，平均 5.5 W，电池 30.6 -> 31.1 度，显卡平均 890 MHz
+A5 28 次采样，平均 4.6 W，电池 33.7 -> 33.8 度，显卡平均 491 MHz
+B5 29 次采样，平均 5.8 W，电池 34.6 -> 35.3 度，显卡平均 564 MHz
+A7 29 次采样，平均 8.2 W，电池 36.0 -> 37.0 度，显卡平均 780 MHz
+C7 29 次采样，平均 8.7 W，电池 37.5 -> 39.1 度，显卡平均 520 MHz
+解码芯片的中断次数：前 8293453 后 8293453
+解码芯片的中断次数：前 8293453 后 8293453
+      1 == 安卓一侧（frames= 大于 0 才算出过画面）
+      1 ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+     30 ikernel: video session avc1: connected to the phone's decoder
+     30 ikernel: video session avc1: the phone's decoder cannot take this stream
+没做的：无

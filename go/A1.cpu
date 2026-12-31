@@ -1,0 +1,81 @@
+0 合计 86
+1 17.9 9019 system_server
+1 15.4 4339 ev.idroid.panel
+1 10.7 22679 backboardd
+1 6.2 22640 SpringBoard
+1 4.5 1769 android.hardwar
+1 3.0 12574 ndroid.systemui
+1 2.0 19757 libgpuhost.so
+1 2.2 1303 xrs_rx_read_thread
+1 1.1 15814 surfaceflinger
+1 1.5 24751 akd
+1 1.9 6307 sh
+1 0.1 10942 android.hardwar
+1 0.1 11455 com.miui.home
+1 0.1 12342 rkstack.process
+1 0.1 13187 ip6tables-resto
+1 0.1 13260 mdl_coll
+1 0.1 14597 aomi.cameramind
+1 0.1 1481 f2fs_ckpt-254:76
+1 0.1 15 ksoftirqd/0
+1 0.1 15432 busybox
+1 0.1 1804 XrCamProvider
+1 0.1 19782 libidroidrelay.
+1 0.1 19922 kworker/2:1-sock_diag_events
+1 0.1 19961 aomi.finddevice
+1 0.1 19997 libikernel.so
+1 0.1 20066 sh
+1 0.1 20204 sh
+1 0.1 20362 kworker/3:1-sock_diag_events
+1 0.1 20490 touchboost
+1 0.1 2055 connsyslogger
+1 0.1 20766 sh
+1 0.1 21590 cent.wetype:hld
+1 0.1 21751 sh
+1 0.1 2188 mobile_log_d
+1 0.1 22637 UserEventAgent
+1 0.1 22641 runningboardd
+1 0.1 22645 powerd
+1 0.1 22649 WirelessRadioMa
+1 0.1 22692 PerfPowerServic
+1 0.1 22694 idroid-daemon
+2 12.8 9019/9673 system_server : SensorService
+2 10.6 4339/20199 ev.idroid.panel : motion-sensors
+2 4.5 1769/1799 android.hardwar : android.hardwar
+2 3.0 12574/12574 ndroid.systemui : ndroid.systemui
+2 3.4 4339/20201 ev.idroid.panel : panel-link-out
+2 2.2 1303/1303 xrs_rx_read_thread : xrs_rx_read_thread
+2 2.2 22640/22640 SpringBoard : SpringBoard
+2 1.0 22679/23027 backboardd : backboardd
+2 1.0 22679/23772 backboardd : backboardd
+2 1.1 4339/20200 ev.idroid.panel : panel-link-in
+2 1.2 22679/23284 backboardd : panel-touch
+2 1.2 22679/23790 backboardd : backboardd
+2 1.3 22679/23771 backboardd : backboardd
+2 1.9 22640/24423 SpringBoard : SpringBoard
+2 1.9 6307/6307 sh : sh
+2 0.1 10942/10942 android.hardwar : android.hardwar
+2 0.1 11455/11555 com.miui.home : com.miui.home
+2 0.1 12342/28601 rkstack.process : binder:12342_9
+2 0.1 12342/30498 rkstack.process : IpClient.wlan0
+2 0.1 12539/12539 m.android.phone : m.android.phone
+2 0.1 12539/13346 m.android.phone : binder:12539_C
+2 0.1 12539/13481 m.android.phone : Modem_MEWifiSta
+2 0.1 12574/13123 ndroid.systemui : FileObserver
+2 0.1 12574/13315 ndroid.systemui : queued-work-loo
+2 0.1 13187/13187 ip6tables-resto : ip6tables-resto
+2 0.1 13260/13384 mdl_coll : mdl_coll
+2 0.1 14597/14657 aomi.cameramind : dbthread
+2 0.1 14597/14669 aomi.cameramind : work_7
+2 0.1 1481/1481 f2fs_ckpt-254:76 : f2fs_ckpt-254:76
+2 0.1 15/15 ksoftirqd/0 : ksoftirqd/0
+2 0.1 15153/15718 iui.powerkeeper : Thread-9
+2 0.1 15153/16023 iui.powerkeeper : NativePowerKeep
+2 0.1 15153/16082 iui.powerkeeper : PowerStateMachi
+2 0.1 15432/15432 busybox : busybox
+2 0.1 15487/15503 android.hardwar : binder:15487_1
+2 0.1 15487/15897 android.hardwar : commitDSI-0
+2 0.1 15814/15954 surfaceflinger : UpdateImminentT
+2 0.1 15814/15959 surfaceflinger : FpsStatTimer
+2 0.1 15814/15968 surfaceflinger : BckgrndExec HP
+2 0.1 15814/15992 surfaceflinger : binder:15814_4

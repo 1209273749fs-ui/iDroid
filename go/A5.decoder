@@ -1,0 +1,81 @@
+== 登记
+ikernel: registering Android AVC decoder
+ikernel: registered Android AVC decoder
+ikernel: registering Android HEVC decoder
+ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+ikernel: registered Android HEVC decoder
+== 会话（connected 只是接上，has started 才是真的开始解码；一行没有不能说明没用系统解码）
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+== 安卓一侧（frames= 大于 0 才算出过画面）
+--------- beginning of main
+01-01 00:30:00.648 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:01.650 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:02.656 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:03.648 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:04.648 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:05.648 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:06.648 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:07.654 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:08.646 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:09.644 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:10.644 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:11.644 W/iDroidVideo( 4339): Video session ended: java.io.IOException: No compatible hardware decoder

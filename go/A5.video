@@ -1,0 +1,18 @@
+--------- beginning of main
+01-01 00:29:57.648  4339 24150 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:29:58.653  4339 24204 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:29:59.652  4339 24231 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:00.648  4339 24381 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:01.650  4339 24424 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:02.656  4339 24518 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:03.648  4339 24561 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:04.648  4339 24669 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:05.648  4339 24704 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:06.648  4339 24733 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:07.654  4339 24763 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:08.646  4339 24817 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+01-01 00:30:09.644  4339 24871 W iDroidVideo: Video session ended: java.io.IOException: No compatible hardware decoder
+ikernel: registering Android AVC decoder
+ikernel: registered Android AVC decoder
+ikernel: registering Android HEVC decoder
+ikernel: registered Android HEVC decoder

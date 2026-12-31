@@ -1,0 +1,81 @@
+0 合计 501
+1 154.9 26745 ProductName
+1 79.8 27126 libgpuhost.so
+1 70.8 29766 backboardd
+1 33.9 30406 audiomxd
+1 30.9 9019 system_server
+1 18.7 4342 ev.idroid.panel
+1 18.8 15814 surfaceflinger
+1 12.4 15487 android.hardwar
+1 12.7 29742 SpringBoard
+1 4.1 2040 mali-gpuq-kthread
+1 3.1 12574 ndroid.systemui
+1 3.1 1769 android.hardwar
+1 3.4 1298 irq/465-xiaomi_tp
+1 3.6 1825 vendor.xiaomi.h
+1 2.1 1320 logd
+1 2.8 269 disp_commit_0
+1 2.9 211 mitee_worker/0
+1 2.9 8621 android.hardwar
+1 1.0 11507 kworker/u41:1-mali_kcpu_wq_27126_18624
+1 1.0 1303 xrs_rx_read_thread
+1 1.0 15153 iui.powerkeeper
+1 1.0 643 kworker/u40:0-aw_haptic_vibrator_work_queue
+1 1.0 8476 kworker/u41:13-mali_kcpu_wq_27126_18624
+1 1.1 270 disp_pipe_0
+1 1.3 1827 android.hardwar
+1 1.3 29400 kworker/u40:1-devfreq_wq
+1 1.4 11455 com.miui.home
+1 1.6 8615 audioserver
+1 1.7 29786 logd
+1 1.9 17092 ui.powerinsight
+1 1.9 27281 libidroidrelay.
+1 1.9 31475 assistivetouchd
+1 0.0 10942 android.hardwar
+1 0.0 12342 rkstack.process
+1 0.0 12481 iaomi.hypercomm
+1 0.0 13210 lmkd
+1 0.0 1481 f2fs_ckpt-254:76
+1 0.0 15 ksoftirqd/0
+1 0.0 1765 android.hardwar
+1 0.0 1796 vendor.xiaomi.h
+2 49.7 26745/26745 ProductName : ProductName
+2 22.6 30406/27079 audiomxd : audiomxd
+2 21.5 29766/31111 backboardd : backboardd
+2 16.7 26745/27060 ProductName : ProductName
+2 12.7 15814/15814 surfaceflinger : surfaceflinger
+2 9.8 27126/26741 libgpuhost.so : rvg-lane-0x1000
+2 8.4 27126/27337 libgpuhost.so : m2v-submit
+2 7.1 27126/27313 libgpuhost.so : mali-event-hand
+2 7.7 26745/27025 ProductName : ProductName
+2 7.7 29742/29742 SpringBoard : SpringBoard
+2 7.8 27126/27338 libgpuhost.so : m2v-complete
+2 6.1 27126/32084 libgpuhost.so : rvg-lane-0x1100
+2 5.0 26745/27026 ProductName : ProductName
+2 5.0 26745/27311 ProductName : ProductName
+2 5.2 15487/15897 android.hardwar : commitDSI-0
+2 5.2 26745/26944 ProductName : ProductName
+2 5.5 26745/26765 ProductName : ProductName
+2 5.5 26745/27027 ProductName : ProductName
+2 5.6 26745/27674 ProductName : ProductName
+2 5.7 26745/27021 ProductName : ProductName
+2 5.8 26745/26946 ProductName : ProductName
+2 4.0 26745/27028 ProductName : ProductName
+2 4.0 27126/27420 libgpuhost.so : reims-vgpu.wind
+2 4.0 29766/30639 backboardd : backboardd
+2 4.0 29766/31083 backboardd : backboardd
+2 4.1 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 4.1 4342/4342 ev.idroid.panel : ev.idroid.panel
+2 4.3 29766/31081 backboardd : backboardd
+2 4.3 4342/27735 ev.idroid.panel : audio-link
+2 4.6 29766/30231 backboardd : backboardd
+2 4.7 27126/31070 libgpuhost.so : gpu-client-3
+2 3.0 30406/27558 audiomxd : audiomxd
+2 3.0 9019/9019 system_server : system_server
+2 3.1 15487/15487 android.hardwar : android.hardwar
+2 3.1 1769/1799 android.hardwar : android.hardwar
+2 3.2 26745/27057 ProductName : ProductName
+2 3.3 26745/27180 ProductName : ProductName
+2 3.3 26745/27489 ProductName : ProductName
+2 3.4 1298/1298 irq/465-xiaomi_tp : irq/465-xiaomi_tp
+2 3.4 27126/29545 libgpuhost.so : rvg-ring0-2

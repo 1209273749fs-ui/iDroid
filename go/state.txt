@@ -1,0 +1,3 @@
+/data/adb/idroid-gpu-touch
+37
+0

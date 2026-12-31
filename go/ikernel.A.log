@@ -1,0 +1,1407 @@
+ikernel: display counts in whole refreshes, 120 a second
+ikernel: cpu_topo: 10 CPUs (6 P, 4 E)
+ikernel: a thread that watches for work does it at rest, by WFET
+ikernel: battery: 78%, on battery, status 3, 4100 mV, -221 mA, 4507 mAh, 105 cycles
+ikernel: torch: flash present, available=1, on=0, max_strength=100
+ikernel: wifi: on, associated, sec=3, rssi=-28 dBm, freq=5200 MHz, 1733 Mbps, en0 IPv4=present
+loader: mapped dyld_shared_cache_arm64e_x1.idroid-islands (exec_maps=102 ro_ranges=106 overflow=0)
+[pid 6 fd 2] Obliterator: In INIT check
+[pid 6 fd 2] Obliterator: No obliteration needed, continue booting, returning 0
+[pid 7 fd 2] create_and_register_exclave_path_if_needed:890: Skipping the registration of the exclaves writable storage
+[pid 10 fd 2] About to call the FIPS_POST function in the corecrypto.dylib
+isa_compat: pid 20524 (/usr/libexec/cc_fips_test) hit 10000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a61240 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 20524 (/usr/libexec/cc_fips_test) hit 100000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0b7c4 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 20524 (/usr/libexec/cc_fips_test) hit 1000000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0b7c4 tracked=0 corecrypto=1 cache=1)
+ikernel: panel link on /data/user/0/dev.idroid.panel/files/duo/panel.sock
+ikernel: panel link on 127.0.0.1:27042
+hid: touchscreen2 id=0x10000033c uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832 notify_port=36355 queue=0x311988000
+hid: touchscreen id=0x10000033b uuid=<main> notify_port=34307 queue=0x311888000
+hid: hinge #1 deg=180.0 state=3 hinged=1
+hid: hinge #2 deg=180.0 state=3 hinged=1
+ikernel: microphone: iOS has an audio input
+ikernel: volume link on /data/user/0/dev.idroid.panel/files/duo/volume.sock
+ikernel: audio link on /data/user/0/dev.idroid.panel/files/duo/audio.sock
+ikernel: audio link on 127.0.0.1:27043
+ikernel: speaker: 48000 Hz, 2 channels, 32 bits
+hid: hinge #3 deg=180.0 state=3 hinged=1
+ikernel: colour backboardd: iomfb_populate_matched_displays: Local call to iomfb_match_callback
+iokit: frame_info display=0 on=1 mask=0 port=146435
+iokit: frame_info display=1 on=1 mask=0 port=158211
+ikernel: backlight property DisplayBrightnessNitsNVRAM = <integer size="32">0x66f4d0</integer>
+ikernel: backlight property CompensationTweak = (not a number)
+ikernel: colour backboardd: Failed to initialize AOD module
+ikernel: colour backboardd: Failed to move temporary segment: /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local/820423307963454 into segment list with error, Error Domain=BiomeStorageError Code=1 "Replace failed" UserInfo={NSLocalizedDescription=Replace failed}
+ikernel: colour backboardd: Unable to lastFrameStoreOrCreateWithTimestamp and   creation also failed for /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local
+ikernel: colour backboardd: Failed to assign a frameStore for: /private/var/db/biome/streams/restricted/Device.Display.TrueTone
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+iokit: RequestPowerChange display=0 on=1 shown=0 hinged=1 uuid=(none)
+ikernel: framebuffer property enableSBIM = (not a number)
+iokit: RequestPowerChange display=1 on=1 shown=0 hinged=1 uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+iokit: SwapEnd display=0 sz=1760 delta=0 id=2 surf=2 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+iokit: SwapEnd display=1 sz=1760 delta=0 id=1 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=4 surf=6 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=0 sz=1760 delta=0 id=3 surf=5 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+framebuffer: active display switched to 1 (2007x2853, hinged=1)
+iokit: SwapEnd display=1 sz=1760 delta=0 id=5 surf=9 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=6 surf=11 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=7 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=8 surf=6 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: outer SwapEnd while inner shown count=1 surface=13 layers=1
+iokit: outer SwapEnd while inner shown count=2 surface=2 layers=1
+ikernel: sync error in apsd: NSPOSIXErrorDomain 19
+ikernel: sync error in apsd: NSCocoaErrorDomain 4099
+iokit: outer SwapEnd while inner shown count=3 surface=5 layers=1
+hid: hinge #4 deg=180.0 state=3 hinged=1
+ikernel: asset nsurlsessiond: restoreState: com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Client com.apple.MobileAsset.DownloadService is a daemon or non-SpringBoard application
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Session <8C640B69-C374-4BC4-B6D3-96F5D04EED46> is for <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession> using resource timeout: 604800.000000, request timeout: 120.000000 allowsCellularAccess: 0, allowsExpensiveAccess: 0, al
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <16692909-838D-409E-856E-F787A131A410>.<26> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset error in nsurlsessiond: NSCocoaErrorDomain 4
+ikernel: asset error in nsurlsessiond: NSPOSIXErrorDomain 2
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <16692909-838D-409E-856E-F787A131A410>.<26> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+hid: virtual Home button made by /System/Library/CoreServices/AssistiveTouch.app/assistivetouchd
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <16692909-838D-409E-856E-F787A131A410>.<26> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F8037FCD-1D59-42F1-8A3D-1650E0BCE250>.<16> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F8037FCD-1D59-42F1-8A3D-1650E0BCE250>.<16> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F8037FCD-1D59-42F1-8A3D-1650E0BCE250>.<16> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: sync error in apsd: com.apple.MobileActivation.ErrorDomain -1
+ikernel: bt open_endpoint in -> fd 17
+ikernel: bt open_endpoint out -> fd 18
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+iokit: outer SwapEnd while inner shown count=4 surface=13 layers=1
+ikernel: light sensor als: every 99000 us
+ikernel: ambient light #0: 8.8 lux, x 0.3127 y 0.3291
+ikernel: light sensor als: every 100000 us
+ikernel: colour backboardd: Modules not ready: Caching CBAutoBrightnessAvailable property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationAvailable property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationEnabled property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionALSSuppression property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: ambient light #1: 8.8 lux, x 0.3127 y 0.3291
+ikernel: ambient light #2: 8.8 lux, x 0.4006 y 0.3884
+ikernel: bt Duo setup seq=1 opcode=0xfc06 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=2 opcode=0xff0b len=16 status=0 replyBytes=7
+ikernel: bt Duo setup seq=3 opcode=0xfe44 len=24 status=0 replyBytes=7
+ikernel: bt Duo setup seq=4 opcode=0x0c03 len=0 status=0 replyBytes=7
+ikernel: bt Duo setup seq=5 opcode=0x1001 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=6 opcode=0x1002 len=0 status=0 replyBytes=71
+ikernel: bt Duo setup seq=7 opcode=0x1009 len=0 status=0 replyBytes=13
+ikernel: bt Duo setup seq=8 opcode=0x1003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=9 opcode=0x1004 len=1 status=0 replyBytes=17
+ikernel: bt Duo setup seq=10 opcode=0x2003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=11 opcode=0x0c01 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=12 opcode=0x2001 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=13 opcode=0x0c56 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=14 opcode=0x0c6d len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=15 opcode=0x2002 len=0 status=0 replyBytes=10
+ikernel: bt Duo setup seq=16 opcode=0x201c len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=17 opcode=0x200f len=0 status=0 replyBytes=8
+ikernel: bt Duo setup seq=18 opcode=0x1005 len=0 status=0 replyBytes=14
+ikernel: bt Duo setup seq=19 opcode=0x0c33 len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=20 opcode=0x0c31 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=21 opcode=0x0c5b len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=22 opcode=0x0c45 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=23 opcode=0x0c13 len=248 status=0 replyBytes=7
+ikernel: bt Duo setup seq=24 opcode=0x0c52 len=241 status=0 replyBytes=7
+ikernel: bt Duo setup seq=25 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfff8 len=0
+ikernel: bt Duo setup seq=26 opcode=0xfff8 len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=27 opcode=0xfdf3 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=28 opcode=0xfe01 len=4 status=0 replyBytes=11
+ikernel: bt Duo setup seq=29 opcode=0xfe85 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=30 opcode=0xffa3 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=31 opcode=0xff71 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=32 opcode=0xfda3 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=33 opcode=0xff69 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=34 opcode=0xffea len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=35 opcode=0xff4a len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=36 opcode=0xff4b len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=37 opcode=0xff4c len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=38 opcode=0xfeec len=33 status=0 replyBytes=7
+ikernel: bt Duo setup seq=39 opcode=0xfe8a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=40 opcode=0xfdad len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=41 opcode=0xfd10 len=9 status=0 replyBytes=7
+ikernel: bt Duo setup seq=42 opcode=0xfd10 len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=43 opcode=0xfd73 len=0 status=0 replyBytes=11
+ikernel: bt Duo setup seq=44 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=45 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=46 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=47 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=48 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=49 opcode=0xfd46 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=50 opcode=0xffde len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=51 opcode=0xfdac len=4 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfe9e len=0
+ikernel: bt Duo setup seq=52 opcode=0xfe9e len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=53 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=54 opcode=0xfdc0 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=55 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=56 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=57 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=58 opcode=0xffbd len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=59 opcode=0xff77 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=60 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=61 opcode=0xff7a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=62 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=63 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=64 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=65 opcode=0xfe19 len=31 status=0 replyBytes=7
+ikernel: bt Duo setup seq=66 opcode=0xfe79 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=67 opcode=0xfe79 len=12 status=18 replyBytes=7
+ikernel: bt Duo setup seq=68 opcode=0xfe72 len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=69 opcode=0xff1e len=42 status=0 replyBytes=7
+ikernel: bt Duo scan seq=69 p0=0x02 scanning=0 discovering=0
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=70 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: sync error in cdpd: com.apple.security.sos.error 1050
+ikernel: location: demand -> 1
+ikernel: location: first fix (accuracy 53 m)
+ikernel: bt Duo setup seq=71 opcode=0xfe3b len=4 status=18 replyBytes=7
+ikernel: swap rhythm: 125 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 5, 3 2, 4 14, more 102; 0 of them one and a half; longest 70.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 123 frames late, 40.7 ms each: the compositor ran 1.2 ms and stood ready 1.9 (123 known), Home ran 5.3 ms and stood ready 3.9 (123 known)
+ikernel: swap timing: 2 frames in time, 9.2 ms each: the compositor ran 1.1 ms and stood ready 0.5 (2 known), Home ran 2.3 ms and stood ready 3.9 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 123 of 125 after
+ikernel: the outer display drew 4 frames meanwhile, which nothing shows
+ikernel: framebuffer property enableSBIM = (not a number)
+ikernel: store step 7 3
+ikernel: store step 7 5
+ikernel: account error in itunesstored: NSCocoaErrorDomain 4099
+ikernel: store ipc itunesstored 1 30104
+ikernel: store step 3 3
+ikernel: store step 3 5
+ikernel: sync error in syncdefaultsd: NSOSStatusErrorDomain -50
+ikernel: account error in appleaccountd: AKAuthenticationError -7097
+ikernel: sync error in cdpd: AKAuthenticationError -7013
+ikernel: sync error in cdpd: AKAuthenticationError -7075
+ikernel: sync error in cdpd: CDPStateError -5700
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.200150+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.201578+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [KeyManager] 
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.201735+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [KeyManager] 
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.237671+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [DEFAULT] 
+ikernel: asset com.apple.Mobile: Starting up service | com.apple.MobileAsset.DownloadService.Builtin
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.237946+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [StartService]: Initializing DownloadManager: Taking com.apple.MobileAsset.DownloadService.Initializing transaction
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.249403+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.249446+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27579] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [MADownloadServiceBuiltin]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.Builtin.StartupTransaction
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.249668+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27845] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: 2027-01-01 00:21:56.254228+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27852] [Download] 
+ikernel: asset mobileassetd: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.mobileassetd.client.com.apple.corespeechd) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1 gdmf.apple.com:443 in_progress parent-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset mobileassetd: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.mobileassetd.client.com.apple.corespeechd) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C2 gdmf.apple.com:443 in_progress parent-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: store step 4 3
+ikernel: store step 4 5
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1.1.1 17.171.47.23:443 in_progress socket-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C2.1.1 17.171.47.23:443 in_progress socket-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset error in mobileassetd: NSOSStatusErrorDomain -67808
+ikernel: account error in akd: NSCocoaErrorDomain 4099
+ikernel: store ipc akd 1 30104
+ikernel: swap rhythm: 120 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 2, 3 3, 4 9, more 105; 0 of them one and a half; longest 98.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 119 frames late, 42.3 ms each: the compositor ran 1.1 ms and stood ready 1.4 (119 known), Home ran 0.0 ms and stood ready 0.0 (119 known)
+ikernel: swap timing: 1 frames in time, 3.4 ms each: the compositor ran 0.8 ms and stood ready 2.5 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 119 of 120 after
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F8037FCD-1D59-42F1-8A3D-1650E0BCE250>.<16> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <16692909-838D-409E-856E-F787A131A410>.<26> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: sync error in cdpd: CDPStateError -5304
+ikernel: asset error in mobileassetd: NSCocoaErrorDomain 4099
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "<main>",.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: store step 8 3
+ikernel: asset nsurlsessiond: Evaluating new XPC connection <NSXPCConnection: 0xa80df5ea0> connection from pid 188 on mach service named com.apple.nsurlsessiond with client bundle identifier com.apple.MobileAsset.DownloadService.Builtin
+ikernel: asset nsurlsessiond: Using value from entitlement for bundle ID | com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: Capturing boost activity from com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> client com.apple.MobileAsset.DownloadService connected result (N), XPC(N) proxy(N) for com.apple.MobileAsset.DownloadManager.DownloadSession
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: reconnecting existing session
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Session: com.apple.MobileAsset.DownloadManager.DownloadSession get tasks for reconnection: {.    16 = "<__NSCFURLSessionTaskInfo: 0xa810c5c00>";.    26 = "<__NSCFURLSessionTaskInfo: 0xa810c5a40>";.}
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Using XPC connection <NSXPCConnection: 0xa80df5ea0> connection from pid 188 on mach service named com.apple.nsurlsessiond for client com.apple.MobileAsset.DownloadService with identifier com.apple.MobileAsset.DownloadManager.DownloadSession and PID 188
+ikernel: store step 8 5
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: instructed to send pending callbacks
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Delivering pending events immediately for client session: <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>. Signalled already: 0, isHandlingBackgroundSession: 0
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <?>.<0> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: ambient light #100: 8.8 lux, x 0.3914 y 0.3833
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <9B86DDAD-D95B-4C8D-9C5D-F179F78C596D>.<27> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <9B86DDAD-D95B-4C8D-9C5D-F179F78C596D>.<27> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.MobileAsset.DownloadService) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset error in nsurlsessiond: NSURLErrorDomain -1001
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <9B86DDAD-D95B-4C8D-9C5D-F179F78C596D>.<27> for client com.apple.MobileAsset.DownloadService completed with error - code: -1001
+ikernel: asset com.apple.Mobile: 2027-01-01 00:22:00.654904+0900 com.apple.MobileAsset.DownloadService.Builtin[188:27845] [Default] 
+ikernel: asset error in com.apple.Mobile: NSURLErrorDomain -1001
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717"}
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4"}
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Taken the com.apple.MobileAsset.DownloadService.getDownloadSessionType transaction
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadSessionType
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 79) | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4
+ikernel: asset com.apple.Mobile: [Manager]: Download already being tracked | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4 | AutoJobId:N/A
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.startDownloadWithParameters
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 79) | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717
+ikernel: asset com.apple.Mobile: [Manager]: Download already being tracked | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717 | AutoJobId:N/A
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.startDownloadWithParameters
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 79) | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e
+ikernel: colour backboardd: Modules not ready: Caching CBUIOrientation property
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> downloadTaskWithRequest: <NSMutableURLRequest: 0xa80e6d120> { URL: https://updates.cdn-apple.com/2026MobileAssets/mobileassets/140-67185/BE332280-5483-47A8-B20F-6A651C8A1BB0/com_apple_MobileAsset_ContextKit/763b884eada0fe
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <?>.<0> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> resumeTaskWithIdentifier, props {.    DoesSZExtractorConsumeExtractedData = 0;.    HasSZExtractor = 1;.    SZExtractor = "<SZExtractor<0xa80ec3570> prepared:N valid:N path:nil error:(null)>";.    TimeoutIntervalForResourc
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <8C640B69-C374-4BC4-B6D3-96F5D04EED46> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: colour backboardd: Modules not ready: Caching DominoStateUpdate property
+ikernel: sync error in cloudd: CDPStateError -5403
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+hid: hinge #5 deg=180.0 state=3 hinged=1
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=72 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: store step 2 3
+ikernel: store step 2 5
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=73 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=74 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: swap rhythm: 123 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 3, 3 6, 4 14, more 97; 0 of them one and a half; longest 93.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 120 frames late, 41.7 ms each: the compositor ran 1.0 ms and stood ready 3.5 (120 known), Home ran 16.1 ms and stood ready 8.8 (120 known)
+ikernel: swap timing: 3 frames in time, 5.9 ms each: the compositor ran 0.8 ms and stood ready 1.9 (3 known), Home ran 2.8 ms and stood ready 5.4 (3 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 120 of 123 after
+ikernel: the outer display drew 1 frames meanwhile, which nothing shows
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=75 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=76 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: colour backboardd: Modules not ready: Caching DisplayAutoBrightnessStatus property
+ikernel: colour backboardd: Modules not ready: Caching UserInteractedWithUI property
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=77 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: light sensor als: every 400000 us
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+iokit: RequestPowerChange display=0 on=0 shown=1 hinged=1 uuid=(none)
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=78 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=79 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=80 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=81 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: pid 225 (/System/Library/PrivateFrameworks/AppleAccountUI.framework/PlugIns/AAUIFollowUpExtension.appex/AAUIFollowUpExtension, host 29519) ended by pid 1 (launchd): signal 9
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=82 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=83 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=84 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=85 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: location: demand -> 0
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=86 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=87 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=88 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=89 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3c1e0> connection from pid 133 on mach service named com.apple.sirittsd
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3cdc0> connection from pid 133 on mach service named com.apple.sirittsd
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3d180> connection from pid 133 on mach service named com.apple.sirittsd
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+ikernel: speech error in sirittsd: com.apple.UnifiedAssetFramework 5000
+ikernel: speech sirittsd: -[UAFAssetSetConsistencyToken lock:] Failed to lock Asset Set Consistency Token 4DDFC886-B837-437C-910B-6FDFA900D13E for assetSet com.apple.modelcatalog with atomic instance (null) rootsV2InstanceId (null) (unlocked with ref count 0) experimentActivated NO bootUUID 3D11E259-6FFF-4946-9DBB-DB3DF3E1402C isBootUUIDCurren
+ikernel: speech sirittsd: lock failed for: com.apple.modelcatalog, 4DDFC886-B837-437C-910B-6FDFA900D13E. Atttempting to reset state
+ikernel: speech sirittsd: Task finished: 0x0000000a80d42440, request id: 747580513, error: success
+ikernel: speech sirittsd: Invalid question bit value 'TQ'
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/acronym.txt
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/initialism.txt
+ikernel: speech sirittsd: Invalidation handler: Connection cannot be formed.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa81137cc0: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b0c0: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b120: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8100b180: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: pid 216 (/Applications/DockFolderViewService.app/DockFolderViewService, host 29167) ended by pid 27 (runningboardd): signal 9
+ikernel: ambient light #200: 8.8 lux, x 0.3868 y 0.3806
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=90 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=91 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=92 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=93 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: pid 230 (/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/PhotosPosterProvider, host 29857) ended by pid 27 (runningboardd): signal 9
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=94 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=95 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: account error in appstored: NSCocoaErrorDomain 4099
+ikernel: store ipc appstored 1 30104
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=96 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=97 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=98 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=99 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=100 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=101 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: swap rhythm: 192 frames in 5.0 s of motion (colour plain): 1 beat 73, 2 15, 3 11, 4 13, more 80; 4 of them one and a half; longest 61.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 7 times for swaps not shown yet, 61 ms in all
+ikernel: swap timing: 119 frames late, 37.5 ms each: the compositor ran 1.8 ms and stood ready 4.0 (119 known), Home ran 13.7 ms and stood ready 6.0 (119 known)
+ikernel: swap timing: 73 frames in time, 7.5 ms each: the compositor ran 1.7 ms and stood ready 2.6 (73 known), Home ran 1.6 ms and stood ready 1.4 (73 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 119 of 192 after
+ikernel: the outer display drew 2 frames meanwhile, which nothing shows
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+ikernel: bt Duo setup seq=102 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=103 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=104 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=105 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=106 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=107 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=108 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=109 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=110 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=111 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=112 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=113 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching ActivateALS property
+ikernel: bt Duo setup seq=114 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=115 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=116 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=117 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: sync error in cloudphotod: CloudPhotoLibraryErrorDomain 1006
+ikernel: sync error in cloudphotod: CKErrorDomain 9
+ikernel: sync error in cloudphotod: CKInternalErrorDomain 2011
+ikernel: bt Duo setup seq=118 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=119 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=120 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=121 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: store step 6 3
+ikernel: store step 6 5
+ikernel: swap rhythm: 397 frames in 5.0 s of motion (colour plain): 1 beat 262, 2 93, 3 22, 4 13, more 7; 42 of them one and a half; longest 91.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 3 times for swaps not shown yet, 45 ms in all
+ikernel: swap timing: 135 frames late, 21.4 ms each: the compositor ran 4.6 ms and stood ready 4.5 (135 known), Home ran 2.3 ms and stood ready 3.0 (135 known)
+ikernel: swap timing: 262 frames in time, 8.1 ms each: the compositor ran 3.5 ms and stood ready 2.0 (262 known), Home ran 0.7 ms and stood ready 1.0 (262 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 135 of 397 after
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: ambient light #300: 8.8 lux, x 0.3687 y 0.3754
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: asset error in translationd: LTTranslationDaemonErrorDomain 14
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: ambient light #400: 8.8 lux, x 0.3733 y 0.3783
+ikernel: pid 279 (/System/Library/Frameworks/Intents.framework/XPCServices/intents_helper.xpc/intents_helper, host 1054) ended by pid 1 (launchd): signal 9
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction(intentionally delayed) | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: jetsam: pid 197 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 28161) idle-exit after 120 s suspended
+ikernel: jetsam: pid 174 (/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex/CollectionsPoster, host 27010) idle-exit after 121 s suspended
+ikernel: jetsam: pid 184 (/System/Library/ExtensionKit/Extensions/ClockPosterExtension.appex/ClockPosterExtension, host 27184) idle-exit after 121 s suspended
+ikernel: jetsam: pid 181 (/System/Library/PrivateFrameworks/AmbientUI.framework/PlugIns/InfographPoster.appex/InfographPoster, host 27118) idle-exit after 122 s suspended
+ikernel: jetsam: pid 186 (/private/var/containers/Bundle/Application/2E5E5D3D-1026-4570-818C-742487759917/Weather.app/Extensions/WeatherFace.appex/WeatherFace, host 27203) idle-exit after 122 s suspended
+ikernel: jetsam: pid 183 (/System/Library/ExtensionKit/Extensions/PhotosMemoriesPoster.appex/PhotosMemoriesPoster, host 27165) idle-exit after 123 s suspended
+ikernel: jetsam: pid 182 (/System/Library/ExtensionKit/Extensions/PhotosClockPoster.appex/PhotosClockPoster, host 27155) idle-exit after 123 s suspended
+ikernel: jetsam: pid 169 (/System/Library/ExtensionKit/Extensions/AmbientPhotoFramePosterProvider.appex/AmbientPhotoFramePosterProvider, host 26779) idle-exit after 124 s suspended
+ikernel: jetsam: pid 175 (/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/PhotosPosterProvider, host 27034) idle-exit after 124 s suspended
+ikernel: jetsam: pid 177 (/System/Library/ExtensionKit/Extensions/CalendarPosterExtension.appex/CalendarPosterExtension, host 27060) idle-exit after 125 s suspended
+ikernel: jetsam: pid 178 (/Applications/ImagePlaygroundPosterApp.app/Extensions/ImagePlaygroundPosterExtension.appex/ImagePlaygroundPosterExtension, host 27084) idle-exit after 125 s suspended
+ikernel: jetsam: pid 171 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleClockPosterExtension.appex/SimpleClockPosterExtension, host 26837) idle-exit after 126 s suspended
+ikernel: jetsam: pid 179 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleDigitalPosterExtension.appex/SimpleDigitalPosterExtension, host 27096) idle-exit after 126 s suspended
+ikernel: jetsam: pid 168 (/System/Library/ExtensionKit/Extensions/WidgetFaceExtension.appex/WidgetFaceExtension, host 26748) idle-exit after 127 s suspended
+ikernel: ambient light #500: 8.8 lux, x 0.3876 y 0.3811
+ikernel: jetsam: pid 198 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 28187) idle-exit after 141 s suspended
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: jetsam: pid 263 (/private/var/containers/Bundle/Application/FB71CB40-CDA9-4AE2-98FB-531334CCEF82/Calculator.app/PlugIns/CalculatorWidget.appex/CalculatorWidget, host 31968) idle-exit after 120 s suspended
+ikernel: jetsam: pid 211 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidgetLockScreen.appex/HomeWidgetLockScreen, host 28999) idle-exit after 120 s suspended
+ikernel: jetsam: pid 212 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeEnergyWidgetsExtension.appex/HomeEnergyWidgetsExtension, host 29015) idle-exit after 120 s suspended
+ikernel: jetsam: pid 213 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidget.appex/HomeWidget, host 29026) idle-exit after 121 s suspended
+ikernel: jetsam: pid 210 (/private/var/containers/Bundle/Application/934799FB-1934-4880-92ED-2A45B1BB2621/FindMy.app/PlugIns/FindMyWidgetItems.appex/FindMyWidgetItems, host 28991) idle-exit after 121 s suspended
+ikernel: jetsam: pid 257 (/private/var/containers/Bundle/Application/A49C3ADB-F5F1-4E96-8DB3-C65ABBD69E05/Photos.app/PlugIns/PhotosReliveWidget.appex/PhotosReliveWidget, host 31874) idle-exit after 122 s suspended
+ikernel: jetsam: pid 266 (/System/Library/CoreServices/ShortcutsActions.app/Extensions/ShortcutsTopHitsExtension.appex/ShortcutsTopHitsExtension, host 32040) idle-exit after 122 s suspended
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: jetsam: pid 255 (/private/var/containers/Bundle/Application/35147F47-2030-44E8-B02B-4AF645B7F77B/MobileNotes.app/PlugIns/com.apple.mobilenotes.WidgetExtension.appex/com.apple.mobilenotes.WidgetExtension, host 31840) idle-exit after 123 s suspended
+ikernel: jetsam: pid 269 (/private/var/containers/Bundle/Application/5EC831A5-9D7B-4EC7-932B-54A6A0025727/MobileTimer.app/PlugIns/WorldClockWidget.appex/WorldClockWidget, host 32292) idle-exit after 122 s suspended
+ikernel: jetsam: pid 256 (/private/var/containers/Bundle/Application/01FDEE87-77EE-4DA2-87AA-3DCDAA9A5F02/MobileCal.app/PlugIns/CalendarWidgetExtension.appex/CalendarWidgetExtension, host 31867) idle-exit after 123 s suspended
+ikernel: jetsam: pid 276 (/private/var/containers/Bundle/Application/C8AF4A29-F866-4858-8FF1-0A55424A24C5/Camera.app/PlugIns/LauncherControlExtension.appex/LauncherControlExtension, host 391) idle-exit after 123 s suspended
+ikernel: jetsam: pid 273 (/private/var/containers/Bundle/Application/E1792461-4847-42FF-8C72-806A6BECF471/SequoiaTranslator.app/PlugIns/TranslationWidgetsExtension.appex/TranslationWidgetsExtension, host 32733) idle-exit after 124 s suspended
+ikernel: jetsam: pid 252 (/private/var/containers/Bundle/Application/2E5E5D3D-1026-4570-818C-742487759917/Weather.app/PlugIns/WeatherWidget.appex/WeatherWidget, host 31781) idle-exit after 123 s suspended
+ikernel: jetsam: pid 247 (/private/var/containers/Bundle/Application/5398B73C-CB09-431C-8F01-2A301D7AC05B/Health.app/PlugIns/HealthBalanceWidgetExtension.appex/HealthBalanceWidgetExtension, host 31647) idle-exit after 123 s suspended
+ikernel: jetsam: pid 267 (/private/var/containers/Bundle/Application/C3E27E57-8946-4440-A821-4CD058BAC4EF/Install.app/PlugIns/Folder.appex/Folder, host 32227) idle-exit after 123 s suspended
+ikernel: jetsam: pid 209 (/private/var/containers/Bundle/Application/84C8B01C-5AB8-4613-BFD4-6C12A6206EC2/Maps.app/PlugIns/GeneralMapsWidget.appex/GeneralMapsWidget, host 28981) idle-exit after 120 s suspended
+ikernel: jetsam: pid 246 (/System/Library/ExtensionKit/Extensions/HomeWidgetIntentsExtension.appex/HomeWidgetIntentsExtension, host 31628) idle-exit after 120 s suspended
+ikernel: ambient light #600: 8.8 lux, x 0.3971 y 0.3865
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: account error in akd: AKAuthenticationError -7097
+ikernel: jetsam: pid 199 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 28193) idle-exit after 181 s suspended
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+hid: touch down #1 shown=1 -> touchscreen2 (queue=0x311988000 notify=36355) xy=(0.897,0.365)
+hid: touch_put #1 touchscreen2 phase=0 sender=0x10000033c queued=1 head=0->0 tail=0->380 xy=(0.897,0.365)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2092, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+frame-cores: pid 22640 tid 22640 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 22679 tid 23790 compositor: CPUs 4-9 of 0-9
+frame-cores: pid 22640 tid 22640 app: CPUs 8-9 given by the helper, it has 8-9
+hid: touch_put #2 touchscreen2 phase=2 sender=0x10000033c queued=1 head=18240->18240 tail=18620->19000 xy=(0.897,0.662)
+ikernel: swap rhythm: 551 frames in 5.0 s of motion (colour plain): 1 beat 452, 2 89, 3 7, 4 1, more 2; 39 of them one and a half; longest 42.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 99 frames late, 16.6 ms each: the compositor ran 6.1 ms and stood ready 0.6 (99 known), Home ran 1.6 ms and stood ready 0.2 (99 known)
+ikernel: swap timing: 452 frames in time, 7.4 ms each: the compositor ran 4.4 ms and stood ready 0.2 (452 known), Home ran 0.7 ms and stood ready 0.1 (452 known)
+ikernel: late frames by touch: 5 of 39 with the finger down, 1 of 5 within 50 ms of its lift, 93 of 507 after
+ikernel: ambient light #700: 8.8 lux, x 0.3739 y 0.3787
+ikernel: jetsam: pid 53 (/System/Library/PrivateFrameworks/CoreAccessories.framework/XPCServices/ACCHWComponentAuthService.xpc/ACCHWComponentAuthService, host 22884) idle-exit after 240 s clean
+hid: touch down #2 shown=1 -> touchscreen2 (queue=0x311988000 notify=36355) xy=(0.897,0.365)
+hid: touch_put #3 touchscreen2 phase=0 sender=0x10000033c queued=1 head=19000->19000 tail=19000->19380 xy=(0.897,0.365)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1939, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+hid: touch_put #4 touchscreen2 phase=2 sender=0x10000033c queued=1 head=37620->37620 tail=37620->38000 xy=(0.897,0.662)
+ikernel: jetsam: pid 92 (/usr/libexec/nanoregistrylaunchd, host 23988) idle-exit after 240 s clean
+ikernel: jetsam: pid 112 (/usr/libexec/misagent, host 24526) idle-exit after 241 s clean
+ikernel: jetsam: pid 111 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 24494) idle-exit after 241 s clean
+ikernel: jetsam: pid 143 (/System/Library/PrivateFrameworks/SetupAssistant.framework/budd, host 24968) idle-exit after 240 s clean
+ikernel: jetsam: pid 150 (/System/Library/PrivateFrameworks/CoreRepairCore.framework/XPCServices/CoreRepairCoreXPCService.xpc/CoreRepairCoreXPCService, host 25116) idle-exit after 240 s clean
+ikernel: jetsam: pid 148 (/System/Library/PrivateFrameworks/AppIntentsLiveEntitySupport.framework/XPCServices/AppIntentsLiveEntityService.xpc/AppIntentsLiveEntityService, host 25050) idle-exit after 240 s clean
+ikernel: jetsam: pid 164 (/usr/libexec/cryptexd, host 26331) idle-exit after 240 s clean
+ikernel: jetsam: pid 140 (/usr/libexec/mobilerepaird, host 24887) idle-exit after 240 s clean
+ikernel: jetsam: pid 170 (/usr/libexec/captiveagent, host 26809) idle-exit after 240 s clean
+hid: touch down #3 shown=1 -> touchscreen2 (queue=0x311988000 notify=36355) xy=(0.126,0.382)
+hid: touch_put #5 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38000->38000 tail=38000->38380 xy=(0.126,0.382)
+hid: touch_put #6 touchscreen2 phase=2 sender=0x10000033c queued=1 head=38000->38000 tail=38380->38760 xy=(0.126,0.382)
+ikernel: jetsam: pid 108 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/WiFiCloudAssetsXPCService.xpc/WiFiCloudAssetsXPCService, host 24455) idle-exit after 240 s clean
+ikernel: jetsam: pid 192 (/System/Library/PrivateFrameworks/IntelligencePlatformCompute.framework/XPCServices/IntelligencePlatformComputeService.xpc/IntelligencePlatformComputeService, host 27786) idle-exit after 240 s clean
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 8227 tid 8227 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 8227 tid 8227 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: jetsam: pid 193 (/System/Library/PrivateFrameworks/FontServices.framework/XPCServices/UserFontManager.xpc/UserFontManager, host 27827) idle-exit after 240 s clean
+ikernel: registering Android AVC decoder
+ikernel: registered Android AVC decoder
+ikernel: registering Android HEVC decoder
+ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+ikernel: registered Android HEVC decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 203 (/System/Library/Frameworks/GSS.framework/Helpers/GSSCred, host 28580) idle-exit after 241 s clean
+ikernel: jetsam: pid 167 (/System/Library/Frameworks/Speech.framework/XPCServices/localspeechrecognition.xpc/localspeechrecognition, host 26471) idle-exit after 240 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: bt Duo setup seq=122 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=123 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: bt Duo setup seq=124 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: jetsam: pid 96 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/ThreeBarsXPCService.xpc/ThreeBarsXPCService, host 24082) idle-exit after 241 s clean
+ikernel: jetsam: pid 194 (/System/Library/PrivateFrameworks/AssetCacheServices.framework/XPCServices/AssetCacheLocatorService.xpc/AssetCacheLocatorService, host 28002) idle-exit after 240 s clean
+ikernel: bt Duo setup seq=125 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: jetsam: pid 130 (/System/Library/PrivateFrameworks/UsageTracking.framework/UsageTrackingAgent, host 24748) idle-exit after 240 s clean
+ikernel: jetsam: pid 114 (/usr/libexec/coreidvd, host 24702) idle-exit after 240 s clean
+ikernel: jetsam: pid 115 (/System/Library/PrivateFrameworks/JetCore.framework/Support/jetpackassetd, host 24704) idle-exit after 241 s clean
+ikernel: jetsam: pid 132 (/usr/libexec/asd, host 24753) idle-exit after 241 s clean
+ikernel: pid 297 (/private/preboot/Cryptexes/OS/System/Library/ExtensionKit/Extensions/GPUExtension.appex/com.apple.WebKit.GPU, host 8822) ended by pid 27 (runningboardd): signal 9
+ikernel: jetsam: pid 121 (/System/Library/PrivateFrameworks/CallHistory.framework/Support/CallHistorySyncHelper, host 24723) idle-exit after 242 s clean
+ikernel: jetsam: pid 232 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 29926) idle-exit after 240 s clean
+ikernel: jetsam: pid 102 (/System/Library/Frameworks/Security.framework/XPCServices/TrustedPeersHelper.xpc/TrustedPeersHelper, host 24175) idle-exit after 241 s clean
+ikernel: jetsam: pid 59 (/usr/libexec/nanoregistryd, host 22987) idle-exit after 241 s clean
+ikernel: jetsam: pid 234 (/System/Library/PrivateFrameworks/AppleDeviceQuerySupport.framework/XPCServices/AppleDeviceQueryService.xpc/AppleDeviceQueryService, host 30075) idle-exit after 242 s clean
+ikernel: jetsam: pid 236 (/System/Library/PrivateFrameworks/DeviceConfiguration.framework/deviceconfigurationd, host 30118) idle-exit after 241 s clean
+ikernel: jetsam: pid 119 (/System/Library/PrivateFrameworks/BookDataStore.framework/Support/bookdatastored, host 24717) idle-exit after 242 s clean
+ikernel: jetsam: pid 222 (/System/Library/PrivateFrameworks/MobileInstallation.framework/XPCServices/com.apple.MobileInstallationHelperService.xpc/com.apple.MobileInstallationHelperService, host 29437) idle-exit after 241 s clean
+ikernel: jetsam: pid 141 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 24930) idle-exit after 260 s clean
+ikernel: jetsam: pid 205 (/System/Library/PrivateFrameworks/SiriTTSService.framework/sirittsd, host 28749) idle-exit after 241 s clean
+ikernel: jetsam: pid 228 (/System/Library/PrivateFrameworks/CoreRepairCore.framework/XPCServices/CoreRepairCoreXPCService.xpc/CoreRepairCoreXPCService, host 29722) idle-exit after 245 s clean
+ikernel: jetsam: pid 66 (/System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator, host 23089) idle-exit after 240 s clean
+ikernel: pid 241 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 30719) ended by pid 1 (launchd): signal 9
+ikernel: jetsam: pid 284 (/Applications/Batteries.app/PlugIns/BatteriesAvocadoWidgetExtension.appex/BatteriesAvocadoWidgetExtension, host 4841) idle-exit after 124 s suspended
+ikernel: jetsam: pid 72 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/WiFiCloudAssetsXPCService.xpc/WiFiCloudAssetsXPCService, host 23142) idle-exit after 261 s clean
+ikernel: ambient light #800: 8.8 lux, x 0.3934 y 0.3844
+hid: touch down #4 shown=1 -> touchscreen2 (queue=0x311988000 notify=36355) xy=(0.717,0.753)
+hid: touch_put #7 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38760->38760 tail=38760->39140 xy=(0.717,0.753)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3148 of 4358
+hid: touch_put #8 touchscreen2 phase=2 sender=0x10000033c queued=1 head=48260->48260 tail=48260->48640 xy=(0.358,0.753)
+ikernel: swap rhythm: 480 frames in 5.0 s of motion (colour plain): 1 beat 374, 2 85, 3 15, 4 4, more 2; 18 of them one and a half; longest 59.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 1 times for swaps not shown yet, 7 ms in all
+ikernel: swap timing: 106 frames late, 18.9 ms each: the compositor ran 6.2 ms and stood ready 0.4 (106 known), Home ran 1.8 ms and stood ready 0.2 (106 known)
+ikernel: swap timing: 374 frames in time, 8.0 ms each: the compositor ran 3.9 ms and stood ready 0.4 (374 known), Home ran 1.4 ms and stood ready 0.2 (374 known)
+ikernel: late frames by touch: 4 of 57 with the finger down, 0 of 12 within 50 ms of its lift, 102 of 411 after
+ikernel: video session hvc1: connected to the phone's decoder
+hid: touch down #5 shown=1 -> touchscreen2 (queue=0x311988000 notify=36355) xy=(0.717,0.753)
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 243 (/System/Library/CoreServices/osanalyticshelper, host 31011) idle-exit after 240 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: swap rhythm: 499 frames in 5.0 s of motion (colour plain): 1 beat 409, 2 76, 3 9, 4 2, more 3; 20 of them one and a half; longest 64.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 90 frames late, 18.4 ms each: the compositor ran 6.1 ms and stood ready 0.2 (90 known), Home ran 0.4 ms and stood ready 0.1 (90 known)
+ikernel: swap timing: 409 frames in time, 8.2 ms each: the compositor ran 4.2 ms and stood ready 0.2 (409 known), Home ran 0.2 ms and stood ready 0.1 (409 known)
+ikernel: late frames by touch: 7 of 27 with the finger down, 3 of 5 within 50 ms of its lift, 80 of 467 after
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1785, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 201 (/System/Library/PrivateFrameworks/AppSSO.framework/Support/AppSSODaemon, host 28505) idle-exit after 240 s clean
+ikernel: jetsam: pid 84 (/usr/libexec/deviceaccessd, host 23466) idle-exit after 240 s clean
+ikernel: swap rhythm: 450 frames in 5.0 s of motion (colour plain): 1 beat 325, 2 100, 3 18, 4 6, more 1; 22 of them one and a half; longest 49.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 125 frames late, 18.8 ms each: the compositor ran 6.1 ms and stood ready 0.2 (125 known), Home ran 0.4 ms and stood ready 0.1 (125 known)
+ikernel: swap timing: 325 frames in time, 8.2 ms each: the compositor ran 4.4 ms and stood ready 0.3 (325 known), Home ran 0.3 ms and stood ready 0.1 (325 known)
+ikernel: late frames by touch: 4 of 32 with the finger down, 2 of 8 within 50 ms of its lift, 119 of 410 after
+ikernel: jetsam: pid 231 (/System/Library/PrivateFrameworks/DeviceConfiguration.framework/DeviceConfigurationAgent, host 29918) idle-exit after 241 s clean
+ikernel: jetsam: pid 240 (/usr/libexec/installd, host 30623) idle-exit after 241 s clean
+ikernel: jetsam: pid 123 (/System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/amsengagementd, host 24728) idle-exit after 241 s clean
+ikernel: jetsam: pid 200 (/System/Library/PrivateFrameworks/SpaceAttribution.framework/spaceattributiond, host 28356) idle-exit after 240 s clean
+ikernel: jetsam: pid 180 (/System/Library/PrivateFrameworks/ScreenTimeCore.framework/ScreenTimeAgent, host 27109) idle-exit after 241 s clean
+ikernel: jetsam: pid 239 (/System/Library/PrivateFrameworks/EmailDaemon.framework/maild, host 30615) idle-exit after 241 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 138 (/usr/libexec/momentsd, host 24772) idle-exit after 242 s clean
+ikernel: jetsam: pid 202 (/System/Library/PrivateFrameworks/iCloudDriveService.framework/XPCServices/ContainerMetadataExtractor.xpc/ContainerMetadataExtractor, host 28527) idle-exit after 241 s clean
+ikernel: jetsam: pid 227 (/System/Library/PrivateFrameworks/NeighborhoodActivityConduit.framework/XPCServices/com.apple.NeighborhoodActivityConduitService.xpc/com.apple.NeighborhoodActivityConduitService, host 29668) idle-exit after 242 s clean
+ikernel: jetsam: pid 265 (/usr/libexec/countryd, host 32035) idle-exit after 241 s clean
+ikernel: swap rhythm: 532 frames in 5.0 s of motion (colour plain): 1 beat 472, 2 49, 3 8, 4 3, more 0; 11 of them one and a half; longest 36.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 60 frames late, 18.2 ms each: the compositor ran 6.0 ms and stood ready 0.2 (60 known), Home ran 0.4 ms and stood ready 0.0 (60 known)
+ikernel: swap timing: 472 frames in time, 8.3 ms each: the compositor ran 4.4 ms and stood ready 0.2 (472 known), Home ran 0.2 ms and stood ready 0.1 (472 known)
+ikernel: late frames by touch: 1 of 40 with the finger down, 1 of 11 within 50 ms of its lift, 58 of 481 after
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 154 (/System/Library/PrivateFrameworks/Categories.framework/XPCServices/CategoriesService.xpc/CategoriesService, host 25322) idle-exit after 242 s clean
+ikernel: jetsam: pid 78 (/usr/libexec/dmd, host 23270) idle-exit after 242 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: jetsam: pid 226 (/System/Library/PrivateFrameworks/CoreLocationTiles.framework/XPCServices/TilesService.xpc/TilesService, host 29564) idle-exit after 243 s clean
+ikernel: jetsam: pid 242 (/System/Library/PrivateFrameworks/WeatherDaemon.framework/weatherd, host 30966) idle-exit after 243 s clean
+ikernel: jetsam: pid 83 (/usr/libexec/profiled, host 23449) idle-exit after 244 s clean
+ikernel: jetsam: pid 248 (/System/Library/PrivateFrameworks/WorkoutKitServices.framework/XPCServices/WorkoutKitXPCService.xpc/WorkoutKitXPCService, host 31663) idle-exit after 244 s clean
+ikernel: jetsam: pid 125 (/System/Library/PrivateFrameworks/BookLibraryCore.framework/Support/bookassetd, host 24735) idle-exit after 244 s clean
+ikernel: jetsam: pid 214 (/System/Library/PrivateFrameworks/InstallCoordination.framework/Support/installcoordinationd, host 29121) idle-exit after 244 s clean
+ikernel: jetsam: pid 35 (/System/Library/PrivateFrameworks/MobileTimer.framework/Executables/mobiletimerd, host 22664) idle-exit after 245 s clean
+ikernel: jetsam: pid 71 (/System/Library/PrivateFrameworks/PowerLog.framework/XPCServices/PerfPowerTelemetryClientRegistrationService.xpc/PerfPowerTelemetryClientRegistrationService, host 23110) idle-exit after 245 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 268 (/System/Library/PrivateFrameworks/CallHistory.framework/Support/callhistoryd, host 32285) idle-exit after 246 s clean
+ikernel: jetsam: pid 272 (/System/Library/PrivateFrameworks/SensorKitHelper.framework/XPCServices/com.apple.SensorKit.SKMediaEventsHelper.xpc/com.apple.SensorKit.SKMediaEventsHelper, host 32584) idle-exit after 246 s clean
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 465 frames in 5.0 s of motion (colour plain): 1 beat 372, 2 72, 3 8, 4 7, more 6; 10 of them one and a half; longest 83.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 93 frames late, 21.1 ms each: the compositor ran 5.6 ms and stood ready 0.3 (93 known), Home ran 0.3 ms and stood ready 0.1 (93 known)
+ikernel: swap timing: 372 frames in time, 8.2 ms each: the compositor ran 4.1 ms and stood ready 0.2 (372 known), Home ran 0.2 ms and stood ready 0.1 (372 known)
+ikernel: late frames by touch: 2 of 34 with the finger down, 2 of 8 within 50 ms of its lift, 89 of 423 after
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 249 (/System/Library/PrivateFrameworks/ActionPredictionHeuristics.framework/XPCServices/HeuristicInterpreter.xpc/HeuristicInterpreter, host 31678) idle-exit after 247 s clean
+ikernel: jetsam: pid 110 (/System/Library/PrivateFrameworks/CoreSpeech.framework/corespeechd, host 24486) idle-exit after 246 s clean
+ikernel: jetsam: pid 274 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 32736) idle-exit after 247 s clean
+ikernel: jetsam: pid 133 (/System/Library/PrivateFrameworks/AssistantServices.framework/assistantd, host 24757) idle-exit after 247 s clean
+ikernel: jetsam: pid 220 (/System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd, host 29207) idle-exit after 248 s clean
+ikernel: jetsam: pid 173 (/System/Library/Frameworks/FinanceKit.framework/financed, host 26997) idle-exit after 248 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 90 (/System/Library/PrivateFrameworks/PassKitCore.framework/passd, host 23877) idle-exit after 249 s clean
+ikernel: jetsam: pid 127 (/usr/libexec/findmydeviced, host 24741) idle-exit after 248 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 139 (/System/Library/PrivateFrameworks/CalendarDaemon.framework/Support/calaccessd, host 24812) idle-exit after 249 s clean
+ikernel: jetsam: pid 122 (/System/Library/PrivateFrameworks/SyncedDefaults.framework/Support/syncdefaultsd, host 24726) idle-exit after 249 s clean
+ikernel: bt Duo setup seq=126 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=127 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=128 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=129 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: jetsam: pid 271 (/System/Library/PrivateFrameworks/MusicLibrary.framework/Support/medialibraryd, host 32517) idle-exit after 249 s clean
+ikernel: jetsam: pid 137 (/System/Library/PrivateFrameworks/MediaStream.framework/Support/mstreamd, host 24767) idle-exit after 248 s clean
+ikernel: swap rhythm: 442 frames in 5.0 s of motion (colour plain): 1 beat 312, 2 107, 3 18, 4 2, more 3; 14 of them one and a half; longest 62.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 130 frames late, 18.8 ms each: the compositor ran 5.7 ms and stood ready 0.3 (130 known), Home ran 0.3 ms and stood ready 0.1 (130 known)
+ikernel: swap timing: 312 frames in time, 8.2 ms each: the compositor ran 4.0 ms and stood ready 0.3 (312 known), Home ran 0.2 ms and stood ready 0.1 (312 known)
+ikernel: late frames by touch: 1 of 34 with the finger down, 2 of 6 within 50 ms of its lift, 127 of 402 after
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 195 (/System/Library/PrivateFrameworks/MediaAnalysis.framework/mediaanalysisd, host 28078) idle-exit after 249 s clean
+ikernel: jetsam: pid 254 (/System/Library/PrivateFrameworks/AppPredictionFoundation.framework/XPCServices/AppPredictionIntentsHelperService.xpc/AppPredictionIntentsHelperService, host 31830) idle-exit after 248 s clean
+ikernel: jetsam: pid 278 (/System/Library/PrivateFrameworks/AppIntentsLiveEntitySupport.framework/XPCServices/AppIntentsLiveEntityService.xpc/AppIntentsLiveEntityService, host 949) idle-exit after 249 s clean
+ikernel: jetsam: pid 219 (/System/Library/PrivateFrameworks/MapsSupport.framework/navd, host 29196) idle-exit after 249 s clean
+ikernel: jetsam: pid 58 (/usr/libexec/appprotectiond, host 22984) idle-exit after 243 s clean
+ikernel: jetsam: pid 43 (/usr/libexec/remindd, host 22696) idle-exit after 240 s clean
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: jetsam: pid 172 (/System/Library/Frameworks/Contacts.framework/Support/contactsd, host 26923) idle-exit after 241 s clean
+ikernel: jetsam: pid 217 (/System/Library/PrivateFrameworks/MapsSuggestions.framework/destinationd, host 29178) idle-exit after 240 s clean
+ikernel: jetsam: pid 235 (/usr/libexec/swcd, host 30091) idle-exit after 240 s clean
+ikernel: ambient light #900: 8.8 lux, x 0.3855 y 0.3798
+ikernel: /usr/libexec/momentsd runs again after its idle-exit
+ikernel: /System/Library/CoreServices/osanalyticshelper runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/PassKitCore.framework/passd runs again after its idle-exit
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: /System/Library/Frameworks/FinanceKit.framework/financed runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/amsengagementd runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/iCloudDriveService.framework/XPCServices/ContainerMetadataExtractor.xpc/ContainerMetadataExtractor runs again after its idle-exit
+ikernel: store step 7 3
+ikernel: /System/Library/Frameworks/Contacts.framework/Support/contactsd runs again after its idle-exit
+ikernel: swap rhythm: 465 frames in 5.0 s of motion (colour plain): 1 beat 357, 2 81, 3 19, 4 6, more 2; 14 of them one and a half; longest 45.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 108 frames late, 19.3 ms each: the compositor ran 5.0 ms and stood ready 0.5 (108 known), Home ran 1.2 ms and stood ready 0.2 (108 known)
+ikernel: swap timing: 357 frames in time, 8.2 ms each: the compositor ran 3.7 ms and stood ready 0.4 (357 known), Home ran 0.5 ms and stood ready 0.1 (357 known)
+ikernel: late frames by touch: 4 of 23 with the finger down, 2 of 10 within 50 ms of its lift, 102 of 432 after
+ikernel: /System/Library/PrivateFrameworks/SyncedDefaults.framework/Support/syncdefaultsd runs again after its idle-exit
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: /usr/libexec/appprotectiond runs again after its idle-exit
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: /System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator runs again after its idle-exit
+ikernel: sync error in syncdefaultsd: NSOSStatusErrorDomain -50
+ikernel: /usr/libexec/profiled runs again after its idle-exit
+ikernel: store step 7 5
+ikernel: /usr/libexec/misagent runs again after its idle-exit
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+ikernel: video session hvc1: connected to the phone's decoder
+frame-cores: pid 13146 tid 13146 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 13146 tid 13146 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: jetsam: pid 176 (/System/Library/PrivateFrameworks/IMDPersistence.framework/XPCServices/IMDPersistenceAgent.xpc/IMDPersistenceAgent, host 27050) idle-exit after 240 s clean
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: bt Duo setup seq=130 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=131 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: jetsam: pid 251 (/System/Library/PrivateFrameworks/CoreRecents.framework/recentsd, host 31727) idle-exit after 240 s clean
+ikernel: swap rhythm: 387 frames in 5.0 s of motion (colour plain): 1 beat 310, 2 16, 3 30, 4 16, more 15; 9 of them one and a half; longest 92.7 ms; 1 stalls over 100 ms, longest 104.5 ms
+ikernel: swap timing: 77 frames late, 32.4 ms each: the compositor ran 7.5 ms and stood ready 0.8 (77 known), Home ran 1.9 ms and stood ready 0.3 (77 known)
+ikernel: swap timing: 310 frames in time, 8.1 ms each: the compositor ran 3.6 ms and stood ready 0.5 (310 known), Home ran 0.6 ms and stood ready 0.1 (310 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 1 within 50 ms of its lift, 76 of 386 after
+ikernel: swap rhythm: 269 frames in 5.0 s of motion (colour plain): 1 beat 122, 2 24, 3 74, 4 38, more 11; 16 of them one and a half; longest 83.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 147 frames late, 27.2 ms each: the compositor ran 8.2 ms and stood ready 0.3 (147 known), Home ran 0.7 ms and stood ready 0.1 (147 known)
+ikernel: swap timing: 122 frames in time, 8.4 ms each: the compositor ran 6.0 ms and stood ready 0.3 (122 known), Home ran 0.3 ms and stood ready 0.0 (122 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 147 of 269 after
+ikernel: pid 323 (/private/preboot/Cryptexes/OS/System/Library/ExtensionKit/Extensions/GPUExtension.appex/com.apple.WebKit.GPU, host 13918) ended by pid 27 (runningboardd): signal 9
+ikernel: swap rhythm: 235 frames in 5.0 s of motion (colour plain): 1 beat 87, 2 1, 3 83, 4 53, more 11; 1 of them one and a half; longest 52.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 148 frames late, 29.4 ms each: the compositor ran 7.1 ms and stood ready 0.2 (148 known), Home ran 0.5 ms and stood ready 0.0 (148 known)
+ikernel: swap timing: 87 frames in time, 7.7 ms each: the compositor ran 5.7 ms and stood ready 0.1 (87 known), Home ran 0.1 ms and stood ready 0.0 (87 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 148 of 235 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1065, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder has started
+ikernel: bt Duo setup seq=132 opcode=0xfe1a len=2 status=1 replyBytes=7
+frame-cores: pid 14482 tid 14482 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 14482 tid 14482 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: bt Duo setup seq=133 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=134 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=135 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=136 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=137 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=138 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=139 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=140 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speaker: sound begins (the app listens)
+ikernel: swap rhythm: 445 frames in 5.0 s of motion (colour plain): 1 beat 366, 2 27, 3 30, 4 19, more 3; 4 of them one and a half; longest 86.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 79 frames late, 25.5 ms each: the compositor ran 6.4 ms and stood ready 0.3 (79 known), Home ran 0.6 ms and stood ready 0.2 (79 known)
+ikernel: swap timing: 366 frames in time, 8.2 ms each: the compositor ran 3.0 ms and stood ready 0.5 (366 known), Home ran 0.4 ms and stood ready 0.1 (366 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 2 within 50 ms of its lift, 78 of 443 after
+ikernel: jetsam: pid 270 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 32511) idle-exit after 283 s clean
+ikernel: swap rhythm: 552 frames in 5.0 s of motion (colour plain): 1 beat 502, 2 49, 3 1, 4 0, more 0; 6 of them one and a half; longest 23.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 50 frames late, 16.9 ms each: the compositor ran 3.3 ms and stood ready 0.1 (50 known), Home ran 0.2 ms and stood ready 0.0 (50 known)
+ikernel: swap timing: 502 frames in time, 8.3 ms each: the compositor ran 2.9 ms and stood ready 0.2 (502 known), Home ran 0.1 ms and stood ready 0.0 (502 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 50 of 552 after
+ikernel: jetsam: pid 282 (/System/Library/Frameworks/Translation.framework/translationd, host 2446) idle-exit after 240 s clean
+ikernel: bt Duo setup seq=141 opcode=0xfe3b len=4 status=18 replyBytes=7
+ikernel: jetsam: pid 206 (/System/Library/PrivateFrameworks/GenerativeExperiencesRuntime.framework/generativeexperiencesd, host 28873) idle-exit after 240 s clean
+ikernel: jetsam: pid 233 (/System/Library/PrivateFrameworks/ModelCatalogRuntime.framework/modelcatalogd, host 29973) idle-exit after 240 s clean
+ikernel: swap rhythm: 561 frames in 5.0 s of motion (colour plain): 1 beat 520, 2 41, 3 0, 4 0, more 0; 2 of them one and a half; longest 20.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 41 frames late, 16.9 ms each: the compositor ran 3.6 ms and stood ready 0.2 (41 known), Home ran 0.2 ms and stood ready 0.1 (41 known)
+ikernel: swap timing: 520 frames in time, 8.3 ms each: the compositor ran 3.0 ms and stood ready 0.2 (520 known), Home ran 0.1 ms and stood ready 0.0 (520 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 41 of 561 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1939, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1497, may 3878 of 4358
+ikernel: ambient light #1000: 8.8 lux, x 0.3974 y 0.3867
+ikernel: swap rhythm: 560 frames in 5.0 s of motion (colour plain): 1 beat 519, 2 41, 3 0, 4 0, more 0; 7 of them one and a half; longest 19.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 41 frames late, 16.7 ms each: the compositor ran 3.3 ms and stood ready 0.2 (41 known), Home ran 0.6 ms and stood ready 0.1 (41 known)
+ikernel: swap timing: 519 frames in time, 8.3 ms each: the compositor ran 2.8 ms and stood ready 0.3 (519 known), Home ran 0.2 ms and stood ready 0.1 (519 known)
+ikernel: late frames by touch: 2 of 30 with the finger down, 0 of 6 within 50 ms of its lift, 39 of 524 after
+ikernel: swap rhythm: 547 frames in 5.0 s of motion (colour plain): 1 beat 494, 2 53, 3 0, 4 0, more 0; 4 of them one and a half; longest 19.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 53 frames late, 16.8 ms each: the compositor ran 2.8 ms and stood ready 0.1 (53 known), Home ran 0.2 ms and stood ready 0.0 (53 known)
+ikernel: swap timing: 494 frames in time, 8.3 ms each: the compositor ran 2.6 ms and stood ready 0.2 (494 known), Home ran 0.1 ms and stood ready 0.0 (494 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 53 of 547 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 549 frames in 5.0 s of motion (colour plain): 1 beat 495, 2 54, 3 0, 4 0, more 0; 9 of them one and a half; longest 19.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 54 frames late, 16.5 ms each: the compositor ran 2.9 ms and stood ready 0.2 (54 known), Home ran 0.1 ms and stood ready 0.0 (54 known)
+ikernel: swap timing: 495 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.3 (495 known), Home ran 0.1 ms and stood ready 0.0 (495 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 6 within 50 ms of its lift, 54 of 543 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 563 frames in 5.0 s of motion (colour plain): 1 beat 523, 2 39, 3 1, 4 0, more 0; 6 of them one and a half; longest 25.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 40 frames late, 16.8 ms each: the compositor ran 2.8 ms and stood ready 0.3 (40 known), Home ran 0.2 ms and stood ready 0.1 (40 known)
+ikernel: swap timing: 523 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (523 known), Home ran 0.1 ms and stood ready 0.0 (523 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 40 of 563 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 561 frames in 5.0 s of motion (colour plain): 1 beat 522, 2 39, 3 0, 4 0, more 0; 1 of them one and a half; longest 18.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 39 frames late, 16.9 ms each: the compositor ran 2.8 ms and stood ready 0.2 (39 known), Home ran 0.5 ms and stood ready 0.1 (39 known)
+ikernel: swap timing: 522 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (522 known), Home ran 0.1 ms and stood ready 0.0 (522 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 39 of 561 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 545 frames in 5.0 s of motion (colour plain): 1 beat 489, 2 55, 3 1, 4 0, more 0; 9 of them one and a half; longest 22.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 56 frames late, 16.7 ms each: the compositor ran 2.6 ms and stood ready 0.2 (56 known), Home ran 0.4 ms and stood ready 0.0 (56 known)
+ikernel: swap timing: 489 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (489 known), Home ran 0.1 ms and stood ready 0.0 (489 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 56 of 545 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 100 (/System/Library/PrivateFrameworks/IntlPreferences.framework/Support/localizationswitcherd, host 24150) idle-exit after 240 s clean
+ikernel: swap rhythm: 553 frames in 5.0 s of motion (colour plain): 1 beat 504, 2 48, 3 0, 4 0, more 1; 5 of them one and a half; longest 38.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 49 frames late, 16.9 ms each: the compositor ran 3.0 ms and stood ready 0.3 (49 known), Home ran 0.3 ms and stood ready 0.1 (49 known)
+ikernel: swap timing: 504 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (504 known), Home ran 0.1 ms and stood ready 0.0 (504 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 5 within 50 ms of its lift, 48 of 548 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 529 frames in 5.0 s of motion (colour plain): 1 beat 467, 2 53, 3 8, 4 1, more 0; 3 of them one and a half; longest 34.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 62 frames late, 18.1 ms each: the compositor ran 3.5 ms and stood ready 0.1 (62 known), Home ran 0.1 ms and stood ready 0.0 (62 known)
+ikernel: swap timing: 467 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (467 known), Home ran 0.1 ms and stood ready 0.0 (467 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 62 of 529 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: ambient light #1100: 8.8 lux, x 0.3879 y 0.3813
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 555 frames in 5.0 s of motion (colour plain): 1 beat 503, 2 52, 3 0, 4 0, more 0; 13 of them one and a half; longest 20.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 52 frames late, 16.5 ms each: the compositor ran 2.8 ms and stood ready 0.5 (52 known), Home ran 0.1 ms and stood ready 0.0 (52 known)
+ikernel: swap timing: 503 frames in time, 8.2 ms each: the compositor ran 2.3 ms and stood ready 0.2 (503 known), Home ran 0.1 ms and stood ready 0.0 (503 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 52 of 555 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 542 frames in 5.0 s of motion (colour plain): 1 beat 481, 2 61, 3 0, 4 0, more 0; 9 of them one and a half; longest 20.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 61 frames late, 16.6 ms each: the compositor ran 2.8 ms and stood ready 0.2 (61 known), Home ran 0.2 ms and stood ready 0.1 (61 known)
+ikernel: swap timing: 481 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.2 (481 known), Home ran 0.1 ms and stood ready 0.0 (481 known)
+ikernel: late frames by touch: 4 of 11 with the finger down, 2 of 4 within 50 ms of its lift, 55 of 527 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 452 frames in 5.0 s of motion (colour plain): 1 beat 338, 2 76, 3 35, 4 3, more 0; 9 of them one and a half; longest 30.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 114 frames late, 19.6 ms each: the compositor ran 3.9 ms and stood ready 0.2 (114 known), Home ran 0.3 ms and stood ready 0.0 (114 known)
+ikernel: swap timing: 338 frames in time, 8.2 ms each: the compositor ran 2.4 ms and stood ready 0.2 (338 known), Home ran 0.3 ms and stood ready 0.1 (338 known)
+ikernel: late frames by touch: 4 of 88 with the finger down, 1 of 5 within 50 ms of its lift, 109 of 359 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 433 frames in 5.0 s of motion (colour plain): 1 beat 292, 2 89, 3 52, 4 0, more 0; 25 of them one and a half; longest 28.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 141 frames late, 19.4 ms each: the compositor ran 3.8 ms and stood ready 0.3 (141 known), Home ran 0.3 ms and stood ready 0.0 (141 known)
+ikernel: swap timing: 292 frames in time, 7.8 ms each: the compositor ran 3.1 ms and stood ready 0.2 (292 known), Home ran 0.1 ms and stood ready 0.0 (292 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 7 within 50 ms of its lift, 140 of 426 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 391 frames in 5.0 s of motion (colour plain): 1 beat 218, 2 109, 3 63, 4 1, more 0; 34 of them one and a half; longest 29.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 173 frames late, 19.1 ms each: the compositor ran 3.9 ms and stood ready 0.2 (173 known), Home ran 0.2 ms and stood ready 0.0 (173 known)
+ikernel: swap timing: 218 frames in time, 7.8 ms each: the compositor ran 3.3 ms and stood ready 0.1 (218 known), Home ran 0.1 ms and stood ready 0.0 (218 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 173 of 391 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+frame-cores: pid 14482 tid 14482 app: CPUs 8-9 asked for and not given, it has 4-9
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 471 frames in 5.0 s of motion (colour plain): 1 beat 370, 2 70, 3 29, 4 2, more 0; 12 of them one and a half; longest 34.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 101 frames late, 19.4 ms each: the compositor ran 3.6 ms and stood ready 0.3 (101 known), Home ran 0.8 ms and stood ready 0.1 (101 known)
+ikernel: swap timing: 370 frames in time, 8.2 ms each: the compositor ran 2.5 ms and stood ready 0.2 (370 known), Home ran 0.3 ms and stood ready 0.1 (370 known)
+ikernel: late frames by touch: 10 of 97 with the finger down, 2 of 8 within 50 ms of its lift, 89 of 366 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+frame-cores: pid 13146 tid 13146 app: CPUs 8-9 asked for and not given, it has 4-9
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 549 frames in 5.0 s of motion (colour plain): 1 beat 496, 2 53, 3 0, 4 0, more 0; 6 of them one and a half; longest 19.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 53 frames late, 16.6 ms each: the compositor ran 2.9 ms and stood ready 0.1 (53 known), Home ran 0.3 ms and stood ready 0.0 (53 known)
+ikernel: swap timing: 496 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.2 (496 known), Home ran 0.1 ms and stood ready 0.0 (496 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 5 within 50 ms of its lift, 52 of 544 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: asset error in nsurlsessiond: NSPOSIXErrorDomain 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 561 frames in 5.0 s of motion (colour plain): 1 beat 521, 2 39, 3 1, 4 0, more 0; 6 of them one and a half; longest 21.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 40 frames late, 16.9 ms each: the compositor ran 3.0 ms and stood ready 0.1 (40 known), Home ran 0.2 ms and stood ready 0.0 (40 known)
+ikernel: swap timing: 521 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.1 (521 known), Home ran 0.1 ms and stood ready 0.0 (521 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 40 of 561 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1641, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: ambient light #1200: 8.8 lux, x 0.3748 y 0.3793
+ikernel: jetsam: pid 146 (/usr/libexec/linkd, host 24998) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 538 frames in 5.0 s of motion (colour plain): 1 beat 472, 2 65, 3 1, 4 0, more 0; 4 of them one and a half; longest 21.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 66 frames late, 16.8 ms each: the compositor ran 3.1 ms and stood ready 0.2 (66 known), Home ran 0.5 ms and stood ready 0.1 (66 known)
+ikernel: swap timing: 472 frames in time, 8.2 ms each: the compositor ran 2.4 ms and stood ready 0.2 (472 known), Home ran 0.2 ms and stood ready 0.0 (472 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 2 of 4 within 50 ms of its lift, 64 of 534 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 142 (/System/Library/PrivateFrameworks/CoreFollowUp.framework/followupd, host 24964) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 536 frames in 5.0 s of motion (colour plain): 1 beat 469, 2 66, 3 1, 4 0, more 0; 7 of them one and a half; longest 22.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 67 frames late, 16.8 ms each: the compositor ran 3.0 ms and stood ready 0.1 (67 known), Home ran 0.4 ms and stood ready 0.1 (67 known)
+ikernel: swap timing: 469 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.1 (469 known), Home ran 0.2 ms and stood ready 0.0 (469 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 12 within 50 ms of its lift, 66 of 524 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: bt Duo setup seq=142 opcode=0xfe1a len=2 status=1 replyBytes=7
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: bt Duo setup seq=143 opcode=0xfe1a len=2 status=1 replyBytes=7
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 521 frames in 5.0 s of motion (colour plain): 1 beat 452, 2 59, 3 7, 4 0, more 3; 14 of them one and a half; longest 82.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 69 frames late, 19.1 ms each: the compositor ran 3.6 ms and stood ready 0.4 (69 known), Home ran 0.7 ms and stood ready 0.0 (69 known)
+ikernel: swap timing: 452 frames in time, 8.2 ms each: the compositor ran 2.6 ms and stood ready 0.2 (452 known), Home ran 0.2 ms and stood ready 0.0 (452 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 2 of 5 within 50 ms of its lift, 67 of 516 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 277 (/usr/libexec/adid, host 579) idle-exit after 240 s clean
+ikernel: jetsam: pid 264 (/usr/libexec/atc, host 32010) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 573 frames in 5.0 s of motion (colour plain): 1 beat 524, 2 49, 3 0, 4 0, more 0; 42 of them one and a half; longest 20.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 49 frames late, 15.0 ms each: the compositor ran 5.3 ms and stood ready 0.4 (49 known), Home ran 0.4 ms and stood ready 0.2 (49 known)
+ikernel: swap timing: 524 frames in time, 8.1 ms each: the compositor ran 4.0 ms and stood ready 0.2 (524 known), Home ran 0.3 ms and stood ready 0.1 (524 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 49 of 573 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 593 frames in 5.0 s of motion (colour plain): 1 beat 579, 2 12, 3 1, 4 1, more 0; 25 of them one and a half; longest 33.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 14 frames late, 16.0 ms each: the compositor ran 6.6 ms and stood ready 0.8 (14 known), Home ran 0.3 ms and stood ready 0.0 (14 known)
+ikernel: swap timing: 579 frames in time, 8.3 ms each: the compositor ran 2.9 ms and stood ready 0.2 (579 known), Home ran 0.1 ms and stood ready 0.0 (579 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 7 within 50 ms of its lift, 13 of 586 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: speaker: sound begins (the app listens)
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 593, 2 8, 3 0, 4 0, more 0; 17 of them one and a half; longest 16.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 8 frames late, 13.6 ms each: the compositor ran 4.7 ms and stood ready 0.6 (8 known), Home ran 0.0 ms and stood ready 0.0 (8 known)
+ikernel: swap timing: 593 frames in time, 8.3 ms each: the compositor ran 2.6 ms and stood ready 0.2 (593 known), Home ran 0.1 ms and stood ready 0.0 (593 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 8 of 601 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 520 frames in 5.0 s of motion (colour plain): 1 beat 440, 2 78, 3 2, 4 0, more 0; 5 of them one and a half; longest 24.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 80 frames late, 16.8 ms each: the compositor ran 2.9 ms and stood ready 0.1 (80 known), Home ran 0.2 ms and stood ready 0.0 (80 known)
+ikernel: swap timing: 440 frames in time, 8.3 ms each: the compositor ran 2.5 ms and stood ready 0.3 (440 known), Home ran 0.1 ms and stood ready 0.0 (440 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 6 within 50 ms of its lift, 80 of 514 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: ambient light #1300: 8.8 lux, x 0.3810 y 0.3830
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 286 (/usr/libexec/splashboardd, host 7435) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 542 frames in 5.0 s of motion (colour plain): 1 beat 483, 2 59, 3 0, 4 0, more 0; 7 of them one and a half; longest 20.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 59 frames late, 16.6 ms each: the compositor ran 3.3 ms and stood ready 0.1 (59 known), Home ran 0.2 ms and stood ready 0.0 (59 known)
+ikernel: swap timing: 483 frames in time, 8.3 ms each: the compositor ran 2.6 ms and stood ready 0.2 (483 known), Home ran 0.1 ms and stood ready 0.0 (483 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 59 of 542 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 453 frames in 5.0 s of motion (colour plain): 1 beat 303, 2 150, 3 0, 4 0, more 0; 5 of them one and a half; longest 20.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 150 frames late, 16.7 ms each: the compositor ran 3.3 ms and stood ready 0.2 (150 known), Home ran 0.2 ms and stood ready 0.0 (150 known)
+ikernel: swap timing: 303 frames in time, 8.3 ms each: the compositor ran 2.7 ms and stood ready 0.2 (303 known), Home ran 0.1 ms and stood ready 0.0 (303 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 150 of 453 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 599, 2 3, 3 0, 4 0, more 0; 12 of them one and a half; longest 13.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 3 frames late, 13.0 ms each: the compositor ran 4.5 ms and stood ready 1.4 (3 known), Home ran 0.1 ms and stood ready 0.0 (3 known)
+ikernel: swap timing: 599 frames in time, 8.3 ms each: the compositor ran 2.7 ms and stood ready 0.3 (599 known), Home ran 0.1 ms and stood ready 0.0 (599 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 3 of 602 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 539 frames in 5.0 s of motion (colour plain): 1 beat 478, 2 60, 3 0, 4 0, more 1; 5 of them one and a half; longest 41.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 61 frames late, 17.0 ms each: the compositor ran 3.0 ms and stood ready 0.2 (61 known), Home ran 0.2 ms and stood ready 0.0 (61 known)
+ikernel: swap timing: 478 frames in time, 8.3 ms each: the compositor ran 2.5 ms and stood ready 0.2 (478 known), Home ran 0.1 ms and stood ready 0.0 (478 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 61 of 539 after
+ikernel: jetsam: pid 289 (/System/Library/PrivateFrameworks/SensorKitHelper.framework/XPCServices/com.apple.SensorKit.SKMediaEventsHelper.xpc/com.apple.SensorKit.SKMediaEventsHelper, host 8501) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 136 (/System/Library/PrivateFrameworks/AppStoreDaemon.framework/Support/appstored, host 24765) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 291 (/System/Library/Frameworks/AppTrackingTransparency.framework/XPCServices/EnforcementService.xpc/EnforcementService, host 8730) idle-exit after 240 s clean
+ikernel: jetsam: pid 149 (/System/Library/Frameworks/CryptoTokenKit.framework/ctkd, host 25058) idle-exit after 240 s clean
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 535 frames in 5.0 s of motion (colour plain): 1 beat 472, 2 59, 3 4, 4 0, more 0; 8 of them one and a half; longest 27.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 63 frames late, 17.1 ms each: the compositor ran 3.3 ms and stood ready 0.2 (63 known), Home ran 0.2 ms and stood ready 0.0 (63 known)
+ikernel: swap timing: 472 frames in time, 8.3 ms each: the compositor ran 2.5 ms and stood ready 0.2 (472 known), Home ran 0.3 ms and stood ready 0.0 (472 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 63 of 535 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: swap rhythm: 520 frames in 5.0 s of motion (colour plain): 1 beat 439, 2 80, 3 1, 4 0, more 0; 5 of them one and a half; longest 25.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 81 frames late, 16.7 ms each: the compositor ran 3.1 ms and stood ready 0.1 (81 known), Home ran 0.2 ms and stood ready 0.0 (81 known)
+ikernel: swap timing: 439 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.3 (439 known), Home ran 0.1 ms and stood ready 0.0 (439 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 81 of 520 after
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream
+ikernel: jetsam: pid 317 (/Applications/MomentsUIService.app/MomentsUIService, host 13136) shed suspended helper app at memory level 25 (available 3862008 of 15729460 kB, swap 6758868 of 16777212 kB)

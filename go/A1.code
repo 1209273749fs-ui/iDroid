@@ -1,0 +1,16 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/v2.1.3/A1.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 13262
+Event count: 33155000000
+
+Overhead  Command         Shared Object
+82.73%    swapper         [kernel.kallsyms]
+3.97%     simpleperf      [kernel.kallsyms]
+1.45%     unknown         [kernel.kallsyms]
+0.90%     SensorService   [kernel.kallsyms]
+0.82%     pidof           [kernel.kallsyms]
+0.76%     simpleperf      /apex/com.android.runtime/lib64/bionic/libc.so
+0.56%     sh              [kernel.kallsyms]
+0.40%     simpleperf      /system/bin/simpleperf
+0.38%     motion-sensors  [JIT app cache]

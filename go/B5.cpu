@@ -1,0 +1,81 @@
+0 合计 368
+1 81.6 27126 libgpuhost.so
+1 72.4 11673 bili-universal
+1 70.1 29766 backboardd
+1 16.2 15814 surfaceflinger
+1 16.3 3155 videocodecd
+1 13.8 9019 system_server
+1 12.0 15487 android.hardwar
+1 11.3 16326 mediaplaybackd
+1 11.5 30406 audiomxd
+1 10.8 4342 ev.idroid.panel
+1 4.1 2040 mali-gpuq-kthread
+1 3.3 8621 android.hardwar
+1 3.8 29742 SpringBoard
+1 2.0 12574 ndroid.systemui
+1 2.1 27281 libidroidrelay.
+1 2.6 269 disp_commit_0
+1 2.8 1769 android.hardwar
+1 1.0 17543 sh
+1 1.0 270 disp_pipe_0
+1 1.0 27719 launchd
+1 1.1 1827 android.hardwar
+1 1.1 29234 kworker/u41:6-mali_kcpu_wq_27126_18624
+1 1.2 11507 kworker/u41:1-RxWork
+1 1.2 8476 kworker/u41:13-mali_kcpu_wq_27126_18624
+1 1.3 16388 mediaparserd
+1 1.3 29786 logd
+1 1.7 8615 audioserver
+1 0.0 110 kswapd0
+1 0.0 11455 com.miui.home
+1 0.0 12066 webprivacyd
+1 0.0 12074 com.apple.WebKi
+1 0.0 13010 logcat
+1 0.0 13184 iptables-restor
+1 0.0 13187 ip6tables-resto
+1 0.0 13260 mdl_coll
+1 0.0 1334 psimon
+1 0.0 1386 hypsys_vendor
+1 0.0 1420 md_rfs
+1 0.0 14597 aomi.cameramind
+1 0.0 15 ksoftirqd/0
+2 32.0 29766/31111 backboardd : backboardd
+2 17.2 11673/11673 bili-universal : bili-universal
+2 11.2 15814/15814 surfaceflinger : surfaceflinger
+2 9.3 27126/27338 libgpuhost.so : m2v-complete
+2 8.6 27126/27313 libgpuhost.so : mali-event-hand
+2 7.0 27126/27337 libgpuhost.so : m2v-submit
+2 7.9 30406/16199 audiomxd : audiomxd
+2 6.6 29766/31049 backboardd : backboardd
+2 5.1 15487/15897 android.hardwar : commitDSI-0
+2 5.1 27126/15825 libgpuhost.so : rvg-ring0-2
+2 5.4 27126/31070 libgpuhost.so : gpu-client-3
+2 5.4 29766/31072 backboardd : backboardd
+2 5.8 11673/16099 bili-universal : bili-universal
+2 4.0 27126/18852 libgpuhost.so : rvg-lane-0x1000
+2 4.0 3155/3263 videocodecd : videocodecd
+2 4.1 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 4.3 11673/11917 bili-universal : bili-universal
+2 4.3 27126/14092 libgpuhost.so : rvg-helper
+2 4.5 11673/11978 bili-universal : bili-universal
+2 4.6 11673/11784 bili-universal : bili-universal
+2 4.6 3155/3253 videocodecd : videocodecd
+2 4.7 27126/17442 libgpuhost.so : rvg-ring0-0
+2 4.8 11673/11905 bili-universal : bili-universal
+2 4.8 27126/16117 libgpuhost.so : rvg-queue-0xc00
+2 3.1 11673/12164 bili-universal : bili-universal
+2 3.3 11673/11912 bili-universal : bili-universal
+2 3.3 29766/30668 backboardd : backboardd
+2 3.4 27126/27420 libgpuhost.so : reims-vgpu.wind
+2 3.5 29766/30245 backboardd : backboardd
+2 3.6 11673/12162 bili-universal : bili-universal
+2 3.6 3155/3244 videocodecd : videocodecd
+2 3.6 9019/9673 system_server : SensorService
+2 3.7 11673/16122 bili-universal : bili-universal
+2 3.9 15487/15487 android.hardwar : android.hardwar
+2 2.0 27126/27334 libgpuhost.so : m2v-reaper
+2 2.1 11673/12166 bili-universal : bili-universal
+2 2.1 27126/31378 libgpuhost.so : display-link-rx
+2 2.1 27281/27281 libidroidrelay. : libidroidrelay.
+2 2.2 27126/27427 libgpuhost.so : gpu-service
+2 2.2 29766/30231 backboardd : backboardd
