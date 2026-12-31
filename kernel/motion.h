@@ -87,13 +87,25 @@ inline void tell_switch() { tell("s\n", 2); }  // where it is full, the reader h
 
 // The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on
 // HyperOS 4 the main thread of an app or of SpringBoard keeps CPUs 4-9 whatever this program asks
-// for, while the same call by root holds (V2.0.8_DIAG). With the time the thread began, so that a
-// late word does not reach another that has its number since. Sent is not done: the caller looks.
-inline Told tell_cores(int32_t tid, uint64_t began, uint64_t mask) {
+// for, while the same call by root holds (V2.0.8_DIAG). They are lent until a moment that the word
+// names: the helper takes them back then by itself, and does nothing for a word that it reads later.
+// So a word that is lost, late or alone of its pair leaves no thread where it was not meant to stay.
+struct Lend {
+  bool place;            // or give back
+  int32_t tid;
+  uint64_t began;        // of the thread, whose number another may have since
+  uint64_t fast, saved;  // CPUs
+  uint32_t for_ms;       // from now, for a place
+};
+inline Told tell_cores(const Lend& w) {
   if (!switch_fifo[0] || access(cores_offered, F_OK)) return Told::kNobody;
-  char word[72];
-  const int n = snprintf(word, sizeof word, "c %d %llx %llu\n", tid, static_cast<unsigned long long>(mask),
-                         static_cast<unsigned long long>(began));
+  timespec now{};
+  clock_gettime(CLOCK_BOOTTIME, &now);  // that of /proc/uptime, in its hundredths
+  const long long end = now.tv_sec * 100LL + now.tv_nsec / 10'000'000 + w.for_ms / 10;
+  char word[112];
+  const int n = snprintf(word, sizeof word, "%c %d %llx %llx %llu %lld\n", w.place ? 'p' : 'r', w.tid,
+                         static_cast<unsigned long long>(w.fast), static_cast<unsigned long long>(w.saved),
+                         static_cast<unsigned long long>(w.began), end);
   return tell(word, static_cast<size_t>(n));
 }
 // After some seconds of rest an XRING O3's GPU stands at 119 to 238 MHz, and the first frames of a

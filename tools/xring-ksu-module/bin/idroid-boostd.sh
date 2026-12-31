@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.21 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.22 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.22 changes:
+# - CPUs are lent until a moment that the word names (iDroid v2.0.11): they are taken back then by this
+#   daemon itself, a word read later is not followed, lending and ending are two words, and a thread
+#   that has other CPUs by now is left alone. One that goes back is no longer taken for a new loan.
 # v1.21 changes:
 # - A thread's CPUs are put back as this daemon ends, and a word that comes late reaches no other
 #   thread that has the number since (iDroid v2.0.10 says when it began).
@@ -227,59 +231,89 @@ heal_floor() {
   log "上次没来得及还原的显卡最低频率，现在已还原到 $((${core:-0} / 1000000))"
 }
 
-# $1: a thread, $2: its CPUs, in hex, $3: when it began. Only iDroid's own threads, and none that
-# took the number of one that has ended. What it had before is kept, for the end of this daemon.
-place_thread() {
-  case "$1" in ''|*[!0-9]*) return ;; esac
-  case "$2" in ''|0|*[!0-9a-f]*|?????*) return ;; esac
-  stat=""
-  read -r stat 2>/dev/null < "$PROC/$1/stat"
-  tid=$1; cpus=$2; start=$3
+is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
+is_cpus() { case "$1" in ''|0|*[!0-9a-f]*|?????*) return 1 ;; esac; }
+
+# $1: a thread, $2: when it began. Its CPUs in `has`; fails for a thread that is not iDroid's own, and
+# for one that took the number of another.
+look_at() {
+  tid=$1; start=$2; stat=""; has=""; uid=""
+  read -r stat 2>/dev/null < "$PROC/$tid/stat"
   set -- ${stat##*) }
-  [ -n "$start" ] && [ "${20}" = "$start" ] || { unplaced=$((unplaced + 1)); return; }
-  uid=""; had=""
+  [ -n "$start" ] && [ "${20}" = "$start" ] || return 1
   while read -r key value _; do
-    case "$key" in Uid:) uid=$value ;; Cpus_allowed:) had=$value; break ;; esac
+    case "$key" in Uid:) uid=$value ;; Cpus_allowed:) has=$value; break ;; esac
   done 2>/dev/null < "$PROC/$tid/status"
-  [ -n "$uid" ] && [ "$uid" = "$CORES_UID" ] || return
-  case "$PLACED" in
-    *" $tid:$start:$cpus "*) forget_thread $tid ;;  # back on what it had: done whatever the switch says
-    *" $tid:$start:"*) [ -e "$NO_CORES" ] && return ;;
-    *) [ -e "$NO_CORES" ] && return
-       forget_thread $tid; PLACED="$PLACED$tid:$start:$had " ;;
-  esac
-  if taskset -p "$cpus" "$tid" >/dev/null 2>&1; then placed=$((placed + 1)); else unplaced=$((unplaced + 1)); fi
+  while :; do case "$has" in 0?*) has=${has#0} ;; *) break ;; esac; done
+  [ -n "$uid" ] && [ "$uid" = "$CORES_UID" ] && [ -n "$has" ]
 }
 
+# The loans: "thread:began:fast:saved:end" each, the end as read_clock tells it.
 forget_thread() {
   rest=" "
   for p in $PLACED; do
-    case "$p" in "$1":*) ;; *) [ -d "$PROC/${p%%:*}" ] && rest="$rest$p " ;; esac
+    case "$p" in "$1":*) ;; *) rest="$rest$p " ;; esac
   done
   PLACED=$rest
 }
 
-# As this ends: no thread stays where it was put.
-unplace_all() {
+# $1: a thread, $2: when it began, $3: the lent CPUs, $4: those before. Ends a loan. Whoever gave the
+# thread others since has the say. Fails where it still has the lent ones.
+take_back() {
+  look_at "$1" "$2" || return 0  # it has ended
+  [ "$has" = "$3" ] || return 0
+  taskset -p "$4" "$1" >/dev/null 2>&1
+  look_at "$1" "$2" || return 0
+  [ "$has" != "$3" ] && placed=$((placed + 1)) && return 0
+  unplaced=$((unplaced + 1))
+  return 1
+}
+
+# $1: "all", or only the loans whose time is up. One that cannot be ended is tried again in a second.
+end_loans() {
+  [ "$PLACED" = " " ] && return
+  read_clock
   for p in $PLACED; do
-    t=${p%%:*}; had=${p##*:}; at=${p#*:}; at=${at%:*}
-    stat=""
-    read -r stat 2>/dev/null < "$PROC/$t/stat"
-    set -- ${stat##*) }
-    [ "${20}" = "$at" ] && taskset -p "$had" "$t" >/dev/null 2>&1
+    e=${p##*:}; q=${p%:*}
+    [ "$1" = all ] || [ "$now" -ge "$e" ] || continue
+    saved=${q##*:}; q=${q%:*}; fast=${q##*:}; q=${q%:*}
+    t=${q%%:*}; at=${q#*:}
+    forget_thread "$t"
+    take_back "$t" "$at" "$fast" "$saved" || PLACED="$PLACED$t:$at:$fast:$saved:$((now + 100)) "
   done
-  PLACED=" "
+}
+
+# "p" lends, "r" ends a loan: TID FAST SAVED BEGAN END. What the thread had before comes with the word.
+lend() {
+  is_num "$2" && is_cpus "$3" && is_cpus "$4" && is_num "$5" && is_num "$6" || return
+  if [ "$1" = r ]; then
+    take_back "$2" "$5" "$3" "$4" && forget_thread "$2"
+    return
+  fi
+  [ -e "$NO_CORES" ] && return
+  read_clock
+  [ "$now" -lt "$6" ] && [ $(($6 - now)) -le 1000 ] || { unplaced=$((unplaced + 1)); return; }  # late
+  look_at "$2" "$5" || { unplaced=$((unplaced + 1)); return; }
+  case "$has" in
+    "$3") ;;
+    "$4") taskset -p "$3" "$2" >/dev/null 2>&1
+          look_at "$2" "$5" && [ "$has" = "$3" ] || { unplaced=$((unplaced + 1)); return; }
+          placed=$((placed + 1)) ;;
+    *) unplaced=$((unplaced + 1)); return ;;  # someone else's choice
+  esac
+  forget_thread "$2"
+  PLACED="$PLACED$2:$5:$3:$4:$6 "
 }
 
 # A word from the pipe that asks for CPUs is done here; fails for any other.
 asks_cores() {
-  case "$1" in "c "*) ;; *) return 1 ;; esac
-  set -- $1
-  place_thread "$2" "$3" "$4"
+  case "$1" in "p "*|"r "*) ;; *) return 1 ;; esac
+  lend $1
   if [ $((SECONDS - cores_told)) -ge 60 ] || [ "$placed" = 1 ]; then
     cores_told=$SECONDS
     log "给 iOS 的主线程换处理器：累计 $placed 次，没换成 $unplaced 次"
   fi
+  return 0
 }
 
 # Hundredths of a second since the phone started, in `now`, with no other program.
@@ -294,7 +328,7 @@ read_clock() {
 switch_floor() {
   trap '' HUP
   PLACED=" "
-  trap 'lower_floor; unplace_all; exit 0' TERM INT
+  trap 'lower_floor; end_loans all; exit 0' TERM INT
   trap - EXIT
   exec 3<> "$FIFO" || exit 1
   core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
@@ -302,13 +336,15 @@ switch_floor() {
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
   note_floors
   while :; do
-    if ! read -t 10 -r word <&3; then
-      [ -d "/proc/$$" ] || { unplace_all; exit 0; }  # the daemon was killed: the next one starts its own
-      [ "$FIFO" -ef /proc/self/fd/3 ] || exit 0  # another pipe stands there now: the daemon looks again
+    end_loans
+    wait_for=10; [ "$PLACED" = " " ] || wait_for=1
+    if ! read -t $wait_for -r word <&3; then
+      [ -d "/proc/$$" ] || { end_loans all; exit 0; }  # the daemon was killed: the next one starts its own
+      [ "$FIFO" -ef /proc/self/fd/3 ] || { end_loans all; exit 0; }  # another pipe stands there now: the daemon looks again
       note_floors
       continue
     fi
-    [ -d "/proc/$$" ] || { unplace_all; exit 0; }
+    [ -d "/proc/$$" ] || { end_loans all; exit 0; }
     asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
@@ -327,6 +363,7 @@ switch_floor() {
       if read -t 0.1 -r word <&3 && ! asks_cores "$word"; then
         read_clock; ends=$((now + FLOOR_FOR))
       fi
+      end_loans
       read_clock
       floor_of gpufreq_core; raise_floor gpufreq_core "$FLOOR_CORE" && held=$((held + 1))
       floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
@@ -958,7 +995,7 @@ echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
 heal_hold
-log "idroid-boostd v1.21 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.22 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

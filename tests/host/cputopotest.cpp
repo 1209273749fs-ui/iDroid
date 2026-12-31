@@ -197,30 +197,51 @@ int main() {
       lb::tick();
       check(CPU_EQUAL(&mask, &info.all_mask), "and no more than that");
       check(!strcmp(fc::cpu_text(info.p_mask).text, "4-9"), "CPUs as text");
-      // A host that keeps the thread's CPUs whatever it asks (HyperOS 4, a main thread): a helper does
-      // it, some time after the word was sent (work()), or never (lose).
+      // A host that keeps the thread's CPUs whatever it asks (HyperOS 4, a main thread): a helper lends
+      // them, as the boost module does. Its words are done one at a time, late, or never.
       using Told = idroid::motion::Told;
-      static std::vector<uint64_t> words;
+      using Lend = idroid::motion::Lend;
+      struct Word { Lend w; int64_t end; };
+      static std::vector<Word> words;
       static int tells;
       static Told answer;
-      words.clear(), tells = 0, answer = Told::kNobody;
-      auto work = [] {
-        for (uint64_t m : words) {
-          mask = {};
-          for (int c = 0; c < 64; ++c)
-            if (m >> c & 1) CPU_SET(c, &mask);
-        }
-        words.clear();
+      static int64_t loan_end;  // of the one thread, 0: none
+      static uint64_t loan_saved;
+      words.clear(), tells = 0, answer = Told::kNobody, loan_end = 0;
+      static const auto put = [](uint64_t m) {
+        mask = {};
+        for (int c = 0; c < 64; ++c)
+          if (m >> c & 1) CPU_SET(c, &mask);
       };
-      lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t*) { return 0; };
-      fc::tell_cores = [](int32_t, uint64_t, uint64_t m) {
+      auto step = [] {  // the first word
+        const Word x = words.front();
+        words.erase(words.begin());
+        const uint64_t has = fc::bits(mask);
+        if (!x.w.place) {
+          if (has == x.w.fast) put(x.w.saved);
+          loan_end = 0;
+        } else if (clock < x.end && (has == x.w.saved || has == x.w.fast)) {
+          put(x.w.fast);
+          loan_end = x.end, loan_saved = x.w.saved;
+        }
+      };
+      auto work = [&] { while (!words.empty()) step(); };
+      auto on_time = [] {  // what it does with no word
+        if (loan_end && clock >= loan_end) put(loan_saved), loan_end = 0;
+      };
+      static uint32_t t_ms;
+      t_ms = 2000;
+      static const auto deaf = [](pid_t, size_t, const cpu_set_t*) { return 0; };
+      lb::seams().setaffinity = deaf;
+      fc::tell_cores = [](const Lend& w) {
         ++tells;
-        if (answer == Told::kSent) words.push_back(m);
+        if (answer == Told::kSent) words.push_back({w, clock + w.for_ms * 1'000'000LL});
         return answer;
       };
       fc::leave();
       fc::t_who = fc::Who::kApp;
       auto touch = [&](uint32_t ms) { window.store(idroid::motion::now_ms() + ms); fc::look(info); };
+      auto later = [&](int64_t ns) { clock += ns; fc::look(info); };
       auto on_prime = [] { return has_exact_cpus(mask, {8, 9}); };
       auto on_all = [&] { return CPU_EQUAL(&mask, &info.all_mask); };
       check(fc::began() > 0 && fc::began() == fc::began(), "when the thread began");
@@ -231,52 +252,80 @@ int main() {
       check(tells == 1, "and it is not tried at each touch");
       clock += fc::kLookAgainNs;
       touch(2070);
-      check(tells == 2 && words.size() == 1 && words[0] == 0x300 && fc::t_asked.on, "the helper is asked for the prime CPUs");
+      check(tells == 2 && words.size() == 1 && words[0].w.place && words[0].w.fast == 0x300 && words[0].w.saved == 0x3ff &&
+                fc::t_asked.on, "the helper is asked for the prime CPUs");
       words.clear();  // lost
+      later(fc::kCheckNs);
+      check(!fc::t_asked.given, "they did not come");
       clock += fc::kCheckNs;
       touch(2110);
-      check(tells == 3 && !fc::t_asked.given, "and again where they do not come");
+      check(tells == 3, "and are asked for again");
       work();
-      clock += fc::kCheckNs;
-      touch(2120);
+      later(fc::kCheckNs);
+      check(fc::t_asked.given && on_prime(), "seen at any trap, with no other touch");
       touch(2200);
-      check(tells == 3 && fc::t_asked.given && on_prime(), "once for a run of touches when they did");
+      check(tells == 3, "one word for a run of touches");
       clock += fc::kAskAgainNs;
       touch(2300);
       check(tells == 4 && words.size() == 1, "again after some seconds");
+      on_time();
+      check(on_prime(), "before the loan is over");
       work();
-      clock += 3'000'000'000;
-      fc::look(info);
-      check(words.size() == 1 && words[0] == 0x3ff && fc::t_asked.lent, "the old CPUs once the window is over");
-      words.clear();  // lost, or the helper ended
+      later(3'000'000'000);
+      check(words.size() == 1 && !words[0].w.place && fc::t_asked.lent, "the end once the window is over");
+      words.clear();  // lost
       answer = Told::kFull;
-      for (int i = 0; i < 2 * fc::kQuickTries; ++i) clock += fc::kLookAgainNs, fc::look(info);
-      check(on_prime() && fc::t_asked.lent, "are asked for until the thread has them");
-      touch(2130);
-      check(CPU_EQUAL(&fc::t_asked.saved, &info.all_mask), "the fast ones are not taken for all there are");
-      clock += 3'000'000'000;
+      for (int i = 0; i < 2 * fc::kQuickTries; ++i) later(fc::kLookAgainNs);
+      check(on_prime() && fc::t_asked.lent, "is told until the thread has its CPUs");
+      on_time();
+      check(on_all(), "which the helper gives back by itself");
+      later(fc::kLookAgainNs);
+      check(!fc::t_asked.lent, "and no more after that");
+      // Neither word is done when the thread is looked at, and then only the first is.
       answer = Told::kSent;
-      fc::look(info);
-      clock += fc::kLookAgainNs;
-      fc::look(info);
+      auto both_late = [&] {
+        t_ms += 7;
+        touch(t_ms);
+        later(2'600'000'000);
+        check(words.size() == 2 && words[0].w.place && !words[1].w.place, "asked for, and the end");
+        later(fc::kCheckNs);
+        later(fc::kCheckNs);
+        check(on_all() && fc::t_asked.lent, "a loan is not over because it has not begun");
+      };
+      both_late();
+      step();
+      words.clear();
+      check(on_prime(), "the second of the two words is lost");
+      later(fc::kCheckNs);
       work();
-      clock += fc::kLookAgainNs;
-      fc::look(info);
-      check(on_all() && !fc::t_asked.lent && words.empty(), "and no more once it has");
-      // The window ends before the helper came to the first word: the second must follow it.
-      touch(2140);
-      check(words.size() == 1 && fc::t_asked.lent, "asked anew");
-      clock += 3'000'000'000;
-      fc::look(info);
-      check(words.size() == 2 && fc::t_asked.lent, "a slow helper is told of the end too");
-      work();
-      clock += fc::kCheckNs;
-      fc::look(info);
-      check(on_all() && !fc::t_asked.lent, "and does both in turn");
-      // A thread made meanwhile inherits the CPUs, and only one that did is changed.
+      check(on_all(), "the end is told again");
+      both_late();
+      clock += 10'000'000'000;
+      step();
+      check(on_all(), "a word that comes when the loan would be over is not followed");
+      words.clear();
+      later(fc::kCheckNs), later(fc::kCheckNs);
+      check(!fc::t_asked.lent, "so it is safe to forget then");
+      // Others that the host gave it meanwhile.
       touch(2150);
+      put(0x3f0);
       work();
-      fc::Inherited from = fc::to_inherit();
+      check(fc::bits(mask) == 0x3f0, "CPUs of someone else's choice are left");
+      later(fc::kCheckNs);
+      clock += fc::kCheckNs;
+      touch(2160);
+      work();
+      check(on_prime() && fc::bits(fc::t_asked.saved) == 0x3f0, "and are what it goes back to");
+      later(3'000'000'000);
+      work();
+      check(fc::bits(mask) == 0x3f0, "after the next loan");
+      later(fc::kLendOverNs), later(fc::kLookAgainNs);
+      check(!fc::t_asked.lent, "forgotten");
+      put(0x3ff);
+      // A thread made meanwhile inherits the CPUs, and only one that did is changed.
+      touch(2170);
+      work();
+      const fc::Inherited from = fc::to_inherit();
       check(from.lent && on_prime(), "lent while a thread is made");
       std::thread([&] {
         fc::begin_thread(from);
@@ -284,18 +333,45 @@ int main() {
         lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t* m) { mask = *m; return 0; };
         answer = Told::kNobody;
         fc::look(info);
-        clock += fc::kCheckNs;
-        fc::look(info);
+        later(fc::kCheckNs);
         check(on_all() && !fc::t_asked.lent && fc::t_who == fc::Who::kNone, "and by itself where no helper is left");
-        CPU_ZERO(&mask);
-        for (int c = 4; c < 8; ++c) CPU_SET(c, &mask);
+        put(0xf0);
         fc::begin_thread(from);
-        check(has_exact_cpus(mask, {4, 5, 6, 7}) && !fc::t_asked.lent, "CPUs that were meant for it stay");
+        check(fc::bits(mask) == 0xf0 && !fc::t_asked.lent, "CPUs that were meant for it stay");
+        put(0x300);
+        lb::seams().setaffinity = deaf;
+        lb::seams().getaffinity = [](pid_t, size_t, cpu_set_t*) { return -1; };
+        fc::begin_thread(from);
+        check(fc::t_asked.lent, "one that cannot look does not take it for done");
+        lb::seams().getaffinity = [](pid_t, size_t, cpu_set_t* m) { *m = mask; return 0; };
+        answer = Told::kSent;
+        words.clear();
+        fc::look(info);
+        check(words.size() == 1 && !words[0].w.place, "it tells the helper");
+        work();
+        later(fc::kCheckNs);
+        check(on_all() && !fc::t_asked.lent, "and is done");
       }).join();
-      // A fork's child, and another program.
-      mask = from.fast;
+      // Another program in the thread: a word from before may still be on its way.
+      put(0x3ff);
+      words.clear();
+      clock += fc::kAskAgainNs;
+      touch(2180);
+      check(words.size() == 1, "asked before another program");
+      fc::leave(true);
+      check(fc::t_asked.lent && fc::t_who == fc::Who::kGivesBack, "the loan outlives it");
+      step();
+      later(fc::kCheckNs);
+      work();
+      check(on_all(), "and is given back");
+      later(fc::kLendOverNs), later(fc::kCheckNs);
+      check(!fc::t_asked.lent && fc::t_who == fc::Who::kNone, "for good");
+      // A fork's child is a thread of its own.
+      put(0x300);
+      lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t* m) { mask = *m; return 0; };
+      fc::t_asked.lent = true, fc::t_asked.saved = from.saved, fc::t_asked.fast = from.fast;
       fc::leave();
-      check(on_all() && !fc::t_asked.lent && fc::t_who == fc::Who::kNone, "another program does not keep them");
+      check(on_all() && !fc::t_asked.lent && fc::t_who == fc::Who::kNone, "a child does not keep them");
       fc::tell_cores = idroid::motion::tell_cores;
       fc::leave();
       fc::until = nullptr;
