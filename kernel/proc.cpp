@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "frame_cores.h"
 #include "account_report.h"
 #include "store_trace.h"
 #include "proc.h"
@@ -172,6 +173,7 @@ pid_t fork_guest(int32_t inherit_shm_child_pid = 0) {
     readahead::reset_launch_window();
     g_reaper.store(kIdle, std::memory_order_relaxed);
     g_frame_thread_sent = false;
+    frame_cores::leave();
     start_order::after_fork();
   }
   gpu::after_fork(child == 0);
@@ -1586,6 +1588,7 @@ static void clear_assumed_identity();
   char resolved[path::kMax];
   record_exec_image(path_buf, resolved, sizeof resolved, argc, argv, own_responsibility);
   launch_boost::end();
+  frame_cores::leave();
   g_frame_thread_sent = false;
   start_order::end();
   exec_affinity(resolved);
@@ -1993,6 +1996,7 @@ static void clear_assumed_identity();
   }
   if (launch_boost::should_boost(resolved, spawned_as_app())) {
     launch_boost::begin_with(cpu_topo::info());
+    frame_cores::t_who = frame_cores::Who::kApp;
     if (gpu::frame_thread(false, true)) g_frame_thread_sent = true;
   }
   idroid_enter_guest_regs(&r.x[0]);

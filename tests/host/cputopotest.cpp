@@ -7,6 +7,7 @@
 #include <thread>
 
 #include "../../kernel/cpu_topo.h"
+#include "../../kernel/frame_cores.h"
 #include "../../kernel/home_cores.h"
 #include "../../kernel/launch_boost.h"
 
@@ -87,6 +88,64 @@ int main() {
     check(home_cores::remaining(until.load(), home_cores::now_ms()) > 700, "a later move renews it");
     home_cores::on_touch_phase(3);
     check(!until.load(), "a cancel ends it");
+    // frame_cores.h: the threads that make the frames move themselves, at a trap after a touch.
+    {
+      namespace fc = idroid::frame_cores;
+      namespace lb = idroid::launch_boost;
+      static cpu_set_t mask;
+      static int64_t clock;
+      static bool faster;
+      mask = info.all_mask;
+      clock = 60'000'000'000;
+      faster = true;
+      const lb::Seams saved = lb::seams();
+      lb::seams() = {[] { return clock; },
+                     [](pid_t, size_t, cpu_set_t* m) { *m = mask; return 0; },
+                     [](pid_t, size_t, const cpu_set_t* m) { mask = *m; return 0; }, nullptr,
+                     [](const cpu_set_t&, const cpu_set_t&) { return faster; }};
+      std::atomic<uint32_t> window{0};
+      fc::t_who = fc::Who::kApp;
+      fc::look(info);
+      check(CPU_EQUAL(&mask, &info.all_mask), "--no-frame-cores moves nothing");
+      fc::until = &window;
+      fc::look(info);
+      check(CPU_EQUAL(&mask, &info.all_mask), "nothing moves before a touch");
+      const uint32_t now = idroid::motion::now_ms();
+      fc::on_touch(0, now);
+      fc::look(info);
+      check(has_exact_cpus(mask, {8, 9}), "a touch puts the app's main thread on the prime CPUs");
+      clock += 2'000'000'000;
+      fc::on_touch(1, now + 400);
+      check(window.load() == now + fc::kWindowMs, "moves do not renew the window each time");
+      fc::on_touch(1, now + 600);
+      check(window.load() == now + 600 + fc::kWindowMs, "but every half second");
+      window.store(idroid::motion::now_ms() + 2400);  // a renewed end, by the real clock
+      fc::look(info);
+      clock += 1'000'000'000;
+      lb::tick();
+      check(has_exact_cpus(mask, {8, 9}), "the placement lasts as long as the renewed window");
+      clock += 2'500'000'000;
+      lb::tick();
+      check(CPU_EQUAL(&mask, &info.all_mask) && !lb::active(), "and ends after it");
+      faster = false;
+      window.store(idroid::motion::now_ms() + 2300);
+      fc::look(info);
+      check(CPU_EQUAL(&mask, &info.all_mask), "prime CPUs that heat holds back are not taken");
+      faster = true;
+      fc::leave();
+      check(fc::t_who == fc::Who::kNone, "another program starts without it");
+      fc::t_who = fc::Who::kCompositor;
+      window.store(idroid::motion::now_ms() + 2200);
+      fc::look(info);
+      check(has_exact_cpus(mask, {4, 5, 6, 7, 8, 9}), "the compositor gets all but the efficiency CPUs");
+      clock += 3'000'000'000;
+      lb::tick();
+      check(CPU_EQUAL(&mask, &info.all_mask), "and all of them back");
+      check(!fc::remaining(0, 5) && !fc::remaining(5, 5) && fc::remaining(5, UINT32_MAX) == 6, "the window's end wraps");
+      fc::leave();
+      fc::until = nullptr;
+      lb::seams() = saved;
+    }
     home_cores::sliding = false;
     home_cores::until = nullptr;
   }

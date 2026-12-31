@@ -15,6 +15,7 @@
 #include <cstring>
 #include <string>
 
+#include "frame_cores.h"
 #include "aks.h"
 #include "amfi.h"
 #include "avc.h"
@@ -138,6 +139,7 @@ int main(int argc, char** argv) {
   bool collector = true;
   bool transition_gate = true;
   bool start_order_on = true;
+  bool frame_cores_on = true;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -254,6 +256,8 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-snapshots-behind")) proc::g_snapshots_behind = false;
     else if (!strcmp(argv[i], "--no-transition-gate")) transition_gate = false;
     else if (!strcmp(argv[i], "--no-start-order")) start_order_on = false;
+    else if (!strcmp(argv[i], "--no-frame-cores")) frame_cores_on = false;
+    else if (!strcmp(argv[i], "--no-kept-cache-data")) loader::g_keep_cache_data = false;
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -398,6 +402,7 @@ int main(int argc, char** argv) {
   path::init_root_cache_gen(shm::make<std::atomic<uint32_t>>());
   if (home_placement && cpu_topo::info().heterogeneous && cpu_topo::info().p_cpus >= 2)
     home_cores::until = shm::make<std::atomic<uint32_t>>();
+  if (home_cores::until && frame_cores_on) frame_cores::until = shm::make<std::atomic<uint32_t>>();
   if (proc::g_calm_apps) motion::until = shm::make<std::atomic<uint32_t>>();
   if (proc::g_calm_apps && transition_gate) {
     motion::first_until = shm::make<std::atomic<uint32_t>>();

@@ -1,0 +1,81 @@
+#!/system/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# 交结果之前运行：sh check_v2.0.7.sh 目录。只读。
+D=${1:?用法: sh check_v2.0.7.sh 目录}
+cd "$D" || exit 1
+BAD=0; SKIP=0
+bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }
+size() { [ -f "$1" ] && wc -c < "$1" | tr -d ' ' || echo 0; }
+need() { n=$(size "$1"); [ "$n" -ge "$2" ] || bad "$1 缺失或太小（$n 字节，至少 $2）：$3"; }
+# $1: 组和段，$2: 至少几帧，$3: 1 表示只算停了 0.7 秒以上之后的头 12 帧
+latency() {
+  grep -a "^frames: .* swaps in" "$1.log" 2>/dev/null | sed 's/.*); //' | tr ' ' '\n' | tr -d '<' |
+    awk -F+ -v rest="$3" 'NF == 2 {if ($1 >= 700) {left = 12; seen = 1} if (rest ? left-- > 0 : $1 < 100) print $2 + 0}' | sort -n |
+    awk -v g="$1" -v least="$2" '{v[NR] = $1} END {if (NR < least) {print "不够 " NR; exit} printf "信息：%s 每帧延迟（%d 帧）：一半在 %d 毫秒内，四分之三在 %d 内，九成在 %d 内，最差 1%% 是 %d\n", g, NR, v[int((NR + 1) * .5)], v[int((NR + 1) * .75)], v[int(NR * .9)], v[int(NR * .99)]}' > lat.tmp
+  grep -q "^信息" lat.tmp || bad "$1.log 里要算的帧数$(cat lat.tmp)，至少 $2：次数不够，或 --log frames 没有生效"
+  grep "^信息" lat.tmp; rm -f lat.tmp
+}
+# 一段时间里内存回收的次数，和回收设置对不对
+memory() {
+  m0=$1.mem0; m1=$1.mem1
+  [ -s $m0 ] && [ -s $m1 ] || { bad "$1 没有内存记录"; return; }
+  read -r lru swap < $m1; lru=${lru#lru_gen=}; swap=${swap#swappiness=}
+  on=0; [ -n "$lru" ] && on=$((lru & 1))
+  [ "$swap" = 60 ] || bad "$1 的 swappiness 是 $swap，应为 60"
+  held=$(awk '/^Mlocked:/ {print int($2 / 1024)}' $m1)
+  [ $on = 0 ] || bad "$1 新回收算法开着（$lru），这一轮应当关着"
+  awk -v g=$1 -v held="${held:-0}" 'NR == FNR {v[$1] = $2; next} {d[$1] = $2 - v[$1]} END {printf "信息：%s 回收：自己动手腾内存 %d 次，扫描 %d 万页，文件页丢了又读回 %d，匿名页换回 %d，回收线程用了 %.1f 秒处理器，锁住 %d MiB\n", g, d["allocstall_normal"] + d["allocstall_movable"] + d["allocstall_dma"] + d["allocstall_dma32"], (d["pgscan_kswapd"] + d["pgscan_direct"]) / 10000, d["workingset_refault_file"], d["pswpin"], d["kswapd_ticks"] / 100, held}' $m0 $m1
+}
+# 滑动时画面停住的次数：两帧之间隔了 14 毫秒以上、25 以上、40 以上
+stops() {
+  grep -a "^frames: .* swaps in" "$1.log" 2>/dev/null | sed 's/.*); //' | tr ' ' '\n' | tr -d '<' |
+    awk -F+ -v g="$1" 'NF == 2 && $1 < 700 {n++; t += $1; if ($1 >= 14) a++; if ($1 >= 25) b++; if ($1 >= 40) c++; if ($1 > m) m = $1}
+      END {if (n < 1500) {print "不够 " n + 0; exit} printf "信息：%s 滑动：%d 帧，平均每秒 %.0f 帧；每 10 秒停顿超过 14 毫秒 %.1f 次、25 毫秒 %.1f 次、40 毫秒 %.1f 次，最长 %d 毫秒\n", g, n, n * 1000 / t, a * 10000 / t, b * 10000 / t, c * 10000 / t, m}' > lat.tmp
+  grep -q "^信息" lat.tmp || bad "$1.log 里的帧数$(cat lat.tmp)，至少 1500：画面没有真的在滑，或 --log frames 没有生效"
+  grep "^信息" lat.tmp; rm -f lat.tmp
+}
+check() {
+  p=$(cat package.txt 2>/dev/null); [ -n "$p" ] && grep -q "$p" boot.txt 2>/dev/null || bad "package.txt 和 boot.txt 的版本数字不一致"
+  end=0
+  for g in A B C; do
+    r=on; [ $g = B ] && r=off
+    for n in 3 4 5; do
+      s=$(sed -n 1p $g$n.time 2>/dev/null); e=$(sed -n 2p $g$n.time 2>/dev/null)
+      least=60; [ $n = 3 ] || least=28
+      [ "$((${e:-0} - ${s:-0}))" -ge $least ] || bad "$g$n 只用了 $((${e:-0} - ${s:-0})) 秒，至少 $least 秒"
+      [ "${s:-0}" -ge "$end" ] && [ "${s:-0}" -gt 0 ] || bad "$g$n 不在上一段之后"
+      end=${e:-0}
+      grep -q -x -e frames $g$n.args 2>/dev/null || bad "$g$n.args 里没有 frames"
+      for o in --no-frame-cores --no-kept-cache-data; do
+        if grep -q -x -e $o $g$n.args 2>/dev/null; then x=off; else x=on; fi
+        [ $x = $r ] || bad "$g$n 里 $o 这一行不对（这一组应为 $r，看 $g$n.args）"
+      done
+      need $g$n.log 1000 "$g$n"
+    done
+    c=$(grep -c "^frame-cores: " $g.cores 2>/dev/null)
+    if [ $r = on ]; then [ "${c:-0}" -ge 2 ] || bad "$g.cores 里只有 ${c:-0} 条 frame-cores，至少 2 条：新改动没有真正工作"
+    else [ "${c:-0}" = 0 ] || bad "$g.cores 不该有 frame-cores"; fi
+    memory ${g}3 $r
+    latency ${g}3 400 0; stops ${g}4; stops ${g}5
+  done
+  for g in A B; do need rec$g/opens.pftrace.gz 1000000 "rec$g"; need rec$g/opens.perf.gz 1000000 "rec$g"; done
+  for g in P1 P2 P3; do grep -q "^idroid_processes [1-9]" $g.probe 2>/dev/null || bad "$g.probe 缺失或没有进程"; done
+  need lru.txt 1 S01; need exit.txt 20 S07; need ikernel.log 20000 S07; need gpu-host.log 5000 S07; need idroid-boost.log 100 S07; need idroid-thermal.log 100 S07
+  for f in args gpuargs; do
+    if [ ! -f $f.after ]; then bad "$f.after 缺失"
+    elif [ -f $f.bak ]; then cmp -s $f.bak $f.after || bad "$f 没有还原成原样"
+    elif [ -s $f.after ]; then bad "$f 原来没有，应当删掉"; fi
+  done
+  if [ -f results.tsv ]; then
+    for id in S02 S03 S04 S05 S06 S07; do
+      line=$(awk -F'\t' -v id="$id" '$1 == id {l = $0} END {print l}' results.tsv)
+      if [ -z "$line" ]; then bad "$id 没有记录"
+      else case "$line" in *"	没测	"*) echo "没测：$id $(printf %s "$line" | cut -f5)"; SKIP=$((SKIP + 1)) ;;
+                           *"	异常	"*) echo "异常：$id $(printf %s "$line" | cut -f5)" ;; esac; fi
+    done
+  else bad "results.tsv 缺失"; fi
+  if [ "$BAD" -gt 0 ]; then echo "结论：不合格，$BAD 类问题。补做后再检查，不要改文件凑数。"
+  elif [ "$SKIP" -gt 0 ]; then echo "结论：文件合格，但有 $SKIP 项没测，不能写“全部通过”。"
+  else echo "结论：合格，可以交。"; fi
+}
+check 2>&1 | tee check.txt

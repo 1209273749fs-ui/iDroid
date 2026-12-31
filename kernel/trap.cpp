@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "frame_cores.h"
 #include "trap.h"
 
 #include <atomic>
@@ -154,6 +155,7 @@ static void call(ucontext_t* uc) {
     static thread_local uint32_t looks = 0;
     if ((looks++ & 15) == 0) keep_budget();
   }
+  if (__builtin_expect(frame_cores::t_who != frame_cores::Who::kNone, 0)) frame_cores::look();
   if (__builtin_expect(launch_boost::active(), 0)) launch_boost::tick();
   uint64_t* x = c.x();
   uint64_t num = x[16];

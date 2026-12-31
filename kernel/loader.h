@@ -18,6 +18,7 @@ struct SharedCache {
 };
 extern SharedCache g_cache;
 extern uint32_t g_platform;  // LC_BUILD_VERSION platform: 1 macOS, 2 iOS
+extern bool g_keep_cache_data;  // an exec keeps the shared cache's data mapped (off: --no-kept-cache-data)
 inline bool is_macos() { return g_platform == 1; }
 // CPU_SUBTYPE_ARM64E (2), or 12 when the shared cache is arm64e_x1 (iPhone Duo).
 int32_t cpu_subtype();

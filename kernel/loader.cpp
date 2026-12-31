@@ -50,6 +50,7 @@ namespace idroid::loader {
 
 SharedCache g_cache;
 uint32_t g_platform = 2;  // PLATFORM_IOS by default; updated from LC_BUILD_VERSION
+bool g_keep_cache_data = true;
 
 namespace {
 
@@ -157,6 +158,7 @@ bool range_in_wr_cache(uint64_t addr, uint64_t len) {
 }
 
 void publish_wr_cache() {
+  if (!g_keep_cache_data) return;  // no ranges: each call goes to the host, each exec maps anew
   static vm::Range ranges[kMaxWrMaps];
   for (int i = 0; i < g_nwr_maps; ++i)
     ranges[i] = {g_wr_maps[i].addr, g_wr_maps[i].addr + vm::round_up(g_wr_maps[i].size)};

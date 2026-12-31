@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#include "frame_cores.h"
 #include "hinge.h"
 #include "identity.h"
 #include "iokit.h"
@@ -4282,6 +4283,7 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   if (!hover && (phase == 0) == f.down) return;  // a second down, or a move or up with no contact
   if (!hover && !car && !finger) {
     home_cores::on_touch_phase(phase);
+    frame_cores::on_touch(phase, motion::now_ms());
     phase < 2 ? motion::on_touch() : motion::on_lift();
     static float down_x, down_y;  // as f, by the thread that has the panel's input
     static uint32_t down_ms;
@@ -8451,6 +8453,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           if (!frame_thread) {
             frame_thread = true;
             gpu::frame_thread(true);
+            if (!display) frame_cores::t_who = frame_cores::Who::kCompositor;
           }
           if (log_on(Log::kMissing)) {
             // The whole state, as non-zero 32-bit words (to learn its layout).

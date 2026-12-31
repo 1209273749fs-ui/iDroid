@@ -253,18 +253,10 @@ inline void restore_mask(State& st, bool log_error) {
   st.placed = false;
 }
 
-inline bool begin_with(const cpu_topo::Info& topo, int64_t limit_ns = kLimitNs) {
+// The calling thread on `fast`, a part of `allowed`, which is what it has now.
+inline bool begin_on(const cpu_set_t& fast, const cpu_set_t& allowed, int64_t limit_ns) {
   State& st = tls_state;
-  if (st.active) {
-    restore_mask(st, false);
-    st.active = false;
-    st.deadline_ns = 0;
-  }
   const Seams& s = seams();
-  cpu_set_t allowed{};
-  if (s.getaffinity(0, sizeof allowed, &allowed) != 0) return false;
-  cpu_set_t fast{};
-  if (!home_cores::choose(topo, allowed, &fast)) return false;
   cpu_set_t other{};
   CPU_XOR(&other, &allowed, &fast);
   if (s.p_faster_now && !s.p_faster_now(fast, other)) return false;
@@ -275,6 +267,27 @@ inline bool begin_with(const cpu_topo::Info& topo, int64_t limit_ns = kLimitNs) 
   st.deadline_ns = s.now_ns() + limit_ns;
   st.active = true;
   st.placed = true;
+  return true;
+}
+
+inline bool begin_with(const cpu_topo::Info& topo, int64_t limit_ns = kLimitNs) {
+  State& st = tls_state;
+  if (st.active) {
+    restore_mask(st, false);
+    st.active = false;
+    st.deadline_ns = 0;
+  }
+  cpu_set_t allowed{}, fast{};
+  if (seams().getaffinity(0, sizeof allowed, &allowed) != 0) return false;
+  return home_cores::choose(topo, allowed, &fast) && begin_on(fast, allowed, limit_ns);
+}
+
+// A placement that stands lasts at least this long from now. False where none does.
+inline bool extend(int64_t limit_ns) {
+  State& st = tls_state;
+  if (!st.active || !st.placed) return false;
+  const int64_t end = seams().now_ns() + limit_ns;
+  if (end > st.deadline_ns) st.deadline_ns = end;
   return true;
 }
 
