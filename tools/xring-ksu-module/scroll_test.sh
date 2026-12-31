@@ -21,11 +21,11 @@ swipes() {  # 往上 4 次、往下 4 次，每次松手后让它自己滑 0.6 �
   done
 }
 L=/data/data/dev.idroid.panel/files/duo/ikernel.log
-# 新改动记下的线程此刻能用哪些处理器、停在什么状态（S 是睡着，睡着时不会改）
+# 新改动记下的线程此刻能用哪些处理器、停在什么状态（S 是睡着，睡着时不会改），最后是用掉的处理器时间
 masks() {
   grep -a "^frame-cores: " "$L" | while read -r a b pid c tid who rest; do
     q=/proc/$pid/task/$tid/status
-    [ -r "$q" ] && echo "$1 $pid $tid $who $(sed -n 's/^Cpus_allowed_list:[^0-9]*//p' "$q") $(sed -n 's/^State:[^A-Z]*\([A-Z]\).*/\1/p' "$q")"
+    [ -r "$q" ] && echo "$1 $pid $tid $who $(sed -n 's/^Cpus_allowed_list:[^0-9]*//p' "$q") $(sed -n 's/^State:[^A-Z]*\([A-Z]\).*/\1/p' "$q") $(sed 's/.*) //' "/proc/$pid/task/$tid/stat" | cut -d' ' -f12,13 | tr ' ' +)"
   done >> "$D/$G.masks"
 }
 echo "开始自动滑动，期间不要碰屏幕"
