@@ -7,6 +7,7 @@
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <sys/prctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
@@ -139,10 +140,27 @@ int main() {
   check(thread_has_ended("/proc/" + std::to_string(gone)), "a zombie has");
   waitpid(gone, nullptr, 0);
   check(thread_has_ended("/proc/" + std::to_string(gone)), "and one that is gone");
+  // One that may not be looked into. (Root may, so there it only shows that this makes no difference.)
+  const std::string fifth = std::string(dir) + "/fifth";
+  int hid[2];
+  if (pipe(hid)) return perror("pipe"), 1;
+  const pid_t hides = fork();
+  if (hides == 0) {
+    const bool took = take(fifth.c_str(), 0, 500, false) == Taken::kYes;
+    prctl(PR_SET_DUMPABLE, 0);
+    if (!took || write(hid[1], "y", 1) != 1) _exit(1);
+    for (;;) pause();
+  }
+  char hidden = 0;
+  check(read(hid[0], &hidden, 1) == 1, "a fifth root's system hides");
+  check(program_of("/proc/" + std::to_string(hides)) == program_of("/proc/self"), "it has this program's name");
+  check(take(fifth.c_str(), 0, 500, true) == Taken::kHeld, "no way past it");
+  kill(hides, SIGKILL);
+  waitpid(hides, nullptr, 0);
   std::vector<std::string> none;
   check(!numbers_in(std::string(dir) + "/none", &none), "a directory that cannot be read is no empty one");
 
-  for (const std::string& of : {root, other, third, fourth})
+  for (const std::string& of : {root, other, third, fourth, fifth})
     for (const char* end : {".in-use", ".in-use.turn"}) unlink((of + end).c_str());
   unlink((other + ".in-use").c_str());
   rmdir(root.c_str());

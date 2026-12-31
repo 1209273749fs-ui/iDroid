@@ -93,6 +93,14 @@ inline bool thread_has_ended(const std::string& dir) {
 }
 inline bool (*has_ended)(const std::string&) = thread_has_ended;  // (a test's own)
 
+// The file name a process was started by, from its command line.
+inline std::string program_of(const std::string& dir) {
+  std::string name = text_of(dir + "/cmdline");
+  name.resize(strlen(name.c_str()));
+  const size_t slash = name.rfind('/');
+  return slash == std::string::npos ? name : name.substr(slash + 1);
+}
+
 // This process and those it comes from, up to the first: none is a fork of an earlier system.
 inline std::vector<int> own_line() {
   std::vector<int> line;
@@ -142,10 +150,11 @@ inline bool holders_have_ended(const std::string& file) {
       if (holds) break;
     }
     if (!holds && unseen) {
-      // The app's own processes may not be looked into: Android starts them as "not dumpable".
-      // Those go by the package's name; a system's are forks of this program, whose is a path.
-      const std::string name = text_of(dir + "/cmdline");
-      if (!name.empty() && name[0] != '/') continue;
+      // The app's own processes may not be looked into (Android starts them as "not dumpable"), and
+      // other programs of this user's. A system's are forks of this program and go by its name:
+      // what a guest's program is called is only the thread's name.
+      const std::string name = program_of(dir);
+      if (!name.empty() && name != program_of("/proc/self")) continue;
       holds = true;
     }
     if (!holds) continue;
