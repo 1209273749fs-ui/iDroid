@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 交结果之前运行：sh check_v2.0.9.sh 目录。只读。
-D=${1:?用法: sh check_v2.0.9.sh 目录}
+# 交结果之前运行：sh check_v2.0.10.sh 目录。只读。
+D=${1:?用法: sh check_v2.0.10.sh 目录}
 cd "$D" || exit 1
 BAD=0; SKIP=0
 bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }
@@ -56,13 +56,13 @@ check() {
     [ -f $g.cores ] || bad "$g.cores 缺失"
     c=$(grep -c "^frame-cores: " $g.cores 2>/dev/null)
     if [ $r = on ]; then
-      [ "$(grep -E '^frame-cores: .* app: CPUs 8-9 (of|refused.*asked the helper)' $g.cores 2>/dev/null | cut -d' ' -f3 | sort -u | wc -l)" -ge 2 ] || bad "$g.cores 里用上超大核的软件不到 2 个：模块没有接到请求，或没有升级到 v1.20，把日志发回"
+      [ "$(grep -E '^frame-cores: .* app: CPUs 8-9 (of|given by the helper)' $g.cores 2>/dev/null | cut -d' ' -f3 | sort -u | wc -l)" -ge 2 ] || bad "$g.cores 里用上超大核的软件不到 2 个：模块没有接到请求，或没有升级到 v1.21，把日志发回"
       grep -q '^frame-cores: .* compositor: CPUs 4-9 of' $g.cores 2>/dev/null || bad "$g.cores 里没有合成器：它没有用上新改动，把日志发回"
       for n in 4 5; do
         # 从滑动中到停手，用处理器最多的软件就是正在滑的那个；它当时必须在 8-9
         m=$(awk '$4 != "app:" {next} {split($7, t, "+"); c = t[1] + t[2]} $1 == "during" {u[$3] = c; w[$3] = $5} $1 == "after" && ($3 in u) && c - u[$3] > d {d = c - u[$3]; x = w[$3]} END {print x}' $g$n.masks 2>/dev/null)
         [ "$m" = 8-9 ] || bad "$g$n 滑动时正在用的软件在 ${m:-未知} 号处理器上，应为 8-9（看 $g$n.masks）"
-        grep -qE '^frame-cores: .* app: .*no helper' $g.cores && bad "$g.cores 里有 no helper：iDroid 找不到模块，确认模块是 v1.20 并已启动"
+        grep -qE '^frame-cores: .* app: .*no helper' $g.cores && bad "$g.cores 里有 no helper：iDroid 找不到模块，确认模块是 v1.21 并已启动"
         grep -q '^during .* compositor: 4-9 ' $g$n.masks 2>/dev/null || bad "$g$n 滑动时合成器不在 4-9 号处理器上（看 $g$n.masks）"
         echo "信息：$g$n 停手 6 秒后仍限在快核上的线程 $(grep -c '^after .* [84]-9 ' $g$n.masks 2>/dev/null) 个（睡着的线程要等下次醒来才还原，不算错）"
       done
@@ -74,7 +74,7 @@ check() {
     [ $g = recDown ] && grep -q '^S05	没测	' results.tsv 2>/dev/null && continue
     need $g/opens.pftrace.gz 1000000 $g; need $g/opens.perf.gz 1000000 $g
   done
-  grep -q 'v1.20 启动成功' idroid-boost.log 2>/dev/null || bad "idroid-boost.log 里没有 v1.20 启动成功"
+  grep -q 'v1.21 启动成功' idroid-boost.log 2>/dev/null || bad "idroid-boost.log 里没有 v1.21 启动成功"
   grep -q '给 iOS 的主线程换处理器：累计 [1-9]' idroid-boost.log 2>/dev/null || bad "模块一次都没有换过处理器"
   echo "信息：$(grep '给 iOS 的主线程换处理器' idroid-boost.log 2>/dev/null | tail -n 1)"
   grep -q '^S06	没测	' results.tsv 2>/dev/null || for f in icons_before.png icons_after.png; do need $f 20000 S06; done

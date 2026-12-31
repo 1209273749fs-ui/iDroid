@@ -15,12 +15,15 @@
 // first trap after the touch (launch_boost.h has the parts). Only the window's end is shared.
 #pragma once
 
+#include <fcntl.h>
 #include <unistd.h>
 
 #include <algorithm>
 #include <atomic>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
+#include <cstring>
 
 #include "cpu_topo.h"
 #include "launch_boost.h"
@@ -33,24 +36,28 @@ constexpr uint32_t kWindowMs = 2500;   // a list that was flicked slides on this
 constexpr uint32_t kRefreshMs = 500;   // moves renew the window this often, not each one
 constexpr int64_t kLookAgainNs = 5'000'000'000;  // heat may have slowed the fast CPUs since
 
-constexpr int64_t kAskForNs = 4'000'000'000;  // a helper's placement is told again after this long
+constexpr int64_t kAskAgainNs = 4'000'000'000;  // a helper's placement is told again after this long
+constexpr int64_t kCheckNs = 100'000'000;        // the time a helper has before its work is looked at
+constexpr int kQuickTries = 20;                  // then at kLookAgainNs
 
-enum class Who : uint8_t { kNone = 0, kApp, kCompositor };
+enum class Who : uint8_t { kNone = 0, kApp, kCompositor, kGivesBack };
 inline thread_local Who t_who = Who::kNone;
 inline thread_local uint32_t t_seen = 0;
 inline thread_local int64_t t_placed_ns = 0;
 inline thread_local int64_t t_refused_ns = 0;  // the host gave neither us nor a helper the CPUs
 
-// The placement a helper with root made for this thread (motion::tell_cores).
+// The placement a helper with root makes for this thread (motion::tell_cores). `lent` from the first
+// asking until the thread is seen on other CPUs again: a word may be lost, and the helper may end.
 struct Asked {
-  bool on = false;
+  bool lent = false;
+  bool on = false;     // it is still wanted
+  bool given = false;  // and was seen
+  bool returned = false;  // the helper has been told of its end
+  int tries = 0;
   int64_t until_ns = 0, told_ns = 0;
   cpu_set_t saved{}, fast{};
 };
 inline thread_local Asked t_asked;
-// Whether a thread of this process may stand on the helper's CPUs, which one it makes inherits.
-inline std::atomic<bool> placed_by_helper{false};
-inline cpu_set_t helper_saved;
 
 inline uint64_t bits(const cpu_set_t& set) {
   uint64_t m = 0;
@@ -58,27 +65,78 @@ inline uint64_t bits(const cpu_set_t& set) {
     if (CPU_ISSET(c, &set)) m |= uint64_t{1} << c;
   return m;
 }
-inline bool (*tell_cores)(int32_t, uint64_t) = motion::tell_cores;  // (tests take its place)
+inline motion::Told (*tell_cores)(int32_t, uint64_t, uint64_t) = motion::tell_cores;  // (tests take its place)
 
-inline void end_asked() {
+// When the calling thread began, in the host's ticks: field 22 of its stat, after a name with anything in it.
+inline uint64_t began() {
+  static thread_local uint64_t value = 0;
+  static thread_local int32_t of = 0;
+  const int32_t tid = gettid();
+  if (of == tid) return value;
+  value = 0;
+  char path[48], buf[768];
+  snprintf(path, sizeof path, "/proc/self/task/%d/stat", tid);
+  const int fd = open(path, O_RDONLY | O_CLOEXEC);
+  if (fd < 0) return 0;
+  const ssize_t n = read(fd, buf, sizeof buf - 1);
+  close(fd);
+  if (n <= 0) return 0;
+  buf[n] = 0;
+  const char* p = strrchr(buf, ')');
+  for (int field = 2; p && field < 22; ++field) p = strchr(p + 1, ' ');
+  if (!p) return 0;
+  of = tid;
+  return value = strtoull(p + 1, nullptr, 10);
+}
+
+inline bool read_cpus(cpu_set_t* now_has) {
+  return launch_boost::seams().getaffinity(0, sizeof *now_has, now_has) == 0;
+}
+
+// The CPUs back, until the thread is seen without the fast ones: whoever gave it others has the say.
+// A word that asked for the fast ones may still be on its way, so one that ends it goes first.
+inline void give_back(int64_t now) {
   Asked& a = t_asked;
-  if (!a.on) return;
-  a.on = false;
-  tell_cores(gettid(), bits(a.saved));
+  if (a.on) a.on = false, a.returned = false, a.tries = 0, a.told_ns = 0;
+  if (a.told_ns && now - a.told_ns < (a.tries < kQuickTries ? kCheckNs : kLookAgainNs)) return;
+  cpu_set_t now_has{};
+  if (a.returned && read_cpus(&now_has) && !CPU_EQUAL(&now_has, &a.fast)) {
+    a = {};
+    if (t_who == Who::kGivesBack) t_who = Who::kNone;
+    return;
+  }
+  a.told_ns = now;
+  ++a.tries;
+  const motion::Told told = tell_cores(gettid(), began(), bits(a.saved));
+  // A pipe that nobody reads holds no word either.
+  if (told != motion::Told::kFull) a.returned = true;
+  if (told == motion::Told::kNobody) launch_boost::seams().setaffinity(0, sizeof a.saved, &a.saved);
 }
 
-// At a trap while a helper's placement stands.
-inline void tick_asked() {
-  if (launch_boost::seams().now_ns() >= t_asked.until_ns) end_asked();
+// Before a fork or another program: what comes after would keep the CPUs. Waits a moment for them.
+inline void give_back_now() {
+  if (!t_asked.lent) return;
+  for (int i = 0; i < 60 && t_asked.lent; ++i) {
+    give_back(launch_boost::seams().now_ns());
+    if (t_asked.lent) usleep(2000);
+  }
 }
 
-// A thread that the placed one made begins with its CPUs: those it had before are the new one's.
-inline void new_thread() {
-  if (!placed_by_helper.load(std::memory_order_acquire)) return;
-  cpu_set_t now{};
-  if (sched_getaffinity(0, sizeof now, &now) == 0 && !CPU_EQUAL(&now, &helper_saved) &&
-      launch_boost::is_subset(now, helper_saved))
-    sched_setaffinity(0, sizeof helper_saved, &helper_saved);
+// What a thread that this one makes has to put right as it begins, as it inherits the CPUs.
+struct Inherited {
+  bool lent = false;
+  cpu_set_t saved{}, fast{};
+};
+inline Inherited to_inherit() { return {t_asked.lent, t_asked.saved, t_asked.fast}; }
+inline void begin_thread(const Inherited& from) {
+  cpu_set_t now_has{};
+  if (!from.lent || !read_cpus(&now_has) || !CPU_EQUAL(&now_has, &from.fast)) return;
+  launch_boost::seams().setaffinity(0, sizeof from.saved, &from.saved);
+  if (!read_cpus(&now_has) || !CPU_EQUAL(&now_has, &from.fast)) return;
+  t_asked.lent = true;
+  t_asked.saved = from.saved;
+  t_asked.fast = from.fast;
+  if (t_who == Who::kNone) t_who = Who::kGivesBack;
 }
 
 constexpr uint32_t remaining(uint32_t end, uint32_t now) {
@@ -115,81 +173,105 @@ inline CpuText cpu_text(const cpu_set_t& set) {  // as "4-7,9"
   return t;
 }
 
+// Asks the helper for `fast`, or again. A word says no more than that it was sent.
+inline bool ask(int64_t now) {
+  Asked& a = t_asked;
+  a.told_ns = now;
+  return tell_cores(gettid(), began(), bits(a.fast)) != motion::Told::kNobody;
+}
+
+inline bool held_back(const cpu_set_t& fast, const cpu_set_t& all) {  // by heat
+  cpu_set_t other{};
+  CPU_XOR(&other, &all, &fast);
+  const auto faster = launch_boost::seams().p_faster_now;
+  return faster && !faster(fast, other);
+}
+
+inline void log_cpus(const char* what) {
+  cpu_set_t now_has{};
+  read_cpus(&now_has);
+  logf("frame-cores: pid %d tid %d %s: CPUs %s %s, it has %s", getpid(), gettid(),
+       t_who == Who::kApp ? "app" : "compositor", cpu_text(t_asked.fast).text, what, cpu_text(now_has).text);
+}
+
+// During a touch, for a thread that a helper places.
+inline void keep_asked(int64_t now, int64_t limit) {
+  static thread_local bool said_given = false, said_not = false;
+  Asked& a = t_asked;
+  if (t_refused_ns && now - t_refused_ns < kLookAgainNs) return give_back(now);
+  a.until_ns = a.on ? std::max(a.until_ns, now + limit) : now + limit;
+  if (a.on) {
+    const int64_t since = now - a.told_ns;
+    if (!a.given && since >= kCheckNs) {
+      cpu_set_t now_has{};
+      a.given = read_cpus(&now_has) && CPU_EQUAL(&now_has, &a.fast);
+      bool& said = a.given ? said_given : said_not;
+      if (!said) said = true, log_cpus(a.given ? "given by the helper" : "asked for and not given");
+    }
+    if (since < (a.given ? kAskAgainNs : kCheckNs)) return;
+  }
+  // HyperOS may have put its own back, a word may be lost, or heat slowed the fast CPUs.
+  if (held_back(a.fast, a.saved) || !ask(now)) {
+    t_refused_ns = now;
+    return give_back(now);
+  }
+  if (!a.on) a.given = false;
+  a.on = true;
+}
+
 // At a trap of such a thread. A load and a comparison unless there was a touch since.
 inline void look(const cpu_topo::Info& info = cpu_topo::info()) {
   if (!until) return;
   const uint32_t end = until->load(std::memory_order_relaxed);
-  const uint32_t left = end == t_seen ? 0 : remaining(end, motion::now_ms());
+  const uint32_t left = end == t_seen || t_who == Who::kGivesBack ? 0 : remaining(end, motion::now_ms());
   t_seen = end;
+  Asked& a = t_asked;
   if (!left) {
-    if (t_asked.on) tick_asked();
+    if (!a.lent) return;
+    const int64_t now = launch_boost::seams().now_ns();
+    if (!a.on || now >= a.until_ns) give_back(now);
     return;
   }
   const int64_t now = launch_boost::seams().now_ns();
   if (now - t_placed_ns < kLookAgainNs && launch_boost::extend(left * 1'000'000LL)) return;
-  Asked& a = t_asked;
-  if (a.on) {
-    a.until_ns = std::max<int64_t>(a.until_ns, now + left * 1'000'000LL);
-    if (now - a.told_ns < kAskForNs) return;
-    a.told_ns = now;  // HyperOS may have put its own back, or heat slowed the fast CPUs
-    cpu_set_t other{};
-    CPU_XOR(&other, &a.saved, &a.fast);
-    if (launch_boost::seams().p_faster_now && !launch_boost::seams().p_faster_now(a.fast, other)) end_asked();
-    else tell_cores(gettid(), bits(a.fast));
-    return;
-  }
+  if (a.lent) return keep_asked(now, left * 1'000'000LL);
   if (t_refused_ns && now - t_refused_ns < kLookAgainNs) return;
   cpu_set_t allowed{}, fast{};
   // An app that has just started keeps what is left of its launch window.
   const int64_t limit = std::max<int64_t>(left * 1'000'000LL, launch_boost::left_ns());
   launch_boost::end();  // to see all the CPUs the thread may have
-  if (!launch_boost::allowed_cpus(&allowed)) return;
-  // A helper that ended may have left the thread where it put it.
-  const bool left_there = a.told_ns && CPU_EQUAL(&allowed, &a.fast);
-  if (left_there) allowed = a.saved;
-  if (!choose(t_who, info, allowed, &fast)) return;
-  // Those CPUs are not to be taken for a placement of our own, which we could not undo.
-  if (left_there || !launch_boost::begin_on(fast, allowed, limit)) {
-    cpu_set_t other{}, now_has{};
-    CPU_XOR(&other, &allowed, &fast);
-    if (launch_boost::seams().p_faster_now && !launch_boost::seams().p_faster_now(fast, other)) {
-      t_refused_ns = now;
-      return;  // heat
-    }
-    const bool told = tell_cores(gettid(), bits(fast));
-    static thread_local bool said = false;
-    if (!said) {
-      said = true;
-      launch_boost::seams().getaffinity(0, sizeof now_has, &now_has);
-      logf("frame-cores: pid %d tid %d %s: CPUs %s refused, it has %s; %s", getpid(), gettid(),
-           t_who == Who::kApp ? "app" : "compositor", cpu_text(fast).text, cpu_text(now_has).text,
-           told ? "asked the helper" : "no helper");
-    }
-    if (!told) {
-      t_refused_ns = now;
-      return;
-    }
-    helper_saved = allowed;
-    placed_by_helper.store(true, std::memory_order_release);
-    a.on = true;
-    a.until_ns = now + limit;
-    a.told_ns = now;
-    a.saved = allowed;
-    a.fast = fast;
+  if (!launch_boost::allowed_cpus(&allowed) || !choose(t_who, info, allowed, &fast)) return;
+  if (launch_boost::begin_on(fast, allowed, limit)) {
+    if (!t_placed_ns)
+      logf("frame-cores: pid %d tid %d %s: CPUs %s of %s", getpid(), gettid(),
+           t_who == Who::kApp ? "app" : "compositor", cpu_text(launch_boost::tls_state.fast).text, cpu_text(allowed).text);
+    t_placed_ns = now;
     return;
   }
-  if (!t_placed_ns)
-    logf("frame-cores: pid %d tid %d %s: CPUs %s of %s", getpid(), gettid(),
-         t_who == Who::kApp ? "app" : "compositor", cpu_text(launch_boost::tls_state.fast).text, cpu_text(allowed).text);
-  t_placed_ns = now;
+  t_refused_ns = now;
+  if (held_back(fast, allowed)) return;
+  a.saved = allowed;
+  a.fast = fast;
+  static thread_local bool said = false;
+  const bool sent = ask(now);
+  if (!said) said = true, log_cpus(sent ? "refused, the helper is asked" : "refused and no helper");
+  if (!sent) {
+    a = {};
+    return;
+  }
+  t_refused_ns = 0;
+  a.lent = a.on = true;
+  a.until_ns = now + limit;
 }
 
-inline void leave() {  // another program, or a fork's child
+// Another program, or a fork's child. One that still has the lent CPUs goes on giving them back.
+inline void leave() {
   t_who = Who::kNone;
   t_seen = 0;
   t_placed_ns = t_refused_ns = 0;
+  const Inherited from = to_inherit();
   t_asked = {};
-  placed_by_helper.store(false, std::memory_order_relaxed);
+  begin_thread(from);
 }
 
 }  // namespace idroid::frame_cores

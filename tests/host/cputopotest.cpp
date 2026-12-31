@@ -2,6 +2,7 @@
 
 // Host test of cpufreq list parsing and big.LITTLE perflevel classification.
 //   scripts/test-host.sh
+#include <vector>
 #include <cstdio>
 #include <initializer_list>
 #include <thread>
@@ -196,46 +197,105 @@ int main() {
       lb::tick();
       check(CPU_EQUAL(&mask, &info.all_mask), "and no more than that");
       check(!strcmp(fc::cpu_text(info.p_mask).text, "4-9"), "CPUs as text");
-      // A host that keeps the thread's CPUs whatever it asks (HyperOS 4, a main thread): a helper does it.
-      static uint64_t told;
+      // A host that keeps the thread's CPUs whatever it asks (HyperOS 4, a main thread): a helper does
+      // it, some time after the word was sent (work()), or never (lose).
+      using Told = idroid::motion::Told;
+      static std::vector<uint64_t> words;
       static int tells;
-      static bool helper;
-      told = 0, tells = 0, helper = false;
+      static Told answer;
+      words.clear(), tells = 0, answer = Told::kNobody;
+      auto work = [] {
+        for (uint64_t m : words) {
+          mask = {};
+          for (int c = 0; c < 64; ++c)
+            if (m >> c & 1) CPU_SET(c, &mask);
+        }
+        words.clear();
+      };
       lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t*) { return 0; };
-      fc::tell_cores = [](int32_t, uint64_t m) {
-        if (!helper) return false;
+      fc::tell_cores = [](int32_t, uint64_t, uint64_t m) {
         ++tells;
-        mask = {};
-        for (int c = 0; c < 64; ++c)
-          if (m >> c & 1) CPU_SET(c, &mask);
-        told = m;
-        return true;
+        if (answer == Told::kSent) words.push_back(m);
+        return answer;
       };
       fc::leave();
       fc::t_who = fc::Who::kApp;
       auto touch = [&](uint32_t ms) { window.store(idroid::motion::now_ms() + ms); fc::look(info); };
+      auto on_prime = [] { return has_exact_cpus(mask, {8, 9}); };
+      auto on_all = [&] { return CPU_EQUAL(&mask, &info.all_mask); };
+      check(fc::began() > 0 && fc::began() == fc::began(), "when the thread began");
       touch(2050);
-      check(!fc::t_asked.on && !lb::active() && CPU_EQUAL(&mask, &info.all_mask), "no helper: nothing changes");
-      helper = true;
+      check(tells == 1 && !fc::t_asked.lent && !lb::active() && on_all(), "no helper: nothing changes");
+      answer = Told::kSent;
       touch(2060);
-      check(!tells, "and it is not tried at each touch");
+      check(tells == 1, "and it is not tried at each touch");
       clock += fc::kLookAgainNs;
       touch(2070);
-      check(tells == 1 && told == 0x300 && fc::t_asked.on, "the helper is asked for the prime CPUs");
+      check(tells == 2 && words.size() == 1 && words[0] == 0x300 && fc::t_asked.on, "the helper is asked for the prime CPUs");
+      words.clear();  // lost
+      clock += fc::kCheckNs;
+      touch(2110);
+      check(tells == 3 && !fc::t_asked.given, "and again where they do not come");
+      work();
+      clock += fc::kCheckNs;
+      touch(2120);
       touch(2200);
-      check(tells == 1, "once for a run of touches");
-      clock += fc::kAskForNs;
+      check(tells == 3 && fc::t_asked.given && on_prime(), "once for a run of touches when they did");
+      clock += fc::kAskAgainNs;
       touch(2300);
-      check(tells == 2 && told == 0x300, "again after some seconds");
+      check(tells == 4 && words.size() == 1, "again after some seconds");
+      work();
       clock += 3'000'000'000;
       fc::look(info);
-      check(tells == 3 && told == 0x3ff && !fc::t_asked.on, "and for the old CPUs once the window is over");
-      CPU_ZERO(&mask);
-      CPU_SET(8, &mask);
-      CPU_SET(9, &mask);
-      touch(2100);
-      check(tells == 4 && told == 0x300 && CPU_EQUAL(&fc::t_asked.saved, &info.all_mask),
-            "CPUs a helper left behind are not taken for all there are");
+      check(words.size() == 1 && words[0] == 0x3ff && fc::t_asked.lent, "the old CPUs once the window is over");
+      words.clear();  // lost, or the helper ended
+      answer = Told::kFull;
+      for (int i = 0; i < 2 * fc::kQuickTries; ++i) clock += fc::kLookAgainNs, fc::look(info);
+      check(on_prime() && fc::t_asked.lent, "are asked for until the thread has them");
+      touch(2130);
+      check(CPU_EQUAL(&fc::t_asked.saved, &info.all_mask), "the fast ones are not taken for all there are");
+      clock += 3'000'000'000;
+      answer = Told::kSent;
+      fc::look(info);
+      clock += fc::kLookAgainNs;
+      fc::look(info);
+      work();
+      clock += fc::kLookAgainNs;
+      fc::look(info);
+      check(on_all() && !fc::t_asked.lent && words.empty(), "and no more once it has");
+      // The window ends before the helper came to the first word: the second must follow it.
+      touch(2140);
+      check(words.size() == 1 && fc::t_asked.lent, "asked anew");
+      clock += 3'000'000'000;
+      fc::look(info);
+      check(words.size() == 2 && fc::t_asked.lent, "a slow helper is told of the end too");
+      work();
+      clock += fc::kCheckNs;
+      fc::look(info);
+      check(on_all() && !fc::t_asked.lent, "and does both in turn");
+      // A thread made meanwhile inherits the CPUs, and only one that did is changed.
+      touch(2150);
+      work();
+      fc::Inherited from = fc::to_inherit();
+      check(from.lent && on_prime(), "lent while a thread is made");
+      std::thread([&] {
+        fc::begin_thread(from);
+        check(fc::t_asked.lent && fc::t_who == fc::Who::kGivesBack, "one that cannot change them goes on trying");
+        lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t* m) { mask = *m; return 0; };
+        answer = Told::kNobody;
+        fc::look(info);
+        clock += fc::kCheckNs;
+        fc::look(info);
+        check(on_all() && !fc::t_asked.lent && fc::t_who == fc::Who::kNone, "and by itself where no helper is left");
+        CPU_ZERO(&mask);
+        for (int c = 4; c < 8; ++c) CPU_SET(c, &mask);
+        fc::begin_thread(from);
+        check(has_exact_cpus(mask, {4, 5, 6, 7}) && !fc::t_asked.lent, "CPUs that were meant for it stay");
+      }).join();
+      // A fork's child, and another program.
+      mask = from.fast;
+      fc::leave();
+      check(on_all() && !fc::t_asked.lent && fc::t_who == fc::Who::kNone, "another program does not keep them");
       fc::tell_cores = idroid::motion::tell_cores;
       fc::leave();
       fc::until = nullptr;

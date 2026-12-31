@@ -110,12 +110,14 @@ namespace {
 struct HostStart {
   void* (*main)(void*);
   void* arg;
+  bool nice;
+  frame_cores::Inherited cpus;
 };
 void* host_start(void* p) {
   const HostStart s = *static_cast<HostStart*>(p);
   delete static_cast<HostStart*>(p);
-  frame_cores::new_thread();
-  threads::g_nice_reset_new_thread();
+  frame_cores::begin_thread(s.cpus);
+  if (s.nice) threads::g_nice_reset_new_thread();
   return s.main(s.arg);
 }
 }  // namespace
@@ -137,7 +139,9 @@ static int create_thread(pthread_t* t, const pthread_attr_t* attr, void* (*main)
   {
     auto placement = home_cores::before_clone();
     launch_boost::CloneGuard boost_guard;
-    HostStart* start = helper && threads::g_nice_reset_new_thread ? new HostStart{main, arg} : nullptr;
+    const bool nice = helper && threads::g_nice_reset_new_thread;
+    const frame_cores::Inherited cpus = frame_cores::to_inherit();
+    HostStart* start = nice || cpus.lent ? new HostStart{main, arg, nice, cpus} : nullptr;
     r = start ? pthread_create(t, attr, host_start, start) : pthread_create(t, attr, main, arg);
     if (r) delete start;
   }
@@ -1513,7 +1517,6 @@ ThreadHost* thread_prepare() {
   asm volatile("mrs %0, tpidr_el0" : "=r"(tpidr));
   th->host_tpidr = tpidr;
   th->host_tid = static_cast<int32_t>(gettid());
-  frame_cores::new_thread();
   th->suspend_count = th->suspend_holds = 0;
   th->terminating = 0;
   th->pthread_made = 0;

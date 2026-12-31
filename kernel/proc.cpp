@@ -108,6 +108,7 @@ uint32_t path_hash(const char* s) {
 bool g_frame_thread_sent = false;
 
 pid_t fork_guest(int32_t inherit_shm_child_pid = 0) {
+  frame_cores::give_back_now();  // it may wait, so before any lock
   loader::stop_cache_prefetch();
   mig::before_fork();
   battery::before_fork();
@@ -1588,6 +1589,7 @@ static void clear_assumed_identity();
   char resolved[path::kMax];
   record_exec_image(path_buf, resolved, sizeof resolved, argc, argv, own_responsibility);
   launch_boost::end();
+  frame_cores::give_back_now();
   frame_cores::leave();
   g_frame_thread_sent = false;
   start_order::end();

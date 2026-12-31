@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.20 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.21 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.21 changes:
+# - A thread's CPUs are put back as this daemon ends, and a word that comes late reaches no other
+#   thread that has the number since (iDroid v2.0.10 says when it began).
+# - The GPU's floor ends 1.5 s after the last word by the clock: a word about CPUs held it longer.
 # v1.20 changes:
 # - Gives a thread of iDroid the CPUs it asks for (iDroid v2.0.9, "c TID MASK" on the pipe): HyperOS
 #   keeps the main thread of an app on CPUs 4-9 whatever the app itself asks, and lets root change it
@@ -155,7 +159,7 @@ PROC="${PROC:-/proc}"
 FLOOR_CORE=1593600000
 FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
-FLOOR_FOR=15   # tenths of a second
+FLOOR_FOR=150  # hundredths of a second
 FLOOR_PID=""
 FIFO=""         # where the pipe was found
 FIFO_MISSED=0   # looks in a row that found none
@@ -223,33 +227,74 @@ heal_floor() {
   log "上次没来得及还原的显卡最低频率，现在已还原到 $((${core:-0} / 1000000))"
 }
 
-# $1: a thread, $2: its CPUs, in hex. Only iDroid's own threads.
+# $1: a thread, $2: its CPUs, in hex, $3: when it began. Only iDroid's own threads, and none that
+# took the number of one that has ended. What it had before is kept, for the end of this daemon.
 place_thread() {
   case "$1" in ''|*[!0-9]*) return ;; esac
   case "$2" in ''|0|*[!0-9a-f]*|?????*) return ;; esac
-  [ -e "$NO_CORES" ] && return
-  uid=""
-  while read -r key uid _; do [ "$key" = Uid: ] && break; uid=""; done 2>/dev/null < "$PROC/$1/status"
+  stat=""
+  read -r stat 2>/dev/null < "$PROC/$1/stat"
+  tid=$1; cpus=$2; start=$3
+  set -- ${stat##*) }
+  [ -n "$start" ] && [ "${20}" = "$start" ] || { unplaced=$((unplaced + 1)); return; }
+  uid=""; had=""
+  while read -r key value _; do
+    case "$key" in Uid:) uid=$value ;; Cpus_allowed:) had=$value; break ;; esac
+  done 2>/dev/null < "$PROC/$tid/status"
   [ -n "$uid" ] && [ "$uid" = "$CORES_UID" ] || return
-  if taskset -p "$2" "$1" >/dev/null 2>&1; then placed=$((placed + 1)); else unplaced=$((unplaced + 1)); fi
+  case "$PLACED" in
+    *" $tid:$start:$cpus "*) forget_thread $tid ;;  # back on what it had: done whatever the switch says
+    *" $tid:$start:"*) [ -e "$NO_CORES" ] && return ;;
+    *) [ -e "$NO_CORES" ] && return
+       forget_thread $tid; PLACED="$PLACED$tid:$start:$had " ;;
+  esac
+  if taskset -p "$cpus" "$tid" >/dev/null 2>&1; then placed=$((placed + 1)); else unplaced=$((unplaced + 1)); fi
+}
+
+forget_thread() {
+  rest=" "
+  for p in $PLACED; do
+    case "$p" in "$1":*) ;; *) [ -d "$PROC/${p%%:*}" ] && rest="$rest$p " ;; esac
+  done
+  PLACED=$rest
+}
+
+# As this ends: no thread stays where it was put.
+unplace_all() {
+  for p in $PLACED; do
+    t=${p%%:*}; had=${p##*:}; at=${p#*:}; at=${at%:*}
+    stat=""
+    read -r stat 2>/dev/null < "$PROC/$t/stat"
+    set -- ${stat##*) }
+    [ "${20}" = "$at" ] && taskset -p "$had" "$t" >/dev/null 2>&1
+  done
+  PLACED=" "
 }
 
 # A word from the pipe that asks for CPUs is done here; fails for any other.
 asks_cores() {
   case "$1" in "c "*) ;; *) return 1 ;; esac
   set -- $1
-  place_thread "$2" "$3"
+  place_thread "$2" "$3" "$4"
   if [ $((SECONDS - cores_told)) -ge 60 ] || [ "$placed" = 1 ]; then
     cores_told=$SECONDS
     log "给 iOS 的主线程换处理器：累计 $placed 次，没换成 $unplaced 次"
   fi
 }
 
+# Hundredths of a second since the phone started, in `now`, with no other program.
+read_clock() {
+  now=""
+  read -r now _ 2>/dev/null < /proc/uptime
+  now=${now%.*}${now#*.}
+}
+
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
 # it logs how often, and what the clock was before and after.
 switch_floor() {
   trap '' HUP
-  trap 'lower_floor; exit 0' TERM INT
+  PLACED=" "
+  trap 'lower_floor; unplace_all; exit 0' TERM INT
   trap - EXIT
   exec 3<> "$FIFO" || exit 1
   core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
@@ -258,12 +303,12 @@ switch_floor() {
   note_floors
   while :; do
     if ! read -t 10 -r word <&3; then
-      [ -d "/proc/$$" ] || exit 0  # the daemon was killed: the next one starts its own
+      [ -d "/proc/$$" ] || { unplace_all; exit 0; }  # the daemon was killed: the next one starts its own
       [ "$FIFO" -ef /proc/self/fd/3 ] || exit 0  # another pipe stands there now: the daemon looks again
       note_floors
       continue
     fi
-    [ -d "/proc/$$" ] || exit 0
+    [ -d "/proc/$$" ] || { unplace_all; exit 0; }
     asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
@@ -275,13 +320,14 @@ switch_floor() {
     raise_floor gpufreq_core "$FLOOR_CORE" || failed=$((failed + 1))
     floor_of gpufreq_top
     raise_floor gpufreq_top "$want_top"
-    left=$FLOOR_FOR; held=0
-    while [ "$left" -gt 0 ]; do
-      if read -t 0.1 -r word <&3; then
-        asks_cores "$word" || left=$FLOOR_FOR
-      else
-        left=$((left - 1))
+    held=0
+    read_clock; ends=$((now + FLOOR_FOR))
+    while [ "$now" -lt "$ends" ]; do
+      # By the clock: a word about CPUs neither holds the floor for longer nor ends it.
+      if read -t 0.1 -r word <&3 && ! asks_cores "$word"; then
+        read_clock; ends=$((now + FLOOR_FOR))
       fi
+      read_clock
       floor_of gpufreq_core; raise_floor gpufreq_core "$FLOOR_CORE" && held=$((held + 1))
       floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
     done
@@ -912,7 +958,7 @@ echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
 heal_hold
-log "idroid-boostd v1.20 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.21 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

@@ -7,6 +7,10 @@
 // crosses process boundaries.
 #pragma once
 
+#include <ctime>
+#include <cerrno>
+#include <pthread.h>
+#include <signal.h>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <time.h>
@@ -57,24 +61,40 @@ inline void tell_switches(const char* panel_socket) {
   snprintf(cores_offered, sizeof cores_offered, "%.*s/switch.cores", static_cast<int>(slash - panel_socket), panel_socket);
   snprintf(touch_wanted, sizeof touch_wanted, "%.*s/switch.touch", static_cast<int>(slash - panel_socket), panel_socket);
 }
-inline void tell(const char* word, size_t size) {
-  if (!switch_fifo[0]) return;
+enum class Told { kSent, kNobody, kFull };  // nobody reads, or not for now
+inline Told tell(const char* word, size_t size) {
+  if (!switch_fifo[0]) return Told::kNobody;
   const int fd = ::open(switch_fifo, O_WRONLY | O_NONBLOCK | O_CLOEXEC);  // ENXIO: none reads
-  if (fd < 0) return;
-  if (::write(fd, word, size) != static_cast<ssize_t>(size)) {}  // full: the reader has enough to go by
+  if (fd < 0) return errno == ENXIO || errno == ENOENT ? Told::kNobody : Told::kFull;
+  // A reader that has just ended raises SIGPIPE, which is not the guest's.
+  sigset_t pipe_sig, old, waits;
+  sigemptyset(&pipe_sig);
+  sigaddset(&pipe_sig, SIGPIPE);
+  pthread_sigmask(SIG_BLOCK, &pipe_sig, &old);
+  sigpending(&waits);
+  const ssize_t n = ::write(fd, word, size);  // whole or not at all
+  const int error = errno;
+  if (n < 0 && error == EPIPE && !sigismember(&waits, SIGPIPE)) {
+    const timespec none{};
+    sigtimedwait(&pipe_sig, nullptr, &none);
+  }
+  pthread_sigmask(SIG_SETMASK, &old, nullptr);
+  const Told r = n == static_cast<ssize_t>(size) ? Told::kSent : error == EPIPE ? Told::kNobody : Told::kFull;
   ::close(fd);
+  return r;
 }
-inline void tell_switch() { tell("s\n", 2); }
+inline void tell_switch() { tell("s\n", 2); }  // where it is full, the reader has enough to go by
 
 // The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on
 // HyperOS 4 the main thread of an app or of SpringBoard keeps CPUs 4-9 whatever this program asks
-// for, while the same call by root holds (V2.0.8_DIAG). False where there is no such helper.
-inline bool tell_cores(int32_t tid, uint64_t mask) {
-  if (!switch_fifo[0] || access(cores_offered, F_OK)) return false;
-  char word[48];
-  const int n = snprintf(word, sizeof word, "c %d %llx\n", tid, static_cast<unsigned long long>(mask));
-  tell(word, static_cast<size_t>(n));
-  return true;
+// for, while the same call by root holds (V2.0.8_DIAG). With the time the thread began, so that a
+// late word does not reach another that has its number since. Sent is not done: the caller looks.
+inline Told tell_cores(int32_t tid, uint64_t began, uint64_t mask) {
+  if (!switch_fifo[0] || access(cores_offered, F_OK)) return Told::kNobody;
+  char word[72];
+  const int n = snprintf(word, sizeof word, "c %d %llx %llu\n", tid, static_cast<unsigned long long>(mask),
+                         static_cast<unsigned long long>(began));
+  return tell(word, static_cast<size_t>(n));
 }
 // After some seconds of rest an XRING O3's GPU stands at 119 to 238 MHz, and the first frames of a
 // slide took three times what they take at its full clock, all of a scroll more than twice.

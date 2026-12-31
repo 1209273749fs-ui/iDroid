@@ -40,7 +40,7 @@ fi
 sleep 2
 NEW_PID=$(cat "$PIDFILE" 2>/dev/null)
 if [ -n "$NEW_PID" ] && [ -d "/proc/$NEW_PID" ]; then
-  echo "已启动 v1.20（PID $NEW_PID）"
+  echo "已启动 v1.21（PID $NEW_PID）"
 else
   echo "没有启动成功"
   exit 1
