@@ -120,6 +120,14 @@ E
   ;;
   esac
 }
+# $1：编号。谁在解码，只摆证据，不下结论：登记了没有、会话建到哪一步、安卓解码器出了几帧
+decoder() {
+  { echo "== 登记"; grep -a 'Android .* decoder\|decoder registration no longer' $F/ikernel.log | tail -n 8
+    echo "== 会话（connected 只是接上，has started 才是真的开始解码；一行没有不能说明没用系统解码）"
+    grep -a 'ikernel: video session' $F/ikernel.log | tail -n 60
+    echo "== 安卓一侧（frames= 大于 0 才算出过画面）"; logcat -d -v time -s iDroidVideo:V 2>/dev/null | tail -n 80; } > $D/$1.decoder
+  sed 's/^[0-9: .-]*I\/iDroidVideo[^:]*: //' $D/$1.decoder | sort | uniq -c | sort -rn | head -n 12
+}
 # 导航方式，和一次模拟的左边缘返回。当前页面要是小红书的一篇笔记
 back_test() {
   front; { echo "navigation_mode=$(settings get secure navigation_mode)"; settings get global force_fsg_nav_bar
@@ -154,14 +162,14 @@ case $N in
   2) heat feed A4 30 discover; echo "现在只关掉显卡提速再录一次，不要碰屏幕"; off; heat feed C4 30 discover; on; sleep 3
      echo "再开着录一次，和第一次对照，不要碰屏幕"; heat feed A4b 30 discover; note A4C4A4b 小红书;;
   3) c=$(chip); heat still A5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/A5.chip
-     grep -a 'ikernel: video session\|Android .* decoder' $F/ikernel.log | tail -n 40 | tee $D/A5.decoder
-     grep -q 'video session' $D/A5.decoder || echo "（没有 video session 这一行：这个视频没有走 iOS 的系统解码）" | tee -a $D/A5.decoder
+     decoder A5
      note A5 哔哩哔哩;;
   4) echo "正在等用户。手机震两下就是告诉用户：到你了。你不要碰屏幕。"; buzz 2 500; wait_key; buzz 1 200
      heat play A7 30 ProductName; off; heat play C7 30 ProductName; on; buzz 3 500; note A7C7 音游;;
   5) back_test;;
   6) [ -s $D/user.txt ] || { echo "还没有 $D/user.txt。先问用户，把原话存进去。"; say_step 6; exit 1; }
      cp $F/ikernel.log $D/ikernel.A.log; cp $F/gpu-host.log $D/gpu-host.A.log
+     decoder A5end > /dev/null
      : > $F/video.off; chmod 644 $F/video.off; restart 40;;
   7) c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码"
      cp $F/ikernel.log $F/gpu-host.log $F/session.log /data/local/tmp/idroid-boost.log /data/local/tmp/idroid-thermal.log $D/ 2>/dev/null
@@ -169,7 +177,7 @@ case $N in
      bad=""; for g in A1 A4 C4 A4b A5 A7 C7 B5; do [ -s $D/$g.sum ] && [ -s $D/$g.cpu ] || bad="$bad $g"; done
      [ -s $D/nav.txt ] || bad="$bad 返回手势"; [ -s $D/user.txt ] || bad="$bad 用户的话"
      for g in A1 A4 C4 A4b A5 B5 A7 C7; do [ -s $D/$g.sum ] && echo "$g $(cat $D/$g.sum)"; done | tee $D/check.txt
-     cat $D/A5.chip $D/B5.chip 2>/dev/null | tee -a $D/check.txt; grep -a 'video session' $D/A5.decoder | sort | uniq -c | tee -a $D/check.txt
+     cat $D/A5.chip $D/B5.chip 2>/dev/null | tee -a $D/check.txt; grep -ah 'video session\|decoder=\|frames=\|no longer' $D/A5.decoder $D/A5end.decoder | sed 's/.*iDroidVideo[^:]*: //' | sort | uniq -c | tee -a $D/check.txt
      echo "没做的：${bad:-无}" | tee -a $D/check.txt; next
      o=/sdcard/Download/v2.1.2_result.tar.gz; tar -czf $o -C /data/local/tmp --exclude=mod v2.1.2 2>/dev/null
      echo; echo "======== 全部完成 ========"; ls -l $o

@@ -9,6 +9,8 @@
 #   long scroll still has it whole. The switch-off file now works in the middle of a hold too.
 # - A word cut in two as the wait for it ended was taken for two, the second for an app's opening. The
 #   halves are now joined, and what is no word does nothing.
+# - A floor that the system wrote is never lowered and is what is put back; a clock that was not raised
+#   is left alone; one that could not be put back is tried again, and the log says so.
 # v1.23 changes:
 # - iOS goes on where Android ends the app alone, and the next visit finds it as it was (own_group).
 # - iOS out of sight for 30 s gets slow CPUs and clocks, and is fast again at once (slow_ios).
@@ -187,9 +189,8 @@ FIFO_MISSED=0   # looks in a row that found none
 # For a test to compare before and after: raises, failures, and the last one's clock before and after.
 FLOOR_COUNT="${FLOOR_COUNT:-/data/local/tmp/idroid-floor.count}"
 
-# The lowest floors seen, which is what is put back: a touch makes HyperOS raise them for a moment
-# too, so what stood there as an app opened may be no one's wish 1.5 s later. The third is 1 while
-# this module's floor stands, for the next daemon to undo where this one was killed.
+# What is put back: the system's last floors. The third is 1 while this module's stand, and then come
+# those, for the next daemon to undo where this one was killed.
 FLOOR_STATE="${FLOOR_STATE:-/data/adb/idroid-floor.state}"
 
 # $1: a clock. Prints its floor, 0 where it cannot be read.
@@ -207,13 +208,43 @@ is_floor() {
 
 set_floor() { is_floor "$2" && echo "$2" 2>/dev/null > "$DEVFREQ/$1/min_freq"; }
 
-# $1: a clock, $2: the floor wanted. Fails where nothing was changed.
-raise_floor() {
-  read -r most 2>/dev/null < "$DEVFREQ/$1/max_freq" || return 1
-  want=$2
-  [ "$most" -lt "$want" ] && want=$most  # heat's ceiling goes before
-  [ "$floor" -gt 0 ] && [ "$floor" -lt "$want" ] || return 1
-  set_floor "$1" "$want"
+# $1: a clock, $2: the floor wanted. A floor that is not the one written here last (put_) is the
+# system's (seen_): it is never lowered, and it is what is put back. Written values are read back.
+# Fails where the floor is under the one wanted and stays there.
+hold_floor() {
+  eval "put=\$put_$1 seen=\$seen_$1 aimed=\$aimed_$1"
+  floor_of "gpufreq_$1"
+  is_floor "$floor" || return 1
+  if [ "$floor" != "$put" ]; then
+    [ "$put" = 0 ] || held=$((held + 1))
+    seen=$floor; put=0
+  fi
+  aim=$2; [ "$seen" -gt "$aim" ] && aim=$seen
+  most=0; read -r most 2>/dev/null < "$DEVFREQ/gpufreq_$1/max_freq"
+  is_floor "$most" && [ "$most" -lt "$aim" ] && aim=$most  # heat's ceiling goes before
+  eval "seen_$1=\$seen put_$1=\$put"
+  [ "$put" = 0 ] && [ "$floor" -ge "$aim" ] && return 0      # the system's own is enough
+  [ "$put" != 0 ] && [ "$aimed" = "$aim" ] && return 0       # ours stands, rounded or not
+  # On paper before it is done, for the next daemon where this one is killed in between.
+  raised=1; echo "$seen_core $seen_top 1" > "$FLOOR_STATE"
+  set_floor "gpufreq_$1" "$aim"
+  was=$floor; floor_of "gpufreq_$1"
+  if [ "$floor" = "$was" ]; then return 1; fi
+  eval "put_$1=\$floor aimed_$1=\$aim"
+  echo "$seen_core $seen_top 1 $put_core $put_top" > "$FLOOR_STATE"
+}
+
+# $1: a clock. Puts back what was there, unless the system has written another since.
+give_back() {
+  eval "put=\$put_$1 seen=\$seen_$1"
+  [ "$put" = 0 ] && return 0
+  floor_of "gpufreq_$1"
+  if [ "$floor" = "$put" ]; then
+    set_floor "gpufreq_$1" "$seen"
+    floor_of "gpufreq_$1"
+    [ "$floor" = "$put" ] && [ "$seen" != "$put" ] && return 1
+  fi
+  eval "put_$1=0"
 }
 
 # The clock for a touch that goes on, in half.
@@ -223,10 +254,12 @@ half_clock() {
   for c in $clocks; do
     is_floor "$c" && [ "$c" -ge "$FLOOR_HALF" ] && [ "$c" -lt "$half" ] && half=$c
   done
+  [ "$half" = "$FLOOR_CORE" ] && half=$FLOOR_HALF
 }
 
 # A word: "t" of a finger that is down, moves or lifts, else of an app that opens or closes. Until when
-# the floor stands whole (whole_end) and at half (half_end).
+# the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
+# both, an app opened out of a long scroll would have none.
 heed() {
   read_clock
   if [ "$1" = t ]; then
@@ -235,11 +268,13 @@ heed() {
     [ $((now - touch_run)) -ge "$FLOOR_MOST" ] && { half_end=0; return; }
     [ "$fresh" -ge 60 ] && [ "$whole_end" -lt $((now + FLOOR_FIRST)) ] && whole_end=$((now + FLOOR_FIRST))
     half_end=$((now + FLOOR_FOR))
+    [ "$half_end" -gt $((touch_run + FLOOR_MOST)) ] && half_end=$((touch_run + FLOOR_MOST))
   elif [ "$1" = s ]; then
     [ $((now - tap_last)) -ge "$FLOOR_REST" ] && tap_run=$now
     tap_last=$now
     [ $((now - tap_run)) -ge "$FLOOR_MOST" ] && { let_go=$((let_go + 1)); whole_end=0; return; }
     whole_end=$((now + FLOOR_FOR))
+    [ "$whole_end" -gt $((tap_run + FLOOR_MOST)) ] && whole_end=$((tap_run + FLOOR_MOST))
   fi
 }
 
@@ -258,21 +293,32 @@ top_wanted() {
   esac
 }
 
+# Fails where a floor could not be put back: it is on paper as raised still, and tried again.
 lower_floor() {
-  [ "$raised" = 1 ] || return
-  set_floor gpufreq_core "$core"
-  set_floor gpufreq_top "$top"
-  raised=0
-  echo "$core $top 0" > "$FLOOR_STATE"
+  [ "$raised" = 1 ] || return 0
+  undone=0
+  give_back core || undone=1
+  give_back top || undone=1
+  if [ "$undone" = 1 ]; then
+    echo "$seen_core $seen_top 1 $put_core $put_top" > "$FLOOR_STATE"
+    [ "$told_undone" = 1 ] || log "【显卡最低频率没有还原成】仍是 $((put_core / 1000000))，会接着试"
+    told_undone=1
+    return 1
+  fi
+  raised=0; told_undone=0
+  echo "$seen_core $seen_top 0" > "$FLOOR_STATE"
 }
 
-# What a daemon that was killed left raised.
+# What a daemon that was killed left raised. One of v1.23 or older, or one killed as it wrote, does
+# not say what it had written.
 heal_floor() {
-  core=""; top=""; raised=0
-  read -r core top raised 2>/dev/null < "$FLOOR_STATE"
+  seen_core=""; seen_top=""; raised=0; put_core=""; put_top=""; told_undone=0; held=0
+  read -r seen_core seen_top raised put_core put_top 2>/dev/null < "$FLOOR_STATE"
   [ "$raised" = 1 ] || return
-  lower_floor
-  log "上次没来得及还原的显卡最低频率，现在已还原到 $((${core:-0} / 1000000))"
+  [ -n "$put_core" ] || { floor_of gpufreq_core; is_floor "$seen_core" && [ "$floor" -gt "$seen_core" ] && put_core=$floor; }
+  [ -n "$put_top" ] || { floor_of gpufreq_top; is_floor "$seen_top" && [ "$floor" -gt "$seen_top" ] && put_top=$floor; }
+  put_core=${put_core:-0}; put_top=${put_top:-0}
+  lower_floor && log "上次没来得及还原的显卡最低频率，现在已还原到 $((${seen_core:-0} / 1000000))"
 }
 
 is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
@@ -378,13 +424,24 @@ read_clock() {
 # $1: seconds. A word of the pipe in `word`. Where the time is up in the middle of one, mksh leaves the
 # beginning in it, which waits here for the rest.
 hear() {
-  read -t "$1" -r word <&3
+  IFS= read -t "$1" -r word <&3
   heard=$?
   word=$part$word
   part=""
   [ "$heard" = 0 ] && return
   part=$word
   return 1
+}
+
+# The system may have been in the middle of a raise of its own when an app opened, and that be what was
+# put back. Where it still stands 10 s later, untouched, it was no one's wish: the lowest seen is.
+settle() {
+  [ "$left_at" -gt 0 ] && [ "$raised" = 0 ] || return
+  read_clock; [ $((now - left_at)) -ge 900 ] || return
+  left_at=0
+  floor_of gpufreq_core; [ "$floor" = "$seen_core" ] && is_floor "$core" && [ "$floor" -gt "$core" ] && set_floor gpufreq_core "$core"
+  [ "$want_top" = 0 ] && return
+  floor_of gpufreq_top; [ "$floor" = "$seen_top" ] && is_floor "$top" && [ "$floor" -gt "$top" ] && set_floor gpufreq_top "$top"
 }
 
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
@@ -395,7 +452,10 @@ switch_floor() {
   trap 'lower_floor; end_loans all; exit 0' TERM INT
   trap - EXIT
   exec 3<> "$FIFO" || exit 1
-  core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
+  core=2147483647; top=2147483647; times=0; failed=0; told=0; left_at=0
+  # What heal_floor could not undo goes on being tried.
+  [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
+  aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
   touch_last=0; touch_run=0; tap_last=0; tap_run=0; whole_end=0; half_end=0; let_go=0
   part=""
@@ -404,11 +464,13 @@ switch_floor() {
   note_floors
   while :; do
     end_loans
-    wait_for=10; [ "$PLACED" = " " ] || wait_for=1
+    wait_for=10; [ "$PLACED" = " " ] && [ "$raised" = 0 ] || wait_for=1
     if ! hear $wait_for; then
       [ -d "/proc/$$" ] || { end_loans all; exit 0; }  # the daemon was killed: the next one starts its own
       [ "$FIFO" -ef /proc/self/fd/3 ] || { end_loans all; exit 0; }  # another pipe stands there now: the daemon looks again
       note_floors
+      lower_floor
+      settle
       continue
     fi
     [ -d "/proc/$$" ] || { end_loans all; exit 0; }
@@ -418,25 +480,14 @@ switch_floor() {
     [ "$now" -lt "$whole_end" ] || [ "$now" -lt "$half_end" ] || continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     note_floors
-    is_floor "$core" && is_floor "$top" || { failed=$((failed + 1)); continue; }  # nothing to put back
-    raised=1
-    echo "$core $top 1" > "$FLOOR_STATE"
     top_wanted
-    stands=0; held=0
+    stands=0; held=0; left_at=0
     while :; do
       if [ "$now" -lt "$whole_end" ]; then wants=$FLOOR_CORE; elif [ "$now" -lt "$half_end" ]; then wants=$half; else break; fi
       [ -e "$NO_FLOOR" ] && break
-      floor_of gpufreq_core
-      if [ "$stands" -gt "$wants" ]; then
-        # From the whole clock to half. Never under what stood there before.
-        [ "$core" -lt "$wants" ] && set_floor gpufreq_core "$wants" || set_floor gpufreq_core "$core"
-      elif raise_floor gpufreq_core "$wants"; then
-        [ "$stands" = "$wants" ] && held=$((held + 1))
-      elif [ "$stands" = 0 ]; then
-        failed=$((failed + 1))
-      fi
-      stands=$wants
-      floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
+      hold_floor core "$wants" || { [ "$stands" = 0 ] && failed=$((failed + 1)); }
+      stands=1
+      [ "$want_top" = 0 ] || hold_floor top "$want_top"
       # By the clock: a word about CPUs neither holds the floor for longer nor ends it.
       if hear 0.1 && ! asks_cores "$word"; then heed "$word"; fi
       end_loans
@@ -445,11 +496,11 @@ switch_floor() {
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
-    lower_floor
+    lower_floor && left_at=$now
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))；一直在点、交还给系统 $let_go 次"
+      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((seen_core / 1000000))；一直在点、交还给系统 $let_go 次"
     fi
   done
 }

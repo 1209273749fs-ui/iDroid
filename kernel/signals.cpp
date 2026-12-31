@@ -1842,6 +1842,10 @@ bool probe_hit(ucontext_t* uc) {
                    (avc::requested & (avc::kAvc | avc::kHevc))) {
           p.hits_left = 1;
         }
+        if (p.hits_left == 1 && !redirect_mac_create)
+          logf("ikernel: decoder registration no longer watched: asked %#x, registered %#x, on the way %#x",
+               avc::requested, avc::registered.load(std::memory_order_acquire),
+               (redirect_ios_hevc ? avc::kHevc : 0u) | (redirect_ios_avc ? avc::kAvc : 0u));
       } else {
         logf("probe %#llx tid %d: x0 %#llx x1 %#llx x2 %#llx x3 %#llx x8 %#llx x9 %#llx x19 %#llx x20 %#llx lr %#llx",
              (unsigned long long)p.addr, static_cast<int>(gettid()), (unsigned long long)m.regs[0],

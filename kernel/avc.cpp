@@ -28,6 +28,31 @@ using Factory = int (*)(unsigned, Ref, Ref*);
 constexpr unsigned kX420 = 0x78343230;  // 10-bit video-range bi-planar YCbCr
 constexpr bool packet_codec(unsigned codec) { return codec == kVp9 || codec == kAv1; }
 
+void log_line(const char* msg, Size len) {
+#ifdef __aarch64__
+  register long x0 asm("x0") = kLogFd;
+  register long x1 asm("x1") = reinterpret_cast<long>(msg);
+  register long x2 asm("x2") = static_cast<long>(len);
+  register long x8 asm("x8") = 64;  // Linux aarch64 __NR_write
+  asm volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
+#else
+  (void)msg;
+  (void)len;
+#endif
+}
+
+// One line about a video session, for a phone's log. No formatting: this runs as guest code.
+void log_choice(unsigned codec, const char* what) {
+  char line[112];
+  Size n = 0;
+  auto add = [&](const char* t) { while (*t && n < sizeof line - 1) line[n++] = *t++; };
+  add("ikernel: video session ");
+  add(codec == kHevc ? "hvc1" : codec == kVp9 ? "vp09" : codec == kAv1 ? "av01" : "avc1");
+  add(what);
+  line[n++] = '\n';
+  log_line(line, n);
+}
+
 template <class F>
 F symbol(const char* name) {
   auto resolve = reinterpret_cast<Ref (*)(Ref, const char*)>(active.resolve);
@@ -483,8 +508,8 @@ int start(Ref obj, Ref session, Ref format) {
   if (v.cancelled() || v.format) return kUnsupported;
   v.session = session;
   v.format = v.api.CFRetain(format);
-  if (!v.configure()) return v.fail(kUnsupported);
-  int rc = v.attributes();
+  int rc = v.configure() ? v.attributes() : kUnsupported;
+  log_choice(v.codec, rc ? ": the phone's decoder cannot take this stream" : ": the phone's decoder has started");
   return rc ? v.fail(rc) : 0;
 }
 
@@ -636,19 +661,6 @@ constexpr Decoder decoder = {3, start, decode, nullptr, nullptr, nullptr, nullpt
 constexpr Table table = {nullptr, &base, &decoder};
 }  // namespace
 
-static void log_line(const char* msg, Size len);
-// One line of who decodes a session, for a phone's log. No formatting: this runs as guest code.
-static void log_choice(unsigned codec, const char* what) {
-  char line[96];
-  Size n = 0;
-  auto add = [&](const char* s) { while (*s && n < sizeof line - 1) line[n++] = *s++; };
-  add("ikernel: video session ");
-  add(codec == kHevc ? "hvc1" : codec == kVp9 ? "vp09" : codec == kAv1 ? "av01" : "avc1");
-  add(what);
-  line[n++] = '\n';
-  log_line(line, n);
-}
-
 static int create_decoder(unsigned type, Ref allocator, Ref* out, unsigned codec) {
   auto original = reinterpret_cast<Factory>(codec == kHevc ? active.hevc_factory : active.factory);
   auto fallback = [&]() -> int { return original ? original(type, allocator, out) : kUnsupported; };
@@ -662,7 +674,7 @@ static int create_decoder(unsigned type, Ref allocator, Ref* out, unsigned codec
     int* err = api.error ? api.error() : nullptr;
     log_choice(codec, !err ? ": the phone's decoder declined, left to iOS"
                       : *err == 13 ? ": not allowed to open the phone's decoder (EACCES), left to iOS"
-                      : *err == 16 ? ": the phone's decoder is busy (EBUSY), left to iOS"
+                      : *err == 16 ? ": too many videos, or no answer in time (EBUSY), left to iOS"
                       : *err == 61 ? ": nobody listens (ECONNREFUSED), left to iOS"
                       : *err == 2  ? ": no socket of the phone's decoder (ENOENT), left to iOS"
                                    : ": the phone's decoder declined, left to iOS");
@@ -671,14 +683,15 @@ static int create_decoder(unsigned type, Ref allocator, Ref* out, unsigned codec
   int rc = api.CMDerivedObjectCreate(allocator, &table, api.VTVideoDecoderGetClassID(), out);
   if (rc) {
     api.close(fd);
-    return rc;
+    log_choice(codec, ": no object for the phone's decoder, left to iOS");
+    return fallback();
   }
   Video* v = api.CMBaseObjectGetDerivedStorage(*out);
   *v = {};
   v->api = api;
   v->codec = codec;
   v->fd = fd;
-  log_choice(codec, ": the phone's decoder");
+  log_choice(codec, ": connected to the phone's decoder");
   return 0;
 }
 
@@ -686,19 +699,6 @@ int create(unsigned type, Ref allocator, Ref* out) { return create_decoder(type,
 int create_hevc(unsigned type, Ref allocator, Ref* out) { return create_decoder(type, allocator, out, kHevc); }
 static int create_vp9(unsigned type, Ref allocator, Ref* out) { return create_decoder(type, allocator, out, kVp9); }
 static int create_av1(unsigned type, Ref allocator, Ref* out) { return create_decoder(type, allocator, out, kAv1); }
-
-static void log_line(const char* msg, Size len) {
-#ifdef __aarch64__
-  register long x0 asm("x0") = kLogFd;
-  register long x1 asm("x1") = reinterpret_cast<long>(msg);
-  register long x2 asm("x2") = static_cast<long>(len);
-  register long x8 asm("x8") = 64;  // Linux aarch64 __NR_write
-  asm volatile("svc #0" : "+r"(x0) : "r"(x1), "r"(x2), "r"(x8) : "memory");
-#else
-  (void)msg;
-  (void)len;
-#endif
-}
 
 namespace {
 bool register_rated_decoder(unsigned codec, Factory factory) {
@@ -767,8 +767,13 @@ void register_mac_decoders() {
 int register_ios_avc(unsigned type, Ref info, void* original_factory) {
   auto reg = reinterpret_cast<int (*)(unsigned, Ref, Factory)>(active.registration);
   int rc = reg(type, info, reinterpret_cast<Factory>(original_factory));
-  if (rc != 0) return rc;
-  if (register_rated_decoder(0x61766331u /*avc1*/, create)) {
+  if (rc != 0) {
+    log_choice(kAvc, ": iOS declined its own decoder, the phone's was not registered");
+    return rc;
+  }
+  if (!register_rated_decoder(0x61766331u /*avc1*/, create)) {
+    log_choice(kAvc, ": the phone's decoder could not be registered");
+  } else {
     if (!(registered.fetch_or(kAvc, std::memory_order_release) & kAvc)) {
       static constexpr char kMsg[] = "ikernel: registered Android AVC decoder\n";
       log_line(kMsg, sizeof(kMsg) - 1);
@@ -784,7 +789,9 @@ int register_ios_hevc(unsigned type, Ref info, void* original_factory) {
   // back to it instead of failing when create_hevc declines them.
   int rc = reg(type, info, reinterpret_cast<Factory>(original_factory));
   if (rc != 0) return rc;
-  if (register_rated_decoder(0x68766331u /*hvc1*/, create_hevc)) {
+  if (!register_rated_decoder(0x68766331u /*hvc1*/, create_hevc)) {
+    log_choice(kHevc, ": the phone's decoder could not be registered");
+  } else {
     if (!(registered.fetch_or(kHevc, std::memory_order_release) & kHevc)) {
       static constexpr char kMsg[] = "ikernel: registered Android HEVC decoder\n";
       log_line(kMsg, sizeof(kMsg) - 1);
