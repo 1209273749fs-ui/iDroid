@@ -1,5 +1,9 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.22 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.23 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.23 changes:
+# - iOS goes on where Android ends the app alone, and the next visit finds it as it was (own_group).
+# - iOS out of sight for 30 s gets slow CPUs and clocks, and is fast again at once (slow_ios).
+# - A lent thread that could not be read for a moment is not taken for one that was given back.
 # v1.22 changes:
 # - CPUs are lent until a moment that the word names (iDroid v2.0.11): they are taken back then by this
 #   daemon itself, a word read later is not followed, lending and ending are two words, and a thread
@@ -234,18 +238,20 @@ heal_floor() {
 is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
 is_cpus() { case "$1" in ''|0|*[!0-9a-f]*|?????*) return 1 ;; esac; }
 
-# $1: a thread, $2: when it began. Its CPUs in `has`; fails for a thread that is not iDroid's own, and
-# for one that took the number of another.
+# $1: a thread, $2: when it began. Its CPUs in `has`. Fails with 1 for a thread that has ended, that is
+# not iDroid's own or that took the number of another, and with 2 where it could not be told.
 look_at() {
   tid=$1; start=$2; stat=""; has=""; uid=""
   read -r stat 2>/dev/null < "$PROC/$tid/stat"
+  [ -n "$stat" ] || { [ -d "$PROC/$tid" ] && return 2; return 1; }
   set -- ${stat##*) }
   [ -n "$start" ] && [ "${20}" = "$start" ] || return 1
   while read -r key value _; do
     case "$key" in Uid:) uid=$value ;; Cpus_allowed:) has=$value; break ;; esac
   done 2>/dev/null < "$PROC/$tid/status"
   while :; do case "$has" in 0?*) has=${has#0} ;; *) break ;; esac; done
-  [ -n "$uid" ] && [ "$uid" = "$CORES_UID" ] && [ -n "$has" ]
+  [ -n "$uid" ] && [ -n "$has" ] || { [ -d "$PROC/$tid" ] && return 2; return 1; }
+  [ "$uid" = "$CORES_UID" ]
 }
 
 # The loans: "thread:began:fast:saved:end" each, the end as read_clock tells it.
@@ -258,12 +264,12 @@ forget_thread() {
 }
 
 # $1: a thread, $2: when it began, $3: the lent CPUs, $4: those before. Ends a loan. Whoever gave the
-# thread others since has the say. Fails where it still has the lent ones.
+# thread others since has the say. Fails where it still has the lent ones, or may have.
 take_back() {
-  look_at "$1" "$2" || return 0  # it has ended
+  look_at "$1" "$2" || return $(($? - 1))  # 0: it has ended
   [ "$has" = "$3" ] || return 0
   taskset -p "$4" "$1" >/dev/null 2>&1
-  look_at "$1" "$2" || return 0
+  look_at "$1" "$2" || return $(($? - 1))
   [ "$has" != "$3" ] && placed=$((placed + 1)) && return 0
   unplaced=$((unplaced + 1))
   return 1
@@ -287,7 +293,9 @@ end_loans() {
 lend() {
   is_num "$2" && is_cpus "$3" && is_cpus "$4" && is_num "$5" && is_num "$6" || return
   if [ "$1" = r ]; then
-    take_back "$2" "$5" "$3" "$4" && forget_thread "$2"
+    forget_thread "$2"
+    # Not done: a loan that is over, for end_loans to try again.
+    take_back "$2" "$5" "$3" "$4" || { read_clock; PLACED="$PLACED$2:$5:$3:$4:$((now + 100)) "; }
     return
   fi
   [ -e "$NO_CORES" ] && return
@@ -297,7 +305,11 @@ lend() {
   case "$has" in
     "$3") ;;
     "$4") taskset -p "$3" "$2" >/dev/null 2>&1
-          look_at "$2" "$5" && [ "$has" = "$3" ] || { unplaced=$((unplaced + 1)); return; }
+          look_at "$2" "$5"
+          case $? in
+            0) [ "$has" = "$3" ] || { unplaced=$((unplaced + 1)); return; } ;;
+            1) unplaced=$((unplaced + 1)); return ;;
+          esac  # not told: it may well have them, and the loan is kept
           placed=$((placed + 1)) ;;
     *) unplaced=$((unplaced + 1)); return ;;  # someone else's choice
   esac
@@ -710,6 +722,190 @@ stop_hold() {
   rm -f "$HOLD_PIDFILE"
 }
 
+# iOS in a group of its own. Android ends an app with everything in the cgroup uid_U/pid_APP (AOSP's
+# killProcessGroup), and iOS's processes begin there as the app's children: whatever ended the app
+# ended iOS, and the next visit booted it anew. In uid_U/ios they stay, and iDroid goes on with the
+# system it finds. Three things that ending the app did are then this module's to do: iOS ends at once
+# where the app was force-stopped, soon where memory is short, and ten minutes after the app.
+# Not with a file /data/adb/idroid-no-own-group.
+CGROUP="${CGROUP:-/sys/fs/cgroup}"
+CPUCTL="${CPUCTL:-/dev/cpuctl}"
+NO_OWN="${NO_OWN:-/data/adb/idroid-no-own-group}"
+AWAY_FULL="${AWAY_FULL:-/data/adb/idroid-away-full}"
+SHORT_KB=1572864      # 1.5 GiB: Android ends apps to get memory, and without the app this is one
+GONE_LONGEST=300      # ticks
+OWN=""                # the group's directory
+OWN_FAILED=0
+GONE=0                # ticks without the app while iOS runs
+SHORT=0
+
+# $1: a process, $2: "" for the v2 hierarchy or a v1 controller. Its group, in `group`.
+group_of() {
+  group=""
+  while IFS= read -r line; do
+    case "$line" in
+      0::*) [ -z "$2" ] && group=${line#0::} ;;
+      *:"$2":*|*:"$2",*|*,"$2":*) [ -n "$2" ] && group=/${line#*:*:/} ;;
+    esac
+  done 2>/dev/null < "$PROC/$1/cgroup"
+  [ -n "$group" ]
+}
+
+is_ios_program() {
+  case "$(readlink "$PROC/$1/exe" 2>/dev/null)" in
+    */libikernel.so*|*/libgpuhost.so*|*/libreims_vgpu_compile.so*|*/libidroidrelay.so*) ;;
+    *) return 1 ;;
+  esac
+}
+
+populated() {
+  [ -n "$1" ] || return 1
+  while read -r key value; do
+    [ "$key" = populated ] && { [ "$value" = 1 ]; return; }
+  done 2>/dev/null < "$1/cgroup.events"
+  return 1
+}
+
+# At every look: a new boot of iOS begins in the app's group again. Once its first processes have
+# moved, those they start are in the new one from the beginning.
+own_group() {
+  [ -e "$NO_OWN" ] && return
+  [ "$OWN_FAILED" -ge 5 ] && return
+  group_of "$IDROID_PID" || return
+  case "$group" in */uid_[0-9]*/pid_"$IDROID_PID") ;; *) return ;; esac
+  from="$CGROUP$group"
+  OWN="${from%/pid_*}/ios"
+  moved=0
+  while read -r p; do
+    [ "$p" = "$IDROID_PID" ] && continue
+    is_ios_program "$p" || continue
+    if [ ! -d "$OWN" ] && ! mkdir "$OWN" 2>/dev/null; then
+      OWN_FAILED=5
+      log "【iOS 没有自己的进程组】建不了 $OWN，应用被结束时 iOS 仍会一起结束"
+      OWN=""
+      return
+    fi
+    echo "$p" 2>/dev/null > "$OWN/cgroup.procs"
+    group_of "$p"
+    if [ "$CGROUP$group" = "$OWN" ]; then moved=$((moved + 1)); elif [ -d "$PROC/$p" ]; then
+      OWN_FAILED=$((OWN_FAILED + 1))
+      [ "$OWN_FAILED" = 5 ] && log "【iOS 没有自己的进程组】进程移不过去，应用被结束时 iOS 仍会一起结束"
+      return
+    fi
+  done 2>/dev/null < "$from/cgroup.procs"
+  [ "$moved" -gt 0 ] && log "iOS 有了自己的进程组：移入 $moved 个进程（$OWN）"
+}
+
+find_own() {
+  for OWN in "$CGROUP"/apps/uid_*/ios "$CGROUP"/uid_*/ios; do
+    [ -d "$OWN" ] && return
+  done
+  OWN=""
+}
+
+# $1: why. The GPU's host writes its caches first, as when iDroid ends it.
+end_ios() {
+  log "结束 iOS：$1"
+  hosts=""
+  while read -r p; do
+    case "$(readlink "$PROC/$p/exe" 2>/dev/null)" in */libgpuhost.so*) hosts="$hosts $p"; kill -TERM "$p" 2>/dev/null ;; esac
+  done 2>/dev/null < "$OWN/cgroup.procs"
+  n=0
+  for p in $hosts; do
+    while [ -d "$PROC/$p" ] && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
+  done
+  echo 1 2>/dev/null > "$OWN/cgroup.kill" || while read -r p; do kill -KILL "$p" 2>/dev/null; done 2>/dev/null < "$OWN/cgroup.procs"
+  [ "$SLOW" = 1 ] && exec 4>&-
+  GONE=0; SHORT=0; SLOW=0
+}
+
+# With no iDroid process: whether iOS stays for it to come back to.
+mind_ios() {
+  populated "$OWN" || { GONE=0; SHORT=0; return; }
+  GONE=$((GONE + 1))
+  if [ "$GONE" = 1 ]; then
+    log "iDroid 应用进程没了，iOS 还在。原因：$(dumpsys activity exit-info "$PKG" 2>/dev/null | grep -m 1 -o 'reason=.*' | cut -c 1-120)"
+  fi
+  if [ "$GONE" -le 3 ] || [ $((GONE % 15)) = 0 ]; then
+    case "$(dumpsys package "$PKG" 2>/dev/null | grep -m 1 -o ' stopped=[a-z]*')" in
+      *true) end_ios "应用被强行停止"; return ;;
+    esac
+  fi
+  avail=$(mem_avail_kb)
+  if [ -n "$avail" ] && [ "$avail" -lt "$SHORT_KB" ]; then SHORT=$((SHORT + 1)); else SHORT=0; fi
+  [ "$SHORT" -ge 2 ] && { end_ios "应用已被系统结束，而且可用内存只有 $((avail / 1024)) MiB"; return; }
+  [ "$GONE" -ge "$GONE_LONGEST" ] && end_ios "应用结束已有 10 分钟，没有再打开"
+}
+
+# While something else is in front, iOS goes on with a cap on how much of a CPU a thread seems to
+# need: Android then keeps it on slow CPUs and slow clocks. Its threads' CPUs stay as they are, for
+# iOS puts back what it read of them, and what it read under a limit would then stay for good.
+# Not with a file /data/adb/idroid-away-full.
+AWAY_CAP=25           # percent
+SLOW_AFTER=15         # ticks
+SLOW=0
+SLOW_FAILED=0
+BACK=/top-app
+AWAY_AT=0; AWAY_CPU=0
+
+ios_cpu() { awk '/^usage_usec/ {printf "%d", $2 / 1000000; exit}' "$OWN/cpu.stat" 2>/dev/null; }
+
+slow_ios() {
+  [ "$SLOW" = 1 ] || [ "$SLOW_FAILED" = 1 ] || [ -e "$AWAY_FULL" ] || ! populated "$OWN" && return
+  g="$CPUCTL/idroid-away"
+  [ -d "$g" ] || mkdir "$g" 2>/dev/null
+  if ! write_val "$AWAY_CAP" "$g/cpu.uclamp.max" || ! find_fifo; then
+    SLOW_FAILED=1
+    log "【回到安卓后 iOS 不会放慢】这个系统没有需要的接口"
+    return
+  fi
+  write_val 256 "$g/cpu.shares"
+  first=""
+  while read -r p; do
+    [ -n "$first" ] || { group_of "$p" cpu && case "$group" in /idroid-away) ;; *) BACK=$group; first=1 ;; esac; }
+    echo "$p" 2>/dev/null > "$g/cgroup.procs"
+  done 2>/dev/null < "$OWN/cgroup.procs"
+  exec 4<> "$FIFO"
+  SLOW=1
+  AWAY_AT=$SECONDS; AWAY_CPU=$(ios_cpu)
+  log "回到安卓 30 秒了，iOS 放慢（从 $BACK 移出，用量上限 $AWAY_CAP%）"
+}
+
+# The cap goes first, with one write; the processes follow.
+fast_ios() {
+  g="$CPUCTL/idroid-away"
+  [ -d "$g" ] || return
+  write_val max "$g/cpu.uclamp.max"
+  write_val 1024 "$g/cpu.shares"
+  for pass in 1 2 3; do
+    left=0
+    while read -r p; do
+      left=1
+      echo "$p" 2>/dev/null > "$CPUCTL$BACK/cgroup.procs"
+    done 2>/dev/null < "$g/cgroup.procs"
+    [ "$left" = 0 ] && break
+  done
+  if [ "$SLOW" = 1 ]; then
+    exec 4>&-
+    SLOW=0
+    used=$(ios_cpu)
+    log "iOS 恢复全速。放慢了 $((SECONDS - AWAY_AT)) 秒，期间用了 $((${used:-0} - ${AWAY_CPU:-0})) 秒处理器"
+  fi
+}
+
+# Between two looks. A slowed iOS is to be fast again as soon as it is in front: a word on the pipe
+# (a touch), or the app's group.
+nap() {
+  [ "$SLOW" = 1 ] || { sleep 2; return; }
+  n=0
+  while [ "$n" -lt 8 ]; do
+    word=""
+    read -t 0.25 -r word <&4 && [ -n "$word" ] && { fast_ios; return; }
+    [ -n "$IDROID_PID" ] && group_of "$IDROID_PID" cpuset && [ "$group" = /top-app ] && { fast_ios; return; }
+    n=$((n + 1))
+  done
+}
+
 apply_xring_tuning() {
   place_reclaim ff
   choose_swappiness
@@ -973,13 +1169,13 @@ leave_boost() {
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
     BOOSTED=0
-    AWAY_TICKS=0
     echo "待机中 (已还原系统默认参数)" > "$STATEFILE"
     log "退出 iDroid 独享模式，已还原 swappiness=${ORIG_SWAPPINESS} 与 cpuset"
   fi
 }
 
 cleanup() {
+  fast_ios
   leave_boost
   # With iOS open it stays on, as Android's default is; the next daemon can still undo it.
   find_idroid_pid || undo_lru
@@ -995,12 +1191,21 @@ echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
 heal_hold
-log "idroid-boostd v1.22 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+find_own
+fast_ios  # what a daemon that was killed left slow
+log "idroid-boostd v1.23 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
+  if [ -n "$IDROID_PID" ]; then
+    [ "$GONE" -gt 0 ] && { log "iDroid 应用回来了（隔了约 $((GONE * 2)) 秒），iOS 没有重新开机"; GONE=0; SHORT=0; }
+    own_group
+  else
+    mind_ios
+  fi
   if [ -n "$IDROID_PID" ] && is_idroid_foreground; then
     AWAY_TICKS=0
+    [ "$SLOW" = 1 ] && fast_ios
     if [ "$BOOSTED" -eq 0 ]; then
       enter_boost
     else
@@ -1027,12 +1232,13 @@ while true; do
       fi
     fi
   else
+    AWAY_TICKS=$((AWAY_TICKS + 1))
+    [ "$AWAY_TICKS" = "$SLOW_AFTER" ] && slow_ios
     if [ "$BOOSTED" -eq 1 ]; then
-      AWAY_TICKS=$((AWAY_TICKS + 1))
       if [ "$AWAY_TICKS" -ge "$LEAVE_DEBOUNCE" ]; then
         leave_boost
       fi
     fi
   fi
-  sleep 2
+  nap
 done

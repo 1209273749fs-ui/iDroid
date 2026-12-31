@@ -175,6 +175,7 @@ final class Kernel {
         }
         BootStats boot = new BootStats(android.os.SystemClock.elapsedRealtime(), DisplayLink.frames());
         stats = boot;
+        SessionLog.add(c, "boot", SessionLog.lastExit(c));
         File home = home(c);
         Device device = Device.current(c);
         java.util.List<String> extra = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.args"));
@@ -1245,6 +1246,7 @@ final class Kernel {
             boot = ++generation;
         }
         reattached = new Reattached(boot, findInitialIkernelIdentity(app));
+        SessionLog.add(app, "reattached", SessionLog.lastExit(app));
         watchReattached(app, marker, reattached);
     }
 
@@ -1645,6 +1647,7 @@ final class Kernel {
         int uid = android.os.Process.myUid();
         int mine = 0;
         java.util.List<Integer> hosts = new java.util.ArrayList<>();
+        java.util.List<Integer> ended = new java.util.ArrayList<>();
         for (File e : entries) {
             int pid;
             try {
@@ -1669,6 +1672,7 @@ final class Kernel {
                 String exe = exePath(Os.readlink("/proc/" + pid + "/exe"));
                 if (exe.endsWith("/libikernel.so")) {
                     android.os.Process.killProcess(pid);
+                    ended.add(pid);
                 } else if (exe.endsWith("/" + Gpu.HOST)) {
                     hosts.add(pid);
                 } else {
@@ -1703,6 +1707,23 @@ final class Kernel {
                 }
             }
             if (new File("/proc/" + pid).exists()) android.os.Process.killProcess(pid);
+        }
+        // Where memory is short a killed process may take seconds to end. Until it has, it can still
+        // write to the files that the next boot opens.
+        deadline = android.os.SystemClock.uptimeMillis() + HOST_EXIT_MS;
+        for (int pid : ended)
+            while (runs(pid) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
+    }
+
+    /** Whether the process still is one: a zombie holds no file, and only waits for its parent. */
+    private static boolean runs(int pid) {
+        try {
+            String stat = new String(Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()),
+                    java.nio.charset.StandardCharsets.ISO_8859_1);
+            int paren = stat.lastIndexOf(')');
+            return paren < 0 || paren + 2 >= stat.length() || "ZX".indexOf(stat.charAt(paren + 2)) < 0;
+        } catch (IOException | RuntimeException e) {
+            return false;
         }
     }
 

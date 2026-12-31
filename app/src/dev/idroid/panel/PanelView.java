@@ -1799,6 +1799,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // Replaying the intro here makes the shutdown look like another boot.
             if (!mac && !watch) bootShown = true;
             if (stats != null) stats.show(); else Kernel.shown();
+            SessionLog.shown(getContext());
         }
         return shown(now);
     }
