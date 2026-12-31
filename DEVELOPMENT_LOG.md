@@ -4146,6 +4146,8 @@ Astra 复核的是 `cb887417`。逐条沿源码核实：
 | 非关键帧断开后，恢复要看播放器肯不肯继续送；`invalidate` 时没交还的帧由谁取消；中途换手时苹果重设像素属性 | 未核实 | 不改，看真机 |
 | `slot()`、四轮筛选、交还逻辑 | 没有问题 | 不改 |
 
+**已发布**：`xring-v2.1.4`，`iDroid-v2.1.4-e6d4bcaf.apk`，SHA-256 `c82c544180ea445ff3cb93d021f296abc54cde812abd3f75db9dd31e28daab5c`，证书同前。云端 `local`、`build-host`、`build-ikernel`、`fwprep` 通过；`checks` 除 10 个旧失败外多一个 `test_video_decoder_link`：测试的假安卓接口缺 `VideoCapabilities`，不是程序的错，出包后已补，本机通过。`guest` 没跑。
+
 **下一步**：电脑上的 Claude 按 `V2.1.4_TASKS.md` 测，写成 5.168。
 
 ### 5.167 下一大版本的方向：v2.2.0 重构，和自己的应用“门”（用户 2026-12-31 同意；方案，没有改代码）
