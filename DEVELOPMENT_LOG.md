@@ -4166,6 +4166,826 @@ Astra 复核的是 `cb887417`。逐条沿源码核实：
 - 引擎（ikernel、gpu-host、翻译层）继续跟上游合并，只换外壳；完全另起一套等于丢掉上游的修复，不做。
 - 顺序：先 v2.1.4 真机，再 v2.2.0，“门”的外壳和搬家单独做单独测，不和显卡改动混在一个包里，否则出问题分不清是谁。
 
+### 5.168 v2.1.4 真机结果（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+**版本**：手机上的安装包 SHA-256 与任务书一致（`c82c5441…daab5c`），由用户自己安装；`versionCode` 2594，安装的和运行的一致。模块 v1.26 由脚本启动。`kit214` 的文件与仓库逐个比对 MD5 相同，`.sh` 都是 LF，没有改过。`start-without-install.sh` 启动后仍打印“已启动 v1.25”，`action.sh`、`customize.sh` 里也写着 v1.25，只是提示文字没更新，实际跑的是 v1.26。
+
+**散热背夹**：用户这次有背夹（单独供电，不给手机充电）。用户原话：“散热背夹一直带着”（从开始到打完歌）。只有 `V1_1`～`V1_5` 摘掉了，其余都带着，每组写在表里。**带背夹录的温度不能和以前没带的比。** 全程没有插电。
+
+**先说结论**
+1. **哔哩哔哩开着硬件解码仍然黑屏，v2.1.4 没有修好。** 苹果的解码器启动了，但每个会话只接了 1 张画面，没有一次到 60。日志里反复出现的是 160×90 的小画面。
+2. **小红书看视频：热在“播放”本身，功率一直高，不是越来越高。** 播放 6.1 W，暂停 1.3 W。**硬件解码开、关没有差别（6.1 W 对 5.8 W）**，因为开着时手机的解码芯片也没有动。最忙的是显卡服务和 iOS 合成进程，不是解码。
+3. 三指横划、手掌擦屏不再分屏，回到安卓后设置原样还原。
+4. 音游稳定 120 帧，手离开后显卡提速全程放手，再点也没有抬到 1593 MHz。
+5. 绝区零这一项没有往下做：显卡驱动没有 `VK_EXT_sample_locations`，自定义采样点用不了。
+
+#### 第一项：go.sh
+
+7 步跑到“全部完成”，脚本报“没做的：无”。
+
+| 组 | 场景 | 背夹 | 平均功率 | 显卡平均 | 1593 MHz 的采样 | 电池温度 | `the display:` 平均（最低） |
+|---|---|---|---|---|---|---|---|
+| A4 | 小红书上下滑（**不是看视频**） | 带 | 5.7 W | 906 MHz | 4/28 | 32.2 → 32.5 | 74.1（0.4） |
+| A5 | 哔哩哔哩，硬件解码开，**黑屏** | 带 | 4.6 W | 476 MHz | 0/29 | 31.6 → 31.5 | 100（1.3） |
+| B5 | 同一视频，硬件解码关，画面正常 | 带 | 5.8 W | 553 MHz | 0/29 | 30.4 → 30.8 | 114.3（71） |
+| A7 | 音游，提速开 | 带 | 7.5 W | 810 MHz | 10/38 | 30.4 → 31.3 | 120（118.8） |
+
+- **A5 的 4.6 W 不能算省电**，因为没有画面。
+- 显卡服务的日志里没有 `with signal`。
+
+**哔哩哔哩，分三层写**
+- ① 接没接：avc1 会话 75 次 `connected`，74 次 `cannot take this stream, width 160 90`，1 次 `has started, width 852 480`；75 次 `goes on in iOS's own decoder`。
+- ② 解没解：`pictures that iOS's own decoder took 1` 有 75 次，**没有 `60`**。安卓那边 852×480 的会话 `frames=1 submitted=1 direct=0`。解码芯片的中断次数 A5 前后都是 8293468，没有动。
+- ③ 眼睛看到的：开着硬件解码，两个视频（《【鸣潮4.0】安娜、露希尔抽取建议》和《镜头之后#3》）都是黑的，**等了半分钟以上也没出画面**，弹幕和进度条照走。拖进度三次，都一直显示“正在缓冲”，拖回开头等 18 秒也不恢复；退出重开后进度能走，画面仍黑。换视频也黑。关掉硬件解码后，同一个视频在点开后 0.7 秒的截图里已经有画面。
+- A5、B5 录的都是同一视频的开头一段，不是严格对齐。
+
+原样：
+
+```
+AVC asked: 160x90 profile 100 level 10
+Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: … c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+```
+
+**推断（没有证实）**：手机解码器要求宽高都不小于 144，160×90 的 90 不够，所以必然被拒。约每秒两次反复出现，像是播放器在用小画面反复试探或重建解码器，每次交给苹果的解码器后只送了 1 张就放弃。852×480 的正片会话只出过 1 张。可以先查：`has started` 之后为什么没有第 2 张；退回苹果解码器后，第 1 张的结果有没有按播放器要的格式交回去。
+
+**音游歇手记录**（`rest.txt`，全文在下面的 `check.txt` 里）：歇着 20 秒和又点 6 秒，第三个数全是 0，下限一直是 518400000。
+
+**三指手势**：在 iOS 里 `horizontal_ltr`、`horizontal_rtl`、`long_press`、`up` 都是 `none`，`down` 不变；回到安卓后和原来一样。用户原话：“三指横划、手掌擦屏，没有变成半屏”。所以写 `none` 有效。
+
+**返回手势**：“关于本机”里在右栏往右划，没有退回“通用”，`iDroidBack` 0 行。
+
+**用户感受（原话）**：“打歌顺、烫。”看视频、刷小红书和上一版比：用户没说。
+
+`check.txt`（原样）：
+
+```
+A4 28 次采样，平均 5.7 W，电池 32.2 -> 32.5 度，显卡平均 906 MHz
+A5 29 次采样，平均 4.6 W，电池 31.6 -> 31.5 度，显卡平均 476 MHz
+B5 29 次采样，平均 5.8 W，电池 30.4 -> 30.8 度，显卡平均 553 MHz
+A7 38 次采样，平均 7.5 W，电池 30.4 -> 31.3 度，显卡平均 810 MHz
+解码芯片的中断次数：前 8293468 后 8293468
+解码芯片的中断次数：前 8293468 后 8293468
+      1 == 安卓一侧（frames= 大于 0 才算出过画面）
+     18 AVC asked: 160x90 profile 100 level 10
+     18 Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+      1 ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+     75 ikernel: video session avc1: connected to the phone's decoder
+     75 ikernel: video session avc1: goes on in iOS's own decoder
+     75 ikernel: video session avc1: pictures that iOS's own decoder took 1
+     74 ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+      1 ikernel: video session avc1: the phone's decoder has started, width 852 480
+m2v-positions: the device has no VK_EXT_sample_locations: not taken
+            "VK_EXT_robustness2" : 
+                "robustness2FeaturesEXT" : 
+                "robustness2PropertiesEXT" : 
+                    "driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+                    "driverName" : "Mali-G2-Ultra-NX MC16"
+            "VK_KHR_robustness2" : 
+                "robustness2FeaturesKHR" : 
+                "robustness2PropertiesKHR" : 
+            "VK_KHR_unified_image_layouts" : 
+                    "driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+                    "driverName" : "Mali-G2-Ultra-NX MC16",
+                "driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+== 原来的 01:51:29
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot
+== 在iOS里 01:53:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 在iOS里3分钟后 01:55:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 回到安卓后 02:14:57
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot
+02:11:21 歇着 518400000 0 0 现在 518400000
+02:11:22 歇着 518400000 0 0 现在 518400000
+02:11:23 歇着 518400000 0 0 现在 518400000
+02:11:24 歇着 518400000 0 0 现在 518400000
+02:11:25 歇着 518400000 0 0 现在 518400000
+02:11:26 歇着 518400000 0 0 现在 518400000
+02:11:27 歇着 518400000 0 0 现在 518400000
+02:11:28 歇着 518400000 0 0 现在 518400000
+02:11:29 歇着 518400000 0 0 现在 518400000
+02:11:30 歇着 518400000 0 0 现在 518400000
+02:11:31 歇着 518400000 0 0 现在 518400000
+02:11:33 歇着 518400000 0 0 现在 518400000
+02:11:34 歇着 518400000 0 0 现在 518400000
+02:11:35 歇着 518400000 0 0 现在 518400000
+02:11:36 歇着 518400000 0 0 现在 576000000
+02:11:37 歇着 518400000 0 0 现在 518400000
+02:11:38 歇着 518400000 0 0 现在 518400000
+02:11:39 歇着 518400000 0 0 现在 518400000
+02:11:40 歇着 518400000 0 0 现在 518400000
+02:11:41 歇着 518400000 0 0 现在 518400000
+02:11:45 又点 518400000 0 0 现在 518400000
+02:11:46 又点 518400000 0 0 现在 518400000
+02:11:47 又点 518400000 0 0 现在 518400000
+02:11:48 又点 518400000 0 0 现在 518400000
+02:11:49 又点 518400000 0 0 现在 518400000
+02:11:50 又点 518400000 0 0 现在 518400000
+手势设置回到安卓后和原来：一样
+没做的：无
+```
+
+#### 第二项：小红书长时间看视频为什么烫
+
+| 组 | 场景 | 背夹 | 平均功率 | 显卡平均 | 电池温度 | `the display:` 平均 |
+|---|---|---|---|---|---|---|
+| V1_1 | 看视频第 1 段 | **没带** | 5.9 W | 809 MHz | 34.5 → 36.6 | 119.7 |
+| V1_2 | 第 2 段 | **没带** | 5.9 W | 706 MHz | 36.7 → 37.9 | 119.6 |
+| V1_3 | 第 3 段 | **没带** | 5.4 W | 722 MHz | 38.1 → 38.7 | 120 |
+| V1_4 | 第 4 段 | **没带** | 5.9 W | 746 MHz | 38.8 → 39.5 | 119.8 |
+| V1_5 | 第 5 段 | **没带** | 5.6 W | 714 MHz | 39.6 → 40.0 | 119.7 |
+| V2 | 播放一个视频，硬件解码开 | 带 | 6.1 W | 853 MHz | 37.5 → 37.2 | 119.9 |
+| V3 | 同一视频暂停 | 带 | 1.3 W | 304 MHz | 37.2 → 34.5 | 1.1 |
+| V4 | 同一视频播放，硬件解码关 | 带 | 5.8 W | 854 MHz | 32.4 → 32.9 | 120 |
+
+录制条件：
+- 摘背夹后等满 3 分钟才录 `V1_1`，录前电池 34.9 度；装回后等满 3 分钟才录 `V2`。亮度前后都是 35，自动亮度开着。
+- 8 张截图逐张看过，`V1_1`～`V1_5` 都是全屏竖屏视频，没有直播或图文；`V2`、`V3`、`V4` 是同一个视频（作者吴克群，标题“23年，四百多趟归途。刘里长替那些没能回家的人……”，约 3 分 55 秒）。
+- **和任务书不同的地方**：小红书放完会自动跳到下一个，不会循环。所以选了一个比录制时间长的视频，`V2`、`V4` 都从开头录（开录前剩余时间分别是 3:46 和 3:47），中途没有放完。“浏览记录”里没有当天的记录，`V4` 是从作者主页找回同一个视频的。`V4` 重开后默认静音，录之前已取消静音，与 `V2` 一致。
+
+读数能说明的：
+- **功率一直是 5.4～5.9 W，没有越来越高**；没带背夹 10 分钟电池升了 5.5 度，越往后升得越慢。
+- **播放比暂停多 4.8 W。** 暂停时屏幕亮着、同一个画面，只有 1.3 W，所以热在“解码＋每帧换画面”，不在别的后台。
+- **V2 和 V4 差 0.3 W，方向还是硬件解码开的更高**，各录一次、电池温度也不同，只能说没有看出省电。`V1_1`、`V1_4`、`V1_5` 的会话记录只有 hvc1 `connected to the phone's decoder`，没有 `has started`，也没有 `cannot take`；`V1_2`、`V1_3` 各 1 次同样的行；`V2`、`V4` 是空的。播放时另外看了 5 秒，解码芯片的中断次数停在 8293468。**也就是说小红书现在没有用上硬件解码，但不黑屏。**
+- **播放时画面送出约 120 帧/秒，暂停时约 1 帧/秒。** 视频本身是多少帧没有测。**推断**：普通视频多是 24～60 帧，如果是这样，合成器每秒多画了一倍以上。显卡服务（约一个核）和 `backboardd`（约 0.77 个核）加起来是小红书自己（0.72 个核）的两倍半。让合成器在播视频时按视频的帧率出画面，可能比修好硬件解码更管用。没有验证。
+
+机身温度（`zones.txt`，毫度；每组**开始时**取一次）：
+
+| 位置 | V1_1 | V1_2 | V1_3 | V1_4 | V1_5 | long 结束 |
+|---|---|---|---|---|---|---|
+| `soc-thermal` | 52000 | 65000 | 68000 | 69000 | 69000 | 70000 |
+| `cpu_therm` | 40329 | 46928 | 48546 | 48817 | 49526 | 49725 |
+| `gpu-ss-max` | 48250 | 58500 | 60875 | 60875 | 60625 | 62000 |
+| `subpmic_therm` | 39435 | 45457 | 46891 | 47001 | 48124 | 48276 |
+| `wireless_therm` | 38163 | 42992 | 44456 | 45282 | 45704 | 45845 |
+| `display_therm` | 36768 | 39820 | 41091 | 41965 | 42700 | 42862 |
+| `quiet_therm` | 36116 | 39084 | 40419 | 40999 | 41870 | 42092 |
+| `flash_therm` | 35079 | 36576 | 37851 | 38592 | 39376 | 39790 |
+| `sub_display_therm` | 29502 | 30224 | 31077 | 31125 | 32068 | 32141 |
+| `charger_therm` | 28495 | 29134 | 30060 | 30084 | 30696 | 30957 |
+
+`shell-thermal` 全程都是 35000，看不出变化，不能用。升得最多的是芯片和处理器附近；充电口一侧（`charger_therm`）最凉。
+
+`video_heat/check.txt`（原样）：
+
+```
+V1_1 111 次采样，平均 5.9 W，电池 34.5 -> 36.6 度，显卡平均 809 MHz
+V1_2 112 次采样，平均 5.9 W，电池 36.7 -> 37.9 度，显卡平均 706 MHz
+V1_3 111 次采样，平均 5.4 W，电池 38.1 -> 38.7 度，显卡平均 722 MHz
+V1_4 111 次采样，平均 5.9 W，电池 38.8 -> 39.5 度，显卡平均 746 MHz
+V1_5 111 次采样，平均 5.6 W，电池 39.6 -> 40.0 度，显卡平均 714 MHz
+V2 58 次采样，平均 6.1 W，电池 37.5 -> 37.2 度，显卡平均 853 MHz
+V3 57 次采样，平均 1.3 W，电池 37.2 -> 34.5 度，显卡平均 304 MHz
+V4 57 次采样，平均 5.8 W，电池 32.4 -> 32.9 度，显卡平均 854 MHz
+```
+
+`V*.sessions`（原样，`V2`、`V3`、`V4` 是空文件）：
+
+```
+== V1_1
+      2 ikernel: video session hvc1: connected to the phone's decoder
+== V1_2
+      1 ikernel: video session hvc1: connected to the phone's decoder
+== V1_3
+      1 ikernel: video session hvc1: connected to the phone's decoder
+== V1_4
+      2 ikernel: video session hvc1: connected to the phone's decoder
+== V1_5
+      3 ikernel: video session hvc1: connected to the phone's decoder
+```
+
+每组 `.cpu` 前 15 行（第一行是合计，100 等于一个核）：
+
+V1_1：
+
+```
+0 合计 318
+1 91.0 18150 libgpuhost.so
+1 71.8 20862 backboardd
+1 42.9 31019 discover
+1 16.4 15814 surfaceflinger
+1 13.0 9019 system_server
+1 12.1 15487 android.hardwar
+1 10.7 16568 ev.idroid.panel
+1 8.6 21201 audiomxd
+1 3.0 8621 android.hardwar
+1 3.2 2040 mali-gpuq-kthread
+1 3.5 20838 SpringBoard
+1 2.0 18243 libidroidrelay.
+1 2.6 1769 android.hardwar
+1 2.6 269 disp_commit_0
+```
+
+V1_2：
+
+```
+0 合计 316
+1 89.3 18150 libgpuhost.so
+1 66.7 20862 backboardd
+1 45.3 31019 discover
+1 16.7 15814 surfaceflinger
+1 13.2 9019 system_server
+1 12.4 15487 android.hardwar
+1 10.8 16568 ev.idroid.panel
+1 9.1 21201 audiomxd
+1 3.2 8621 android.hardwar
+1 3.5 2040 mali-gpuq-kthread
+1 3.5 20838 SpringBoard
+1 2.1 18243 libidroidrelay.
+1 2.6 269 disp_commit_0
+1 2.7 1769 android.hardwar
+```
+
+V1_3：
+
+```
+0 合计 295
+1 82.0 18150 libgpuhost.so
+1 67.8 20862 backboardd
+1 38.0 31019 discover
+1 17.2 15814 surfaceflinger
+1 12.7 15487 android.hardwar
+1 12.9 9019 system_server
+1 10.8 16568 ev.idroid.panel
+1 8.7 21201 audiomxd
+1 3.4 2040 mali-gpuq-kthread
+1 3.4 20838 SpringBoard
+1 3.4 8621 android.hardwar
+1 2.2 18243 libidroidrelay.
+1 2.6 269 disp_commit_0
+1 2.7 1769 android.hardwar
+```
+
+V1_4：
+
+```
+0 合计 304
+1 85.4 18150 libgpuhost.so
+1 69.4 20862 backboardd
+1 40.4 31019 discover
+1 16.9 15814 surfaceflinger
+1 12.4 15487 android.hardwar
+1 12.8 9019 system_server
+1 10.8 16568 ev.idroid.panel
+1 8.6 21201 audiomxd
+1 3.2 8621 android.hardwar
+1 3.3 2040 mali-gpuq-kthread
+1 3.4 20838 SpringBoard
+1 2.2 18243 libidroidrelay.
+1 2.6 269 disp_commit_0
+1 2.7 1769 android.hardwar
+```
+
+V1_5：
+
+```
+0 合计 300
+1 90.0 18150 libgpuhost.so
+1 65.7 20862 backboardd
+1 33.6 31019 discover
+1 17.1 15814 surfaceflinger
+1 13.0 9019 system_server
+1 12.5 15487 android.hardwar
+1 10.7 16568 ev.idroid.panel
+1 8.7 21201 audiomxd
+1 3.2 8621 android.hardwar
+1 3.5 2040 mali-gpuq-kthread
+1 3.5 20838 SpringBoard
+1 2.0 12574 ndroid.systemui
+1 2.2 18243 libidroidrelay.
+1 2.6 269 disp_commit_0
+```
+
+V2：
+
+```
+0 合计 361
+1 104.0 18150 libgpuhost.so
+1 76.8 20862 backboardd
+1 72.2 31019 discover
+1 17.4 15814 surfaceflinger
+1 14.0 9019 system_server
+1 12.3 15487 android.hardwar
+1 10.8 16568 ev.idroid.panel
+1 8.6 21201 audiomxd
+1 3.0 8621 android.hardwar
+1 3.4 2040 mali-gpuq-kthread
+1 3.5 20838 SpringBoard
+1 2.0 18243 libidroidrelay.
+1 2.5 269 disp_commit_0
+1 2.6 1769 android.hardwar
+```
+
+V3：
+
+```
+0 合计 89
+1 18.9 31019 discover
+1 14.1 9019 system_server
+1 13.4 16568 ev.idroid.panel
+1 7.0 20838 SpringBoard
+1 6.0 20862 backboardd
+1 3.9 1769 android.hardwar
+1 2.7 12574 ndroid.systemui
+1 1.4 30260 sh
+1 1.8 1303 xrs_rx_read_thread
+1 0.0 10308 passd
+1 0.0 10359 financed
+1 0.0 10415 amsengagementd
+1 0.0 1169 sleep
+1 0.0 1298 irq/465-xiaomi_tp
+```
+
+V4：
+
+```
+0 合计 350
+1 101.4 4326 libgpuhost.so
+1 74.7 6716 backboardd
+1 71.9 18807 discover
+1 16.8 15814 surfaceflinger
+1 13.0 9019 system_server
+1 11.1 26869 ev.idroid.panel
+1 11.9 15487 android.hardwar
+1 8.5 7272 audiomxd
+1 3.0 6673 SpringBoard
+1 3.0 8621 android.hardwar
+1 3.3 2040 mali-gpuq-kthread
+1 2.0 4355 libidroidrelay.
+1 2.5 269 disp_commit_0
+1 2.6 1769 android.hardwar
+```
+
+#### 第三项：绝区零
+
+`game_picture.sh a` 显示【不用往下做】，按它说的运行 `end` 还原，没有打开游戏，A、B 两组画面对比**没测**。没有闪退或卡死。`positions.txt`、`A.must.txt` 都是这一行，`A.refused.txt` 里的计数是 1：
+
+```
+m2v-positions: the device has no VK_EXT_sample_locations: not taken
+```
+
+go.sh 的 `positions.txt` 记的驱动是 `Mali-G2-Ultra-NX MC16`，`v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12`。所以脚下光圈和网点的问题要换别的办法，不能靠这个扩展。
+
+#### where_time.py 的输出（原样）
+
+`libikernel.so 0x154700` 占 `backboardd` 的 17%～23%，和 5.164 的 `0x153c00` 是同一类热点，偏移变了是因为换了版本（推断）。A7 的 `videocodecd` 没有认到，输出的是一长串进程名，这里省掉。
+
+A4：
+
+```
+ 56.9%  0
+  7.2% discover 27698
+  6.3% backboardd 29512
+  6.3% libgpuhost.so 26591
+  5.9% simpleperf 2796
+  2.6%  110
+  2.5% system_server 9019
+```
+
+A4（`gpuhost,backboardd,videocodecd`）：
+
+```
+===== gpuhost 6.3% of all
+-- threads
+   22.6% rvg-lane-0x1000
+   11.5% rvg-helper
+   10.7% m2v-submit
+    9.0% m2v-standby
+    7.6% rvg-ring0-2
+    6.7% mali-event-hand
+    6.2% gpu-client-3
+    4.9% rvg-ring0-1
+    4.7% m2v-reaper
+    3.6% reims-vgpu.wind
+    2.8% display-link-rx
+    2.2% rvg-queue-0x100
+    1.7% rvg-ring0-0
+    1.2% gpu-client-5
+    1.0% gpu-client-7
+    0.8% gpu-service
+-- dso
+   34.0% libreims_vgpu.so
+   26.4% [kernel]
+   24.1% libGLES_mali.so
+    8.9% libc.so
+    3.6% [vdso]
+    2.5% libgpuhost.so
+    0.3% libbinder_ndk.so
+    0.1% libbinder.so
+    0.1% libandroid.so
+-- kernel
+   25.2% 0xffffffe6855123ce < 0xffffffe684211e9e
+    0.7% 0xffffffe685513172 < 0xffffffe684212066
+    0.5% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+    3.8% libGLES_mali.so 0x2e43000
+    3.6% [vdso] 0x300
+    1.2% libc.so 0xf2800
+    1.0% libc.so 0x6f400
+    0.8% libc.so 0x6f300
+    0.8% libc.so 0xf2600
+    0.8% libGLES_mali.so 0x2e40a00
+    0.8% libreims_vgpu.so 0x12a6600
+    0.8% libreims_vgpu.so 0x404a00
+    0.7% libgpuhost.so 0x39800
+    0.7% libc.so 0x69b00
+    0.7% libreims_vgpu.so 0x174c100
+    0.6% libGLES_mali.so 0x1257900
+    0.6% libc.so 0xf2900
+    0.5% libc.so 0x8fb00
+    0.5% libreims_vgpu.so 0x1751000
+===== backboardd 6.3% of all
+-- threads
+   98.3% backboardd
+    0.9% display-swap
+    0.8% panel-touch
+-- dso
+   33.4% [bpf]
+   24.6% libikernel.so
+   20.7% [kernel]
+   14.9% reims-graphics
+    2.0% dyld_shared_cache_arm64e_x1.01
+    1.4% [vdso]
+    0.8% dyld_shared_cache_arm64e_x1.05
+    0.4% dyld_shared_cache_arm64e_x1.38
+    0.4% dyld_shared_cache_arm64e_x1.09
+    0.3% dyld_shared_cache_arm64e_x1.03
+    0.2% dyld_shared_cache_arm64e_x1.75
+    0.2% dyld_shared_cache_arm64e_x1.02
+    0.1% dyld_shared_cache_arm64e_x1.17
+    0.1% dyld_shared_cache_arm64e_x1.13
+    0.1% dyld_shared_cache_arm64e_x1.39
+    0.1% IOHIDRemoteSensorSessionFilter
+-- kernel
+   19.3% 0xffffffe6855123ce < 0xffffffe684211e9e
+    0.9% 0xffffffe685513172 < 0xffffffe684212066
+    0.5% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   16.8% libikernel.so 0x154700
+    9.1% reims-graphics 0x39d00
+    1.7% [bpf] 0x1842a2600
+    1.6% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.4% [bpf] 0x18053d100
+    1.3% [vdso] 0x300
+    1.1% [bpf] 0x180405900
+    0.8% [bpf] 0x18429e400
+    0.8% libikernel.so 0x232200
+    0.7% [bpf] 0x18c1d5300
+    0.6% [bpf] 0x18055f800
+    0.4% reims-graphics 0x39f00
+    0.4% [bpf] 0x184298600
+    0.4% [bpf] 0x1842dc000
+    0.4% libikernel.so 0x259600
+    0.4% libikernel.so 0x9ea00
+===== videocodecd 0.1% of all
+-- threads
+  100.0% videocodecd
+-- dso
+   45.0% dyld_shared_cache_arm64e_x1.44
+   30.0% [kernel]
+   20.0% [bpf]
+    5.0% libikernel.so
+-- kernel
+   25.0% 0xffffffe6855123ce < 0xffffffe684211e9e
+    5.0% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+   15.0% dyld_shared_cache_arm64e_x1.44 0x39a4600
+    5.0% [bpf] 0x1805fa700
+    5.0% dyld_shared_cache_arm64e_x1.44 0x39a3c00
+    5.0% [bpf] 0x1805f2700
+    5.0% dyld_shared_cache_arm64e_x1.44 0x39a4800
+    5.0% [bpf] 0x180485600
+    5.0% libikernel.so 0x200200
+    5.0% dyld_shared_cache_arm64e_x1.44 0x39aac00
+    5.0% dyld_shared_cache_arm64e_x1.44 0x3a56e00
+    5.0% [bpf] 0x18060a500
+    5.0% dyld_shared_cache_arm64e_x1.44 0x3a57e00
+    5.0% dyld_shared_cache_arm64e_x1.44 0x3a76a00
+```
+
+A5：
+
+```
+ 61.7%  0
+  6.8% backboardd 29512
+  6.5% libgpuhost.so 26591
+  6.2% bili-universal 3574
+  4.4% simpleperf 22201
+  1.5% surfaceflinger 15814
+  1.2% audiomxd 30039
+  1.0% android.hardware.graphics.composer3-service.xring 15487
+  1.0% system_server 9019
+```
+
+A5（`gpuhost,backboardd,videocodecd`）：
+
+```
+===== gpuhost 6.5% of all
+-- threads
+   15.1% m2v-standby
+   15.1% rvg-lane-0x1000
+    8.4% mali-event-hand
+    7.8% rvg-helper
+    7.6% m2v-submit
+    6.5% rvg-ring0-1
+    5.5% rvg-queue-0xe00
+    5.4% gpu-client-3
+    4.9% rvg-queue-0x100
+    4.0% reims-vgpu.wind
+    4.0% rvg-ring0-2
+    2.8% display-link-rx
+    2.8% gpu-service
+    2.7% m2v-reaper
+    1.3% gpu-client-100
+    1.1% gpu-client-7
+-- dso
+   37.1% [kernel]
+   32.5% libreims_vgpu.so
+   16.8% libGLES_mali.so
+    8.5% libc.so
+    3.0% [vdso]
+    1.6% libgpuhost.so
+    0.2% libbinder_ndk.so
+    0.1% libbinder.so
+    0.1% android.hardware.power-V7-ndk.so
+-- kernel
+   36.6% 0xffffffe6855123ce < 0xffffffe684211e9e
+    0.6% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+    3.0% [vdso] 0x300
+    1.5% libGLES_mali.so 0x2e40a00
+    1.4% libc.so 0xf2800
+    1.1% libc.so 0x6f900
+    1.0% libc.so 0xf2600
+    0.9% libGLES_mali.so 0x2e43000
+    0.7% libgpuhost.so 0x39800
+    0.7% libreims_vgpu.so 0x3afe00
+    0.6% libreims_vgpu.so 0x174c100
+    0.6% libGLES_mali.so 0x1186100
+    0.5% libreims_vgpu.so 0x4dcf00
+    0.5% libGLES_mali.so 0x28fb800
+    0.5% libc.so 0x6f300
+    0.5% libreims_vgpu.so 0x12a6600
+    0.4% libGLES_mali.so 0x2e38e00
+    0.4% libc.so 0x90300
+===== backboardd 6.8% of all
+-- threads
+   98.4% backboardd
+    0.9% display-swap
+    0.6% panel-touch
+-- dso
+   31.8% libikernel.so
+   31.6% [bpf]
+   23.3% [kernel]
+    6.9% reims-graphics
+    2.4% dyld_shared_cache_arm64e_x1.01
+    1.5% [vdso]
+    0.5% dyld_shared_cache_arm64e_x1.03
+    0.3% dyld_shared_cache_arm64e_x1.75
+    0.3% dyld_shared_cache_arm64e_x1.17
+    0.3% dyld_shared_cache_arm64e_x1.04
+    0.3% dyld_shared_cache_arm64e_x1.57
+    0.3% dyld_shared_cache_arm64e_x1.09
+    0.1% dyld_shared_cache_arm64e_x1.38
+    0.1% dyld_shared_cache_arm64e_x1.48
+    0.1% dyld_shared_cache_arm64e_x1.12
+    0.1% dyld_shared_cache_arm64e_x1.39
+-- kernel
+   21.3% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.9% 0xffffffe685513172 < 0xffffffe684212066
+    0.1% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   22.7% libikernel.so 0x154700
+    1.6% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.4% [bpf] 0x180405900
+    1.4% reims-graphics 0x39d00
+    1.3% [vdso] 0x300
+    1.2% [bpf] 0x18053d100
+    1.1% [bpf] 0x1842a2600
+    0.8% libikernel.so 0x232200
+    0.7% libikernel.so 0x259600
+    0.5% [bpf] 0x1842dec00
+    0.5% libikernel.so 0x150e00
+    0.5% [bpf] 0x18055f800
+    0.5% [bpf] 0x18c1d5300
+    0.5% libikernel.so 0x9ea00
+    0.5% [bpf] 0x18c1d5f00
+    0.5% [bpf] 0x1842f4300
+===== videocodecd 0.1% of all
+-- threads
+   66.7% videocodecd
+    9.5% 22244
+    9.5% 22303
+    4.8% 22211
+    4.8% 22249
+    4.8% 22263
+-- dso
+   42.9% [kernel]
+   42.9% libikernel.so
+    4.8% [bpf]
+    4.8% dyld_shared_cache_arm64e_x1.03
+    4.8% dyld_shared_cache_arm64e_x1.01
+-- kernel
+   42.9% 0xffffffe6855123ce < 0xffffffe684211e9e
+-- user 256 B
+   28.6% libikernel.so 0x154700
+    4.8% [bpf] 0x18053cd00
+    4.8% dyld_shared_cache_arm64e_x1.03 0x680f300
+    4.8% libikernel.so 0x232200
+    4.8% dyld_shared_cache_arm64e_x1.01 0x798ff00
+    4.8% libikernel.so 0x16af00
+    4.8% libikernel.so 0x154200
+```
+
+A7：
+
+```
+ 36.9%  0
+ 14.5% ProductName 26308
+  7.2% backboardd 27329
+  6.2% libgpuhost.so 24486
+  5.3% simpleperf 3919
+  5.2%  110
+  3.9% system_server 9019
+  3.5% audiomxd 27787
+  1.8% dev.idroid.panel 10481
+  1.6% surfaceflinger 15814
+  1.5%  2492
+  1.1% SpringBoard 27300
+  1.0% android.hardware.graphics.composer3-service.xring 15487
+```
+
+A7（`gpuhost,backboardd,videocodecd`）：
+
+```
+===== gpuhost 6.2% of all
+-- threads
+   11.1% rvg-lane-0x1000
+   10.3% rvg-lane-0x1300
+   10.2% m2v-submit
+    9.5% m2v-complete
+    7.9% mali-event-hand
+    5.9% gpu-client-3
+    5.7% reims-vgpu.wind
+    4.9% rvg-ring0-1
+    4.2% rvg-ring0-0
+    4.1% gpu-client-124
+    4.0% rvg-ring0-2
+    3.9% m2v-standby
+    3.3% display-link-rx
+    2.7% m2v-reaper
+    2.3% rvg-queue-0x130
+    1.6% rvg-queue-0x100
+-- dso
+   36.4% [kernel]
+   30.6% libreims_vgpu.so
+   17.2% libGLES_mali.so
+    6.6% [vdso]
+    6.2% libc.so
+    1.9% libgpuhost.so
+    0.4% libbinder.so
+    0.2% libcutils.so
+    0.2% libutils.so
+    0.2% libbinder_ndk.so
+    0.2% libandroid.so
+-- kernel
+   35.2% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.2% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+    6.6% [vdso] 0x300
+    3.9% libGLES_mali.so 0x2e43000
+    1.0% libreims_vgpu.so 0x174c100
+    0.7% libgpuhost.so 0x39800
+    0.7% libc.so 0xa6000
+    0.5% libGLES_mali.so 0x2e43c00
+    0.4% libGLES_mali.so 0x1260700
+    0.4% libreims_vgpu.so 0x4dcf00
+    0.4% libc.so 0x7e500
+    0.4% libreims_vgpu.so 0x1787600
+    0.4% libGLES_mali.so 0x1186100
+    0.4% libc.so 0x6f400
+    0.4% libc.so 0x8fb00
+    0.3% libc.so 0xe0100
+    0.3% libGLES_mali.so 0x2e82900
+    0.3% libc.so 0x69b00
+===== backboardd 7.2% of all
+-- threads
+   97.9% backboardd
+    1.0% display-swap
+    0.9% panel-touch
+    0.1% libikernel.so
+-- dso
+   29.8% [bpf]
+   29.8% libikernel.so
+   26.5% [kernel]
+    3.7% reims-graphics
+    3.2% dyld_shared_cache_arm64e_x1.01
+    1.1% dyld_shared_cache_arm64e_x1.03
+    1.1% [vdso]
+    1.0% dyld_shared_cache_arm64e_x1.38
+    0.9% dyld_shared_cache_arm64e_x1.05
+    0.3% dyld_shared_cache_arm64e_x1.48
+    0.3% dyld_shared_cache_arm64e_x1.74
+    0.3% dyld_shared_cache_arm64e_x1.75
+    0.3% dyld_shared_cache_arm64e_x1.09
+    0.2% dyld_shared_cache_arm64e_x1.idroid-islands
+    0.2% dyld_shared_cache_arm64e_x1.39
+    0.2% dyld_shared_cache_arm64e_x1.17
+-- kernel
+   24.5% 0xffffffe6855123ce < 0xffffffe684211e9e
+    2.0% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+   21.5% libikernel.so 0x154700
+    1.8% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.6% [bpf] 0x18053d100
+    1.6% [bpf] 0x1842a2600
+    1.1% [vdso] 0x300
+    0.9% libikernel.so 0x259600
+    0.8% libikernel.so 0x232200
+    0.6% [bpf] 0x180616f00
+    0.5% dyld_shared_cache_arm64e_x1.38 0x7c00800
+    0.5% [bpf] 0x18053d000
+    0.5% [bpf] 0x184334400
+    0.4% libikernel.so 0x205600
+    0.4% [bpf] 0x18c1d5f00
+    0.3% [bpf] 0x18c1d5300
+    0.3% dyld_shared_cache_arm64e_x1.03 0x7c00800
+    0.3% [bpf] 0x1842a2700
+```
+
+V1_5：
+
+```
+ 61.9%  0
+  8.1% libgpuhost.so 18150
+  6.7% backboardd 20862
+  5.3% discover 31019
+  4.2% simpleperf 8062
+  1.8% surfaceflinger 15814
+  1.3% system_server 9019
+  1.2% android.hardware.graphics.composer3-service.xring 15487
+  1.1% dev.idroid.panel 16568
+```
+
+V2：
+
+```
+ 60.0%  0
+  9.8% libgpuhost.so 18150
+  7.9% backboardd 20862
+  7.2% discover 31019
+  2.4% simpleperf 29156
+  1.8% surfaceflinger 15814
+  1.6% system_server 9019
+  1.2% android.hardware.graphics.composer3-service.xring 15487
+  1.1% dev.idroid.panel 16568
+```
+
+V3：
+
+```
+ 80.9%  0
+  4.1% simpleperf 1221
+  2.6% discover 31019
+  1.3% system_server 9019
+  1.3% dev.idroid.panel 16568
+```
+
+#### 没测、没查清的
+- 绝区零 A、B 对比：**没测**，驱动不支持。
+- 黑屏的直接原因：没查清，上面写的是推断。
+- 视频自身的帧率：**没测**。
+- 看视频、刷小红书和上一版的手感对比：用户没说。
+- 哔哩哔哩关掉硬件解码后的长时间发热：**没测**。
+
+**手机现在的状态**：`video.off`、`gpu-host.args` 都不存在，iDroid 已重新打开。**硬件解码是开着的，看哔哩哔哩仍会黑屏。** 没有清数据、卸载、重启、动账号、关温控。
+
+**原始数据**在 `test-data-v2.1.4` 分支（日志、性能录制和 `where_time.py` 的输出）。小红书的截图是别人的视频画面，`go.sh` 的截图里有手机资料，都没有上传，留在用户电脑的 `E:\idroid\result\v2.1.4`。`v2.1.4_result.tar.gz` 的 SHA-256 是 `D071AB65…14C1F58`，`video_heat.tgz` 是 `CE162A2E…86DDE34`。
+
+**下一步建议**
+1. 先让哔哩哔哩不黑：手机解码器接不了的尺寸（宽或高小于 144）在登记能力时就不要认领，让系统一开始就用自己的解码器；修好前建议默认关掉硬件解码。
+2. 查小红书的 hvc1 为什么停在 `connected`：没有启动，也没有拒收。
+3. 播视频时合成器降到视频的帧率，用本节 `V2`（6.1 W）做对照重测。
+4. 查 `libikernel.so 0x154700` 是什么函数。
+5. 把 `start-without-install.sh`、`action.sh`、`customize.sh` 里的 v1.25 改成 v1.26。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
