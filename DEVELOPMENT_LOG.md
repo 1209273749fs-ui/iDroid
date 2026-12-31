@@ -3616,6 +3616,12 @@ Astra 复核的是 `6ae27352`。根因、直写的正常路径、双视频隔离
 - 眼下可用：iDroid 设置里原有的“固定屏幕以阻止安卓手势”（`PIN_SCREEN`，`startLockTask`）。源码说明它拦回桌面、最近任务和通知栏；**能不能拦住小米的多指分屏没有验证**。
 - 打算：键名查实后，由模块在 iOS 到前台时关、离开时恢复，原值存盘，模块被杀也能还原，照 `heal_floor` 的做法；带独立开关。
 
+**用户新报：绝区零能打开、能玩，部分贴图错误（原因未知，等对比）**
+- 新脚本 `game_picture.sh`，任务在 `V2.1.3_TASKS.md` 附加二项。A 组平时的样子；B 组关掉 `RVG_FUSE`、`M2V_JOIN_SCRATCH`、`M2V_COMPRESS_COLORS`。三项一起关，是为了只多开一次游戏；B 正常了再拆开查。没关 `IDROID_IMAGE_SLABS`：关了内存开销大，游戏容易被杀，所以它不能靠这次排除。
+- 为什么怀疑显卡驱动：翻旧日志发现，从 v2.0 到 v2.0.11 多个版本的 `gpu-host.log` 里都有 `the driver ended vkCreateGraphicsPipelines with signal 11`（每份 2 次），是驱动自己崩了，那一笔就不画。目前只见过一处：`plane_image_stretch_vertex/fragment`，三张画布（格式 64、103、91）加深度模板 130。**属于哪个程序、画面上少了什么，还不知道**；和绝区零有没有关系也不知道。
+- 上游 `666fa2a1` 比我们多 13 个 metal2vulkan 补丁。看过说明的 7 个里，读自身画布那几个（`Runtime-load-a-pass-that-reads-in-place-before-the-s` 等）说的是高通驱动。
+- **顺带的线索**：上游补丁 `Runtime-give-a-compute-pipeline-s-feedback-a-place-f`：ARM 旧驱动 r44p1 在反馈的阶段数为 0 时崩溃，结果“设置”里的图标和小组件空白，与用户的 4 个空白图标**现象相似**。但我们这里崩的是 graphics，65 份日志里没有一次 `vkCreateComputePipelines`，所以**没有证据**说是同一个原因。补丁本身无害，下一版可以带上。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
