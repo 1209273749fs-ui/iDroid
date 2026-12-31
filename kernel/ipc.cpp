@@ -13,6 +13,7 @@
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
+#include <new>
 #include <vector>
 #include <ctime>
 
@@ -2804,6 +2805,10 @@ int task_create_for_spawn(int32_t pid, int parent, bool inherit_vm) {
   return t;
 }
 
+static CommitRate g_commit_rate;
+
+void restart_commit_rate() { new (&g_commit_rate) CommitRate(); }
+
 void become_task(int t) {
   // In a new process (after fork): this process is task t; helper threads restart.
   g_task = t;
@@ -2815,6 +2820,7 @@ void become_task(int t) {
   g_watch_started = false;
   g_ntimers = 0;
   g_timers_by_id = false;
+  restart_commit_rate();  // its lock may be held by a thread that this process does not have
 }
 
 void task_destroy(int t, int32_t pid) {
@@ -5177,20 +5183,18 @@ void arm_send_possible_on_timeout(int t, Entry* re, Port& p, uint32_t name) {
 
 }  // namespace
 
-void note_transaction() {
-  static CommitRate rate;
+static void note_transaction(uint32_t id, int32_t to) {
   struct timespec now;
   clock_gettime(CLOCK_MONOTONIC, &now);
-  const CommitRate::Line line = rate.sent(now.tv_sec * 1000000000ull + now.tv_nsec);
+  const CommitRate::Line line = g_commit_rate.sent(id, to, now.tv_sec * 1000000000ull + now.tv_nsec);
   if (!line.count) return;
-  proc::Info who{};
-  proc::info_of_pid(g->tasks[g_task].pid, &who);
-  logf("ikernel: transactions to the compositor: %s (pid %d) sent %u in %.1f s", who.comm, g->tasks[g_task].pid,
-       line.count, line.ns / 1e9);
+  logf("ikernel: transactions to the compositor: %s (pid %d) sent %u in %.1f s to %s (%u %u %u %u by id, %u elsewhere, "
+       "%u not counted)",
+       g->tasks[g_task].comm, g->tasks[g_task].pid, line.count, line.ns / 1e9, g->tasks[line.to].comm, line.by_id[0], line.by_id[1],
+       line.by_id[2], line.by_id[3], line.elsewhere, line.missed);
 }
 
 uint64_t mach_msg(trap::Ctx& c, const MsgArgs& a) {
-  if ((a.options & 1) && is_transaction(a.id)) note_transaction();
   if (a.options & 1) {
     if (a.send_size > kMaxSendSize) return MACH_SEND_TOO_LARGE;
     if (a.send_size < 24) return MACH_SEND_MSG_TOO_SMALL;
@@ -5217,6 +5221,7 @@ uint64_t mach_msg(trap::Ctx& c, const MsgArgs& a) {
     int32_t kpid = -1;
     uint64_t send_err = MACH_MSG_SUCCESS;
     uint32_t waited_port = 0, waited_gen = 0;
+    int32_t transaction_to = -1;  // the task that was handed one
     while (true) {
       if (thread_ending()) return MACH_SEND_INTERRUPTED;
       Port* waitp = nullptr;
@@ -5295,6 +5300,10 @@ uint64_t mach_msg(trap::Ctx& c, const MsgArgs& a) {
                   m->dest_send_port = dest_id;
                   m->dest_send_gen = dest_gen;
                 }
+                if (is_transaction(a.id)) {
+                  const int32_t at = g->ports[dest_id].recv_task;
+                  if (at >= 0 && at < kMaxTasks) transaction_to = at;
+                }
                 enqueue(dest_id, m);
               } else {
                 release_right(dest_id, dest_gen, right);
@@ -5351,6 +5360,7 @@ uint64_t mach_msg(trap::Ctx& c, const MsgArgs& a) {
       }
       deallocs.run();
       if (send_err) return send_err;
+      if (transaction_to >= 0) note_transaction(a.id, transaction_to);
       break;
     }
     if (kind != mig::Kobj::kNone) {

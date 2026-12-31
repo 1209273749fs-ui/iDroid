@@ -1886,6 +1886,7 @@ static void clear_assumed_identity();
   if (trap::entitlement(resolved, "com.apple.private.security.container-required", value, sizeof value)) profile = true;
   if (profile) set_sandboxed();
   sandbox::on_exec(resolved);
+  ipc::restart_commit_rate();
   probes_enable(only_matches(resolved));
   ThreadHost* th = current_thread();
   if (!th) th = thread_prepare();

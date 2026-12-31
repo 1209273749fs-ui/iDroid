@@ -507,15 +507,26 @@ int main() {
     unsigned lines = 0;
     CommitRate::Line line;
     for (int i = 0; i < 1201; ++i, now += 8333333)
-      if (auto l = rate.sent(now); l.count) ++lines, line = l;
+      if (auto l = rate.sent(40002 + i % 4, i % 100 ? 7 : 8, now); l.count) ++lines, line = l;
     check(lines == 1 && line.count >= 599 && line.count <= 602 && line.ns > 4900000000ull && line.ns <= CommitRate::kWindow,
           "transactions at every refresh are told once in five seconds");
+    check(line.to == 8 && line.by_id[0] + line.by_id[1] + line.by_id[2] + line.by_id[3] == line.count &&
+              line.by_id[3] > 140 && line.elsewhere > line.count * 9 / 10, "each id and other receivers are counted apart");
     now += 60000000000ull;
-    line = rate.sent(now);
+    line = rate.sent(40002, 7, now);
     check(line.count > 100 && line.ns < 5100000000ull, "a pause is not in the time of those before it");
-    for (int i = 0; i < 60; ++i) lines += rate.sent(now += 1000000000ull).count != 0;
+    for (int i = 0; i < 60; ++i) lines += rate.sent(40002, 7, now += 1000000000ull).count != 0;
     check(lines == 1, "a few are not told");
-    check(is_transaction(40002) && is_transaction(40003) && !is_transaction(40001) && !is_transaction(40006), "ids");
+    CommitRate late;
+    lines = 0;
+    for (int i = 0; i < 200; ++i) lines += late.sent(40002, 7, 110 - i % 2 * 10).count != 0;
+    check(lines == 0 && late.sent(40002, 7, 110 + CommitRate::kWindow).ns == 0, "a clock read earlier ends no window");
+    // A child of fork(): what it inherits is replaced, as become_task does.
+    static CommitRate inherited;
+    for (int i = 0; i < 200; ++i) inherited.sent(40002, 7, 1);
+    new (&inherited) CommitRate();
+    check(inherited.sent(40002, 7, 1 + CommitRate::kWindow).count == 0, "a new process begins at nothing");
+    check(is_transaction(40002) && is_transaction(40003) && is_transaction(40004) && is_transaction(40005) && !is_transaction(40001) && !is_transaction(40006), "ids");
   }
 
   printf("%s\n", failures ? "FAILED" : "done");

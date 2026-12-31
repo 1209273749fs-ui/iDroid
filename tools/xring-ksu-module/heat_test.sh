@@ -35,23 +35,26 @@ swipes() {
   done
 }
 if [ "$W" = play ]; then echo "开始 $G，$T 秒，请正常操作，结束前不要停"; else echo "开始 $G，$T 秒，不要碰屏幕"; fi
-from=$(wc -l < "$F/gpu-host.log"); since=$(date '+%m-%d %H:%M:%S.000')
+from=$(wc -l < "$F/gpu-host.log"); kfrom=$(wc -l < "$F/ikernel.log"); since=$(date '+%m-%d %H:%M:%S.000')
 threads > "$D/$G.t0"; states > "$D/$G.s0"; cut -d' ' -f1 /proc/uptime > "$D/$G.time"
 [ "$W" = still ] || [ "$W" = play ] || { swipes & RUN=$!; }
 echo "up mA mV bat cpu gpu gpufreq p0 p4 p8 load avail_kb" > "$D/$G.power"
-end=$(($(cut -d. -f1 /proc/uptime) + T))
+began=$(cut -d. -f1 /proc/uptime); end=$((began + T))
 while :; do
   read -r up x < /proc/uptime; [ "${up%.*}" -ge $end ] && break
+  [ "$(v $B/temp)" -ge 470 ] && { echo "【太烫】电池到 47 度，提前停止录制" >&2; T=$((${up%.*} - began + 1)); break; }
   read -r l x < /proc/loadavg
   echo "$up $(v $B/current_now) $(v $B/voltage_now) $(v $B/temp) $(v "$C") $(v "$U") $(v /sys/class/devfreq/gpufreq_core/cur_freq) $(v /sys/devices/system/cpu/cpufreq/policy0/scaling_cur_freq) $(v /sys/devices/system/cpu/cpufreq/policy4/scaling_cur_freq) $(v /sys/devices/system/cpu/cpufreq/policy8/scaling_cur_freq) $l $(sed -n 's/^MemAvailable: *\([0-9]*\).*/\1/p' /proc/meminfo)"
   sleep 1
 done >> "$D/$G.power"
 cut -d' ' -f1 /proc/uptime >> "$D/$G.time"; threads > "$D/$G.t1"; states > "$D/$G.s1"
+# 日志只取录功率的这一段，不含下面的第二段
+to=$(wc -l < "$F/gpu-host.log"); sed -n "$((kfrom + 1)),\$p" "$F/ikernel.log" | grep -aE 'transactions to the compositor|swap rhythm' > "$D/$G.kernel"
 # 第二段（PERF 秒，默认 10）：这些时间花在哪段代码
 simpleperf record -a -e cpu-clock -f 400 -g --duration "${PERF:-10}" -o "$D/$G.perf" > /dev/null 2>&1
 stop
 [ -s "$D/$G.perf" ] && { simpleperf report -i "$D/$G.perf" --sort comm,dso --percent-limit 0.3 > "$D/$G.code" 2>&1; gzip -f "$D/$G.perf"; }
-tail -n "+$((from + 1))" "$F/gpu-host.log" | grep -aE 'gpu work|m2v-share|the display:|frame hint|passes over' > "$D/$G.gpu"
+sed -n "$((from + 1)),${to}p" "$F/gpu-host.log" | grep -aE 'gpu work|m2v-share|the display:|frame hint|passes over' > "$D/$G.gpu"
 logcat -d -s iDroidVideo:V -T "$since" 2>/dev/null | tail -n 200 > "$D/$G.video"
 grep -a 'Android .* decoder' "$F/ikernel.log" | tail -n 4 >> "$D/$G.video"
 # 每个线程、每个进程用了多少处理器（100 = 占满一个核）

@@ -311,6 +311,17 @@ int main() {
     const int got = b.copy(o, other, nullptr, &out), put = b.set(o, other, yes);
     check(phone ? got == kNoProperty && put == kNoProperty && g_log.empty() : !got && !put && g_log == "CT",
           "another is iOS's decoder's, where there is one");
+    b.invalidate(o);
+    check(b.copy(o, hardware, nullptr, &out) != 0 && !out && b.set(o, real_time, yes) != 0 && b.set(o, hardware, yes) != 0,
+          "an ended session answers nothing");
+    b.finalize(o);
+  }
+  {
+    Ref o = made("\0\0\0\0", 4);
+    ours(o).startSession(o, session, format);
+    const Base& b = *static_cast<const Table*>(vtable(o))->base;
+    b.set(o, *static_cast<Ref*>(constant_named(kRealTime)), *static_cast<Ref*>(constant_named("kCFBooleanFalse")));
+    check(decoded(o, 1, true) == 0 && g_log == "STD1", "iOS's decoder is told what was said before it took over");
     ended(o);
   }
   // Without an order: whatever comes first, one start is met by one end and nothing follows it.

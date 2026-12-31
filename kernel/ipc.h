@@ -47,6 +47,8 @@ inline bool recent_store_delivery(uint64_t last, uint64_t sample, uint64_t grace
 void set_task_comm(int task, const char* path_or_comm);
 int task_create_for_spawn(int32_t pid, int parent_task, bool inherit_vm = false);
 void become_task(int task);
+// The count of transactions to the compositor begins anew: a new process, or a new program in it.
+void restart_commit_rate();
 // A late reaper must not destroy another process that reused the slot.
 void task_destroy(int task, int32_t pid);
 // A send right to task t's task port, inserted into this task's space; with a pid, only

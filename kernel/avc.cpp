@@ -42,14 +42,14 @@ void log_line(const char* msg, Size len) {
 }
 
 // One line about a video session, for a phone's log. No formatting: this runs as guest code.
-void log_choice(unsigned codec, const char* what, int number = -1, int second = -1) {
-  char line[160];
+void log_choice(unsigned codec, const char* what, int number = -1, int second = -1, int third = -1) {
+  char line[200];
   Size n = 0;
   auto add = [&](const char* t) { while (*t && n < sizeof line - 1) line[n++] = *t++; };
   add("ikernel: video session ");
   add(codec == kHevc ? "hvc1" : codec == kVp9 ? "vp09" : codec == kAv1 ? "av01" : "avc1");
   add(what);
-  for (int value : {number, second}) {
+  for (int value : {number, second, third}) {
     if (value < 0) continue;
     char digits[12];
     Size d = sizeof digits;
@@ -194,7 +194,9 @@ struct Video {
   int fd;
   unsigned codec;
   bool stopped, changingFd, primeIsCra, skipRasl, surfaces;
-  bool notRealTime;  // what the owner of the session said of it; nothing here differs by it
+  enum : uint8_t { kUnsaid, kRealTime, kNotRealTime };
+  uint8_t realTime;  // what the session's owner said of it (atomic): only iOS's decoder heeds it
+  bool asked;        // whether hardware decodes it (atomic)
   unsigned pixelFormat, rowBytes, temporalLimit;
   unsigned width, height, submitted, delivered;
   static constexpr Size kChunkRows = 32;
@@ -534,6 +536,10 @@ void invalidate_inner(const Video& v, Ref inner) {
   if (auto call = base ? slot<int (*)(Ref)>(base, kInvalidate) : nullptr) call(inner);
 }
 
+// What the owner said before iOS's decoder took over. Called once it is published, so a set_property
+// at the same time finds it there or is seen here.
+void tell_real_time(const Video& v, Ref inner);
+
 // iOS's own decoder goes on with the session, behind the same object. Our decoder is registered as
 // hardware, which is what a player asks iOS about: one that wants hardware has no second decoder to
 // be given, so a refusal by the phone would leave it without a picture (bilibili asked again once a
@@ -558,8 +564,9 @@ bool take_over(Video& v) {
   }
   v.close();  // the phone's decoder is free for another video
   // The call this runs in is counted, so an end that comes meanwhile is left to leave().
-  __atomic_store_n(&v.inner, inner, __ATOMIC_RELEASE);
+  __atomic_store_n(&v.inner, inner, __ATOMIC_SEQ_CST);
   if (v.ended()) return false;
+  tell_real_time(v, inner);
   log_choice(v.codec, ": goes on in iOS's own decoder");
   return true;
 }
@@ -807,10 +814,14 @@ int supported(Ref obj, Ref* out) {
   *out = nullptr;
   Call call(v);
   if (!call.in) return kFailed;
+  static std::atomic<bool> told{false};
   auto copy = symbol<Ref (*)(Ref, long, Ref)>("CFDictionaryCreateMutableCopy");
   auto put = symbol<void (*)(Ref, Ref, Ref)>("CFDictionarySetValue");
   Ref status = constant("kVTPropertyReadWriteStatusKey");
-  if (!copy || !put || !status) return kUnsupported;
+  if (!copy || !put || !status) {
+    if (!told.exchange(true, std::memory_order_relaxed)) log_choice(v.codec, ": no table of properties can be made");
+    return kFailed;
+  }
   Ref theirs = nullptr;
   if (Ref inner = inner_of(v)) {
     Ref own = class_table(inner, kDecoderTable);
@@ -825,6 +836,7 @@ int supported(Ref obj, Ref* out) {
   if (!all) return kFailed;
   const char* const ours[][2] = {{kUsingHardware, "kVTPropertyReadWriteStatus_ReadOnly"},
                                  {kRealTime, "kVTPropertyReadWriteStatus_ReadWrite"}};
+  int made = 0;
   for (auto& one : ours) {
     Ref key = constant(one[0]), access = constant(one[1]);
     if (!key || !access) continue;
@@ -833,29 +845,49 @@ int supported(Ref obj, Ref* out) {
     if (!about) continue;
     put(all, key, about);
     v.api.CFRelease(about);
+    ++made;
   }
+  if (!told.exchange(true, std::memory_order_relaxed)) log_choice(v.codec, ": its table of properties has, of 2,", made);
   *out = all;
   return 0;
 }
 
+void tell_real_time(const Video& v, Ref inner) {
+  Ref own = class_table(inner, kBaseTable);
+  auto tell = own ? slot<int (*)(Ref, Ref, Ref)>(own, kSet) : nullptr;
+  Ref key = constant(kRealTime);
+  if (!tell || !key) return;
+  for (uint8_t told = Video::kUnsaid;;) {
+    const uint8_t said = __atomic_load_n(&v.realTime, __ATOMIC_SEQ_CST);
+    if (said == told) return;
+    if (Ref value = constant(said == Video::kNotRealTime ? "kCFBooleanFalse" : "kCFBooleanTrue")) tell(inner, key, value);
+    told = said;
+  }
+}
+
+// Whether iOS's own decoder has gone on or not, hardware decodes it: for a test only, with
+// video.on. Whether a player that is told the truth then gives up is not known yet.
 int copy_property(Ref obj, Ref key, Ref allocator, Ref* out) {
   Video& v = *video(obj);
   if (!out) return kFailed;
   *out = nullptr;
-  const bool hardware = is_key(key, kUsingHardware);
-  if (hardware || is_key(key, kRealTime)) {
-    Ref value = constant(hardware || !v.notRealTime ? "kCFBooleanTrue" : "kCFBooleanFalse");
-    if (!value) return kFailed;
-    *out = v.api.CFRetain(value);
-    // For the log of a phone: a player that asks this drops a session that does not say yes.
-    static std::atomic<bool> told{false};
-    if (hardware && !told.exchange(true, std::memory_order_relaxed))
-      log_choice(v.codec, ": asked whether hardware decodes it, told yes");
-    return 0;
-  }
   Call call(v);
   if (!call.in) return kFailed;
   Ref inner = inner_of(v);
+  const bool hardware = is_key(key, kUsingHardware);
+  if (hardware || is_key(key, kRealTime)) {
+    const bool yes = hardware || __atomic_load_n(&v.realTime, __ATOMIC_SEQ_CST) != Video::kNotRealTime;
+    Ref value = constant(yes ? "kCFBooleanTrue" : "kCFBooleanFalse");
+    if (!value) return kFailed;
+    *out = v.api.CFRetain(value);
+    // Once a session, with its size: that tells the video of a player from its probes.
+    if (hardware && !__atomic_exchange_n(&v.asked, true, __ATOMIC_RELAXED))
+      log_choice(v.codec, inner ? ": in iOS's own decoder, asked whether hardware decodes it, told yes; width, height, pictures"
+                                : ": in the phone's decoder, asked whether hardware decodes it, told yes; width, height, pictures",
+                 static_cast<int>(v.width), static_cast<int>(v.height),
+                 static_cast<int>(inner ? v.innerTook : v.submitted));
+    return 0;
+  }
   Ref own = inner ? class_table(inner, kBaseTable) : nullptr;
   auto ask = own ? slot<int (*)(Ref, Ref, Ref, Ref*)>(own, kCopy) : nullptr;
   return ask ? ask(inner, key, allocator, out) : kNoProperty;
@@ -863,16 +895,19 @@ int copy_property(Ref obj, Ref key, Ref allocator, Ref* out) {
 
 int set_property(Ref obj, Ref key, Ref value) {
   Video& v = *video(obj);
-  if (is_key(key, kUsingHardware)) return -12901;  // kVTPropertyReadOnlyErr
   Call call(v);
   if (!call.in) return kFailed;
+  if (is_key(key, kUsingHardware)) return -12901;  // kVTPropertyReadOnlyErr
   const bool real_time = is_key(key, kRealTime);
-  if (real_time) v.notRealTime = value && value == constant("kCFBooleanFalse");
-  Ref inner = inner_of(v);
+  if (real_time)
+    __atomic_store_n(&v.realTime, value && value == constant("kCFBooleanFalse") ? Video::kNotRealTime : Video::kRealTime,
+                     __ATOMIC_SEQ_CST);
+  Ref inner = __atomic_load_n(&v.inner, __ATOMIC_SEQ_CST);
   Ref own = inner ? class_table(inner, kBaseTable) : nullptr;
   auto tell = own ? slot<int (*)(Ref, Ref, Ref)>(own, kSet) : nullptr;
   const int rc = tell ? tell(inner, key, value) : kNoProperty;
-  return real_time ? 0 : rc;
+  // A hint: a decoder that does not know it is no failure. One that failed at it is.
+  return real_time && rc == kNoProperty ? 0 : rc;
 }
 
 struct Base {
