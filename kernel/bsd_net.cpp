@@ -58,6 +58,7 @@
 #include "network_route.h"
 #include "route_listeners.h"
 #include "path.h"
+#include "sandbox.h"
 #include "shm.h"
 #include "tcp_endpoints.h"
 #include "trap.h"
@@ -2255,6 +2256,9 @@ struct Address {
     } else {
       host.assign(path::root(), path::root_len());
       host += resolved;
+      // A socket address names a file the caller creates (bind) or opens (connect), so the
+      // policy every other path-taking call asks applies to it too.
+      if (sandbox::host_path_denied(host.c_str(), for_bind)) return d::EPERM_;
     }
     if (host.size() < sizeof un.sun_path) {
       memcpy(un.sun_path, host.c_str(), host.size() + 1);
