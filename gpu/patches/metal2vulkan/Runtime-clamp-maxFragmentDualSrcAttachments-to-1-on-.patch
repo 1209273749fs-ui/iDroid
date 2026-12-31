@@ -36,10 +36,10 @@ Signed-off-by: Claude <noreply@anthropic.com>
  4 files changed, 61 insertions(+), 14 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 38d4aef6b414aacf394c62ea671196d9a5aefa92..c82fa740ce4cb46fa59030dd3c9654acfadb9867 100644
+index 8f9415f5460e88586afe6eefa693fc0167821f2f..39a2a30e860939ab2a33654dd1aae310a0ddce33 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
-@@ -2454,9 +2454,9 @@ fn join(core: &Arc<Core>, threads: Threads) {
+@@ -2461,9 +2461,9 @@ fn join(core: &Arc<Core>, threads: Threads) {
  }
  
  /// The description of `raw` the translator is made of, with what device creation enables of
@@ -52,7 +52,7 @@ index 38d4aef6b414aacf394c62ea671196d9a5aefa92..c82fa740ce4cb46fa59030dd3c9654ac
  /// guest's address of the buffer, a push field, and a texture or a sampler its resource ID.
  ///
  /// # Safety
-@@ -2476,6 +2476,13 @@ unsafe fn description(
+@@ -2483,6 +2483,13 @@ unsafe fn description(
              description.unordered_raster_order_groups = floor::small();
              description.quantize_to_f16_unusable =
                  (capabilities.driver_bugs).contains(&DriverBug::QuantizeToF16);

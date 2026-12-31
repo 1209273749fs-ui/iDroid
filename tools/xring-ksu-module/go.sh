@@ -35,13 +35,27 @@ do_this() { # 操作的人看到的话，每次都用同样的样子
 }
 # $1 方式 $2 编号 $3 秒数 $4 应该在前台的软件（进程名）。录完核对它真的在跑；不在就作废，这一步要重做
 heat() {
-  front; [ -s "$D/$2.power" ] && [ ! -s "$D/$2.sum" ] && rm -f $D/$2.*
+  [ "$1" = play ] || cool; front; [ -s "$D/$2.power" ] && [ ! -s "$D/$2.sum" ] && rm -f $D/$2.*
   [ -s "$D/$2.sum" ] || sh heat_test.sh "$1" $D "$2" "$3" || { on; exit 1; }
   [ -n "$4" ] || return 0
   # 类型 1 的行是进程：用量 进程号 名字。要用到 3% 以上才算在前台
   awk -v p="$4" '$1 == 1 && $2 >= 3 && index($4, p) { ok = 1 } END { exit !ok }' "$D/$2.cpu" && return 0
   on; rm -f $D/$2.*; note "$2" "作废：没有看到 $4 在运行"
   echo "【这一组作废】录的时候 $4 不在前台。请重新做这一步："; say_step "$N"; exit 1
+}
+# 电池太热时系统自己会降速，录出来的数不能比。44 度以上先歇着，最多 4 分钟；47 度以上不再录
+warmth() { dumpsys battery 2>/dev/null | awk '$1 == "temperature:" { print $2; exit }'; }
+cool() {
+  n=0; w=$(warmth)
+  while [ "${w:-0}" -ge 440 ] && [ $n -lt 16 ]; do [ $n = 0 ] && echo "电池 $((w / 10)) 度，歇一会儿再录，不要碰屏幕……"; sleep 15; n=$((n + 1)); w=$(warmth); done
+  note 温度 "${w:-读不到}（十分之一度），歇了 $((n * 15)) 秒"
+  [ "${w:-0}" -lt 470 ] || { echo "【停】电池 $((w / 10)) 度，太烫了。告诉用户把手机放凉（不要插充电线），10 分钟后再运行同一条命令"; on; exit 1; }
+}
+# 视频日志只看从这里往后的，前面别的软件放过的不算
+mark() { wc -l < $F/ikernel.log > $D/mark 2>/dev/null; logcat -c </dev/null >/dev/null 2>&1; }
+# 打完歌手离开后，提速有没有慢慢放手，再点屏幕时是不是只给一半。每秒记一次
+rest() {
+  i=0; while [ $i -lt "$1" ]; do echo "$(date +%H:%M:%S) $2 $(cat /data/adb/idroid-floor.state 2>/dev/null) 现在 $(cat /sys/class/devfreq/gpufreq_core/cur_freq 2>/dev/null)"; sleep 1; i=$((i + 1)); done >> $D/rest.txt
 }
 # iOS 刚打开的几分钟里后台在忙，录出来偏高：等到打开后满 $1 秒
 calm() {
@@ -77,7 +91,8 @@ E
   2) do_this <<E
 1. 从屏幕最底边往上滑一下，回到 iOS 桌面。
 2. 点“哔哩哔哩”，等它打开。在首页点第一个普通视频（不要直播，不要番剧，不要竖屏短视频），时长要超过 3 分钟。有广告就等广告放完。
-3. 把进度条拖到中间，看 5 秒：画面有没有花屏、绿屏、黑屏、卡住不动。记下来。
+3. 点开后马上看一眼：画面几秒出来？然后把进度条往后拖三次，返回，点开另一个视频看 5 秒，再返回，点开第一个。
+   把进度条拖到中间，看 5 秒：画面有没有花屏、绿屏、黑屏、卡住不动。记下来。
 4. 把进度条拖回最开头，确认视频正在播放，不要全屏。记住这个视频的标题开头几个字，下一步还要用同一个。
 E
   ;;
@@ -95,7 +110,7 @@ E
   5) do_this <<E
 1. 看刚才的两张截图，记下有没有从“关于本机”退回“通用”。截图里有手机资料，不要放进仓库。
 2. 从屏幕最底边往上滑一下，回到 iOS 桌面。
-3. 在对话里告诉用户两件事：“到你了。先用三根手指在 iOS 桌面上左右横着划几下，再用手掌擦几下屏幕，看会不会变成左右两半。然后打开音游，选一首 2 分钟以上的歌，开始后按一下音量减键，打到手机连震三下为止。”
+3. 在对话里告诉用户两件事：“到你了。先用三根手指在 iOS 桌面上左右横着划几下，再用手掌擦几下屏幕，看会不会变成左右两半。然后打开音游，选一首 2 分钟以上的歌，开始后按一下音量减键，打到手机连震三下；然后手离开屏幕 20 秒，等手机再连震两下，再随便点屏幕 5 秒。”
 4. 不要再碰屏幕，接着运行同一条命令，它会等用户按键。
 E
   ;;
@@ -110,8 +125,8 @@ E
 # $1：编号。谁在解码，只摆证据，不下结论：登记了没有、会话建到哪一步、安卓解码器出了几帧
 decoder() {
   { echo "== 登记"; grep -aE 'Android .* decoder|decoder registration no longer|not opened at' $F/ikernel.log | tail -n 24
-    echo "== 会话（connected 只是接上，has started 才是真的开始解码；一行没有不能说明没用系统解码）"
-    grep -a 'ikernel: video session' $F/ikernel.log | tail -n 200
+    echo "== 会话（connected 只是接上，has started 是手机开始解码，goes on 只是苹果的解码器启动了，pictures … took 1、60 才说明它真的在解；这一页里自动播放的预览也算在内；一行没有不能说明没用系统解码）"
+    m=$(cat $D/mark 2>/dev/null || echo 0); tail -n +$((m + 1)) $F/ikernel.log | grep -a 'ikernel: video session' | tail -n 300
     echo "== 安卓一侧（frames= 大于 0 才算出过画面）"; logcat -d -v time -s iDroidVideo:V 2>/dev/null | tail -n 200; } > $D/$1.decoder
   sed 's/^[0-9: .-]*I\/iDroidVideo[^:]*: //' $D/$1.decoder | sort | uniq -c | sort -rn | head -n 12
 }
@@ -143,7 +158,8 @@ case $1 in
 esac
 [ "$N" = 0 ] && [ ! -e $D/told ] && { : > $D/told; say_step 0; exit 0; }
 case $N in
-  0) v=$(dumpsys package $P | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2); n=$(dumpsys package $P | grep -m1 versionName | cut -d= -f2)
+  0) [ -s $D/gestures.txt ] || gestures 原来的   # 赶在换模块之前。旧模块不动手势，新模块已经在跑时 iDroid 不能在前台
+     v=$(dumpsys package $P | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2); n=$(dumpsys package $P | grep -m1 versionName | cut -d= -f2)
      on; rm -f $F/video.off $F/video.copy
      if ! tail -n 400 /data/local/tmp/idroid-boost.log 2>/dev/null | grep 'idroid-boostd v' | tail -n 1 | grep -q 'v1\.26' || ! [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null)" ]; then
        mkdir -p $D/mod && unzip -oq $MOD -d $D/mod && cp start-without-install.sh $D/mod/ && sh $D/mod/start-without-install.sh || { echo "【停】模块没有启动，把上面的字原样发回"; exit 1; }
@@ -155,7 +171,7 @@ case $N in
      { ls /data/adb/idroid-gpu-touch; settings get system screen_brightness; settings get secure navigation_mode; } > $D/state.txt 2>&1
      echo 600000 > $D/lock.want; settings get system screen_off_timeout > $D/lock.old; settings put system screen_off_timeout 600000
      gestures 在iOS里; calm 180; gestures 在iOS里3分钟后; note 准备 "$v $n";;
-  1) heat feed A4 30 discover; note A4 小红书;;
+  1) heat feed A4 30 discover; note A4 小红书; mark;;
   2) c=$(chip); heat still A5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/A5.chip
      screencap -p $D/A5.png; echo "截图 $D/A5.png：看视频画面正不正常"
      decoder A5; note A5 哔哩哔哩
@@ -164,7 +180,7 @@ case $N in
   3) c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码";;
   4) back_test;;
   5) echo "正在等用户。手机震两下就是告诉用户：到你了。你不要碰屏幕。"; buzz 2 500; wait_key; buzz 1 200
-     heat play A7 40 ProductName; buzz 3 500; note A7 音游;;
+     heat play A7 40 ProductName; buzz 3 500; rest 20 歇着; buzz 2 500; rest 6 又点; note A7 音游;;
   6) [ -s $D/user.txt ] || { echo "还没有 $D/user.txt。先问用户，把原话存进去。"; say_step 6; exit 1; }
      cp $F/ikernel.log $F/gpu-host.log $F/session.log /data/local/tmp/idroid-boost.log /data/local/tmp/idroid-thermal.log $D/ 2>/dev/null
      positions > $D/positions.txt 2>&1
@@ -174,7 +190,9 @@ case $N in
      [ -s $D/nav.txt ] || bad="$bad 返回手势"; [ -s $D/user.txt ] || bad="$bad 用户的话"
      for g in A4 A5 B5 A7; do [ -s $D/$g.sum ] && echo "$g $(cat $D/$g.sum)"; done | tee $D/check.txt
      cat $D/A5.chip $D/B5.chip 2>/dev/null | tee -a $D/check.txt; grep -ahE 'video session|decoder=|frames=|asked|No compatible|no longer|not opened at' $D/A5.decoder | sed 's/.*iDroidVideo[^:]*: //' | sort | uniq -c | tee -a $D/check.txt
-     cat $D/positions.txt $D/gestures.txt | tee -a $D/check.txt
+     cat $D/positions.txt $D/gestures.txt $D/rest.txt 2>/dev/null | tee -a $D/check.txt
+     same=$(awk '/^== 原来的/ { a = 1; next } /^== 回到安卓后/ { a = 2; next } /^==/ { a = 0 } a == 1 { x = x $0 " " } a == 2 { y = y $0 " " } END { print (x != "" && x == y) ? "一样" : "不一样" }' $D/gestures.txt)
+     echo "手势设置回到安卓后和原来：$same" | tee -a $D/check.txt
      echo "没做的：${bad:-无}" | tee -a $D/check.txt; next
      o=/sdcard/Download/v2.1.4_result.tar.gz; tar -czf $o -C /data/local/tmp --exclude=mod --exclude=back0.png --exclude=back1.png --exclude=A5.png v2.1.4 2>/dev/null
      echo; echo "======== 全部完成 ========"; ls -l $o

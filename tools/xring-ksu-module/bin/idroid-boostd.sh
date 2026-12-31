@@ -671,39 +671,45 @@ GESTURE_STATE="${GESTURE_STATE:-/data/adb/idroid-gestures.state}"
 GESTURES="three_gesture_horizontal_ltr three_gesture_horizontal_rtl three_gesture_long_press three_gesture_up"
 setting() { settings "$@" 2>/dev/null </dev/null; }
 
+# Whole or not at all: the file is all that knows what to put back.
+keep_gestures() { printf '%s' "$1" > "$GESTURE_STATE.new" && mv -f "$GESTURE_STATE.new" "$GESTURE_STATE"; }
+
 no_gestures() {
-  [ -s "$GESTURE_STATE" ] && return
   [ -e "$KEEP_GESTURES" ] && return
-  found=""
+  found=""; on=""
   for g in $GESTURES; do
-    is=$(setting get system "$g")
-    case "$is" in ''|null|none|*[!a-z_0-9]*) continue ;; esac
+    is=$(setting get system "$g") || is=""
+    case "$is" in
+      # Off already, or no answer: what an earlier time could not put back stays on the list.
+      ''|null|none|*[!a-z_0-9]*) is=$(sed -n "s/^$g //p" "$GESTURE_STATE" 2>/dev/null); [ -n "$is" ] || continue ;;
+      *) on="$on $g" ;;
+    esac
     found="$found$g $is
 "
   done
-  [ -n "$found" ] || return
+  [ -n "$on" ] || return
   # On paper first: a daemon killed from here on leaves the next one what to put back.
-  printf '%s' "$found" > "$GESTURE_STATE.new" && mv -f "$GESTURE_STATE.new" "$GESTURE_STATE" || return
+  keep_gestures "$found" || return
   off=0
-  while read -r g is; do
+  for g in $on; do
     setting put system "$g" none >/dev/null
     [ "$(setting get system "$g")" = none ] && off=$((off + 1))
-  done < "$GESTURE_STATE"
-  log "小米的三指手势已关掉 $off 个（分屏、长按区域截屏、上滑小爱），离开 iOS 时还原"
+  done
+  [ $off = 0 ] || log "小米的三指手势已关掉 $off 个（分屏、长按区域截屏、上滑小爱），离开 iOS 时还原"
 }
 
 give_gestures() {
   [ -s "$GESTURE_STATE" ] || return 0
   left=""
   while read -r g is; do
-    now_is=$(setting get system "$g")
-    [ "$now_is" = none ] && { setting put system "$g" "$is" >/dev/null; now_is=$(setting get system "$g"); }
+    now_is=$(setting get system "$g") || now_is=""
+    [ "$now_is" = none ] && { setting put system "$g" "$is" >/dev/null; now_is=$(setting get system "$g") || now_is=""; }
     # Neither answered nor changed: tried again.
-    case "$now_is" in ''|none) left="$left$g $is
+    case "$now_is" in ''|none|*[!a-z_0-9]*) left="$left$g $is
 " ;; esac
   done < "$GESTURE_STATE"
   if [ -n "$left" ]; then
-    printf '%s' "$left" > "$GESTURE_STATE"
+    keep_gestures "$left"
     log "【小米的三指手势没有全部还原】会接着试"
     return 1
   fi

@@ -11,26 +11,26 @@ Xiaomi 18 Fold (Mali-G2-Ultra-NX) each such pass was refused its positions,
 (iDroid v2.1.3, DEVELOPMENT_LOG 5.164). Which property the device lacks was
 not said anywhere.
 
-Say it once at the device's creation (m2v-positions), and take the positions
-too where the extension, the counts, the grid and the range are there and only
-variableSampleLocations or one layout for every image is not: a pass records
-one set before its first draw. A depth attachment that is resolved, or whose
-image was not made for positions, takes them there as well.
-M2V_FREE_POSITIONS=0 turns it off.
+Say it once at the device's creation (m2v-positions). With M2V_FREE_POSITIONS=1
+take the positions too where the extension, the counts, the grid and the range
+are there and only variableSampleLocations or one layout for every image is
+not: a pass records one set before its first draw. With 2, a depth attachment
+that is resolved, or whose image was not made for positions, takes them there
+as well. Off without it: a lost device is not excluded.
 
 Upstream-Status: Inappropriate [outside Vulkan's rules, for one phone]
 Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Claude-Session: https://claude.ai/code/session_018oD8oyuxGc2FwBrsnEn1QH
 Signed-off-by: Claude <noreply@anthropic.com>
 ---
- crates/metal2vulkan-runtime/src/device.rs     | 35 ++++++++++++++++---
+ crates/metal2vulkan-runtime/src/device.rs     | 42 ++++++++++++++++---
  crates/metal2vulkan-runtime/src/pass.rs       |  3 +-
- crates/metal2vulkan-runtime/src/positions.rs  | 22 ++++++++++++
+ crates/metal2vulkan-runtime/src/positions.rs  | 22 ++++++++++
  .../src/tests/sample_positions.rs             |  5 +++
- 4 files changed, 59 insertions(+), 6 deletions(-)
+ 4 files changed, 66 insertions(+), 6 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 57d92c080ee27a2432cf3fffb0136a3f4f89a5ff..38d4aef6b414aacf394c62ea671196d9a5aefa92 100644
+index 57d92c080ee27a2432cf3fffb0136a3f4f89a5ff..8f9415f5460e88586afe6eefa693fc0167821f2f 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -1099,6 +1099,9 @@ impl Device {
@@ -43,7 +43,7 @@ index 57d92c080ee27a2432cf3fffb0136a3f4f89a5ff..38d4aef6b414aacf394c62ea671196d9
          let sample_locations = (capabilities.extensions)
              .contains(&ash::ext::sample_locations::NAME)
              .then(|| {
-@@ -1107,11 +1110,33 @@ impl Device {
+@@ -1107,11 +1110,40 @@ impl Device {
                  let raster = translator.metal_properties().raster_sample_counts.as_raw();
                  let raster = vk::SampleCountFlags::from_raw(raster);
                  let unified = capabilities.unified_layouts;
@@ -54,12 +54,14 @@ index 57d92c080ee27a2432cf3fffb0136a3f4f89a5ff..38d4aef6b414aacf394c62ea671196d9
 -                    }
 +                use crate::positions::Locations;
 +                let offered = Locations::offered(locations, raster, unified);
++                let asked = std::env::var("M2V_FREE_POSITIONS").unwrap_or_default();
++                let depth_too = asked == "2";
 +                let free = !offered
-+                    && std::env::var("M2V_FREE_POSITIONS").map_or(true, |v| v != "0")
++                    && (depth_too || asked == "1")
 +                    && Locations::offered_freely(locations, raster);
 +                eprintln!(
 +                    "m2v-positions: counts {:#x} of {:#x}, grid {}x{}, range {:?}, bits {}, \
-+                     variable {}, one layout {unified}: {}",
++                     variable {}, one layout {unified}: {}{}",
 +                    locations.sample_location_sample_counts.as_raw(),
 +                    raster.as_raw(),
 +                    locations.max_sample_location_grid_size.width,
@@ -74,16 +76,21 @@ index 57d92c080ee27a2432cf3fffb0136a3f4f89a5ff..38d4aef6b414aacf394c62ea671196d9
 +                    } else {
 +                        "not taken"
 +                    },
++                    if depth_too && (offered || free) {
++                        ", with any depth"
++                    } else {
++                        ""
++                    },
 +                );
 +                (offered || free).then(|| Locations {
 +                    loader: ash::ext::sample_locations::Device::new(vk_instance, &device),
 +                    counts: locations.sample_location_sample_counts,
-+                    free,
++                    any_depth: depth_too,
                  })
              })
              .flatten();
 diff --git a/crates/metal2vulkan-runtime/src/pass.rs b/crates/metal2vulkan-runtime/src/pass.rs
-index 4747f4c7d8278d0b62b33c4a6d3a647953321298..0ba6904356d6c5f53f3b01fb3fec7b64310e43ab 100644
+index 4747f4c7d8278d0b62b33c4a6d3a647953321298..e943dd59b07c8c3cc6bdf12b81a6112e0e0ec508 100644
 --- a/crates/metal2vulkan-runtime/src/pass.rs
 +++ b/crates/metal2vulkan-runtime/src/pass.rs
 @@ -2745,7 +2745,8 @@ impl Pass {
@@ -91,22 +98,22 @@ index 4747f4c7d8278d0b62b33c4a6d3a647953321298..0ba6904356d6c5f53f3b01fb3fec7b64
          // A depth attachment's image is rendered at positions of the pass's own where it was made
          // for them, and no command of a dynamic rendering names the ones a resolve of it reads.
 -        let depth = self.depth.as_ref().is_some_and(|t| {
-+        let free = (core.sample_locations.as_ref()).is_some_and(|device| device.free);
-+        let depth = !free && self.depth.as_ref().is_some_and(|t| {
++        let any = (core.sample_locations.as_ref()).is_some_and(|device| device.any_depth);
++        let depth = !any && self.depth.as_ref().is_some_and(|t| {
              t.resolve.is_some() || !TextureObject::object(&t.texture).renders_at_positions()
          });
          self.positions = crate::positions::check(
 diff --git a/crates/metal2vulkan-runtime/src/positions.rs b/crates/metal2vulkan-runtime/src/positions.rs
-index a2c54f777ff479c92a8c93c92d1bab8ed48b9494..10e89902c9c6ac39c058609985f171e5b502d4f5 100644
+index a2c54f777ff479c92a8c93c92d1bab8ed48b9494..37bec98935d71b4f3966978904a9f6bdab0d30cd 100644
 --- a/crates/metal2vulkan-runtime/src/positions.rs
 +++ b/crates/metal2vulkan-runtime/src/positions.rs
 @@ -138,6 +138,9 @@ pub(crate) struct Locations {
      pub(crate) loader: ash::ext::sample_locations::Device,
      /// `sampleLocationSampleCounts`: the counts a pass may set positions at.
      pub(crate) counts: vk::SampleCountFlags,
-+    /// Taken outside Vulkan's rules ([`Locations::offered_freely`]): a depth attachment that is
-+    /// resolved, or whose image was not made for positions, takes them too.
-+    pub(crate) free: bool,
++    /// `M2V_FREE_POSITIONS=2`, outside Vulkan's rules: a depth attachment that is resolved, or
++    /// whose image was not made for positions, takes them too.
++    pub(crate) any_depth: bool,
  }
  
  impl Locations {
@@ -121,10 +128,10 @@ index a2c54f777ff479c92a8c93c92d1bab8ed48b9494..10e89902c9c6ac39c058609985f171e5
 +    /// render pass, before its first draw, so no two pipelines of a pass differ; that a set may not
 +    /// change between the passes of a command buffer without a render pass object to name it is
 +    /// Vulkan's rule for a device whose command buffers hold it apart, which a tile based GPU,
-+    /// where it belongs to the pass's framebuffer, need not be. Outside Vulkan's rules, so a device
-+    /// that takes them so says it ([`Self::free`]), `M2V_FREE_POSITIONS=0` turns it off, and what a
-+    /// pass gets otherwise is the device's own positions, wrong for a pass that reads its samples
-+    /// as pixels of a grid.
++    /// where it belongs to the pass's framebuffer, need not be. Outside Vulkan's rules, where a lost
++    /// device is not excluded, so only where `M2V_FREE_POSITIONS` (1, or 2 for any depth as well)
++    /// asks for it. What a pass gets otherwise is the device's own positions, wrong for a pass that
++    /// reads its samples as pixels of a grid.
 +    pub(crate) fn offered_freely(
 +        properties: &vk::PhysicalDeviceSampleLocationsPropertiesEXT,
 +        raster: vk::SampleCountFlags,

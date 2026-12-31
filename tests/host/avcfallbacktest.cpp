@@ -12,6 +12,7 @@
 #include <unistd.h>
 
 #include <string>
+#include <thread>
 
 #include "../../kernel/avc.cpp"
 
@@ -36,9 +37,14 @@ struct Object {
   alignas(16) char storage[8192];
 };
 int apple_invalidate(Ref) { return g_log += "I", 0; }
-int apple_start(Ref, Ref session, Ref format) { return g_log += session && format ? "S" : "?", g_apple_start; }
+void (*g_in_start)() = nullptr, (*g_in_decode)() = nullptr;  // what happens during such a call
+int apple_start(Ref, Ref session, Ref format) {
+  if (g_in_start) g_in_start();
+  return g_log += session && format ? "S" : "?", g_apple_start;
+}
 int apple_decode(Ref, Ref frame, Ref, unsigned, unsigned*) {
   g_log += "D" + std::to_string(reinterpret_cast<long>(frame));
+  if (g_in_decode) g_in_decode();
   return 0;
 }
 int apple_finish(Ref) { return g_log += "F", 0; }
@@ -222,10 +228,62 @@ int main() {
     Ref o = made("\0\0\0\0", 4);
     check(ours(o).startSession(o, session, format) == 0 && decoded(o, 1, true) == 0, "a third break");
     ended(o);
+    broken_off = kMostBreaks;
+    const int opens = g_opens;
     o = made("\0\0\0\0", 4);
-    check(ours(o).startSession(o, session, format) == 0 && g_log == "S", "after three the phone is not asked");
-    ended(o);
+    check(g_opens == opens && vtable(o) == apple_table, "after three the phone is not asked, not even for a link");
+    release(o);
+    broken_off = 0;
   }
+  // The session ends while a call is under way: from another thread, and from inside the call.
+  static Ref ending;
+  static auto end = [] { static_cast<const Table*>(vtable(ending))->base->invalidate(ending); };
+  auto elsewhere = [] { std::thread(end).join(); };
+  auto done = [](Ref o) { static_cast<const Table*>(vtable(o))->base->finalize(o); };
+  for (void (*how)() : {static_cast<void (*)()>(elsewhere), static_cast<void (*)()>([] { end(); })}) {
+    ending = made("", 0);
+    g_in_start = how;
+    check(ours(ending).startSession(ending, session, format) != 0 && g_log == "SI",
+          "ended while iOS's decoder starts: no success, and that decoder ended once");
+    g_in_start = nullptr;
+    check(decoded(ending, 1, true) == kFailed && ours(ending).finishDelayedFrames(ending) == kFailed && g_log == "SI",
+          "and it is asked nothing more");
+    done(ending);
+    check(g_log == "SIR", "and let go once");
+
+    ending = made("\0\0\0\0", 4);
+    check(ours(ending).startSession(ending, session, format) == 0, "one more");
+    g_in_start = how;
+    check(decoded(ending, 1, true) != 0 && g_log == "SI", "ended while a picture is handed over: not decoded");
+    g_in_start = nullptr;
+    done(ending);
+    broken_off = 0;
+
+    ending = made("", 0);
+    check(ours(ending).startSession(ending, session, format) == 0, "one more");
+    g_in_decode = how;
+    decoded(ending, 1, true);
+    check(g_log == "SD1I", "ended while it decodes: ended once, after that picture");
+    g_in_decode = nullptr;
+    end();
+    check(decoded(ending, 2, false) == kFailed && g_log == "SD1I", "a second end changes nothing");
+    done(ending);
+  }
+  // Without an order: whatever comes first, one start is met by one end and nothing follows it.
+  bool good = true;
+  for (int i = 0; i < 300 && good; ++i) {
+    g_answer.clear();
+    g_log.clear();
+    create(0x61766331u, nullptr, &ending);
+    std::thread other(end);
+    const int rc = ours(ending).startSession(ending, session, format);
+    if (!rc) decoded(ending, 1, true);
+    other.join();
+    done(ending);
+    good = g_log.empty() || g_log == "SIR" || g_log == "SD1IR" || (g_log == "R");
+    if (!good) printf("  %s\n", g_log.c_str());
+  }
+  check(good, "300 ends at any moment");
   if (g_failures) return fprintf(stderr, "%d failure(s)\n", g_failures), 1;
   puts("all avc fallback tests passed");
   return 0;
