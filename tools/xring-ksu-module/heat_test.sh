@@ -45,8 +45,8 @@ while :; do
   sleep 1
 done >> "$D/$G.power"
 cut -d' ' -f1 /proc/uptime >> "$D/$G.time"; threads > "$D/$G.t1"; states > "$D/$G.s1"
-# 第二段 10 秒：这些时间花在哪段代码
-simpleperf record -a -e cpu-clock -f 400 -g --duration 10 -o "$D/$G.perf" > /dev/null 2>&1
+# 第二段（PERF 秒，默认 10）：这些时间花在哪段代码
+simpleperf record -a -e cpu-clock -f 400 -g --duration "${PERF:-10}" -o "$D/$G.perf" > /dev/null 2>&1
 stop
 [ -s "$D/$G.perf" ] && { simpleperf report -i "$D/$G.perf" --sort comm,dso --percent-limit 0.3 > "$D/$G.code" 2>&1; gzip -f "$D/$G.perf"; }
 tail -n "+$((from + 1))" "$F/gpu-host.log" | grep -aE 'gpu work|m2v-share|the display:|frame hint|passes over' > "$D/$G.gpu"
