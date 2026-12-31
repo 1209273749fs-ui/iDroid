@@ -161,10 +161,28 @@ int main() {
       check(has_exact_cpus(mask, {8, 9}) && !lb::active() && lb::pending(), "a refused restore is kept in mind");
       cpu_set_t seen;
       check(lb::allowed_cpus(&seen) && CPU_EQUAL(&seen, &info.all_mask), "the fast CPUs are not taken for all there are");
+      for (int i = 0; i < 2 * lb::kOwedTries; ++i) clock += lb::kOwedNs, lb::tick();
+      check(lb::pending() && lb::allowed_cpus(&seen) && CPU_EQUAL(&seen, &info.all_mask), "however often it is refused");
+      refuse = false;
+      clock += lb::kOwedSlowNs;
+      lb::tick();
+      check(CPU_EQUAL(&mask, &info.all_mask) && !lb::pending(), "and is done at a later trap");
+      // A placement that cannot be looked at is undone, and that is refused.
+      static int gets;
+      gets = 0;
+      const auto real_get = lb::seams().getaffinity;
+      lb::seams().getaffinity = [](pid_t, size_t, cpu_set_t* m) {
+        *m = mask;
+        if (gets++ != 1) return 0;
+        refuse = true;
+        return -1;
+      };
+      check(!lb::begin_with(info, 1'000'000'000) && lb::pending(), "a refused rollback is owed too");
+      lb::seams().getaffinity = real_get;
       refuse = false;
       clock += lb::kOwedNs;
       lb::tick();
-      check(CPU_EQUAL(&mask, &info.all_mask) && !lb::pending(), "and is done at a later trap");
+      check(CPU_EQUAL(&mask, &info.all_mask) && !lb::pending(), "and done later");
       // A launch window is not cut short by a touch that is nearly over.
       lb::begin_with(info, 1'500'000'000);
       fc::leave();
