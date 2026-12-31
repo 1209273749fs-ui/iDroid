@@ -2087,6 +2087,11 @@ bool draws_the_ui() { return g_draws_the_ui; }
 
 bool interactive_main_thread() { return spawned_as_app() || (g && is_ui_shell(self().path)); }
 
+bool should_send_frame_thread() {
+  if (g_frame_thread_sent || !interactive_main_thread()) return false;
+  return !(g && is_early_shed_appex(self().path));
+}
+
 bool ending() { return g_ending.load(std::memory_order_acquire) != 0; }
 
 void stay_if_ending() {
