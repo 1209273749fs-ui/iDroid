@@ -1,5 +1,8 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.18 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.19 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.19 changes:
+# - Ends what a daemon that was killed left holding iOS's shared libraries: it would have gone on beside
+#   the new one, and past a turning off.
 # v1.18 changes:
 # - Keeps the pages of iOS's shared libraries that many processes use in memory (384 MiB at most) while
 #   iOS is in front, with iDroid's own program (ikernel --hold-cache, iDroid v2.0.5). Over half of
@@ -537,8 +540,18 @@ watch_gpu_host() {
 HOLD_LOG="/data/local/tmp/idroid-hold.log"
 HOLD_LIST="/data/adb/idroid-hold.list"
 HOLD_DIR="files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld"
+HOLD_PIDFILE="${HOLD_PIDFILE:-/data/local/tmp/idroid-hold.pid}"
 HOLD_PID=""
 HOLD_FOR=""
+# What a daemon that was killed left. The number may be another program's by now.
+heal_hold() {
+  old=$(read_val "$HOLD_PIDFILE")
+  [ -n "$old" ] || return
+  tr '\0' ' ' 2>/dev/null < "/proc/$old/cmdline" | grep -q -e ' --hold-cache ' && kill "$old" 2>/dev/null &&
+    log "上次没来得及结束的公共库常驻程序 $old，现在已结束"
+  rm -f "$HOLD_PIDFILE"
+}
+
 start_hold() {
   [ -n "$HOLD_PID" ] && [ -d "/proc/$HOLD_PID" ] && return
   if [ "$HOLD_FOR" = "$IDROID_PID" ]; then  # tried with this iDroid: once is enough
@@ -565,12 +578,14 @@ start_hold() {
   echo "== $(date '+%m-%d %H:%M:%S') PID $IDROID_PID 上限 $mib MiB" >> "$HOLD_LOG"
   "$exe" --hold-cache "$dir" "$mib" "$HOLD_LIST" "$IDROID_PID" >> "$HOLD_LOG" 2>&1 &
   HOLD_PID=$!
+  echo "$HOLD_PID" > "$HOLD_PIDFILE"
   log "iOS 公共库常驻内存：已启动 (PID $HOLD_PID，上限 $mib MiB)"
 }
 
 stop_hold() {
   [ -n "$HOLD_PID" ] && kill "$HOLD_PID" 2>/dev/null
   HOLD_PID=""; HOLD_FOR=""
+  rm -f "$HOLD_PIDFILE"
 }
 
 apply_xring_tuning() {
@@ -857,7 +872,8 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
-log "idroid-boostd v1.18 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+heal_hold
+log "idroid-boostd v1.19 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

@@ -34,26 +34,29 @@ struct File {
   int64_t mtime;
 };
 
+uint64_t meminfo(const char* format) {
+  FILE* f = fopen("/proc/meminfo", "re");
+  if (!f) return 0;
+  char line[128];
+  unsigned long long kb = 0;
+  while (fgets(line, sizeof line, f))
+    if (sscanf(line, format, &kb) == 1) break;
+  fclose(f);
+  return kb << 10;
+}
+uint64_t available() { return meminfo("MemAvailable: %llu"); }
+
 void say(const char* what, size_t held, size_t blocks, uint64_t available) {
   char when[16];
   const time_t now = time(nullptr);
   tm t{};
   localtime_r(&now, &t);
   strftime(when, sizeof when, "%H:%M:%S", &t);
-  printf("[%s] hold-cache %s: held=%zuMiB of=%zuMiB available=%lluMiB\n", when, what, held >> 20,
-         blocks * kBlock >> 20, static_cast<unsigned long long>(available >> 20));
+  printf("[%s] hold-cache %s: held=%zuMiB of=%zuMiB available=%lluMiB host-locked=%lluMiB\n", when, what,
+         held >> 20, blocks * kBlock >> 20, static_cast<unsigned long long>(available >> 20),
+         // Less than what is held: large folios of which only a part is locked stay on the host's lists.
+         static_cast<unsigned long long>(meminfo("Mlocked: %llu") >> 20));
   fflush(stdout);
-}
-
-uint64_t available() {
-  FILE* f = fopen("/proc/meminfo", "re");
-  if (!f) return 0;
-  char line[128];
-  unsigned long long kb = 0;
-  while (fgets(line, sizeof line, f))
-    if (sscanf(line, "MemAvailable: %llu", &kb) == 1) break;
-  fclose(f);
-  return kb << 10;
 }
 
 std::vector<File> map_files(const char* dir) {
@@ -141,18 +144,25 @@ struct Holder {
       }
   }
 
-  // Makes what is held `want`, which is in order.
+  // Makes what is held `want`, which is in order, for as long as there is room: a page that is not in
+  // memory is read in here.
   void set(const std::vector<Block>& want) {
     std::vector<std::vector<bool>> next(files.size());
     for (size_t f = 0; f < files.size(); ++f) next[f].resize(files[f].pages / kBlockPages + 1);
     for (const Block& b : want) next[b.file][b.index] = true;
+    constexpr size_t kLook = 16 << 20;
+    size_t looked = bytes;
     for (const bool lock : {false, true}) {  // lets go first
       for (uint32_t f = 0; f < files.size(); ++f) {
         const auto differs = [&](size_t b) { return next[f][b] == lock && held[f][b] != lock; };
         for (size_t b = 0; b < next[f].size();) {
           if (!differs(b)) { ++b; continue; }
           size_t n = b;
-          while (n < next[f].size() && differs(n)) ++n;
+          while (n < next[f].size() && differs(n) && (n - b) * kBlock < kLook) ++n;
+          if (lock && bytes >= looked + kLook) {
+            looked = bytes;
+            if (!hold_now(true, available(), bytes)) return;
+          }
           const size_t len = length(f, b, n - b);
           char* at = files[f].map + b * kBlock;
           if (lock) {
@@ -253,7 +263,8 @@ int run(int argc, char** argv) {
   for (int second = 0;; ++second) {
     if (with > 0 && kill(with, 0) != 0 && errno == ESRCH) break;
     const uint64_t left = available();
-    const bool hold = hold_now(holding, left, h.bytes);
+    // Nothing to hold yet is not holding: the first list has to find room as any other.
+    const bool hold = !want.empty() && hold_now(holding, left, h.bytes);
     if (hold != holding) {
       h.set(hold ? want : std::vector<Block>{});
       holding = hold;

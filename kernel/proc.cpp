@@ -49,6 +49,7 @@
 #include <string_view>
 #include <vector>
 
+#include "cache_hold.h"
 #include "commpage.h"
 #include "diskimage.h"
 #include "cred.h"
@@ -300,6 +301,7 @@ struct Table {
   void* slots[8];                // shared kernel objects other modules keep (by name below)
   int32_t next_pid;
   std::atomic<MemoryPressure> pressure;  // shared percentage and sample validity
+  std::atomic<long> least_locked_kb;     // the fewest pages seen locked on the host; -1: not looked yet
   std::atomic<int64_t> panel_hidden_since_ns;  // steady_clock ns when last panel client disconnected (0 if visible)
   std::atomic<bool> panel_hidden;              // shared cancel flag for shell resume-warm threads
   std::atomic<uint32_t> panel_resume_gen;      // bumped and futex-woken on qualifying panel resume
@@ -1040,6 +1042,7 @@ void init_first(int32_t pid) {
   if (!g->subreaper)
     logf("ikernel: child subreaper unavailable: %s", strerror(errno));
   g->next_pid = pid + 1;
+  g->least_locked_kb.store(-1);
   g->pressure.store({80, false});  // until the first pressure sample
   shared_slot("personas", 32 * 1024);
   shared_slot("audit", 32 * 1024);
@@ -2089,7 +2092,7 @@ bool interactive_main_thread() { return spawned_as_app() || (g && is_ui_shell(se
 
 bool should_send_frame_thread() {
   if (g_frame_thread_sent || !interactive_main_thread()) return false;
-  return !(g && is_early_shed_appex(self().path));
+  return !(g && (is_early_shed_appex(self().path) || role_of(self().path) == qos_nice::Role::kSnapshot));
 }
 
 bool ending() { return g_ending.load(std::memory_order_acquire) != 0; }
@@ -3388,7 +3391,11 @@ void shed_under_pressure() {
   }
   // The pages of the shared cache that are held in memory (cache_hold.h) counted as available before
   // they were, and are let go long before the host has to end processes: they end none here.
-  if (avail_kb >= 0) avail_kb += std::min(locked_kb, 1024L * 1024);
+  if (avail_kb >= 0) {
+    long least = g->least_locked_kb.load(std::memory_order_relaxed);
+    while ((least < 0 || locked_kb < least) && !g->least_locked_kb.compare_exchange_weak(least, locked_kb)) {}
+    avail_kb += cache_hold::held_of_locked_kb(locked_kb, least < 0 ? locked_kb : std::min(least, locked_kb));
+  }
   const auto pressure = memory_pressure().sample(total_kb, avail_kb);
   if (pressure.incomplete) {
     g->pressure.store(pressure);

@@ -24,9 +24,12 @@ int main() {
   check(pick(all, 0).empty() && pick({}, 5).empty(), "no cap or no block: nothing");
   constexpr uint64_t mib = 1 << 20;
   check(!hold_now(false, 2100 * mib, 0) && hold_now(false, 2300 * mib, 0), "holds only where there is room");
-  check(hold_now(true, 900 * mib, 384 * mib), "what is held counts as it did before it was");
-  check(!hold_now(true, 700 * mib, 384 * mib), "lets go where memory runs short");
-  check(!hold_now(false, 1100 * mib, 0), "and does not take it back at once");
+  check(hold_now(true, 1300 * mib, 384 * mib), "what is held counts as it did before it was");
+  check(!hold_now(true, 1100 * mib, 384 * mib), "lets go where memory runs short");
+  check(!hold_now(false, 1500 * mib, 0), "and does not take it back at once");
+  check(held_of_locked_kb(400000, 6144) == 393856 && held_of_locked_kb(6144, 6144) == 0 &&
+            held_of_locked_kb(4L << 20, 0) == 1024L * 1024,
+        "what the host itself has locked is not counted as held");
   printf("cacheholdtest: %s\n", failures ? "FAIL" : "PASS");
   return failures != 0;
 }

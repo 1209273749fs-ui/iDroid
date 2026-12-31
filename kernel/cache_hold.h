@@ -42,10 +42,17 @@ inline std::vector<Block> pick(std::vector<Block> all, size_t cap) {
 }
 
 // Whether to hold, from what the host could free with nothing held. It lets go long before the host
-// has to end processes, and holds again only once there is clearly room.
-constexpr uint64_t kLetGoBelow = 1200ull << 20, kHoldAbove = 2200ull << 20;
+// has to end processes, and holds again only once there is clearly room. With all of it held, what is
+// left to the host as it lets go is still over 1.2 GB.
+constexpr uint64_t kLetGoBelow = 1600ull << 20, kHoldAbove = 2200ull << 20;
 constexpr bool hold_now(bool holding, uint64_t available, uint64_t held) {
   return holding ? available + held >= kLetGoBelow : available >= kHoldAbove;
+}
+
+// Of the pages locked on the whole host, those held by this: `least` is the fewest ever seen, the
+// host's own, and nobody holds more than the most `run` takes.
+constexpr long held_of_locked_kb(long locked, long least) {
+  return std::clamp(locked - least, 0L, 1024L * 1024);
 }
 
 // argv after --hold-cache: the cache's directory, the most to hold in MiB, a file that keeps which
