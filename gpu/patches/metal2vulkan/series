@@ -126,3 +126,6 @@ Runtime-put-the-display-s-work-ahead-of-the-other-pr.patch
 Mali-G2-Ultra-compress-colour-images-but-half-floats.patch
 Pass-trace-name-what-each-pass-draws.patch
 Runtime-give-empty-slabs-back-slowly-in-a-calm.patch
+Runtime-take-sample-positions-where-only-their-momen.patch
+Runtime-give-a-compute-pipeline-s-feedback-a-place-f.patch
+Runtime-clamp-maxFragmentDualSrcAttachments-to-1-on-.patch

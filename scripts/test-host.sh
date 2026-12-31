@@ -144,6 +144,7 @@ HOST_TESTS="
   surfaceexittest
   avcseektest
   avctest
+  avcfallbacktest
   bsdlocktest
   bsdmisctest
   carplaytouchtest
@@ -370,6 +371,7 @@ if [ -x "$CXX" ]; then
   link_test surfaceexittest -Wl,--wrap=waitid -Wl,--wrap=waitpid -Wl,--wrap=wait4 tests/host/surfaceexittest.cpp "$OBJ/iosurface.o" "$OBJ/fileport.o" "$OBJ/kevent.o" "$OBJ/commpage.o" "$OBJ/shm.o" "$OBJ/counter.o" "$OBJ/darwin.o" "$OBJ/log.o" "$OBJ/sysv_sem.o" "$OBJ/sysv_shm.o"
   link_test avcseektest     tests/host/avcseektest.cpp
   link_test avctest         tests/host/avctest.cpp
+  link_test avcfallbacktest tests/host/avcfallbacktest.cpp
   link_test carplaytouchtest tests/host/carplaytouchtest.cpp
   link_test videosurfacetest tests/host/videosurfacetest.cpp kernel/bsd.cpp "$OBJ/log.o"
   link_test plainformtest  tests/host/plainformtest.cpp

@@ -261,20 +261,37 @@ final class VideoDecoderLink implements Closeable {
             MediaFormat format = new MediaFormat();
             format.setString(MediaFormat.KEY_MIME, mime);
             outputFormat(format, mime, tenBit);
-            return select(format, mime, tenBit) != null;
+            return select(format, mime, tenBit, false, null) != null;
         } catch (RuntimeException unavailable) {
             return false;
         }
     }
 
-    private static String select(MediaFormat format, String mime, boolean tenBit) {
+    // `bySize`: ask only for the size, where Android's answer to the whole format was no. It says no
+    // to a level it reads out of the rate and the size as well, which the decoder may take all the
+    // same; the codec's own configure() has the last word. `why` takes what excluded each decoder.
+    private static String select(MediaFormat format, String mime, boolean tenBit, boolean bySize, StringBuilder why) {
         for (MediaCodecInfo info : new MediaCodecList(MediaCodecList.REGULAR_CODECS).getCodecInfos()) {
             if (info.isEncoder() || info.isAlias() || !info.isHardwareAccelerated() || info.isSoftwareOnly())
                 continue;
             for (String type : info.getSupportedTypes()) {
                 if (!mime.equalsIgnoreCase(type)) continue;
                 CodecCapabilities caps = info.getCapabilitiesForType(type);
-                if (!caps.isFormatSupported(format)) continue;
+                boolean taken;
+                if (bySize) {
+                    MediaCodecInfo.VideoCapabilities video = caps.getVideoCapabilities();
+                    int w = format.getInteger(MediaFormat.KEY_WIDTH), h = format.getInteger(MediaFormat.KEY_HEIGHT);
+                    taken = video != null && video.isSizeSupported(w, h);
+                    if (!taken && why != null) why.append(' ').append(info.getName()).append(": size");
+                    if (!taken && why != null && video != null)
+                        why.append(" (takes ").append(video.getSupportedWidths()).append(" x ")
+                                .append(video.getSupportedHeights()).append(", step ")
+                                .append(video.getWidthAlignment()).append('x').append(video.getHeightAlignment()).append(')');
+                } else {
+                    taken = caps.isFormatSupported(format);
+                    if (!taken && why != null) why.append(' ').append(info.getName()).append(": format");
+                }
+                if (!taken) continue;
                 int required = tenBit ? CodecCapabilities.COLOR_FormatYUVP010 :
                         CodecCapabilities.COLOR_FormatYUV420Flexible;
                 boolean readable = false, semiPlanar = false;
@@ -282,7 +299,10 @@ final class VideoDecoderLink implements Closeable {
                     if (color == required) readable = true;
                     if (color == CodecCapabilities.COLOR_FormatYUV420SemiPlanar) semiPlanar = true;
                 }
-                if (!readable) continue;
+                if (!readable) {
+                    if (why != null) why.append(' ').append(info.getName()).append(": colours");
+                    continue;
+                }
                 if (Build.VERSION.SDK_INT >= 30 && caps.isFeatureSupported(CodecCapabilities.FEATURE_LowLatency))
                     format.setInteger(MediaFormat.KEY_LOW_LATENCY, 1);
                 if (!tenBit && semiPlanar && format.containsKey(MediaFormat.KEY_WIDTH)) {
@@ -296,20 +316,25 @@ final class VideoDecoderLink implements Closeable {
     }
 
     static MediaCodec decoder(MediaFormat format, String mime, boolean tenBit) throws IOException {
-        String name = select(format, mime, tenBit);
+        StringBuilder why = new StringBuilder();
+        int height = format.getInteger(MediaFormat.KEY_HEIGHT);
         // AVC can crop its last 16-line macroblock row. Probe the coded height
         // only if the visible size was refused, then still require an exact crop.
-        if (name == null && MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime)) {
-            int height = format.getInteger(MediaFormat.KEY_HEIGHT);
-            int codedHeight = (height + 15) & ~15;
-            if (height != codedHeight) {
-                format.setInteger(MediaFormat.KEY_HEIGHT, codedHeight);
-                name = select(format, mime, tenBit);
-            }
+        int codedHeight = MediaFormat.MIMETYPE_VIDEO_AVC.equals(mime) ? (height + 15) & ~15 : height;
+        String name = null;
+        for (int pass = 0; name == null && pass < 4; pass++) {
+            boolean coded = (pass & 1) != 0;
+            if (coded && height == codedHeight) continue;
+            format.setInteger(MediaFormat.KEY_HEIGHT, coded ? codedHeight : height);
+            name = select(format, mime, tenBit, pass >= 2, why);
         }
-        if (name != null) return MediaCodec.createByCodecName(name);
+        String size = format.getInteger(MediaFormat.KEY_WIDTH) + "x" + height;
+        if (name != null) {
+            if (why.length() != 0) Log.i(TAG, mime + " " + size + ": " + name + " is asked although" + why);
+            return MediaCodec.createByCodecName(name);
+        }
         if (tenBit) Log.w(TAG, "No hardware decoder with advertised P010 output for " + mime);
-        throw new IOException("No compatible hardware decoder");
+        throw new IOException("No compatible hardware decoder for " + mime + " " + size + ":" + why);
     }
 
     static boolean isSemiPlanar(MediaFormat format) {
@@ -416,6 +441,11 @@ final class VideoDecoderLink implements Closeable {
             outputFormat(format, mime, stream.tenBit);
             if (stream.csd0 != null) format.setByteBuffer("csd-0", stream.csd0);
             if (!stream.hevc && stream.pps != null) format.setByteBuffer("csd-1", stream.pps);
+            // An AVC parameter set is a start code and a header byte, then the profile, its constraints
+            // and the level.
+            int at = stream.sps == null || stream.hevc ? -1 : stream.sps.limit();
+            String level = at >= 8 ? " profile " + (stream.sps.get(5) & 255) + " level " + (stream.sps.get(7) & 255) : "";
+            Log.i(TAG, name + " asked: " + stream.width + "x" + stream.height + level);
             // Only this worker accesses or releases the codec. close() just wakes the socket.
             if (closed) return;
             codec = stream.aerial ? aerial.codec : decoder(format, mime, stream.tenBit);

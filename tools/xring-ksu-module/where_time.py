@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Where the time of some processes went, out of simpleperf recordings of heat_test.sh:
 #   python3 -I where_time.py A5.perf.gz gpuhost,backboardd > A5.where.txt
-# For each: its threads, the libraries, the kernel's work and the hottest 256 bytes of code.
+# Without the names it lists the processes that took 1% or more. For each: its threads, the libraries, the kernel's work and the hottest 256 bytes of code.
 import struct,sys,gzip,collections,bisect
 d=gzip.open(sys.argv[1]).read(); u64=lambda o:struct.unpack_from('<Q',d,o)[0]
 ao,al,do,dl=[u64(o) for o in(24,32,40,48)]; st=u64(ao+24)
-comm={};pcomm={};S=[];M=collections.defaultdict(list);o=do
+comm={};pcomm={};tcomm=collections.defaultdict(collections.Counter);S=[];M=collections.defaultdict(list);o=do
 while o<do+dl:
     t,m,s=struct.unpack_from('<IHH',d,o)
     if s==0:break
     if t==3:
         p,q=struct.unpack_from('<II',d,o+8); comm[q]=d[o+16:o+s].split(b'\0')[0].decode(errors='replace')
         if p==q: pcomm[p]=comm[q]
+        # An iOS process is libikernel.so to Android, and its threads that gave themselves no name have
+        # the program's.
+        else: tcomm[p][comm[q]]+=1
     if t in(1,10):
         p,q,a,l,pg=struct.unpack_from('<IIQQQ',d,o+8); n=d[o+(40 if t==1 else 72):o+s].split(b'\0')[0].decode(errors='replace'); M[p].append((a,a+l,pg,n))
     if t==7:
@@ -59,9 +62,19 @@ K.sort();A=[k[0] for k in K]
 def ks(a):
     i=bisect.bisect_right(A,a)-1; return K[i][2] if i>=0 else hex(a)
 tot=sum(s[4] for s in S)
+def program(p):
+    n=pcomm.get(p,comm.get(p,''))
+    if 'libikernel' in n and tcomm[p]: n=tcomm[p].most_common(1)[0][0]
+    return n
+prog={p:program(p) for p in {s[0] for s in S}}
+if len(sys.argv)<3:  # every process that took 1% or more
+    A2=collections.Counter()
+    for s in S: A2[(prog[s[0]],s[0])]+=s[4]
+    [print('%5.1f%% %s %d'%(100*v/tot,k[0],k[1])) for k,v in A2.most_common() if v>=tot/100]
+    sys.exit()
 for want in sys.argv[2].split(','):
-    P=[s for s in S if want in pcomm.get(s[0],comm.get(s[0],''))]; n=sum(s[4] for s in P)
-    if not n: print(want,'none',sorted(collections.Counter(pcomm.values()).items())[:40]); continue
+    P=[s for s in S if want in prog[s[0]]]; n=sum(s[4] for s in P)
+    if not n: print(want,'none',sorted(collections.Counter(prog.values()).items())[:60]); continue
     print('=====',want,'%.1f%% of all'%(100*n/tot))
     T=collections.Counter();D=collections.Counter();U=collections.Counter();KK=collections.Counter()
     for pid,tid,ip,ch,per in P:

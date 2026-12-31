@@ -4091,6 +4091,44 @@ A7 按进程号认出的结果：
 4. 查 `libikernel.so 0x153c00`；`where_time.py` 改成按进程号认 iOS 进程。
 5. 音游结尾为什么又回到全速。
 
+### 5.165 v2.1.4：视频不再黑屏、允许游戏自定义采样点、小米三指手势自动关（Claude Code，未打包，真机尚未验证）
+
+上游仍是 `666fa2a1`，没有新提交。5.164 的五个“下一步”逐条处理：
+
+**1. 视频黑屏**
+- **为什么没有退回**（拆了 `VTDecompressionSessionCreateWithOptions`）：苹果的代码在解码器 `StartSession` 失败后**会**找下一个解码器。但播放器要求“硬件”时，候选里标了硬件的只有我们一个，所以没有下一个。关掉 `video.off` 正常，是因为播放器问到“没有硬件解码”就用自己的软件解码。**推断**，没有在手机上看过 bilibili 传的参数。
+- **改法**（`kernel/avc.cpp` `take_over`）：手机拒收时，在**同一个**解码器对象后面接上苹果自带的解码器，之后的画面都转给它。播放器看到的仍是一次成功。中途断掉也一样：断在关键帧就从这一帧接，断在别的帧就等下一个关键帧。同一个进程断 3 次后不再问手机。
+- **为什么手机拒收**：仍不确定。登记时问“支不支持 H.264”（不带尺寸）通过了，会话时带尺寸和参数问 `isFormatSupported` 不通过。现在 `VideoDecoderLink.select` 不通过时，改为只问尺寸（`isSizeSupported`），能过就直接去开，由解码器自己的 `configure` 决定；并把每个解码器因为什么被排除写进日志。
+- 默认仍**开启**硬件解码：5.164 建议修好前关掉，现在有了退路。整个关掉仍是 `video.off`。
+- 新测试 `tests/host/avcfallbacktest.cpp`：拒收、没有苹果解码器、苹果也拒收、第一帧断、中间断、会话已结束、断 3 次，全过；每一帧只交还一次。
+
+**2. 绝区零**
+- **更正 5.164**：`rt-unbuilt-render-pass` 的 3089 次**不是漏画**。这些过程照样画，只是改用默认采样点（`rt_platform/command.rs` `render_encoder`）。游戏用的是“半分辨率、每点 4 份、位置摆成方格”，再把 4 份当 4 个像素读回；位置不对就会出规律网点。放大 A.2a 能看到飘带和地面黄光正是这种网点。
+- 地面黄光左右边缘被笔直切断，可能另有原因；青蓝光圈、伤害数字的重影是不是错误，仍不知道。
+- 运行层本来就支持自定义采样点，手机不满足它的某个条件，但哪一条没有写过。现在启动时打一行 `m2v-positions`，写清每一条；只差 `variableSampleLocations` 或统一图像布局时也允许用。**这超出了 Vulkan 的规定**，只影响设了自定义位置的过程。关掉：`M2V_FREE_POSITIONS=0`。如果驱动根本没有 `VK_EXT_sample_locations`，这一项不起作用。
+
+**3. 小米三指手势（模块 v1.26）**
+- iOS 在前台时把左右横划（分屏）、长按（区域截屏）、上滑（小爱）写成 `none`，离开约 6 秒后还原；三指下拉截屏保留。原值先存盘（`/data/adb/idroid-gestures.state`），模块被杀后下次启动还原；期间被别人改过的值不动。不要这个功能：放空文件 `/data/adb/idroid-keep-gestures`。
+- 写 `none` 能不能真的挡住分屏，还没有验证。
+
+**4. `libikernel.so 0x153c00`**：用发布的 APK 自带的符号查到，是 `shm::spin_for_change`，等显卡回话时原地打盹（`WFET`，最多 200 微秒）。它占 backboardd 的两成多，但 backboardd 只占全机 5.4%，合全机约 1.2%；v85、v98 已经调过，**不值得再动**。`where_time.py` 现在按线程名认出 iOS 进程；不给名字时列出占 1% 以上的进程。
+
+**5. 音游歌尾回全速**：录到的是最后 2 秒，前面 20 秒都在 518 MHz。原因是歇满 10 秒后算“重新开始”，给 5 秒全速。现在一分钟内打过歌的，歇完只给一半频率；划回桌面立即恢复全速。
+
+**6. 从上游带来两个显卡补丁**
+- `Runtime-clamp-maxFragmentDualSrcAttachments-to-1-on-`：ARM 驱动遇到“双源混合加两张以上画布”就崩（signal 11）。我们从 v2.0 起的日志里有 138 次同样的崩溃，都是三张画布（格式 64、103、91）。**现象吻合，因果未验证**：看新日志里 `with signal 11` 还有没有。
+- `Runtime-give-a-compute-pipeline-s-feedback-a-place-f`：ARM 旧驱动崩溃的规避，无害。
+- 两个都**没有**带上游的 `RUNTIME_VERSION` 改动，管线缓存不作废。
+
+**请复核的五点**
+1. `kernel/avc.cpp` `take_over`、`decode`、`finish`、`invalidate`：苹果的解码器和我们共用一个 `VTDecoderSession`，会不会有帧交还两次或漏交还；`invalidate` 与 `take_over` 同时发生；解码器先 `VTDecoderSessionSetPixelBufferAttributes` 过一次，换手后苹果又设一次，会不会出错。
+2. `slot()` 用掩码去掉签名后直接调用：在认证指针真正生效的机器上会不会崩（本项目的 arm64e 缓存指针）。
+3. `VideoDecoderLink.decoder` 四次尝试的顺序；`isSizeSupported` 通过而 `configure` 收下、画面却是错的，可能性多大。
+4. `positions.rs` `offered_freely`、`pass.rs` 里 `free` 时放过深度附件的两个条件：Mali 上最坏会怎样，只是画错，还是会丢设备。
+5. 模块 `no_gestures`、`give_gestures`：状态文件、`settings` 失败、用户自己在设置里改了开关，三种情况会不会还原错。
+
+检查：ikernel 能编译；`avctest`、`avcfallbacktest` 全过；Java 没有我改动处的错误；模块脚本 16 项时钟测试、手势 6 项全过；go.sh 用假命令从头到尾跑通。metal2vulkan 选跑 59 项，过 57；没过的两项（`pass_trace::costs_…`、`memoryless::transient_…`）在这次改动之前就不过。本机的模拟显卡没有 `VK_EXT_sample_locations`，所以“只差可变位置也允许”这条路只测了判断，没有真正画过。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：

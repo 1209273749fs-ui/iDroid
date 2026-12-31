@@ -42,24 +42,29 @@ void log_line(const char* msg, Size len) {
 }
 
 // One line about a video session, for a phone's log. No formatting: this runs as guest code.
-void log_choice(unsigned codec, const char* what, int number = -1) {
-  char line[128];
+void log_choice(unsigned codec, const char* what, int number = -1, int second = -1) {
+  char line[160];
   Size n = 0;
   auto add = [&](const char* t) { while (*t && n < sizeof line - 1) line[n++] = *t++; };
   add("ikernel: video session ");
   add(codec == kHevc ? "hvc1" : codec == kVp9 ? "vp09" : codec == kAv1 ? "av01" : "avc1");
   add(what);
-  if (number >= 0) {
+  for (int value : {number, second}) {
+    if (value < 0) continue;
     char digits[12];
     Size d = sizeof digits;
     digits[--d] = 0;
-    do digits[--d] = static_cast<char>('0' + number % 10); while (number /= 10);
+    do digits[--d] = static_cast<char>('0' + value % 10); while (value /= 10);
     add(" ");
     add(digits + d);
   }
   line[n++] = '\n';
   log_line(line, n);
 }
+
+// How often the phone's decoder broke off in this process after it had taken a stream.
+std::atomic<unsigned> broken_off{0};
+constexpr unsigned kMostBreaks = 3;
 
 template <class F>
 F symbol(const char* name) {
@@ -177,6 +182,10 @@ struct Pending {
 struct Video {
   Api api;
   Ref session, format;
+  Ref inner;         // iOS's own decoder, where the phone's refused the stream or broke off
+  unsigned type;     // the media type and the allocator that the factory was asked with
+  Ref allocator;
+  bool invalidated;  // by VideoToolbox, not by a failure of the link
   int fd;
   unsigned codec;
   bool stopped, changingFd, primeIsCra, skipRasl, surfaces;
@@ -497,13 +506,66 @@ Video* video(Ref obj) {
   auto storage = symbol<Video* (*)(Ref)>("CMBaseObjectGetDerivedStorage");
   return storage(obj);
 }
+
+// The tables of a decoder that iOS made: what Table, Base and Decoder below declare. A pointer in
+// them can carry a signature, which is above the bits of an address.
+template <class F>
+F slot(Ref table, Size index) {
+  uint64_t entry = static_cast<const uint64_t*>(table)[index] & ((1ull << 47) - 1);
+  return reinterpret_cast<F>(entry);
+}
+Ref class_table(Ref decoder, Size index) {
+  auto get = symbol<Ref (*)(Ref)>("CMBaseObjectGetVTable");
+  Ref all = get ? get(decoder) : nullptr;
+  return all ? slot<Ref>(all, index) : nullptr;
+}
+constexpr Size kBaseTable = 1, kDecoderTable = 2, kInvalidate = 3, kStart = 1, kDecode = 2, kFinish = 7;
+
+Ref inner_of(const Video& v) { return __atomic_load_n(&v.inner, __ATOMIC_ACQUIRE); }
+void invalidate_inner(const Video& v, Ref inner) {
+  Ref base = class_table(inner, kBaseTable);
+  if (auto call = base ? slot<int (*)(Ref)>(base, kInvalidate) : nullptr) call(inner);
+}
+
+// iOS's own decoder goes on with the session, behind the same object. Our decoder is registered as
+// hardware, which is what a player asks iOS about: one that wants hardware has no second decoder to
+// be given, so a refusal by the phone would leave it without a picture (bilibili asked again once a
+// second). Only before a picture that depends on no other.
+bool take_over(Video& v) {
+  if (__atomic_load_n(&v.invalidated, __ATOMIC_ACQUIRE) || inner_of(v)) return false;
+  auto factory = reinterpret_cast<Factory>(v.codec == kHevc ? active.hevc_factory
+                                           : v.codec == kAvc ? active.factory : 0);
+  Ref inner = nullptr;
+  if (!factory || factory(v.type, v.allocator, &inner) || !inner) {
+    log_choice(v.codec, ": iOS made no decoder of its own to go on with");
+    return false;
+  }
+  Ref own = class_table(inner, kDecoderTable);
+  auto begin = own ? slot<int (*)(Ref, Ref, Ref)>(own, kStart) : nullptr;
+  int rc = begin ? begin(inner, v.session, v.format) : kUnsupported;
+  if (rc) {
+    log_choice(v.codec, ": iOS's own decoder refused the stream too, error -", rc < 0 ? -rc : rc);
+    invalidate_inner(v, inner);
+    v.api.CFRelease(inner);
+    return false;
+  }
+  v.close();  // the phone's decoder is free for another video
+  __atomic_store_n(&v.inner, inner, __ATOMIC_RELEASE);
+  if (__atomic_load_n(&v.invalidated, __ATOMIC_ACQUIRE)) invalidate_inner(v, inner);
+  log_choice(v.codec, ": goes on in iOS's own decoder");
+  return true;
+}
+
 int invalidate(Ref obj) {
   Video& v = *video(obj);
+  __atomic_store_n(&v.invalidated, true, __ATOMIC_RELEASE);
   v.stop();
+  if (Ref inner = inner_of(v)) invalidate_inner(v, inner);
   return 0;
 }
 void finalize(Ref obj) {
   Video& v = *video(obj);
+  if (Ref inner = inner_of(v)) v.api.CFRelease(inner);
   v.close();
   v.api.free(v.scratch);
   v.api.free(v.bytes);
@@ -516,9 +578,15 @@ int start(Ref obj, Ref session, Ref format) {
   if (v.cancelled() || v.format) return kUnsupported;
   v.session = session;
   v.format = v.api.CFRetain(format);
-  int rc = v.configure() ? v.attributes() : kUnsupported;
-  log_choice(v.codec, rc ? ": the phone's decoder cannot take this stream" : ": the phone's decoder has started");
-  return rc ? v.fail(rc) : 0;
+  // A phone whose decoder broke off again and again is not asked for the rest of this process.
+  int rc = broken_off.load(std::memory_order_relaxed) >= kMostBreaks ? kUnsupported
+           : v.configure()                                           ? v.attributes()
+                                                                     : kUnsupported;
+  log_choice(v.codec, rc ? ": the phone's decoder cannot take this stream, width" : ": the phone's decoder has started, width",
+             static_cast<int>(v.width), static_cast<int>(v.height));
+  if (!rc) return 0;
+  v.fail(rc);
+  return take_over(v) ? 0 : rc;
 }
 
 enum class Picture { Other, Idr, Cra, Rasl };
@@ -579,10 +647,8 @@ bool packetSync(Ref sample, bool havePreview) {
   return true;
 }
 
-int decode(Ref obj, Ref frame, Ref sample, unsigned flags, unsigned* info) {
-  Video& v = *video(obj);
-  if (info) *info = 0;
-  if (v.cancelled() || !v.format) return kFailed;
+// `access`: whether the sample depends on no other, so that another decoder can begin with it.
+int decode_on_phone(Video& v, Ref frame, Ref sample, unsigned flags, unsigned* info, bool& access) {
   Ref block = v.api.CMSampleBufferGetDataBuffer(sample);
   if (!block) return kBadData;
   Size n = v.api.CMBlockBufferGetDataLength(block);
@@ -604,7 +670,8 @@ int decode(Ref obj, Ref frame, Ref sample, unsigned flags, unsigned* info) {
 
   // AVPlayer drains the initial preview before continuing the same session.
   // Re-prime the new codec without emitting the preview twice.
-  bool access = picture == Picture::Idr || picture == Picture::Cra;
+  access = picture == Picture::Idr || picture == Picture::Cra;
+  if (v.cancelled()) return kFailed;  // the link broke off earlier
   if (packet_codec(v.codec) && (!v.submitted || v.fd < 0)) access = packetSync(sample, v.prime != nullptr);
   if (v.fd < 0) {
     if (!access && !v.prime) return v.fail(kFailed);
@@ -632,8 +699,40 @@ int decode(Ref obj, Ref frame, Ref sample, unsigned flags, unsigned* info) {
   return v.submit(frame, flags, v.bytes, n, info);
 }
 
+int decode_inner(const Video& v, Ref inner, Ref frame, Ref sample, unsigned flags, unsigned* info) {
+  Ref own = class_table(inner, kDecoderTable);
+  auto call = own ? slot<int (*)(Ref, Ref, Ref, unsigned, unsigned*)>(own, kDecode) : nullptr;
+  return call ? call(inner, frame, sample, flags, info) : kFailed;
+}
+
+int decode(Ref obj, Ref frame, Ref sample, unsigned flags, unsigned* info) {
+  Video& v = *video(obj);
+  if (info) *info = 0;
+  if (!v.format) return kFailed;
+  if (Ref inner = inner_of(v)) return decode_inner(v, inner, frame, sample, flags, info);
+  if (__atomic_load_n(&v.invalidated, __ATOMIC_ACQUIRE)) return kFailed;
+  bool access = false, before = v.cancelled();
+  int rc = decode_on_phone(v, frame, sample, flags, info, access);
+  if (!rc || !v.cancelled()) return rc;
+  if (!before && !__atomic_load_n(&v.invalidated, __ATOMIC_ACQUIRE)) {
+    broken_off.fetch_add(1, std::memory_order_relaxed);
+    log_choice(v.codec, ": the phone's decoder broke off, pictures asked for and got",
+               static_cast<int>(v.submitted), static_cast<int>(v.delivered));
+  }
+  // The frame of a sample that failed is still VideoToolbox's to complete, by the error or by the
+  // decoder that takes it now.
+  if (!access || !take_over(v)) return rc;
+  if (info) *info = 0;
+  return decode_inner(v, inner_of(v), frame, sample, flags, info);
+}
+
 int finish(Ref obj) {
   Video& v = *video(obj);
+  if (Ref inner = inner_of(v)) {
+    Ref own = class_table(inner, kDecoderTable);
+    auto call = own ? slot<int (*)(Ref)>(own, kFinish) : nullptr;
+    return call ? call(inner) : 0;
+  }
   // A drain with no delayed frames must preserve the active reference chain.
   if (v.cancelled()) return kFailed;
   if (v.fd < 0 || v.delivered == v.submitted) return 0;
@@ -699,6 +798,8 @@ static int create_decoder(unsigned type, Ref allocator, Ref* out, unsigned codec
   *v = {};
   v->api = api;
   v->codec = codec;
+  v->type = type;
+  v->allocator = allocator;
   v->fd = fd;
   log_choice(codec, ": connected to the phone's decoder");
   return 0;

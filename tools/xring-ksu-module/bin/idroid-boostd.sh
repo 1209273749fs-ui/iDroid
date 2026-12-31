@@ -1,5 +1,12 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.25 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.26 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.26 changes:
+# - HyperOS's own gestures of three fingers are off while iOS is in front: a hand that wiped the screen
+#   split it in two (v2.1.3, DEVELOPMENT_LOG 5.164). Sideways (split screen), up (its assistant) and a
+#   long press (part of a screenshot); down, the screenshot, stays. What stood there is kept on paper
+#   and put back as iOS is left. Not with a file /data/adb/idroid-keep-gestures.
+# - Who plays and rests for 10 s, as at a song's end, gets half the GPU's clock for the next taps, not
+#   the whole.
 # v1.25 changes:
 # - A game's pauses of 2 s gave it the whole clock again for the next 5 s, 11 of 29 s in all (v2.1.2,
 #   DEVELOPMENT_LOG 5.161). Who taps for 5 s without a rest twice within a minute is playing: from then
@@ -271,7 +278,7 @@ half_clock() {
 heed() {
   read_clock
   if [ "$1" = h ]; then
-    tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_spent=-$FLOOR_PLAY
+    tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY
   elif [ "$1" = t ]; then
     [ "$tap_rest" = "$FLOOR_LONG" ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && return
     [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now
@@ -282,13 +289,19 @@ heed() {
     [ "$half_end" -gt $((touch_run + FLOOR_MOST)) ] && half_end=$((touch_run + FLOOR_MOST))
   elif [ "$1" = s ]; then
     if [ $((now - tap_last)) -ge "$tap_rest" ]; then
-      tap_run=$now; tap_out=0
-      [ $((now - tap_spent)) -ge "$FLOOR_PLAY" ] && tap_rest=$FLOOR_REST
+      tap_run=$now; tap_out=0; tap_soft=0
+      if [ $((now - tap_spent)) -ge "$FLOOR_PLAY" ]; then tap_rest=$FLOOR_REST; elif [ "$tap_rest" = "$FLOOR_LONG" ]; then tap_soft=1; fi
     fi
     tap_last=$now
     if [ $((now - tap_run)) -ge "$FLOOR_MOST" ]; then
       [ "$tap_out" = 0 ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && tap_rest=$FLOOR_LONG
       tap_out=1; tap_spent=$now; let_go=$((let_go + 1)); whole_end=0
+      [ "$tap_soft" = 1 ] && half_end=0
+      return
+    fi
+    if [ "$tap_soft" = 1 ]; then
+      half_end=$((now + FLOOR_FOR))
+      [ "$half_end" -gt $((tap_run + FLOOR_MOST)) ] && half_end=$((tap_run + FLOOR_MOST))
       return
     fi
     whole_end=$((now + FLOOR_FOR))
@@ -475,7 +488,7 @@ switch_floor() {
   [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
   aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
-  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0
   part=""
   half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
@@ -650,6 +663,53 @@ ORIG_VFS_PRESSURE=""
 ORIG_WATERMARK=""
 ORIG_BG_CPUS=""
 ORIG_SYSBG_CPUS=""
+
+# HyperOS's gestures of three fingers. A line for each in the file: its name and what stood there,
+# "null" for one that was not set. A value that someone else has written since is left alone.
+KEEP_GESTURES="${KEEP_GESTURES:-/data/adb/idroid-keep-gestures}"
+GESTURE_STATE="${GESTURE_STATE:-/data/adb/idroid-gestures.state}"
+GESTURES="three_gesture_horizontal_ltr three_gesture_horizontal_rtl three_gesture_long_press three_gesture_up"
+setting() { settings "$@" 2>/dev/null </dev/null; }
+
+no_gestures() {
+  [ -s "$GESTURE_STATE" ] && return
+  [ -e "$KEEP_GESTURES" ] && return
+  found=""
+  for g in $GESTURES; do
+    is=$(setting get system "$g")
+    case "$is" in ''|null|none|*[!a-z_0-9]*) continue ;; esac
+    found="$found$g $is
+"
+  done
+  [ -n "$found" ] || return
+  # On paper first: a daemon killed from here on leaves the next one what to put back.
+  printf '%s' "$found" > "$GESTURE_STATE.new" && mv -f "$GESTURE_STATE.new" "$GESTURE_STATE" || return
+  off=0
+  while read -r g is; do
+    setting put system "$g" none >/dev/null
+    [ "$(setting get system "$g")" = none ] && off=$((off + 1))
+  done < "$GESTURE_STATE"
+  log "小米的三指手势已关掉 $off 个（分屏、长按区域截屏、上滑小爱），离开 iOS 时还原"
+}
+
+give_gestures() {
+  [ -s "$GESTURE_STATE" ] || return 0
+  left=""
+  while read -r g is; do
+    now_is=$(setting get system "$g")
+    [ "$now_is" = none ] && { setting put system "$g" "$is" >/dev/null; now_is=$(setting get system "$g"); }
+    # Neither answered nor changed: tried again.
+    case "$now_is" in ''|none) left="$left$g $is
+" ;; esac
+  done < "$GESTURE_STATE"
+  if [ -n "$left" ]; then
+    printf '%s' "$left" > "$GESTURE_STATE"
+    log "【小米的三指手势没有全部还原】会接着试"
+    return 1
+  fi
+  rm -f "$GESTURE_STATE"
+  log "小米的三指手势已还原"
+}
 
 save_originals() {
   [ "$SAVED" -eq 1 ] && return
@@ -1308,6 +1368,7 @@ enter_boost() {
   start_hold
   reclaim_ram_once_for_pid
   protect_idroid_children
+  no_gestures
   BOOSTED=1
   TICKS=0
   AWAY_TICKS=0
@@ -1319,6 +1380,7 @@ enter_boost() {
 leave_boost() {
   stop_floor
   stop_hold
+  give_gestures
   allow_forced_apps
   if [ "$BOOSTED" -eq 1 ]; then
     restore_originals
@@ -1343,11 +1405,12 @@ device_config put activity_manager max_phantom_processes 2147483647 >/dev/null 2
 
 echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
+give_gestures
 heal_floor
 heal_hold
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.25 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.26 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -1381,6 +1444,7 @@ while true; do
         protect_idroid_children
         allow_realtime
         watch_gpu_host
+        if [ -e "$KEEP_GESTURES" ]; then give_gestures; else no_gestures; fi
         avail=$(kb_to_gb "$(mem_avail_kb)")
         echo "已激活 (可用内存 ${avail} GB, swappiness=$SWAPPINESS, 后台锁小核 0-3)" > "$STATEFILE"
       fi
@@ -1392,6 +1456,8 @@ while true; do
       if [ "$AWAY_TICKS" -ge "$LEAVE_DEBOUNCE" ]; then
         leave_boost
       fi
+    elif [ $((AWAY_TICKS % 15)) -eq 0 ]; then
+      give_gestures
     fi
   fi
   nap

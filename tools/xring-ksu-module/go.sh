@@ -1,11 +1,11 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# v2.1.3 的整套测试，只有一条命令（root）。由电脑上的 Claude 经 adb 操作，也可以在手机上做：
+# v2.1.4 的整套测试，只有一条命令（root）。由电脑上的 Claude 经 adb 操作，也可以在手机上做：
 #   sh go.sh          做下一步。它会说“现在请你做”什么；做完再运行同一条命令，直到显示“全部完成”
 #   sh go.sh back     不小心切出 iDroid 时，回到 iOS
 #   sh go.sh skip "原因"   这一步实在做不了：写下原因，跳过
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 1
-P=dev.idroid.panel; F=/data/data/$P/files/duo; D=/data/local/tmp/v2.1.3; APK=iDroid-v2.1.3-293d8a47.apk; MOD=idroid-xring-boost-v1.25.zip
+P=dev.idroid.panel; F=/data/data/$P/files/duo; D=/data/local/tmp/v2.1.4; APK=iDroid-v2.1.4-COMMIT8.apk; MOD=idroid-xring-boost-v1.26.zip
 NC=/data/adb/idroid-no-cores; NF=/data/adb/idroid-no-gpu-floor
 [ "$(id -u)" = 0 ] || { echo "不是 root。请运行：su -mm -c 'sh $HERE/go.sh'"; exit 1; }
 mkdir -p $D; PERF=4; export PERF
@@ -43,24 +43,6 @@ heat() {
   on; rm -f $D/$2.*; note "$2" "作废：没有看到 $4 在运行"
   echo "【这一组作废】录的时候 $4 不在前台。请重新做这一步："; say_step "$N"; exit 1
 }
-# 只关显卡提速（换快核不动，这样能分清是谁的功劳），等模块真的放手。看模块自己记的账（第三个数是
-# 1 表示它抬着），不看频率高低：有的游戏里系统自己也会抬到 518 MHz。最多等 10 秒
-off() {
-  : > $NF; n=0
-  while [ $n -lt 20 ]; do
-    sleep 0.5; let_go && { m=0; read -r m 2>/dev/null < /sys/class/devfreq/gpufreq_core/min_freq; note 关提速 "模块已放手，系统自己的下限 $m"; return 0; }
-    n=$((n + 1))
-  done
-  note 关提速 "10 秒后还不能确认放手：$a $b $c $d"; echo "【停】不能确认模块放开了显卡的最低频率（$a $b $c $d），把这句话发回"; on; exit 1
-}
-# 只有完整读到三个数、第三个是 0 才算放手：正好写到一半时读到的是空的。文件从来没有过，说明这次一次都没抬过
-let_go() {
-  a=""; b=""; c=""; d=""
-  if [ ! -e /data/adb/idroid-floor.state ]; then [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null || echo none)" ]; return; fi
-  read -r a b c d 2>/dev/null < /data/adb/idroid-floor.state
-  case "$a$b" in ''|*[!0-9]*) return 1;; esac
-  [ -n "$b" ] && [ "$c" = 0 ]
-}
 # iOS 刚打开的几分钟里后台在忙，录出来偏高：等到打开后满 $1 秒
 calm() {
   read -r t x < /proc/uptime; from=$(cat $D/opened 2>/dev/null || echo 0); left=$((from + $1 - ${t%.*}))
@@ -88,42 +70,37 @@ say_step() {
 E
   ;;
   1) do_this <<E
-1. 看屏幕：现在应该是 iOS 的桌面（有 iOS 图标）。不是的话，从屏幕最底边往上滑一下，回到 iOS 桌面。
-2. 不要再碰屏幕。
-E
-  ;;
-  2) do_this <<E
 1. 在 iOS 桌面点“小红书”，等它打开。停在“首页”的“发现”页（一格一格的图片）。
 2. 有弹窗就点关闭。
 E
   ;;
-  3) do_this <<E
+  2) do_this <<E
 1. 从屏幕最底边往上滑一下，回到 iOS 桌面。
 2. 点“哔哩哔哩”，等它打开。在首页点第一个普通视频（不要直播，不要番剧，不要竖屏短视频），时长要超过 3 分钟。有广告就等广告放完。
 3. 把进度条拖到中间，看 5 秒：画面有没有花屏、绿屏、黑屏、卡住不动。记下来。
 4. 把进度条拖回最开头，确认视频正在播放，不要全屏。记住这个视频的标题开头几个字，下一步还要用同一个。
 E
   ;;
-  4) do_this <<E
+  3) do_this <<E
 1. 现在 iDroid 已经重新打开（这次关掉了硬件解码），这是正常的。看到 iOS 桌面后，点“哔哩哔哩”。
 2. 打开刚才放过的同一个视频（在“我的”→“历史记录”里第一个）。
 3. 把进度条拖回最开头，确认视频正在播放，不要全屏。
 E
   ;;
-  5) do_this <<E
+  4) do_this <<E
 1. 暂停视频，从屏幕最底边往上滑一下，回到 iOS 桌面。
 2. 点 iOS 的“设置”，点“通用”，再点“关于本机”。停在这一页，不要动。
 E
   ;;
-  6) do_this <<E
+  5) do_this <<E
 1. 看刚才的两张截图，记下有没有从“关于本机”退回“通用”。截图里有手机资料，不要放进仓库。
 2. 从屏幕最底边往上滑一下，回到 iOS 桌面。
-3. 在对话里告诉用户：“到你了。打开音游，选一首 2 分钟以上的歌，开始后按一下音量减键，打到手机连震三下为止。”
+3. 在对话里告诉用户两件事：“到你了。先用三根手指在 iOS 桌面上左右横着划几下，再用手掌擦几下屏幕，看会不会变成左右两半。然后打开音游，选一首 2 分钟以上的歌，开始后按一下音量减键，打到手机连震三下为止。”
 4. 不要再碰屏幕，接着运行同一条命令，它会等用户按键。
 E
   ;;
-  7) do_this <<E
-1. 在对话里问用户，等用户回答：打歌时，前一半和后一半哪个更顺、哪个更烫？看视频、刷小红书和上一版比呢？
+  6) do_this <<E
+1. 在对话里问用户，等用户回答：三根手指横划、手掌擦屏幕，还会不会变成半屏？打歌顺不顺、烫不烫？看视频、刷小红书和上一版比呢？
 2. 把用户的原话存进文件（把引号里换成用户说的话，不要自己编；用户没说的写“用户没说”）：
    su -mm -c 'echo "用户的原话" > $D/user.txt'
 E
@@ -134,18 +111,25 @@ E
 decoder() {
   { echo "== 登记"; grep -aE 'Android .* decoder|decoder registration no longer|not opened at' $F/ikernel.log | tail -n 24
     echo "== 会话（connected 只是接上，has started 才是真的开始解码；一行没有不能说明没用系统解码）"
-    grep -a 'ikernel: video session' $F/ikernel.log | tail -n 60
-    echo "== 安卓一侧（frames= 大于 0 才算出过画面）"; logcat -d -v time -s iDroidVideo:V 2>/dev/null | tail -n 80; } > $D/$1.decoder
+    grep -a 'ikernel: video session' $F/ikernel.log | tail -n 200
+    echo "== 安卓一侧（frames= 大于 0 才算出过画面）"; logcat -d -v time -s iDroidVideo:V 2>/dev/null | tail -n 200; } > $D/$1.decoder
   sed 's/^[0-9: .-]*I\/iDroidVideo[^:]*: //' $D/$1.decoder | sort | uniq -c | sort -rn | head -n 12
 }
-# 导航方式，和一次模拟的左边缘返回。当前页面要是 iOS 设置里的“关于本机”
+# 小米三指手势现在的值。在 iOS 里前三个应该是 none，回到安卓应该和原来一样
+gestures() {
+  { echo "== $1 $(date +%H:%M:%S)"; for k in horizontal_ltr horizontal_rtl long_press up down; do echo "$k=$(settings get system three_gesture_$k </dev/null 2>/dev/null)"; done; } >> $D/gestures.txt
+}
+# 显卡驱动认不认自定义采样点（绝区零的网点），一行就够
+positions() { grep -a 'm2v-positions' $F/gpu-host.log | tail -n 1; cmd gpu vkjson </dev/null 2>/dev/null | grep -iE 'sample_locations|unified_image_layouts|"driverInfo"|"driverName"|robustness2' | head -n 12; }
+# 导航方式，和一次模拟的返回。当前页面要是 iOS 设置里的“关于本机”
 back_test() {
   front; { echo "navigation_mode=$(settings get secure navigation_mode)"; settings get global force_fsg_nav_bar
     cmd overlay list </dev/null 2>/dev/null | grep -i navbar; dumpsys window 2>/dev/null | grep -iE 'mNavigationBar|NavigationBar0|navigationBars' | head -n 12; } > $D/nav.txt 2>&1
   set -- $(dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' ')
   [ "${1:-0}" -gt 0 ] && [ "${2:-0}" -gt 0 ] || { note 返回手势 "读不到屏幕大小，没划"; return; }
   logcat -c </dev/null >/dev/null 2>&1; screencap -p $D/back0.png
-  input swipe 3 $(($2 / 2)) $(($1 / 3)) $(($2 / 2)) 220 </dev/null >/dev/null 2>&1; sleep 2; screencap -p $D/back1.png
+  # 上一版从屏幕最左边划，没有退回。分栏页面里右边那一栏才是“关于本机”，这次在它里面往右划
+  input swipe $(($1 / 2)) $(($2 / 2)) $(($1 * 92 / 100)) $(($2 / 2)) 220 </dev/null >/dev/null 2>&1; sleep 2; screencap -p $D/back1.png
   logcat -d -v time -s iDroidBack:V > $D/back.log 2>/dev/null; note 返回手势 "$(wc -l < $D/back.log) 行记录"
   echo "两张截图：$D/back0.png（划之前） $D/back1.png（划之后）。看完说明有没有退回“通用”。"
 }
@@ -153,15 +137,15 @@ case $1 in
   back) front; echo "已经回到 iOS。接着做没做完的那一步："; say_step "$N"; exit 0;;
   skip) [ -n "$2" ] || { echo '要写原因：sh go.sh skip "原因"'; exit 1; }
         note "第 $((N + 1)) 步" "没测：$2"; on
-        [ "$N" = 3 ] && { : > $F/video.off; chmod 644 $F/video.off; restart 20; calm 120; }  # 下一步要的是关掉硬件解码的
-        [ "$N" = 4 ] && rm -f $F/video.off
-        next; N=$((N + 1)); [ $N -lt 8 ] && say_step $N; exit 0;;
+        [ "$N" = 2 ] && { : > $F/video.off; chmod 644 $F/video.off; restart 20; calm 120; }  # 下一步要的是关掉硬件解码的
+        [ "$N" = 3 ] && rm -f $F/video.off
+        next; N=$((N + 1)); [ $N -lt 7 ] && say_step $N; exit 0;;
 esac
 [ "$N" = 0 ] && [ ! -e $D/told ] && { : > $D/told; say_step 0; exit 0; }
 case $N in
   0) v=$(dumpsys package $P | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2); n=$(dumpsys package $P | grep -m1 versionName | cut -d= -f2)
      on; rm -f $F/video.off $F/video.copy
-     if ! tail -n 400 /data/local/tmp/idroid-boost.log 2>/dev/null | grep 'idroid-boostd v' | tail -n 1 | grep -q 'v1\.25' || ! [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null)" ]; then
+     if ! tail -n 400 /data/local/tmp/idroid-boost.log 2>/dev/null | grep 'idroid-boostd v' | tail -n 1 | grep -q 'v1\.26' || ! [ -d "/proc/$(cat /data/local/tmp/idroid-boostd.pid 2>/dev/null)" ]; then
        mkdir -p $D/mod && unzip -oq $MOD -d $D/mod && cp start-without-install.sh $D/mod/ && sh $D/mod/start-without-install.sh || { echo "【停】模块没有启动，把上面的字原样发回"; exit 1; }
      fi
      restart 60
@@ -170,30 +154,32 @@ case $N in
      [ "$v" = "$b" ] || { echo "【停】安装的版本号 $v 和正在运行的 $b 不一样。请重新安装 $APK，再运行 sh go.sh"; exit 1; }
      { ls /data/adb/idroid-gpu-touch; settings get system screen_brightness; settings get secure navigation_mode; } > $D/state.txt 2>&1
      echo 600000 > $D/lock.want; settings get system screen_off_timeout > $D/lock.old; settings put system screen_off_timeout 600000
-     note 准备 "$v $n";;
-  1) calm 180; heat still A1 20; note A1 桌面;;
-  2) heat feed A4 30 discover; note A4 小红书;;
-  3) c=$(chip); heat still A5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/A5.chip
+     gestures 在iOS里; calm 180; gestures 在iOS里3分钟后; note 准备 "$v $n";;
+  1) heat feed A4 30 discover; note A4 小红书;;
+  2) c=$(chip); heat still A5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/A5.chip
      screencap -p $D/A5.png; echo "截图 $D/A5.png：看视频画面正不正常"
      decoder A5; note A5 哔哩哔哩
      cp $F/ikernel.log $D/ikernel.A.log; cp $F/gpu-host.log $D/gpu-host.A.log
      : > $F/video.off; chmod 644 $F/video.off; restart 20; calm 120;;  # 先等够，再请人放视频：不然录到的是视频中间
-  4) c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码";;
-  5) back_test;;
-  6) echo "正在等用户。手机震两下就是告诉用户：到你了。你不要碰屏幕。"; buzz 2 500; wait_key; buzz 1 200
-     heat play A7 30 ProductName; off; heat play C7 30 ProductName; on; buzz 3 500; note A7C7 音游;;
-  7) [ -s $D/user.txt ] || { echo "还没有 $D/user.txt。先问用户，把原话存进去。"; say_step 7; exit 1; }
+  3) c=$(chip); heat still B5 30 bili; echo "解码芯片的中断次数：前 $c 后 $(chip)" | tee $D/B5.chip; rm -f $F/video.off; note B5 "哔哩哔哩，关硬件解码";;
+  4) back_test;;
+  5) echo "正在等用户。手机震两下就是告诉用户：到你了。你不要碰屏幕。"; buzz 2 500; wait_key; buzz 1 200
+     heat play A7 40 ProductName; buzz 3 500; note A7 音游;;
+  6) [ -s $D/user.txt ] || { echo "还没有 $D/user.txt。先问用户，把原话存进去。"; say_step 6; exit 1; }
      cp $F/ikernel.log $F/gpu-host.log $F/session.log /data/local/tmp/idroid-boost.log /data/local/tmp/idroid-thermal.log $D/ 2>/dev/null
+     positions > $D/positions.txt 2>&1
+     input keyevent HOME </dev/null >/dev/null 2>&1; sleep 14; gestures 回到安卓后; front
      on; rm -f $F/video.off $F/video.copy; settings put system screen_off_timeout "$(cat $D/lock.old 2>/dev/null || echo 120000)"
-     bad=""; for g in A1 A4 A5 B5 A7 C7; do [ -s $D/$g.sum ] && [ -s $D/$g.cpu ] || bad="$bad $g"; done
+     bad=""; for g in A4 A5 B5 A7; do [ -s $D/$g.sum ] && [ -s $D/$g.cpu ] || bad="$bad $g"; done
      [ -s $D/nav.txt ] || bad="$bad 返回手势"; [ -s $D/user.txt ] || bad="$bad 用户的话"
-     for g in A1 A4 A5 B5 A7 C7; do [ -s $D/$g.sum ] && echo "$g $(cat $D/$g.sum)"; done | tee $D/check.txt
-     cat $D/A5.chip $D/B5.chip 2>/dev/null | tee -a $D/check.txt; grep -ahE 'video session|decoder=|frames=|no longer|not opened at' $D/A5.decoder | sed 's/.*iDroidVideo[^:]*: //' | sort | uniq -c | tee -a $D/check.txt
+     for g in A4 A5 B5 A7; do [ -s $D/$g.sum ] && echo "$g $(cat $D/$g.sum)"; done | tee $D/check.txt
+     cat $D/A5.chip $D/B5.chip 2>/dev/null | tee -a $D/check.txt; grep -ahE 'video session|decoder=|frames=|asked|No compatible|no longer|not opened at' $D/A5.decoder | sed 's/.*iDroidVideo[^:]*: //' | sort | uniq -c | tee -a $D/check.txt
+     cat $D/positions.txt $D/gestures.txt | tee -a $D/check.txt
      echo "没做的：${bad:-无}" | tee -a $D/check.txt; next
-     o=/sdcard/Download/v2.1.3_result.tar.gz; tar -czf $o -C /data/local/tmp --exclude=mod --exclude=back0.png --exclude=back1.png --exclude=A5.png v2.1.3 2>/dev/null
+     o=/sdcard/Download/v2.1.4_result.tar.gz; tar -czf $o -C /data/local/tmp --exclude=mod --exclude=back0.png --exclude=back1.png --exclude=A5.png v2.1.4 2>/dev/null
      echo; echo "======== 全部完成 ========"; ls -l $o
      echo "1. 把 $o 交给用户（用电脑测的，拉到电脑上）。"; echo "2. 只报告上面打印的几行，不要编数字。"
      echo "3. 现在强行停止 iDroid 再打开一次，硬件解码就恢复了：su -mm -c 'am force-stop $P </dev/null >/dev/null 2>&1'"; exit 0;;
-  *) echo "全部完成了，不用再运行。结果在 /sdcard/Download/v2.1.3_result.tar.gz"; exit 0;;
+  *) echo "全部完成了，不用再运行。结果在 /sdcard/Download/v2.1.4_result.tar.gz"; exit 0;;
 esac
 next; N=$((N + 1)); say_step $N
