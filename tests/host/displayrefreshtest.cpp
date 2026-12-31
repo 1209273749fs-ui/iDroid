@@ -26,14 +26,35 @@ void check(bool ok, const char* what) {
 }
 
 void test_heartbeat_rate() {
+  using idroid::Pace;
   check(idroid::heartbeat_rate("iPhone14,7", 120) == 120, "a fixed-rate phone beats once a refresh");
   check(idroid::heartbeat_rate("iPhone19,4", 120) == 120, "iPhone Duo beats once a refresh, told it has a fixed panel");
-  check(idroid::heartbeat_rate("iPhone19,4", 120, true) == 240, "with half refreshes iPhone Duo beats twice a 120 Hz one");
-  check(idroid::heartbeat_rate("iPhone19,4", 60, true) == 120, "with half refreshes iPhone Duo beats twice a 60 Hz one");
-  check(idroid::heartbeat_rate("iPhone14,7", 120, true) == 120, "a fixed-rate phone has no half refreshes");
+  check(idroid::heartbeat_rate("iPhone19,4", 120, Pace::kHalf) == 240, "with half refreshes iPhone Duo beats twice a 120 Hz one");
+  check(idroid::heartbeat_rate("iPhone19,4", 120, Pace::kFollow) == 240, "following, iPhone Duo beats twice a refresh too");
+  check(idroid::heartbeat_rate("iPhone19,4", 60, Pace::kHalf) == 120, "with half refreshes iPhone Duo beats twice a 60 Hz one");
+  check(idroid::heartbeat_rate("iPhone14,7", 120, Pace::kFollow) == 120, "a fixed-rate phone has no half refreshes");
   check(idroid::adaptive_panel("iPhone19,4") && !idroid::adaptive_panel("iPhone14,7") && !idroid::adaptive_panel(nullptr),
         "only iPhone Duo is taken for a phone with an adaptive panel");
   check(idroid::heartbeat_rate(nullptr, 60) == 60, "an unknown machine beats once a refresh");
+}
+
+void test_pace() {
+  using idroid::Pace;
+  using idroid::pace_for;
+  check(pace_for("iPhone19,4", "24B91034", Pace::kFollow) == Pace::kFollow, "iPhone Duo follows what is drawn");
+  check(pace_for("iPhone19,4", "24B91034", Pace::kFixed) == Pace::kFixed, "unless asked for one rate");
+  check(pace_for("iPhone19,4", "24B91034", Pace::kHalf) == Pace::kHalf, "or for the real panel's");
+  check(pace_for("iPhone19,4", "24C1", Pace::kFollow) == Pace::kFixed, "another build, whose words are elsewhere, does not");
+  check(pace_for("iPhone19,4", nullptr, Pace::kFollow) == Pace::kFixed, "nor one that is not known");
+  check(pace_for("iPhone14,7", "24B91034", Pace::kFollow) == Pace::kFixed, "nor another phone");
+  // Each word says three before and two after, and nothing else of it changes.
+  for (const idroid::BeatWord& w : idroid::kNoThreeBeats) {
+    const bool code = w.was > 0xFFFF;
+    const uint32_t field = code ? 0xFFFFu << 5 : ~0u, shift = code ? 5 : 0;
+    check((w.was & field) >> shift == 3 && (w.now & field) >> shift == 2 && (w.was & ~field) == (w.now & ~field),
+          "a word of three beats becomes one of two");
+    check((w.addr & 3) == 0, "at a word's address");
+  }
 }
 
 void test_refresh_rate_conversion() {
@@ -812,6 +833,7 @@ void test_display_pace() {
 
 int main() {
   test_heartbeat_rate();
+  test_pace();
   test_refresh_rate_conversion();
   test_refresh_rate_selection();
   test_display_switch_transitions();

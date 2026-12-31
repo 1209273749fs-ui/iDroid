@@ -135,7 +135,7 @@ int main(int argc, char** argv) {
   bool packages_enabled = false;
   bool home_placement = false;
   bool refresh_given = false;
-  bool half_refreshes = false;
+  Pace pace = Pace::kFollow;  // of an iPhone Duo's frames (heartbeat.h)
   bool collector = true;
   bool transition_gate = true;
   bool start_order_on = true;
@@ -246,7 +246,8 @@ int main(int argc, char** argv) {
         refresh_given = true;
       }
     }
-    else if (!strcmp(argv[i], "--half-refreshes")) half_refreshes = true;
+    else if (!strcmp(argv[i], "--half-refreshes")) pace = Pace::kHalf;
+    else if (!strcmp(argv[i], "--fixed-refresh")) pace = Pace::kFixed;
     else if (!strcmp(argv[i], "--no-collector")) collector = false;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
@@ -307,12 +308,16 @@ int main(int argc, char** argv) {
   if (refresh_given) {
     static char beat[40];
     const char* machine = identity::get().machine;
-    const int rate = heartbeat_rate(machine, hostlink::g_refresh_hz, half_refreshes);
+    g_pace = pace_for(machine, identity::get().os_build, pace);
+    const int rate = heartbeat_rate(machine, hostlink::g_refresh_hz, g_pace);
     snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", rate);
     proc::g_panel_env = beat;
-    if (adaptive_panel(machine) && !half_refreshes) {
+    if (adaptive_panel(machine) && g_pace == Pace::kFixed) {
       proc::g_refresh_env = kWholeRefreshes;
       logf("ikernel: display counts in whole refreshes, %d a second", rate);
+    } else if (g_pace == Pace::kFollow) {
+      proc::g_refresh_env = kUnstatedAtFull;
+      logf("ikernel: display follows what is drawn, up to %d a second", hostlink::g_refresh_hz);
     }
     if (rate != hostlink::g_refresh_hz)
       logf("ikernel: display beat %d a second for a %d Hz screen", rate, hostlink::g_refresh_hz);

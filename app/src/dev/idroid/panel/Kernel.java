@@ -464,10 +464,13 @@ final class Kernel {
             clockBoot.delete();
         }
         int beforeExtra = cmd.size();
-        // For a comparison: animations that state no rate of their own run at 60, as on a phone whose
-        // panel is adaptive. A file and not ikernel.args, whose presence changes other things of a boot.
-        if (device == Device.DUO && !safe && new File(home, "refresh.half").exists()
-                && !extra.contains("--half-refreshes")) cmd.add("--half-refreshes");
+        // How the compositor picks its rate (kernel/heartbeat.h), for a comparison: "refresh.fixed" is what
+        // it was before it followed what is drawn, "refresh.half" the real panel's, 80 a second and all.
+        // Files and not ikernel.args, whose presence changes other things of a boot, and which still wins.
+        if (device == Device.DUO && !safe) {
+            if (new File(home, "refresh.fixed").exists()) cmd.add("--fixed-refresh");
+            else if (new File(home, "refresh.half").exists()) cmd.add("--half-refreshes");
+        }
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);
         if (device.ios()) Locales.reduceTransparency(c, root, cpuDisplay);
