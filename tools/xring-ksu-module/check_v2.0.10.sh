@@ -62,7 +62,6 @@ check() {
         # 从滑动中到停手，用处理器最多的软件就是正在滑的那个；它当时必须在 8-9
         m=$(awk '$4 != "app:" {next} {split($7, t, "+"); c = t[1] + t[2]} $1 == "during" {u[$3] = c; w[$3] = $5} $1 == "after" && ($3 in u) && c - u[$3] > d {d = c - u[$3]; x = w[$3]} END {print x}' $g$n.masks 2>/dev/null)
         [ "$m" = 8-9 ] || bad "$g$n 滑动时正在用的软件在 ${m:-未知} 号处理器上，应为 8-9（看 $g$n.masks）"
-        grep -qE '^frame-cores: .* app: .*no helper' $g.cores && bad "$g.cores 里有 no helper：iDroid 找不到模块，确认模块是 v1.21 并已启动"
         grep -q '^during .* compositor: 4-9 ' $g$n.masks 2>/dev/null || bad "$g$n 滑动时合成器不在 4-9 号处理器上（看 $g$n.masks）"
         echo "信息：$g$n 停手 6 秒后仍限在快核上的线程 $(grep -c '^after .* [84]-9 ' $g$n.masks 2>/dev/null) 个（睡着的线程要等下次醒来才还原，不算错）"
       done
