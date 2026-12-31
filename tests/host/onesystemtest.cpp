@@ -3,6 +3,7 @@
 // Host test of kernel/one_system.h: the lock that keeps a second system off a Data volume is held
 // for as long as any process of the first lives, and no longer.
 //   scripts/test-host.sh
+#include <pthread.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -15,6 +16,7 @@ using idroid::one_system::Taken;
 using idroid::one_system::take;
 
 static int failures;
+static std::string stands_for;
 static void check(bool ok, const char* what) {
   printf("%s %s\n", ok ? "ok" : "FAIL", what);
   if (!ok) ++failures;
@@ -79,31 +81,68 @@ int main() {
   int how = 0;
   waitpid(runs, &how, WUNTRACED);
   check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "nor past one that is only stopped");
-  // A process held in the kernel cannot be had here: the stopped one is taken for one.
-  using idroid::one_system::detail::is_killed;
-  is_killed = [](const std::string&) { return true; };
-  int past = -1;
-  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "nor past a killed one unasked");
-  check(take(third.c_str(), 0, 500, true, &past) == Taken::kPast && past >= 500, "past one that is killed");
-  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "whose place another cannot take then");
-  check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "nor when asked to: no other holder is seen");
+  // A process held in the kernel cannot be had here: the stopped one, and no other, is taken for one.
+  using namespace idroid::one_system::detail;
+  stands_for = "/proc/" + std::to_string(runs) + "/";
+  has_ended = [](const std::string& dir) { return dir.rfind(stands_for, 0) == 0 || thread_has_ended(dir); };
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "nor past one at its end unasked");
+  check(take(third.c_str(), 0, 1 << 30, true) == Taken::kFailed, "not without a lock that stays");
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "which leaves the old one's in place");
+  // Two that start at once.
+  int one[2], go[2];
+  if (pipe(one) || pipe(go)) return perror("pipe"), 1;
+  pid_t starts[2];
+  for (pid_t& p : starts) {
+    p = fork();
+    if (p == 0) {
+      char c;
+      close(go[1]);
+      if (read(go[0], &c, 1)) _exit(1);
+      const char got = take(third.c_str(), 300, 500, true) == Taken::kPast ? 'y' : 'n';
+      if (write(one[1], &got, 1) != 1) _exit(1);
+      for (;;) pause();
+    }
+  }
+  close(go[0]), close(go[1]);
+  char got[2] = {};
+  check(read(one[0], got, 1) == 1 && read(one[0], got + 1, 1) == 1 && (got[0] == 'y') + (got[1] == 'y') == 1,
+        "one of two goes past one that is at its end");
   kill(runs, SIGKILL);
   waitpid(runs, nullptr, 0);
-  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "also once the old one is gone");
-  close(past);
+  check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "whose place another cannot take then");
+  for (pid_t p : starts) kill(p, SIGKILL), waitpid(p, nullptr, 0);
+  has_ended = thread_has_ended;
+  check(take(third.c_str(), 0, 1 << 30, false) == Taken::kFailed, "a free lock that cannot be kept is no start");
   check(take(third.c_str(), 0, 500, false) == Taken::kYes, "until it ends");
-  is_killed = idroid::one_system::detail::thread_is_killed;
-  using idroid::one_system::detail::thread_is_killed;
-  check(!thread_is_killed("/proc/self/task/" + std::to_string(getpid())), "this thread is not killed");
+
+  // A process whose first thread alone has ended: that one is a zombie, and it shows no files.
+  const std::string fourth = std::string(dir) + "/fourth";
+  const pid_t threaded = fork();
+  if (threaded == 0) {
+    pthread_t t;
+    if (take(fourth.c_str(), 0, 500, false) != Taken::kYes) _exit(1);
+    pthread_create(&t, nullptr, [](void*) -> void* { for (;;) pause(); }, nullptr);
+    pthread_exit(nullptr);
+  }
+  const std::string first_one = "/proc/" + std::to_string(threaded);
+  for (int i = 0; i < 200 && !(thread_has_ended(first_one) && !is_gone(first_one)); ++i) usleep(10 * 1000);
+  check(thread_has_ended(first_one), "its first thread has ended");
+  check(take(fourth.c_str(), 0, 500, true) == Taken::kHeld, "no way past it while another runs");
+  kill(threaded, SIGKILL);
+  waitpid(threaded, nullptr, 0);
+
+  check(!thread_has_ended("/proc/self/task/" + std::to_string(getpid())), "this thread has not ended");
   const pid_t gone = fork();
   if (gone == 0) _exit(0);
   siginfo_t info;
   waitid(P_PID, gone, &info, WEXITED | WNOWAIT);
-  check(thread_is_killed("/proc/" + std::to_string(gone)), "a zombie is");
+  check(thread_has_ended("/proc/" + std::to_string(gone)), "a zombie has");
   waitpid(gone, nullptr, 0);
-  check(thread_is_killed("/proc/" + std::to_string(gone)), "and one that is gone");
+  check(thread_has_ended("/proc/" + std::to_string(gone)), "and one that is gone");
+  std::vector<std::string> none;
+  check(!numbers_in(std::string(dir) + "/none", &none), "a directory that cannot be read is no empty one");
 
-  for (const std::string& of : {root, other, third})
+  for (const std::string& of : {root, other, third, fourth})
     for (const char* end : {".in-use", ".in-use.turn"}) unlink((of + end).c_str());
   unlink((other + ".in-use").c_str());
   rmdir(root.c_str());

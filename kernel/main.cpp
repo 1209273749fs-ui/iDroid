@@ -310,15 +310,18 @@ int main(int argc, char** argv) {
   // Before anything of the root is written. A --scratch run or a single program is no system.
   if (!scratch && !strcmp(program, "/sbin/launchd")) {
     int lock = -1;
-    const auto taken = one_system::take(root, past_last ? 0 : 5000, fileport::kPrivate, past_last, &lock);
+    const auto taken = one_system::take(root, past_last ? 1000 : 5000, fileport::kPrivate, past_last, &lock);
     switch (taken) {
       case one_system::Taken::kPast:
-        logf("ikernel: what is left of the last system in %s is killed and held in the kernel: past it", root);
+        logf("ikernel: what is left of the last system in %s is ending in the kernel: past it", root);
         [[fallthrough]];
       case one_system::Taken::kYes: fileport::keep_lock(lock); break;
       case one_system::Taken::kNoLock:
         logf("ikernel: cannot tell whether another system runs in %s: %s", root, strerror(errno));
         break;
+      case one_system::Taken::kFailed:
+        logf("ikernel: the lock beside %s was not kept (%s): not starting without it", root, strerror(errno));
+        return 3;
       case one_system::Taken::kHeld:
         logf("ikernel: a process of the last system in %s has not ended: not starting another, it would "
              "ruin its files", root);
