@@ -98,6 +98,21 @@ int parameter(Ref, Size at, const uint8_t** data, Size* size, Size* count, int* 
 // A sample is a picture of one unit: its length, and a header that says whether it is an IDR.
 uint8_t g_sample[8] = {0, 0, 0, 4};
 Ref same(Ref r) { return r; }
+// Constants are their own names here, and a dictionary the keys put into it.
+std::string g_keys;
+Ref constant_named(const char* name) {
+  static const char* const names[] = {"kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder",
+                                      "kVTDecompressionPropertyKey_RealTime", "kCFBooleanTrue", "kCFBooleanFalse"};
+  static Ref values[4];
+  for (int i = 0; i < 4; ++i)
+    if (!strcmp(name, names[i])) return values[i] = const_cast<char*>(names[i]), &values[i];
+  return nullptr;
+}
+uint8_t equal(Ref a, Ref b) { return a == b; }
+Ref copied(Ref, long, Ref) { return calloc(1, sizeof(Object)); }
+void put_in(Ref, Ref key, Ref) { g_keys += strstr(static_cast<const char*>(key), "Key_") + 4, g_keys += ' '; }
+int apple_copy(Ref, Ref, Ref, Ref* out) { return g_log += "C", *out = nullptr, 0; }
+int apple_set(Ref, Ref, Ref) { return g_log += "T", 0; }
 Size sample_length(Ref) { return 8; }
 int sample_bytes(Ref, Size, Size n, void* to) { return memcpy(to, g_sample, n), 0; }
 Ref some() { return g_sample; }
@@ -108,6 +123,8 @@ int emit(Ref, Ref frame, int rc, unsigned, Ref) {
   g_log += (rc ? "e" : "o") + std::to_string(reinterpret_cast<long>(frame));
   return 0;
 }
+// A send to a link that was ended is an error and no signal, as in ikernel.
+long quiet_send(int fd, const void* data, Size n, int) { return send(fd, data, n, MSG_NOSIGNAL); }
 int* error() { return &errno; }
 Ref g_key = g_sample;
 
@@ -116,7 +133,7 @@ Ref resolve(Ref, const char* name) {
 #define IS(s, f) \
   if (n == s) return reinterpret_cast<Ref>(f)
   IS("open", fake_open);
-  IS("send", send);
+  IS("send", quiet_send);
   IS("read", read);
   IS("close", close);
   IS("shutdown", shutdown);
@@ -137,6 +154,10 @@ Ref resolve(Ref, const char* name) {
   IS("VTVideoDecoderGetClassID", some);
   IS("VTDecoderSessionEmitDecodedFrame", emit);
   IS("__error", error);
+  IS("CFEqual", equal);
+  IS("CFDictionaryCreateMutableCopy", copied);
+  IS("CFDictionarySetValue", put_in);
+  if (Ref known = constant_named(name)) return known;
 #undef IS
   if (n[0] == 'k') return &g_key;
   return reinterpret_cast<Ref>(zero);
@@ -166,6 +187,8 @@ int decoded(Ref o, long n, bool idr) {
 
 int main() {
   apple_base[3] = sign(reinterpret_cast<void*>(apple_invalidate));
+  apple_base[6] = sign(reinterpret_cast<void*>(apple_copy));
+  apple_base[7] = sign(reinterpret_cast<void*>(apple_set));
   apple_own[1] = sign(reinterpret_cast<void*>(apple_start));
   apple_own[2] = sign(reinterpret_cast<void*>(apple_decode));
   apple_own[7] = sign(reinterpret_cast<void*>(apple_finish));
@@ -268,6 +291,27 @@ int main() {
     end();
     check(decoded(ending, 2, false) == kFailed && g_log == "SD1I", "a second end changes nothing");
     done(ending);
+  }
+  // What a session is asked about itself, decoded by the phone and then by iOS.
+  for (bool phone : {true, false}) {
+    Ref o = phone ? made("\0\0\0\0", 4) : made("", 0);
+    check(ours(o).startSession(o, session, format) == 0, phone ? "on the phone" : "in iOS's decoder");
+    const Base& b = *static_cast<const Table*>(vtable(o))->base;
+    auto key = [](const char* name) { return *static_cast<Ref*>(constant_named(name)); };
+    Ref yes = key("kCFBooleanTrue"), no = key("kCFBooleanFalse"), out = nullptr;
+    Ref hardware = key(kUsingHardware), real_time = key(kRealTime), other = const_cast<char*>("other");
+    g_keys.clear();
+    check(ours(o).supportedProperties(o, &out) == 0 && out &&
+              g_keys == "UsingHardwareAcceleratedVideoDecoder RealTime ", "it lists both properties");
+    release(out);
+    check(b.copy(o, hardware, nullptr, &out) == 0 && out == yes, "hardware decodes it");
+    check(b.set(o, hardware, no) == -12901, "which nobody changes");
+    check(b.set(o, real_time, no) == 0 && b.copy(o, real_time, nullptr, &out) == 0 && out == no, "real time is kept");
+    g_log.clear();
+    const int got = b.copy(o, other, nullptr, &out), put = b.set(o, other, yes);
+    check(phone ? got == kNoProperty && put == kNoProperty && g_log.empty() : !got && !put && g_log == "CT",
+          "another is iOS's decoder's, where there is one");
+    ended(o);
   }
   // Without an order: whatever comes first, one start is met by one end and nothing follows it.
   bool good = true;

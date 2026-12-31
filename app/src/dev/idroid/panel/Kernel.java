@@ -197,9 +197,10 @@ final class Kernel {
         if (!device.ios() && !device.tvos()) extra = BootStats.withoutPhonePackageFlags(extra);
         boolean surfaces = false;
         java.util.List<String> decoders = takeDecoderOptions(extra, device == Device.MAC);
-        // Apps' video in the phone's own decoder rather than on the CPU. "video.off" beside
-        // ikernel.args leaves it to iOS, for a comparison.
-        if (device == Device.DUO && !safe && decoders.isEmpty() && !new File(home, "video.off").exists()) {
+        // Apps' video in the phone's own decoder rather than on the CPU, for a test: only with
+        // "video.on" beside ikernel.args. bilibili's picture stayed black with it on a phone, and no
+        // app has been seen to gain by it yet.
+        if (device == Device.DUO && !safe && decoders.isEmpty() && new File(home, "video.on").exists()) {
             decoders.add("--avc-decoder");
             decoders.add("--hevc-decoder");
             // A decoded picture goes into iOS's surface at once, not through a socket and videocodecd.
@@ -463,6 +464,10 @@ final class Kernel {
             clockBoot.delete();
         }
         int beforeExtra = cmd.size();
+        // For a comparison: animations that state no rate of their own run at 60, as on a phone whose
+        // panel is adaptive. A file and not ikernel.args, whose presence changes other things of a boot.
+        if (device == Device.DUO && !safe && new File(home, "refresh.half").exists()
+                && !extra.contains("--half-refreshes")) cmd.add("--half-refreshes");
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);
         if (device.ios()) Locales.reduceTransparency(c, root, cpuDisplay);

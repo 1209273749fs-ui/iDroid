@@ -9,6 +9,7 @@
 #include "../../kernel/frame_pace.h"
 #include "../../kernel/frame_phase.h"
 #include "../../kernel/gpu_link.h"
+#include "../../kernel/commit_rate.h"
 #include "../../kernel/swap_timing.h"
 
 namespace {
@@ -497,6 +498,24 @@ int main() {
     const auto mine = SwapTiming::Reader{}.read(getpid());
     printf("this thread: known %d, ran %llu ns\n", mine.ok, static_cast<unsigned long long>(mine.ran));
 #endif
+  }
+
+  {
+    using namespace idroid;
+    CommitRate rate;
+    uint64_t now = 1;
+    unsigned lines = 0;
+    CommitRate::Line line;
+    for (int i = 0; i < 1201; ++i, now += 8333333)
+      if (auto l = rate.sent(now); l.count) ++lines, line = l;
+    check(lines == 1 && line.count >= 599 && line.count <= 602 && line.ns > 4900000000ull && line.ns <= CommitRate::kWindow,
+          "transactions at every refresh are told once in five seconds");
+    now += 60000000000ull;
+    line = rate.sent(now);
+    check(line.count > 100 && line.ns < 5100000000ull, "a pause is not in the time of those before it");
+    for (int i = 0; i < 60; ++i) lines += rate.sent(now += 1000000000ull).count != 0;
+    check(lines == 1, "a few are not told");
+    check(is_transaction(40002) && is_transaction(40003) && !is_transaction(40001) && !is_transaction(40006), "ids");
   }
 
   printf("%s\n", failures ? "FAILED" : "done");

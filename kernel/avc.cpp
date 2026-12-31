@@ -194,6 +194,7 @@ struct Video {
   int fd;
   unsigned codec;
   bool stopped, changingFd, primeIsCra, skipRasl, surfaces;
+  bool notRealTime;  // what the owner of the session said of it; nothing here differs by it
   unsigned pixelFormat, rowBytes, temporalLimit;
   unsigned width, height, submitted, delivered;
   static constexpr Size kChunkRows = 32;
@@ -524,7 +525,8 @@ Ref class_table(Ref decoder, Size index) {
   Ref all = get ? get(decoder) : nullptr;
   return all ? slot<Ref>(all, index) : nullptr;
 }
-constexpr Size kBaseTable = 1, kDecoderTable = 2, kInvalidate = 3, kStart = 1, kDecode = 2, kFinish = 7;
+constexpr Size kBaseTable = 1, kDecoderTable = 2, kInvalidate = 3, kCopy = 6, kSet = 7, kStart = 1, kDecode = 2,
+               kSupported = 3, kFinish = 7;
 
 Ref inner_of(const Video& v) { return __atomic_load_n(&v.inner, __ATOMIC_ACQUIRE); }
 void invalidate_inner(const Video& v, Ref inner) {
@@ -593,6 +595,8 @@ int invalidate(Ref obj) {
 }
 void finalize(Ref obj) {
   Video& v = *video(obj);
+  // VTIsHardwareDecodeSupported makes a decoder to answer and lets it go: not a video that hangs.
+  if (!v.format) log_choice(v.codec, ": was only asked whether it is there, no stream came");
   if (Ref inner = inner_of(v)) v.api.CFRelease(inner);
   v.close();
   v.api.free(v.scratch);
@@ -779,18 +783,114 @@ int finish(Ref obj) {
   return 0;
 }
 
+// The properties of a session. VideoToolbox answers for some itself and asks the decoder for the
+// others, and only for those in the dictionary of supported ones. Whether the session is decoded by
+// hardware is one of them (VideoToolbox/VTDecompressionProperties.h): without an answer a player
+// that wants hardware takes this decoder for one in software, though iOS was told at its
+// registration that it is not.
+constexpr int kNoProperty = -12900;  // kVTPropertyNotSupportedErr
+Ref constant(const char* name) {
+  Ref* at = symbol<Ref*>(name);
+  return at ? *at : nullptr;
+}
+bool is_key(Ref key, const char* name) {
+  auto equal = symbol<uint8_t (*)(Ref, Ref)>("CFEqual");
+  Ref other = constant(name);
+  return key && other && equal && equal(key, other);
+}
+constexpr const char* kUsingHardware = "kVTDecompressionPropertyKey_UsingHardwareAcceleratedVideoDecoder";
+constexpr const char* kRealTime = "kVTDecompressionPropertyKey_RealTime";
+
+int supported(Ref obj, Ref* out) {
+  Video& v = *video(obj);
+  if (!out) return kFailed;
+  *out = nullptr;
+  Call call(v);
+  if (!call.in) return kFailed;
+  auto copy = symbol<Ref (*)(Ref, long, Ref)>("CFDictionaryCreateMutableCopy");
+  auto put = symbol<void (*)(Ref, Ref, Ref)>("CFDictionarySetValue");
+  Ref status = constant("kVTPropertyReadWriteStatusKey");
+  if (!copy || !put || !status) return kUnsupported;
+  Ref theirs = nullptr;
+  if (Ref inner = inner_of(v)) {
+    Ref own = class_table(inner, kDecoderTable);
+    auto ask = own ? slot<int (*)(Ref, Ref*)>(own, kSupported) : nullptr;
+    if (ask && ask(inner, &theirs)) theirs = nullptr;
+  }
+  if (!theirs)
+    theirs = v.api.CFDictionaryCreate(nullptr, nullptr, nullptr, 0, v.api.kCFTypeDictionaryKeyCallBacks,
+                                      v.api.kCFTypeDictionaryValueCallBacks);
+  Ref all = theirs ? copy(nullptr, 0, theirs) : nullptr;
+  if (theirs) v.api.CFRelease(theirs);
+  if (!all) return kFailed;
+  const char* const ours[][2] = {{kUsingHardware, "kVTPropertyReadWriteStatus_ReadOnly"},
+                                 {kRealTime, "kVTPropertyReadWriteStatus_ReadWrite"}};
+  for (auto& one : ours) {
+    Ref key = constant(one[0]), access = constant(one[1]);
+    if (!key || !access) continue;
+    Ref about = v.api.CFDictionaryCreate(nullptr, &status, &access, 1, v.api.kCFTypeDictionaryKeyCallBacks,
+                                         v.api.kCFTypeDictionaryValueCallBacks);
+    if (!about) continue;
+    put(all, key, about);
+    v.api.CFRelease(about);
+  }
+  *out = all;
+  return 0;
+}
+
+int copy_property(Ref obj, Ref key, Ref allocator, Ref* out) {
+  Video& v = *video(obj);
+  if (!out) return kFailed;
+  *out = nullptr;
+  const bool hardware = is_key(key, kUsingHardware);
+  if (hardware || is_key(key, kRealTime)) {
+    Ref value = constant(hardware || !v.notRealTime ? "kCFBooleanTrue" : "kCFBooleanFalse");
+    if (!value) return kFailed;
+    *out = v.api.CFRetain(value);
+    // For the log of a phone: a player that asks this drops a session that does not say yes.
+    static std::atomic<bool> told{false};
+    if (hardware && !told.exchange(true, std::memory_order_relaxed))
+      log_choice(v.codec, ": asked whether hardware decodes it, told yes");
+    return 0;
+  }
+  Call call(v);
+  if (!call.in) return kFailed;
+  Ref inner = inner_of(v);
+  Ref own = inner ? class_table(inner, kBaseTable) : nullptr;
+  auto ask = own ? slot<int (*)(Ref, Ref, Ref, Ref*)>(own, kCopy) : nullptr;
+  return ask ? ask(inner, key, allocator, out) : kNoProperty;
+}
+
+int set_property(Ref obj, Ref key, Ref value) {
+  Video& v = *video(obj);
+  if (is_key(key, kUsingHardware)) return -12901;  // kVTPropertyReadOnlyErr
+  Call call(v);
+  if (!call.in) return kFailed;
+  const bool real_time = is_key(key, kRealTime);
+  if (real_time) v.notRealTime = value && value == constant("kCFBooleanFalse");
+  Ref inner = inner_of(v);
+  Ref own = inner ? class_table(inner, kBaseTable) : nullptr;
+  auto tell = own ? slot<int (*)(Ref, Ref, Ref)>(own, kSet) : nullptr;
+  const int rc = tell ? tell(inner, key, value) : kNoProperty;
+  return real_time ? 0 : rc;
+}
+
 struct Base {
   Size version, size;
   Ref equal;
   int (*invalidate)(Ref);
   void (*finalize)(Ref);
-  Ref description, copy, set, barrier, protocols;
+  Ref description;
+  decltype(&copy_property) copy;
+  decltype(&set_property) set;
+  Ref barrier, protocols;
 };
 struct Decoder {
   Size version;
   decltype(&start) startSession;
   decltype(&decode) decodeFrame;
-  Ref supported, properties, serializable, accepts;
+  decltype(&supported) supportedProperties;
+  Ref properties, serializable, accepts;
   decltype(&finish) finishDelayedFrames;
   Ref reserved[3];
 };
@@ -800,8 +900,8 @@ struct Table {
   const Decoder* video;
 };
 constexpr Base base = {1,       sizeof(Video), nullptr, invalidate, finalize,
-                       nullptr, nullptr,       nullptr, nullptr,    nullptr};
-constexpr Decoder decoder = {3, start, decode, nullptr, nullptr, nullptr, nullptr, finish, {}};
+                       nullptr, copy_property, set_property, nullptr, nullptr};
+constexpr Decoder decoder = {3, start, decode, supported, nullptr, nullptr, nullptr, finish, {}};
 constexpr Table table = {nullptr, &base, &decoder};
 }  // namespace
 

@@ -16,6 +16,7 @@
 #include <vector>
 #include <ctime>
 
+#include "commit_rate.h"
 #include "commpage.h"
 #include "fileport.h"
 #include "gpu.h"
@@ -5176,7 +5177,20 @@ void arm_send_possible_on_timeout(int t, Entry* re, Port& p, uint32_t name) {
 
 }  // namespace
 
+void note_transaction() {
+  static CommitRate rate;
+  struct timespec now;
+  clock_gettime(CLOCK_MONOTONIC, &now);
+  const CommitRate::Line line = rate.sent(now.tv_sec * 1000000000ull + now.tv_nsec);
+  if (!line.count) return;
+  proc::Info who{};
+  proc::info_of_pid(g->tasks[g_task].pid, &who);
+  logf("ikernel: transactions to the compositor: %s (pid %d) sent %u in %.1f s", who.comm, g->tasks[g_task].pid,
+       line.count, line.ns / 1e9);
+}
+
 uint64_t mach_msg(trap::Ctx& c, const MsgArgs& a) {
+  if ((a.options & 1) && is_transaction(a.id)) note_transaction();
   if (a.options & 1) {
     if (a.send_size > kMaxSendSize) return MACH_SEND_TOO_LARGE;
     if (a.send_size < 24) return MACH_SEND_MSG_TOO_SMALL;
