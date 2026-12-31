@@ -30,6 +30,7 @@
 #include "diskimage.h"
 #include "fileport.h"
 #include "fsevents.h"
+#include "one_system.h"
 #include "sensors.h"
 #include "gpu.h"
 #include "heartbeat.h"
@@ -137,6 +138,7 @@ int main(int argc, char** argv) {
   bool refresh_given = false;
   Pace pace = Pace::kFollow;  // of an iPhone Duo's frames (heartbeat.h)
   bool images_in_place = false;  // cache_words.h
+  bool past_last = false;  // one_system.h
   bool collector = true;
   bool transition_gate = true;
   bool start_order_on = true;
@@ -250,6 +252,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--half-refreshes")) pace = Pace::kHalf;
     else if (!strcmp(argv[i], "--fixed-refresh")) pace = Pace::kFixed;
     else if (!strcmp(argv[i], "--images-in-place")) images_in_place = true;
+    else if (!strcmp(argv[i], "--past-last-system")) past_last = true;
     else if (!strcmp(argv[i], "--no-collector")) collector = false;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
@@ -304,6 +307,19 @@ int main(int argc, char** argv) {
     logf("ikernel: open files per process: %llu, was %llu%s",
          static_cast<unsigned long long>(files.rlim_cur), static_cast<unsigned long long>(was.rlim_cur),
          files.rlim_cur <= fileport::kPrivate ? ": too few for fileports" : "");
+  // Before anything of the root is written. A --scratch run or a single program is no system.
+  if (!scratch && !strcmp(program, "/sbin/launchd")) {
+    switch (one_system::take(root, past_last ? 0 : 5000, fileport::kPrivate)) {
+      case one_system::Taken::kYes: break;
+      case one_system::Taken::kNoLock:
+        logf("ikernel: cannot tell whether another system runs in %s: %s", root, strerror(errno));
+        break;
+      case one_system::Taken::kHeld:
+        logf("ikernel: a process of the last system in %s has not ended%s", root,
+             past_last ? ", going on as told" : ": not starting another, it would ruin its files");
+        if (!past_last) return 3;
+    }
+  }
   threads::qos_nice_init();
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);

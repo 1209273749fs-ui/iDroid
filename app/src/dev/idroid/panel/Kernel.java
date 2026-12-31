@@ -180,8 +180,9 @@ final class Kernel {
         // Two systems on one Data volume would ruin it: nothing below may touch its files before the
         // last one has ended.
         ProcessEnd.Left before = left;
+        boolean harmless = false;
         if (before.any()) {
-            boolean harmless = before.harmless(refusedFor);
+            harmless = before.harmless(refusedFor);
             refusedFor = harmless ? java.util.Collections.emptySet() : before.killed;
             Log.w(TAG, "of the last system are left: " + before.killed + (before.unknown ? ", and maybe more" : "")
                     + (harmless ? ". They are killed and held in the kernel: going on" : ""));
@@ -473,6 +474,9 @@ final class Kernel {
             // The compositor draws an image from its own memory, as before (kernel/cache_words.h).
             if (new File(home, "images.inplace").exists()) cmd.add("--images-in-place");
         }
+        // What is left of the last system still holds the kernel's own lock on the Data volume
+        // (kernel/one_system.h), but runs none of its code any more.
+        if (harmless) cmd.add("--past-last-system");
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);
         if (device.ios()) Locales.reduceTransparency(c, root, cpuDisplay);

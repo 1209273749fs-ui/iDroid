@@ -133,6 +133,7 @@ EXPECTED_HOST_ORDER = [
     "semopentest",
     "freadlinktest",
     "displayrefreshtest",
+    "onesystemtest",
     "displaygatetest",
     "displayeventstest",
     "displaygeometrytest",
