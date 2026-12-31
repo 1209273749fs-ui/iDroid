@@ -1,5 +1,14 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.23 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.24 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.24 changes:
+# - The GPU's floor costs less while a finger is down: its whole clock for the first 0.4 s of a touch,
+#   then about half until 1.5 s after the last word. It stood at the whole clock for over half of a
+#   scroll and took 0.8 W (v2.1.1, 6.2 W against 5.4 W).
+# - It lets go of who never rests: 5 s of taps or touches with no gap of 2 s are a game, which had the
+#   whole clock from its first note to its last. A gap of 2 s starts anew. An app's opening after a
+#   long scroll still has it whole. The switch-off file now works in the middle of a hold too.
+# - A word cut in two as the wait for it ended was taken for two, the second for an app's opening. The
+#   halves are now joined, and what is no word does nothing.
 # v1.23 changes:
 # - iOS goes on where Android ends the app alone, and the next visit finds it as it was (own_group).
 # - iOS out of sight for 30 s gets slow CPUs and clocks, and is fast again at once (slow_ios).
@@ -167,7 +176,11 @@ PROC="${PROC:-/proc}"
 FLOOR_CORE=1593600000
 FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
-FLOOR_FOR=150  # hundredths of a second
+FLOOR_FOR=150    # hundredths of a second, after an app's opening or closing and after a touch
+FLOOR_FIRST=40   # of a touch: with the whole clock. Then with half of it.
+FLOOR_MOST=500   # without a rest: who goes on for longer is left to Android
+FLOOR_REST=200   # what a rest is
+FLOOR_HALF=700000000  # the lowest clock from here up
 FLOOR_PID=""
 FIFO=""         # where the pipe was found
 FIFO_MISSED=0   # looks in a row that found none
@@ -201,6 +214,33 @@ raise_floor() {
   [ "$most" -lt "$want" ] && want=$most  # heat's ceiling goes before
   [ "$floor" -gt 0 ] && [ "$floor" -lt "$want" ] || return 1
   set_floor "$1" "$want"
+}
+
+# The clock for a touch that goes on, in half.
+half_clock() {
+  half=$FLOOR_CORE
+  read -r clocks 2>/dev/null < "$DEVFREQ/gpufreq_core/available_frequencies" || { half=$FLOOR_HALF; return; }
+  for c in $clocks; do
+    is_floor "$c" && [ "$c" -ge "$FLOOR_HALF" ] && [ "$c" -lt "$half" ] && half=$c
+  done
+}
+
+# A word: "t" of a finger that is down, moves or lifts, else of an app that opens or closes. Until when
+# the floor stands whole (whole_end) and at half (half_end).
+heed() {
+  read_clock
+  if [ "$1" = t ]; then
+    [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now
+    fresh=$((now - touch_last)); touch_last=$now
+    [ $((now - touch_run)) -ge "$FLOOR_MOST" ] && { half_end=0; return; }
+    [ "$fresh" -ge 60 ] && [ "$whole_end" -lt $((now + FLOOR_FIRST)) ] && whole_end=$((now + FLOOR_FIRST))
+    half_end=$((now + FLOOR_FOR))
+  elif [ "$1" = s ]; then
+    [ $((now - tap_last)) -ge "$FLOOR_REST" ] && tap_run=$now
+    tap_last=$now
+    [ $((now - tap_run)) -ge "$FLOOR_MOST" ] && { let_go=$((let_go + 1)); whole_end=0; return; }
+    whole_end=$((now + FLOOR_FOR))
+  fi
 }
 
 note_floors() {
@@ -335,6 +375,18 @@ read_clock() {
   now=${now%.*}${now#*.}
 }
 
+# $1: seconds. A word of the pipe in `word`. Where the time is up in the middle of one, mksh leaves the
+# beginning in it, which waits here for the rest.
+hear() {
+  read -t "$1" -r word <&3
+  heard=$?
+  word=$part$word
+  part=""
+  [ "$heard" = 0 ] && return
+  part=$word
+  return 1
+}
+
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
 # it logs how often, and what the clock was before and after.
 switch_floor() {
@@ -345,12 +397,15 @@ switch_floor() {
   exec 3<> "$FIFO" || exit 1
   core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
   placed=0; unplaced=0; cores_told=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; whole_end=0; half_end=0; let_go=0
+  part=""
+  half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
   note_floors
   while :; do
     end_loans
     wait_for=10; [ "$PLACED" = " " ] || wait_for=1
-    if ! read -t $wait_for -r word <&3; then
+    if ! hear $wait_for; then
       [ -d "/proc/$$" ] || { end_loans all; exit 0; }  # the daemon was killed: the next one starts its own
       [ "$FIFO" -ef /proc/self/fd/3 ] || { end_loans all; exit 0; }  # another pipe stands there now: the daemon looks again
       note_floors
@@ -359,26 +414,33 @@ switch_floor() {
     [ -d "/proc/$$" ] || { end_loans all; exit 0; }
     asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
+    heed "$word"
+    [ "$now" -lt "$whole_end" ] || [ "$now" -lt "$half_end" ] || continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     note_floors
     is_floor "$core" && is_floor "$top" || { failed=$((failed + 1)); continue; }  # nothing to put back
     raised=1
     echo "$core $top 1" > "$FLOOR_STATE"
     top_wanted
-    raise_floor gpufreq_core "$FLOOR_CORE" || failed=$((failed + 1))
-    floor_of gpufreq_top
-    raise_floor gpufreq_top "$want_top"
-    held=0
-    read_clock; ends=$((now + FLOOR_FOR))
-    while [ "$now" -lt "$ends" ]; do
-      # By the clock: a word about CPUs neither holds the floor for longer nor ends it.
-      if read -t 0.1 -r word <&3 && ! asks_cores "$word"; then
-        read_clock; ends=$((now + FLOOR_FOR))
+    stands=0; held=0
+    while :; do
+      if [ "$now" -lt "$whole_end" ]; then wants=$FLOOR_CORE; elif [ "$now" -lt "$half_end" ]; then wants=$half; else break; fi
+      [ -e "$NO_FLOOR" ] && break
+      floor_of gpufreq_core
+      if [ "$stands" -gt "$wants" ]; then
+        # From the whole clock to half. Never under what stood there before.
+        [ "$core" -lt "$wants" ] && set_floor gpufreq_core "$wants" || set_floor gpufreq_core "$core"
+      elif raise_floor gpufreq_core "$wants"; then
+        [ "$stands" = "$wants" ] && held=$((held + 1))
+      elif [ "$stands" = 0 ]; then
+        failed=$((failed + 1))
       fi
+      stands=$wants
+      floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
+      # By the clock: a word about CPUs neither holds the floor for longer nor ends it.
+      if hear 0.1 && ! asks_cores "$word"; then heed "$word"; fi
       end_loans
       read_clock
-      floor_of gpufreq_core; raise_floor gpufreq_core "$FLOOR_CORE" && held=$((held + 1))
-      floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
     done
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     floor_of gpufreq_core; kept=$floor
@@ -387,7 +449,7 @@ switch_floor() {
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))"
+      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((core / 1000000))；一直在点、交还给系统 $let_go 次"
     fi
   done
 }
@@ -1216,7 +1278,7 @@ heal_floor
 heal_hold
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.23 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.24 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

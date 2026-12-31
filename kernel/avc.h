@@ -17,7 +17,7 @@ constexpr bool admitted(uint8_t reply, unsigned codec) {
 inline unsigned requested = 0;
 inline std::atomic<unsigned> registered{0};
 inline std::atomic<int> mac_reg_state{0};  // 0 = uninit, 1 = registering, 2 = done
-inline std::atomic<bool> ios_hevc_hooked{false};
+inline std::atomic<bool> ios_avc_hooked{false}, ios_hevc_hooked{false};
 inline constexpr char kService[] = "/usr/libexec/videocodecd";
 inline constexpr char kMacWebKitGpuSuffix[] =
     "/WebKit.framework/Versions/A/XPCServices/com.apple.WebKit.GPU.xpc/Contents/MacOS/com.apple.WebKit.GPU";
@@ -94,9 +94,11 @@ inline Target active{};
 // Called in guest context, with the VideoToolbox decoder factory ABI.
 int create(unsigned codec, void* allocator, void** decoder);
 int create_hevc(unsigned codec, void* allocator, void** decoder);
-// Called in guest context once when iOS videocodecd registers its built-in hvc1 factory:
-// keeps the built-in decoder registered for HEIC/alpha/still-image fallback and adds
-// create_hevc alongside it at a higher VTRating for hardware video playback.
+// Called in guest context once each when iOS videocodecd registers its built-in avc1 and hvc1
+// factories: keep the built-in decoder (for HEIC/alpha/still-image fallback) and add ours alongside
+// it at a higher VTRating, marked as hardware. In the place of H264SW ours had its description,
+// without that mark, and a player that requires hardware was told that there is none.
+int register_ios_avc(unsigned codec, void* info, void* original_factory);
 int register_ios_hevc(unsigned codec, void* info, void* original_factory);
 // Called in guest context once on the first VTDecompressionSessionCreateWithOptions in macOS.
 int mac_create_session(void* a0, void* a1, void* a2, void* a3, void* a4, void* a5, void* a6);

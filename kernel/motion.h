@@ -111,7 +111,7 @@ inline Told tell_cores(const Lend& w) {
 // After some seconds of rest an XRING O3's GPU stands at 119 to 238 MHz, and the first frames of a
 // slide took three times what they take at its full clock, all of a scroll more than twice.
 inline void tell_touch() {
-  if (switch_fifo[0] && !access(touch_wanted, F_OK)) tell_switch();
+  if (switch_fifo[0] && !access(touch_wanted, F_OK)) tell("t\n", 2);  // a helper that knows no "t" takes it for an "s"
 }
 // A touch's phase (0 down, 1 moves, 2 lifted, 3 cancelled) or the Home button. Each may start or
 // carry on an animation, a cancelled one too: the Home gesture takes the touch from the app.

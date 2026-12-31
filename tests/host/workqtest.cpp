@@ -827,7 +827,7 @@ bool test_constrained_cap_and_blocking() {
     motion::on_touch();
     motion::on_touch();
     motion::on_lift();
-    const bool asked = read(touches, got, sizeof got) == 4;
+    const bool asked = read(touches, got, sizeof got) == 4 && !memcmp(got, "t\nt\n", 4);
     motion::until = had;
     close(touches);
     unlink(asks);
