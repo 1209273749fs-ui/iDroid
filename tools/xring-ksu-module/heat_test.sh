@@ -4,6 +4,7 @@
 #   sh heat_test.sh still 目录 编号 秒数   期间不碰屏幕（看视频、停着不动）
 #   sh heat_test.sh feed  目录 编号 秒数   每 3 秒自动往上滑一次（小红书这类一直往下看的）
 #   sh heat_test.sh list  目录 编号 秒数   每 3 秒自动滑一次，4 次往上 4 次往下（聊天列表、设置）
+#   sh heat_test.sh play  目录 编号 秒数   由人正常操作（游戏），脚本自己不滑
 #   sh heat_test.sh cool                    等电池凉到 33 度以下，最多 8 分钟
 # 只读，不改设置。不截图，不记任何文字内容。
 W=$1; D=$2; G=$3; T=$4; P=dev.idroid.panel; F=/data/data/$P/files/duo; B=/sys/class/power_supply/battery
@@ -12,7 +13,7 @@ if [ "$W" = cool ]; then
   n=0; while [ "$(v $B/temp)" -gt 330 ] && [ $n -lt 48 ]; do sleep 10; n=$((n + 1)); done
   echo "电池 $(v $B/temp)（十分之一度），等了 $((n * 10)) 秒"; exit 0
 fi
-[ -n "$T" ] && [ -d "$D" ] || { echo '用法: sh heat_test.sh still|feed|list 目录 编号 秒数'; exit 1; }
+[ -n "$T" ] && [ -d "$D" ] || { echo '用法: sh heat_test.sh still|feed|list|play 目录 编号 秒数'; exit 1; }
 [ -e "$D/$G.power" ] && { echo "编号 $G 已经用过，换一个"; exit 1; }
 pidof libgpuhost.so > /dev/null || { echo "没有找到 iDroid，请先打开"; exit 1; }
 set -- $(dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' ')
@@ -31,10 +32,10 @@ swipes() {
     input swipe $X $a $X $b 200 </dev/null >/dev/null 2>&1; i=$((i + 1)); sleep 2.8
   done
 }
-echo "开始 $G，$T 秒，不要碰屏幕"
+if [ "$W" = play ]; then echo "开始 $G，$T 秒，请正常操作，结束前不要停"; else echo "开始 $G，$T 秒，不要碰屏幕"; fi
 from=$(wc -l < "$F/gpu-host.log"); since=$(date '+%m-%d %H:%M:%S.000')
 threads > "$D/$G.t0"; states > "$D/$G.s0"; cut -d' ' -f1 /proc/uptime > "$D/$G.time"
-[ "$W" = still ] || { swipes & RUN=$!; }
+[ "$W" = still ] || [ "$W" = play ] || { swipes & RUN=$!; }
 echo "up mA mV bat cpu gpu gpufreq p0 p4 p8 load avail_kb" > "$D/$G.power"
 end=$(($(cut -d. -f1 /proc/uptime) + T))
 while :; do

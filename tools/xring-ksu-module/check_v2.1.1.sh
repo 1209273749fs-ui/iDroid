@@ -5,7 +5,7 @@ D=$1; bad=0
 [ -d "$D" ] || { echo '用法: sh check_v2.1.1.sh 目录'; exit 1; }
 no() { echo "缺：$1"; bad=$((bad + 1)); }
 [ -s "$D/package.txt" ] && [ "$(cat "$D/package.txt")" = "$(cat "$D/boot.txt" 2>/dev/null)" ] || no "S01 版本号不一致或没有"
-for g in A1:45 A2:60 A3:90 A4:90 A5:90 A6:45 B5:90 B4:90 C3:90 C4:90; do
+for g in A1:45 A2:60 A3:60 A4:90 A5:90 A6:45 A7:90 B5:90 B4:90 C4:90 C7:90; do
   n=${g%:*}; t=${g#*:}
   for x in power cpu freq sum; do [ -s "$D/$n.$x" ] || no "$n 的 .$x"; done
   k=$(wc -l < "$D/$n.power" 2>/dev/null || echo 0); [ "${k:-0}" -ge $((t * 6 / 10)) ] || no "$n 采样只有 ${k:-0} 行，时间不够"
