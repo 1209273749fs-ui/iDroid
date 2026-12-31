@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # 自动上下滑动当前画面，每组的手势完全一样，不改任何设置。
-#   sh scroll_test.sh run 目录 编号     滑 30 秒再停 6 秒，记下这一段的 iDroid 日志
+#   sh scroll_test.sh run 目录 编号     滑 30 秒再停 9 秒，记下这一段的 iDroid 日志
 #   sh scroll_test.sh rec 目录 编号     滑动的同时录 40 秒处理器（record_opens.sh）
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$1; D=$2; G=$3
@@ -32,7 +32,7 @@ echo "开始自动滑动，期间不要碰屏幕"
 case "$W" in
   run) sh "$HERE/open_cycle.sh" begin "$D" "$G" || exit 1
        swipes & RUN=$!
-       : > "$D/$G.masks"; sleep 15; masks during; sleep 15; stop; sleep 6; masks after
+       : > "$D/$G.masks"; sleep 15; masks during; sleep 15; stop; sleep 9; masks after
        sh "$HERE/open_cycle.sh" end "$D" "$G" ;;
   rec) swipes & RUN=$!
        sh "$HERE/record_opens.sh" "$D/$G"; stop ;;

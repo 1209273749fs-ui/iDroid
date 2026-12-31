@@ -63,7 +63,7 @@ check() {
         m=$(awk '$4 != "app:" {next} {split($7, t, "+"); c = t[1] + t[2]} $1 == "during" {u[$3] = c; w[$3] = $5} $1 == "after" && ($3 in u) && c - u[$3] > d {d = c - u[$3]; x = w[$3]} END {print x}' $g$n.masks 2>/dev/null)
         [ "$m" = 8-9 ] || bad "$g$n 滑动时正在用的软件在 ${m:-未知} 号处理器上，应为 8-9（看 $g$n.masks）"
         grep -q '^during .* compositor: 4-9 ' $g$n.masks 2>/dev/null || bad "$g$n 滑动时合成器不在 4-9 号处理器上（看 $g$n.masks）"
-        echo "信息：$g$n 停手 6 秒后软件主线程还在 8-9 的 $(grep -c '^after .* app: 8-9 ' $g$n.masks 2>/dev/null) 个（应为 0：模块到期会自己还）"
+        echo "信息：$g$n 停手 9 秒后软件主线程还在 8-9 的 $(grep '^after .* app: 8-9 ' $g$n.masks 2>/dev/null | cut -d' ' -f3 | sort -u | wc -l) 个（应为 0：模块到期会自己还）"
       done
     else [ "${c:-0}" = 0 ] || bad "$g.cores 不该有 frame-cores"; fi
     memory ${g}3 $r
