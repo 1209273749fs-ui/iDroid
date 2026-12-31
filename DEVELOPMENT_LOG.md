@@ -2957,17 +2957,6 @@ v2.0.5 已发布但用户还没装，**跳过不测**。
 - 若推送可用，以后可做“通知转接”：iOS 侧读到横幅后经现有本机连接交给应用，由安卓发通知，点了进 iOS。要先解决深睡唤醒和锁屏隐私显示。
 - 上游看到 `3985b96c`，没有同类功能的提交。
 
-
-## 6. 下一阶段真实瓶颈（以真机实测为准）
-
-1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
-   - 先通过 `probe_v68_b3a8_wall.py` 定位 V68 `QuartzCore` 的 P3 标志位（对应 D27 `0x1843DA054`）与 `IODeviceTree:/arm-io` 属性，避免切 8-bit `BGRA` 后 P3 应用闪退。
-2. **P1（补齐照片墙纸保存剩余 2 处 `UTTypePNG` 补丁）**：
-   - 同脚本一并扫描 `PosterBoardServices`（`PRSCodableImage`）与 `PhotosFormats`（`PFParallaxAssetResource saveImage:toURL:error:`）的 ObjC 方法体与 `HEIC` 常量。
-3. **架构上限说明（坦诚告知用户）**：
-   - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
-   - ~~iPhone Duo 桌面拖动本身是“隔拍渲染”，上限 60 fps~~：**结论有误**，是 iDroid 给的节拍少了一半，见 5.13。
-
 ### 5.143 v2.0.6 真机结果，和“软件里上下滑动卡”的原因（**已证实**）
 
 **用户原话**：“动画已经比较流畅了，左右滑动比较流畅，软件内上下滑动的卡顿还是比较多，例如设置和应用商店。发烫情况比上一个版本好。以上都是体感，请以数据为准”。验收合格，没有被系统杀掉，没有黑屏。
@@ -3016,3 +3005,13 @@ v2.0.5 已发布但用户还没装，**跳过不测**。
   2. 软件主线程、桌面主线程和 `gpu-host`、SurfaceFlinger 的线程会不会在两个超大核上互相挤，反而更慢？
   3. `e3ce045b` 并入时，`loader.cpp` 里 `g_corecrypto_kept.restore` 放在 `reset_keeping` 之后是否正确？公共库可写段从一开始就可写，有没有和我们自己的缓存补丁冲突？
   4. `_updateCycleIdleUntil:` 的提前造卡片占停顿约四分之一。它按截止时间工作，我们给的帧时间信息会不会让它误以为空闲更多？
+
+## 6. 下一阶段真实瓶颈（以真机实测为准）
+
+1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
+   - 先通过 `probe_v68_b3a8_wall.py` 定位 V68 `QuartzCore` 的 P3 标志位（对应 D27 `0x1843DA054`）与 `IODeviceTree:/arm-io` 属性，避免切 8-bit `BGRA` 后 P3 应用闪退。
+2. **P1（补齐照片墙纸保存剩余 2 处 `UTTypePNG` 补丁）**：
+   - 同脚本一并扫描 `PosterBoardServices`（`PRSCodableImage`）与 `PhotosFormats`（`PFParallaxAssetResource saveImage:toURL:error:`）的 ObjC 方法体与 `HEIC` 常量。
+3. **架构上限说明（坦诚告知用户）**：
+   - Mali-G2-Ultra-NX 驱动不支持 `VK_EXT_attachment_feedback_loop_layout`，液态玻璃背景模糊活跃期间仍需整屏读拷贝；
+   - ~~iPhone Duo 桌面拖动本身是“隔拍渲染”，上限 60 fps~~：**结论有误**，是 iDroid 给的节拍少了一半，见 5.13。
