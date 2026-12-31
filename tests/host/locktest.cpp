@@ -28,6 +28,7 @@
 #include "../../kernel/lock.h"
 #include "../../kernel/proc.h"
 #include "../../kernel/shm.h"
+#include "../../kernel/signals.h"
 #include "../../kernel/vm.h"
 
 static std::atomic<int> g_recoveries{0};
@@ -35,6 +36,9 @@ static bool vision_guest;
 namespace idroid::identity { bool vision() { return vision_guest; } }
 
 namespace idroid {
+bool thread_ending() { return false; }
+ThreadHost* current_thread() { return nullptr; }
+bool guest_signal_has_pending(ThreadHost*) { return false; }
 void logf(const char* fmt, ...) {
   if (fmt && strstr(fmt, "recovered a lock")) g_recoveries.fetch_add(1, std::memory_order_relaxed);
   va_list ap;
