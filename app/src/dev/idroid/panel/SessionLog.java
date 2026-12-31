@@ -77,8 +77,11 @@ final class SessionLog {
     /** This process of the app is the one that has the running system now. */
     static void owns(File home) {
         try {
-            Files.write(new File(home, OWNER).toPath(),
-                    Integer.toString(android.os.Process.myPid()).getBytes(StandardCharsets.UTF_8));
+            java.nio.file.Path made = new File(home, OWNER + ".new").toPath();
+            Files.write(made, (android.os.Process.myPid() + "\n" + BootRecord.recordedHost(home) + "\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            Files.move(made, new File(home, OWNER).toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING,
+                    java.nio.file.StandardCopyOption.ATOMIC_MOVE);
         } catch (IOException e) {
             Log.w("iDroid", "cannot write " + OWNER, e);
         }
@@ -94,7 +97,12 @@ final class SessionLog {
         int owner;
         try {
             File f = new File(Kernel.home(c), OWNER);
-            owner = Integer.parseInt(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim());
+            List<String> lines = Files.readAllLines(f.toPath(), StandardCharsets.UTF_8);
+            // Of the system that runs, each boot of which has a socket of its own: a record that could
+            // not be replaced says nothing.
+            String host = BootRecord.recordedHost(Kernel.home(c));
+            if (lines.size() < 2 || host.isEmpty() || !host.equals(lines.get(1))) return false;
+            owner = Integer.parseInt(lines.get(0));
             if (owner <= 0 || owner == android.os.Process.myPid()) return false;
             long since = f.lastModified();
             long deadline = SystemClock.uptimeMillis() + EXIT_TOLD_MS;
@@ -109,6 +117,18 @@ final class SessionLog {
         } catch (IOException | NumberFormatException e) {
             return false;
         }
+    }
+
+    /**
+     * Where the module is ending iOS, waits until it is done or has seen that iDroid is here again.
+     * It writes the file first and looks for iDroid then, so one of the two always sees the other.
+     */
+    static void awaitModule(File home) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) return;
+        File f = new File(home, "ios.ending");
+        long deadline = SystemClock.uptimeMillis() + 6000;  // one that was killed leaves the file
+        while (f.exists() && Math.abs(System.currentTimeMillis() - f.lastModified()) < 6000
+                && SystemClock.uptimeMillis() < deadline) SystemClock.sleep(20);
     }
 
     /** ("stop dev.idroid.panel due to from pid 123": a task swiped away has the same reason, another text.) */

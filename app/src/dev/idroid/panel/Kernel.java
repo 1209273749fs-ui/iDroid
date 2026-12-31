@@ -6,6 +6,7 @@ import android.content.Context;
 import android.os.Build;
 import android.system.ErrnoException;
 import android.system.Os;
+import android.system.OsConstants;
 import android.util.Log;
 
 import java.io.File;
@@ -178,12 +179,14 @@ final class Kernel {
         SessionLog.add(c, "boot", SessionLog.lastExit(c));
         // Two systems on one Data volume would ruin it: nothing below may touch its files before the
         // last one has ended.
-        // One that is held in the kernel (a frozen one, or one that waits for the disk) has been
-        // killed and runs none of its own code again: the second try goes on beside it.
-        boolean refuse = stillEnding && !refusedForIt;
-        if (stillEnding && !refuse) Log.w(TAG, "killed processes of the last system are held in the kernel: going on");
-        refusedForIt = refuse;
-        if (refuse) return launchFailed(c, boot, "the last system has not ended yet", null);
+        ProcessEnd.Left before = left;
+        if (before.any()) {
+            boolean harmless = before.harmless(refusedFor);
+            refusedFor = harmless ? java.util.Collections.emptySet() : before.killed;
+            Log.w(TAG, "of the last system are left: " + before.killed + (before.unknown ? ", and maybe more" : "")
+                    + (harmless ? ". They are killed and held in the kernel: going on" : ""));
+            if (!harmless) return launchFailed(c, boot, "the last system has not ended yet", null);
+        }
         boolean homeBefore = HomeReady.isSince(c, 0);  // the boot before this one got to the Home Screen
         File home = home(c);
         Device device = Device.current(c);
@@ -1234,7 +1237,8 @@ final class Kernel {
         if (process != null) return false;
         Reattached known = reattached;
         if (known != null && known.boot == generation && known.launchd != null
-                && !initialIkernelAlive((int) known.launchd[0], known.launchd[1])) return false;
+                && ProcessEnd.ended(new File("/proc"), (int) known.launchd[0], known.launchd[1])) return false;
+        SessionLog.awaitModule(home(c));
         if (!panelAnswers(c)) return false;
         // What answers may be a system nobody can see or use any more: boot ends it (stopForBoot)
         // and starts anew. The Duo's is also ended where another version of the app booted it.
@@ -1343,7 +1347,8 @@ final class Kernel {
                     }
                 }
                 if (identity != null) {
-                    if (initialIkernelAlive((int) identity[0], identity[1])) continue;
+                    // Not for a look at it that failed: what follows would end an iOS that runs well.
+                    if (!ProcessEnd.ended(new File("/proc"), (int) identity[0], identity[1])) continue;
                 } else if (!loss.ended(panelAnswers(app), android.os.SystemClock.elapsedRealtime(), marker)) {
                     continue;
                 }
@@ -1623,9 +1628,9 @@ final class Kernel {
      * this one did (seconds of stalls on a driver whose creates are slow). A host that has not
      * ended in HOST_EXIT_MS is killed. Not on the main thread: boot's callers run it on their own.
      */
-    /** A process of the last system that killAll waited for was still there. */
-    private static volatile boolean stillEnding;
-    private static boolean refusedForIt;  // the boot before this one (guarded by Kernel.class)
+    /** Of what the last killAll was to end. */
+    private static volatile ProcessEnd.Left left = new ProcessEnd.Left();
+    private static volatile java.util.Set<String> refusedFor = java.util.Collections.emptySet();  // the boot before this one
     private static final long SYSTEM_EXIT_MS = 10000;
 
     private static void stopForBoot(Context c) {
@@ -1665,12 +1670,11 @@ final class Kernel {
     private static void killAll(boolean others, boolean watch) {
         long began = android.os.SystemClock.uptimeMillis();
         File[] entries = new File("/proc").listFiles();
-        if (entries == null) return;
+        if (entries == null) entries = new File[0];  // awaitEnd looks again
         int self = android.os.Process.myPid();
         int uid = android.os.Process.myUid();
         int mine = 0;
         java.util.List<Integer> hosts = new java.util.ArrayList<>();
-        java.util.List<long[]> ended = new java.util.ArrayList<>();  // pid and start time
         for (File e : entries) {
             int pid;
             try {
@@ -1694,9 +1698,7 @@ final class Kernel {
                 if (others != watch && watchProcess(e) != watch) continue;
                 String exe = exePath(Os.readlink("/proc/" + pid + "/exe"));
                 if (exe.endsWith("/libikernel.so")) {
-                    long born = procStartTime(pid);
                     android.os.Process.killProcess(pid);
-                    ended.add(new long[] { pid, born });
                 } else if (exe.endsWith("/" + Gpu.HOST)) {
                     hosts.add(pid);
                 } else {
@@ -1730,38 +1732,94 @@ final class Kernel {
                     break;
                 }
             }
-            if (new File("/proc/" + pid).exists()) {
-                long born = procStartTime(pid);
-                android.os.Process.killProcess(pid);
-                ended.add(new long[] { pid, born });
-            }
+            if (new File("/proc/" + pid).exists()) android.os.Process.killProcess(pid);
         }
-        // Where memory is short a killed process may take seconds to end. Until it has, it can still
-        // write to the files that the next boot opens.
-        deadline = android.os.SystemClock.uptimeMillis() + SYSTEM_EXIT_MS;
-        boolean left = false;
-        for (long[] p : ended) {
-            while (runs(p) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
-            left |= runs(p);
-        }
-        stillEnding = left;
+        left = awaitEnd(others, watch);
     }
 
     /**
-     * Whether that process, and not a later one with its number, still is one: a zombie holds no
-     * file, and only waits for its parent.
+     * Looks through all processes until one whole look finds none of these systems', and ends what it
+     * finds: a child that was made during the look before, or a process that could not be read then.
+     * Where memory is short a killed process may take seconds to end, and until it has, it can still
+     * write to the files that the next boot opens.
      */
-    private static boolean runs(long[] process) {
-        final int pid = (int) process[0];
-        if (process[1] < 0 || procStartTime(pid) != process[1]) return false;
-        try {
-            String stat = new String(Files.readAllBytes(new File("/proc/" + pid + "/stat").toPath()),
-                    java.nio.charset.StandardCharsets.ISO_8859_1);
-            int paren = stat.lastIndexOf(')');
-            return paren < 0 || paren + 2 >= stat.length() || "ZXx".indexOf(stat.charAt(paren + 2)) < 0;
-        } catch (IOException | RuntimeException e) {
-            return false;
+    private static ProcessEnd.Left awaitEnd(boolean others, boolean watch) {
+        final int self = android.os.Process.myPid(), uid = android.os.Process.myUid();
+        final File proc = new File("/proc");
+        final long deadline = android.os.SystemClock.uptimeMillis() + SYSTEM_EXIT_MS;
+        while (true) {
+            ProcessEnd.Left found = new ProcessEnd.Left();
+            java.util.List<long[]> wait = new java.util.ArrayList<>();
+            String[] names = proc.list();
+            if (names == null) found.unknown = true;
+            else for (String name : names) {
+                if (name.isEmpty() || name.charAt(0) < '0' || name.charAt(0) > '9') continue;
+                int pid;
+                try {
+                    pid = Integer.parseInt(name);
+                } catch (NumberFormatException e) {
+                    continue;
+                }
+                if (pid == self) continue;
+                File dir = new File(proc, name);
+                try {
+                    if (Os.stat(dir.getPath()).st_uid != uid) continue;
+                } catch (ErrnoException e) {
+                    // (EACCES: Android hides the other apps' processes.)
+                    if (e.errno != OsConstants.ENOENT && e.errno != OsConstants.ESRCH && e.errno != OsConstants.EACCES
+                            && e.errno != OsConstants.EPERM) found.unknown = true;
+                    continue;
+                }
+                final long born = procStartTime(pid);
+                boolean kill = true;
+                try {
+                    if (others != watch && watchProcess(dir) != watch) continue;
+                    String exe = exePath(Os.readlink(dir + "/exe"));
+                    if (!exe.endsWith("/libikernel.so") && !exe.endsWith("/" + Gpu.HOST)) continue;
+                } catch (ErrnoException e) {
+                    // Another security domain's (run-as): iOS's are all in the app's own.
+                    if (e.errno == OsConstants.EACCES || e.errno == OsConstants.EPERM) continue;
+                    // One on its way out has no program any more, but may still hold its files. So has
+                    // one whose first thread has ended, whichever program it is of.
+                    if (ProcessEnd.ended(proc, pid, born)) continue;
+                    if (e.errno == OsConstants.ENOENT || e.errno == OsConstants.ESRCH) kill = runsIkernel(dir);
+                    else { found.unknown = true; continue; }
+                }
+                if (kill) {
+                    try {
+                        Os.kill(pid, OsConstants.SIGKILL);
+                    } catch (ErrnoException e) {
+                        if (e.errno == OsConstants.ESRCH) continue;
+                        found.unknown = true;
+                        continue;
+                    }
+                }
+                if (ProcessEnd.ended(proc, pid, born)) continue;
+                found.add(pid, born);
+                wait.add(new long[] { pid, born });
+            }
+            if (!found.any()) return found;
+            if (android.os.SystemClock.uptimeMillis() >= deadline) return found;
+            android.os.SystemClock.sleep(20);
+            for (long[] p : wait)
+                while (!ProcessEnd.ended(proc, (int) p[0], p[1]) && android.os.SystemClock.uptimeMillis() < deadline)
+                    android.os.SystemClock.sleep(10);
         }
+    }
+
+    /** Whether a thread that is left of a process whose first one has ended runs iOS. */
+    private static boolean runsIkernel(File dir) {
+        String[] threads = new File(dir, "task").list();
+        if (threads == null) return false;
+        for (String t : threads) {
+            try {
+                String exe = exePath(Os.readlink(dir + "/task/" + t + "/exe"));
+                return exe.endsWith("/libikernel.so") || exe.endsWith("/" + Gpu.HOST);
+            } catch (ErrnoException e) {
+                // that thread has ended
+            }
+        }
+        return false;
     }
 
     /** Counts live managed child processes of this app (ikernel and GPU helpers) in /proc. */

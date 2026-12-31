@@ -736,6 +736,7 @@ AWAY_FULL="${AWAY_FULL:-/data/adb/idroid-away-full}"
 SHORT_KB=1048576      # 1 GiB: Android ends apps to get memory, and without the app this is one.
 SHORT_TICKS=5         # ticks in a row: a camera that opens takes that much for a moment
 GONE_LONGEST=3600     # ticks
+ENDING="${ENDING:-/data/data/$PKG/files/duo/ios.ending}"
 OWN=""                # the group's directory
 OWN_FAILED=0
 GONE=0                # ticks without the app while iOS runs
@@ -805,8 +806,16 @@ find_own() {
   OWN=""
 }
 
-# $1: why. The GPU's host writes its caches first, as when iDroid ends it.
+# $1: why. The GPU's host writes its caches first, as when iDroid ends it. An iDroid that is opened
+# now waits for the file to go (SessionLog.awaitModule); one that was here before it keeps its iOS.
 end_ios() {
+  echo $$ 2>/dev/null > "$ENDING"
+  if find_idroid_pid; then
+    rm -f "$ENDING"
+    GONE=0; SHORT=0
+    log "不结束 iOS：iDroid 刚刚又打开了"
+    return
+  fi
   log "结束 iOS：$1"
   hosts=""
   while read -r p; do
@@ -817,6 +826,9 @@ end_ios() {
     while [ -d "$PROC/$p" ] && [ "$n" -lt 30 ]; do sleep 0.1; n=$((n + 1)); done
   done
   echo 1 2>/dev/null > "$OWN/cgroup.kill" || while read -r p; do kill -KILL "$p" 2>/dev/null; done 2>/dev/null < "$OWN/cgroup.procs"
+  n=0
+  while populated "$OWN" && [ "$n" -lt 20 ]; do sleep 0.1; n=$((n + 1)); done
+  rm -f "$ENDING"
   [ "$SLOW" = 1 ] && exec 4>&-
   GONE=0; SHORT=0; SLOW=0
 }
