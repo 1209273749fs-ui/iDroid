@@ -20,7 +20,7 @@ import (
 
 // Bump whenever the pruning rules change so existing roots automatically re-prune from
 // launchd.plist.orig on the next `fwprep data`.
-const launchdPruneVersion = "p1-2-v43\n"
+const launchdPruneVersion = "p1-2-v44\n"
 
 // Daemons backed by the App cryptex (141-08824-252.dmg). When a root lacks
 // private/preboot/Cryptexes/App (e.g. an older root booting offline before backfill, or a
@@ -53,11 +53,13 @@ var launchdDisabledLabels = []string{
 	// lskdd (FairPlay Live Streaming Key Delivery Daemon, gated on device-supports-gf2) hits
 	// the same lack of SEP/FairPlay: it exits 92 in a 1s crash loop while launchd keeps
 	// com.apple.lskdd.xpc registered, stalling mediaplaybackd on HLS setup until CoreMedia's
-	// 100s XPC watchdog kills it.
+	// 100s XPC watchdog kills it. lskdP7d is its kind on the iPhone Duo: on an XRING O3 it ended
+	// 0.1 s after each start, 18 times in 20 s of a scroll in the App Store.
 	"com.apple.fairplayd.H2",
 	"com.apple.fairplayd.T2",
 	"com.apple.fairplayd.A2",
 	"com.apple.lskdd",
+	"com.apple.lskdP7d",
 	"com.apple.watchdogd",
 	"com.apple.DumpPanic",
 	"com.apple.dt.remotepairingdeviced",

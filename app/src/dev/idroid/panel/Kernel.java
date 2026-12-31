@@ -394,8 +394,13 @@ final class Kernel {
             cmd.add(customSerial);
         }
         String repairKey = IconCache.REBUILD + device.model;
-        boolean repair = IconCache.eligible(device.ios(), program, gpu, extra)
-                && panelPrefs.getBoolean(repairKey, false);
+        boolean eligible = IconCache.eligible(device.ios(), program, gpu, extra);
+        // Once for an iPhone Duo whose icons were drawn before: on a Mali-G2 some of Settings' stay
+        // blank for good, as the cache keeps what the GPU first made of them.
+        String redone = "icons-redone-1-" + device.model;
+        if (eligible && device == Device.DUO && !panelPrefs.contains(redone))
+            panelPrefs.edit().putBoolean(redone, true).putBoolean(repairKey, true).commit();
+        boolean repair = eligible && panelPrefs.getBoolean(repairKey, false);
         if (repair) {
             try {
                 File discarded = IconCache.prepare(home, cmd);

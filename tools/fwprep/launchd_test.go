@@ -1783,10 +1783,15 @@ func TestSearchdAndRapportdReenabled(t *testing.T) {
 	}
 }
 
-// lskdd relies on SEP FairPlay and crash-loops without it, so it stays disabled and stripped
-// from launchd.plist so launchd never holds com.apple.lskdd.xpc open.
+// lskdd and lskdP7d rely on SEP FairPlay and crash-loop without it, so each stays disabled and stripped
+// from launchd.plist so launchd never holds its Mach service open.
 func TestLskddDisabled(t *testing.T) {
-	const label = "com.apple.lskdd"
+	for _, label := range []string{"com.apple.lskdd", "com.apple.lskdP7d"} {
+		t.Run(label, func(t *testing.T) { lskdDisabled(t, label) })
+	}
+}
+
+func lskdDisabled(t *testing.T, label string) {
 	found := false
 	for _, l := range launchdDisabledLabels {
 		if l == label {
@@ -1803,13 +1808,13 @@ func TestLskddDisabled(t *testing.T) {
 	if err := os.MkdirAll(xpc, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	const key = "/System/Library/LaunchDaemons/com.apple.lskdd.plist"
+	key := "/System/Library/LaunchDaemons/" + label + ".plist"
 	cache := filepath.Join(xpc, "launchd.plist")
 	if err := writePlist(cache, map[string]any{
 		"LaunchDaemons": map[string]any{
 			key: map[string]any{
 				"Label":        label,
-				"MachServices": map[string]any{"com.apple.lskdd.xpc": true},
+				"MachServices": map[string]any{label + ".xpc": true},
 			},
 		},
 		"AppExtensions": map[string]any{},
