@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
 # 自动上下滑动当前画面，每组的手势完全一样，不改任何设置。
-#   sh scroll_test.sh run 目录 编号     滑 30 秒，记下这一段的 iDroid 日志
+#   sh scroll_test.sh run 目录 编号     滑 30 秒再停 6 秒，记下这一段的 iDroid 日志
 #   sh scroll_test.sh rec 目录 编号     滑动的同时录 40 秒处理器（record_opens.sh）
 HERE=$(cd "$(dirname "$0")" && pwd)
 W=$1; D=$2; G=$3
@@ -20,11 +20,19 @@ swipes() {  # 往上 4 次、往下 4 次，每次松手后让它自己滑 0.6 �
     for i in 1 2 3 4; do input swipe $X $HIGH $X $LOW 150; sleep 0.6; done
   done
 }
+L=/data/data/dev.idroid.panel/files/duo/ikernel.log
+# 新改动记下的线程此刻能用哪些处理器、停在什么状态（S 是睡着，睡着时不会改）
+masks() {
+  grep -a "^frame-cores: " "$L" | while read -r a b pid c tid who rest; do
+    q=/proc/$pid/task/$tid/status
+    [ -r "$q" ] && echo "$1 $pid $tid $who $(sed -n 's/^Cpus_allowed_list:[^0-9]*//p' "$q") $(sed -n 's/^State:[^A-Z]*\([A-Z]\).*/\1/p' "$q")"
+  done >> "$D/$G.masks"
+}
 echo "开始自动滑动，期间不要碰屏幕"
 case "$W" in
   run) sh "$HERE/open_cycle.sh" begin "$D" "$G" || exit 1
        swipes & RUN=$!
-       sleep 30; stop; sleep 1
+       : > "$D/$G.masks"; sleep 15; masks during; sleep 15; stop; sleep 6; masks after
        sh "$HERE/open_cycle.sh" end "$D" "$G" ;;
   rec) swipes & RUN=$!
        sh "$HERE/record_opens.sh" "$D/$G"; stop ;;

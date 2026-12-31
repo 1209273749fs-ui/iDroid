@@ -1,7 +1,7 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# 交结果之前运行：sh check_v2.0.7.sh 目录。只读。
-D=${1:?用法: sh check_v2.0.7.sh 目录}
+# 交结果之前运行：sh check_v2.0.8.sh 目录。只读。
+D=${1:?用法: sh check_v2.0.8.sh 目录}
 cd "$D" || exit 1
 BAD=0; SKIP=0
 bad() { echo "不合格：$*"; BAD=$((BAD + 1)); }
@@ -50,10 +50,17 @@ check() {
         if grep -q -x -e $o $g$n.args 2>/dev/null; then x=off; else x=on; fi
         [ $x = $r ] || bad "$g$n 里 $o 这一行不对（这一组应为 $r，看 $g$n.args）"
       done
+      [ $n = 3 ] || [ -f $g$n.masks ] || bad "$g$n.masks 缺失"
       need $g$n.log 1000 "$g$n"
     done
     c=$(grep -c "^frame-cores: " $g.cores 2>/dev/null)
-    if [ $r = on ]; then [ "${c:-0}" -ge 2 ] || bad "$g.cores 里只有 ${c:-0} 条 frame-cores，至少 2 条：新改动没有真正工作"
+    if [ $r = on ]; then
+      [ "$(grep -c '^frame-cores: .* app: CPUs 8-9 of' $g.cores 2>/dev/null)" -ge 2 ] || bad "$g.cores 里用上超大核的软件不到 2 个：新改动没有真正工作，把日志发回"
+      grep -q '^frame-cores: .* compositor: CPUs 4-9 of' $g.cores 2>/dev/null || bad "$g.cores 里没有合成器：它没有用上新改动，把日志发回"
+      for n in 4 5; do
+        grep -q '^during .* app: 8-9 ' $g$n.masks 2>/dev/null || bad "$g$n 滑动中没有软件在 8-9 号处理器上（看 $g$n.masks）"
+        echo "信息：$g$n 停手 6 秒后仍限在快核上的线程 $(grep -c '^after .* [84]-9 ' $g$n.masks 2>/dev/null) 个（睡着的线程要等下次醒来才还原，不算错）"
+      done
     else [ "${c:-0}" = 0 ] || bad "$g.cores 不该有 frame-cores"; fi
     memory ${g}3 $r
     latency ${g}3 400 0; stops ${g}4; stops ${g}5
