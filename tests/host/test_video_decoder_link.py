@@ -265,14 +265,14 @@ public class VideoDecoderLinkLifecycleTest {
         File sockFile = new File(args[0], "avc.sock");
 
         LocalSocket.bindTag = "old-boot";
-        VideoDecoderLink oldLink = new VideoDecoderLink(sockFile, false);
+        VideoDecoderLink oldLink = new VideoDecoderLink(sockFile, false, 4);
         oldLink.start();
         LocalServerSocket oldSrv = LocalServerSocket.lastCreated;
         LocalSocket oldSock = LocalSocket.lastCreated;
         check(oldSrv.inAccept.await(2, TimeUnit.SECONDS), "oldLink entered accept()");
 
         LocalSocket.bindTag = "new-boot";
-        VideoDecoderLink newLink = new VideoDecoderLink(sockFile, false);
+        VideoDecoderLink newLink = new VideoDecoderLink(sockFile, false, 4);
         newLink.start();
         LocalServerSocket newSrv = LocalServerSocket.lastCreated;
         LocalSocket newSock = LocalSocket.lastCreated;
@@ -323,6 +323,8 @@ class VideoDecoderLinkLifecycleTest(unittest.TestCase):
             driver = src / "dev/idroid/panel/VideoDecoderLinkLifecycleTest.java"
             driver.parent.mkdir(parents=True, exist_ok=True)
             driver.write_text(DRIVER, encoding="utf-8")
+            (driver.parent / "Device.java").write_text(
+                "package dev.idroid.panel;\nenum Device { DUO, MAC }\n", encoding="utf-8")
             java_files = [str(p) for p in src.rglob("*.java")]
             java_files.extend(str(PANEL / name) for name in PURE_SOURCES)
             comp = subprocess.run(

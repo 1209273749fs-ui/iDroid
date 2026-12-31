@@ -3355,6 +3355,8 @@ v2.0.10 的两个 P1 反例确认已修好，几个时间参数配合正确。�
 
 **交叉复核题**：① 右边缘镜像时，`rightBack*`（应用自己收到手指）和 `followBackGestures`（安卓转来）会不会对同一次手势各发一遍？② `backWhole` 在没有返回可做的页面（桌面、微信首页）会不会误触左侧的内容？③ `BackEvent` 坐标恰好是 0, 0 的正常左边缘手势，会不会被误认成没有手指？
 
+**发布记录（5.156、5.157 一起）**：提交 `6fe898d3`，构建 `52955306797`，内核云端测试 `52955309811`，[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.1.1/iDroid-v2.1.1-6fe898d3.apk)，SHA-256 `224402e2e0226c50c8fefb321ee6dcf4b0e2ceff7d9f43efd0f0d87edcb7c031`，证书同前，模块仍用 v1.23。云端 `local`（内核测试）、`fwprep`（缓存补丁测试）、`TouchSlotsTest` 都通过；`checks` 有 11 项失败，其中 10 项是已知旧失败，多出的 `test_video_decoder_link` 是测试里的替身代码没跟上我改的参数，编译不过；补好后在本地跑过并通过，安装包不用重打。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
