@@ -3558,6 +3558,60 @@ void frames_note(uint64_t taken_ms, uint64_t queued_ms) {
   since = now, shown = queued = waited = longest = 0;
 }
 
+// --log frames: what a finger that comes down gets to see. For each one the first quarter of a
+// second as "a/b": milliseconds from it to a swap's SwapEnd and to when that was shown; and whether
+// the picture moved as it came (a list still sliding), which it then has to stop first.
+std::mutex g_touch_trace_mu;
+struct TouchTrace {
+  uint64_t down = 0, moved = 0, lifted = 0;
+  long long rest = -1;  // since the finger before was lifted
+  bool sliding = false;
+  int len = 0;
+  char shown[300];
+} g_touch_trace;
+uint64_t g_trace_last_lift = 0, g_trace_last_shown = 0;
+constexpr uint64_t kTouchTraceMs = 250;
+
+void touch_trace_end() {  // g_touch_trace_mu held
+  TouchTrace& t = g_touch_trace;
+  if (!t.down) return;
+  const auto from_down = [&](uint64_t at) { return at ? static_cast<long long>(at - t.down) : -1; };
+  logf("touch: down %s, %lld ms after the last lift; first move +%lld, lifted +%lld;%s",
+       t.sliding ? "on a moving picture" : "at rest", t.rest, from_down(t.moved), from_down(t.lifted),
+       t.len ? t.shown : " nothing shown");
+  t = {};
+}
+
+void touch_trace(uint32_t phase) {
+  const uint64_t now = frames_now_ms();
+  std::lock_guard<std::mutex> lk(g_touch_trace_mu);
+  TouchTrace& t = g_touch_trace;
+  if (phase == 0) {
+    touch_trace_end();
+    t.down = now;
+    t.rest = g_trace_last_lift ? static_cast<long long>(now - g_trace_last_lift) : -1;
+    t.sliding = g_trace_last_shown && now - g_trace_last_shown < 50;
+  } else if (phase == 1) {
+    if (!t.moved) t.moved = now;
+  } else {
+    g_trace_last_lift = now;
+    if (!t.lifted) t.lifted = now;
+  }
+}
+
+void touch_trace_shown(uint64_t queued_ms, uint64_t shown_ms) {
+  std::lock_guard<std::mutex> lk(g_touch_trace_mu);
+  TouchTrace& t = g_touch_trace;
+  g_trace_last_shown = shown_ms;
+  if (!t.down) return;
+  if (shown_ms > t.down + kTouchTraceMs) return touch_trace_end();
+  const size_t room = sizeof t.shown - static_cast<size_t>(t.len);
+  const int n = snprintf(t.shown + t.len, room, " %lld/%lld", static_cast<long long>(queued_ms - t.down),
+                         static_cast<long long>(shown_ms - t.down));
+  if (n > 0 && static_cast<size_t>(n) < room) t.len += n;
+  else t.shown[t.len] = 0;
+}
+
 bool is_eventless_swap(const Swap& swap) {
   return !swap.blank && swap.waits.empty() && swap.signals.empty();
 }
@@ -3715,7 +3769,10 @@ void* show_swaps(void*) {
     }
     if (swap.held) iosurface::unhold(swap.surface);
     swap.layers.clear();
-    if (trace_frames) frames_note(taken_ms, swap.queued_ns / 1000000);
+    if (trace_frames) {
+      frames_note(taken_ms, swap.queued_ns / 1000000);
+      touch_trace_shown(swap.queued_ns / 1000000, frames_now_ms());
+    }
     // The surfaces of the swap before are off the glass.
     for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
     shown = std::move(swap.signals);
@@ -4282,6 +4339,7 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   auto& f = hover ? sample : fingers[finger];
   if (!hover && (phase == 0) == f.down) return;  // a second down, or a move or up with no contact
   if (!hover && !car && !finger) {
+    if (log_on(Log::kFrames)) touch_trace(phase);
     home_cores::on_touch_phase(phase);
     frame_cores::on_touch(phase, motion::now_ms());
     phase < 2 ? motion::on_touch() : motion::on_lift();

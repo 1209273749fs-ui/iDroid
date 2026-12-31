@@ -176,6 +176,10 @@ final class Kernel {
         BootStats boot = new BootStats(android.os.SystemClock.elapsedRealtime(), DisplayLink.frames());
         stats = boot;
         SessionLog.add(c, "boot", SessionLog.lastExit(c));
+        // Two systems on one Data volume would ruin it: nothing below may touch its files before the
+        // last one has ended.
+        if (stillEnding) return launchFailed(c, boot, "the last system has not ended yet", null);
+        boolean homeBefore = HomeReady.isSince(c, 0);  // the boot before this one got to the Home Screen
         File home = home(c);
         Device device = Device.current(c);
         java.util.List<String> extra = safe ? java.util.Collections.emptyList() : lines(new File(home, "ikernel.args"));
@@ -398,9 +402,14 @@ final class Kernel {
         boolean eligible = IconCache.eligible(device.ios(), program, gpu, extra);
         // Once for an iPhone Duo whose icons were drawn before: on a Mali-G2 some of Settings' stay
         // blank for good, as the cache keeps what the GPU first made of them.
+        // Done once such a boot reached the Home Screen, and given up after three that did not.
         String redone = "icons-redone-1-" + device.model;
-        if (eligible && device == Device.DUO && !panelPrefs.contains(redone))
-            panelPrefs.edit().putBoolean(redone, true).putBoolean(repairKey, true).commit();
+        int redoing = panelPrefs.getInt(redone, 0);
+        if (eligible && device == Device.DUO && redoing >= 0 && redoing < 3) {
+            boolean done = redoing > 0 && homeBefore;
+            panelPrefs.edit().putInt(redone, done ? -1 : redoing + 1).putBoolean(repairKey,
+                    !done || panelPrefs.getBoolean(repairKey, false)).commit();
+        }
         boolean repair = eligible && panelPrefs.getBoolean(repairKey, false);
         if (repair) {
             try {
@@ -1605,6 +1614,10 @@ final class Kernel {
      * this one did (seconds of stalls on a driver whose creates are slow). A host that has not
      * ended in HOST_EXIT_MS is killed. Not on the main thread: boot's callers run it on their own.
      */
+    /** A process of the last system that killAll waited for was still there. */
+    private static volatile boolean stillEnding;
+    private static final long SYSTEM_EXIT_MS = 10000;
+
     private static void stopForBoot(Context c) {
         NativeStopwatch.stop();
         if (WatchActivity.companion) {
@@ -1710,9 +1723,13 @@ final class Kernel {
         }
         // Where memory is short a killed process may take seconds to end. Until it has, it can still
         // write to the files that the next boot opens.
-        deadline = android.os.SystemClock.uptimeMillis() + HOST_EXIT_MS;
-        for (int pid : ended)
+        deadline = android.os.SystemClock.uptimeMillis() + SYSTEM_EXIT_MS;
+        boolean left = false;
+        for (int pid : ended) {
             while (runs(pid) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
+            left |= runs(pid);
+        }
+        stillEnding = left;
     }
 
     /** Whether the process still is one: a zombie holds no file, and only waits for its parent. */

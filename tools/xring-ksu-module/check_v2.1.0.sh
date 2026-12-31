@@ -25,6 +25,8 @@ check() {
     s=$(sed -n 's/^== .*uptime //p' W1.mode 2>/dev/null | head -n 1); e=$(sed -n 's/^== .*uptime //p' W1.mode 2>/dev/null | tail -n 1)
     [ $((${e:-0} - ${s:-0})) -ge 350 ] || bad "W1 只有 $((${e:-0} - ${s:-0})) 秒，至少 350"; }
   skipped S05 || mode X1 stop
+  skipped S06 || { n=$(grep -c '^touch: ' touch.txt 2>/dev/null); [ "${n:-0}" -ge 30 ] || bad "touch.txt 只有 ${n:-0} 行，至少 30"
+    for k in 'at rest' 'on a moving picture'; do echo "信息：按下 $k $(grep -c "down $k" touch.txt 2>/dev/null) 次"; done; }
   need session.log 40 S08; need exit.txt 20 S08; need ikernel.log 20000 S08; need gpu-host.log 1000 S08; need idroid-thermal.log 100 S08
   echo "信息：session.log 记录了开机 $(grep -c '	boot' session.log 2>/dev/null) 次，接上 $(grep -c '	reattached' session.log 2>/dev/null) 次"
   if [ -f results.tsv ]; then
