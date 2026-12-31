@@ -3607,7 +3607,9 @@ Astra 复核的是 `6ae27352`。根因、直写的正常路径、双视频隔离
 1. `kernel/bsd.cpp` `send_video_surface`、`let_go_of_late_surfaces` 与 `kernel/video_surface.h` `Writing`：留着的画布会不会被提前归还，或归还两次；`VideoFence` 留着期间 `g_opening` 一直大于 0，对 `begin_open_exec` 和 fork 有没有影响。
 2. `kernel/iokit.cpp` 里 `from_bottom` 与 `swiped_home`：竖屏底边方向对不对。
 
-**下一步**：看云端测试；复核完打包 v2.1.3，填好 `V2.1.3_TASKS.md` 的 `@COMMIT@`、`@SHA@`，发安装包链接和电脑端提示词。
+**已发布**：`xring-v2.1.3`，`iDroid-v2.1.3-293d8a47.apk`，SHA-256 `38aa26891e9b0e7b0f3fa561c755ffec52cf62e464551c4992bd50bc809e2f1f`，签名证书与上一版相同。反重力没有额度，上面两点没有人复核。云端测试：`checks` 仍是 10 个旧失败，`build-host`、`build-ikernel`、`local`、`fwprep` 通过；`guest` 被取消，没跑。上游新提交 `666fa2a1`（去掉无障碍服务）与本项目目标无关，没有带。
+
+**下一步**：电脑上的 Claude 按 `V2.1.3_TASKS.md` 测，结果写成 5.164。云端拿到以后：先看 `A5.decoder` 有没有 `has started` 和 `direct=`，再看 A7 与 C7 的频率，最后按 A4、A5、A7 的 `where.txt` 找画面合成的开销。
 
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
