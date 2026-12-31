@@ -156,7 +156,7 @@ static void call(ucontext_t* uc) {
     if ((looks++ & 15) == 0) keep_budget();
   }
   if (__builtin_expect(frame_cores::t_who != frame_cores::Who::kNone, 0)) frame_cores::look();
-  if (__builtin_expect(launch_boost::active(), 0)) launch_boost::tick();
+  if (__builtin_expect(launch_boost::pending(), 0)) launch_boost::tick();
   uint64_t* x = c.x();
   uint64_t num = x[16];
   // The ARM time traps use a 32-bit call number in w16. The guest never sleeps.

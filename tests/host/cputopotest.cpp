@@ -142,6 +142,42 @@ int main() {
       lb::tick();
       check(CPU_EQUAL(&mask, &info.all_mask), "and all of them back");
       check(!fc::remaining(0, 5) && !fc::remaining(5, 5) && fc::remaining(5, UINT32_MAX) == 6, "the window's end wraps");
+      // The host refuses to give the CPUs back: they are asked for again, and not forgotten.
+      static bool refuse;
+      refuse = false;
+      lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t* m) {
+        if (refuse) return -1;
+        mask = *m;
+        return 0;
+      };
+      fc::leave();
+      fc::t_who = fc::Who::kApp;
+      window.store(idroid::motion::now_ms() + 2100);
+      fc::look(info);
+      check(has_exact_cpus(mask, {8, 9}), "placed before the refusal");
+      refuse = true;
+      clock += 3'000'000'000;
+      lb::tick();
+      check(has_exact_cpus(mask, {8, 9}) && !lb::active() && lb::pending(), "a refused restore is kept in mind");
+      cpu_set_t seen;
+      check(lb::allowed_cpus(&seen) && CPU_EQUAL(&seen, &info.all_mask), "the fast CPUs are not taken for all there are");
+      refuse = false;
+      clock += lb::kOwedNs;
+      lb::tick();
+      check(CPU_EQUAL(&mask, &info.all_mask) && !lb::pending(), "and is done at a later trap");
+      // A launch window is not cut short by a touch that is nearly over.
+      lb::begin_with(info, 1'500'000'000);
+      fc::leave();
+      fc::t_who = fc::Who::kApp;
+      window.store(idroid::motion::now_ms() + 300);
+      fc::look(info);
+      clock += 1'400'000'000;
+      lb::tick();
+      check(has_exact_cpus(mask, {8, 9}), "an app that starts keeps its launch window");
+      clock += 200'000'000;
+      lb::tick();
+      check(CPU_EQUAL(&mask, &info.all_mask), "and no more than that");
+      check(!strcmp(fc::cpu_text(info.p_mask).text, "4-9"), "CPUs as text");
       fc::leave();
       fc::until = nullptr;
       lb::seams() = saved;

@@ -15,8 +15,12 @@
 // first trap after the touch (launch_boost.h has the parts). Only the window's end is shared.
 #pragma once
 
+#include <unistd.h>
+
+#include <algorithm>
 #include <atomic>
 #include <cstdint>
+#include <cstdio>
 
 #include "cpu_topo.h"
 #include "launch_boost.h"
@@ -55,6 +59,19 @@ inline bool choose(Who who, const cpu_topo::Info& info, const cpu_set_t& allowed
   return CPU_COUNT(fast) >= 2 && !CPU_EQUAL(fast, &allowed);
 }
 
+struct CpuText { char text[96]; };
+inline CpuText cpu_text(const cpu_set_t& set) {  // as "4-7,9"
+  CpuText t{};
+  size_t n = 0;
+  for (int c = 0; c < CPU_SETSIZE && n + 16 < sizeof t.text; ++c) {
+    if (!CPU_ISSET(c, &set)) continue;
+    const int first = c;
+    while (c + 1 < CPU_SETSIZE && CPU_ISSET(c + 1, &set)) ++c;
+    n += static_cast<size_t>(snprintf(t.text + n, sizeof t.text - n, first == c ? "%s%d" : "%s%d-%d", n ? "," : "", first, c));
+  }
+  return t;
+}
+
 // At a trap of such a thread. A load and a comparison unless there was a touch since.
 inline void look(const cpu_topo::Info& info = cpu_topo::info()) {
   if (!until) return;
@@ -66,13 +83,15 @@ inline void look(const cpu_topo::Info& info = cpu_topo::info()) {
   const int64_t now = launch_boost::seams().now_ns();
   if (now - t_placed_ns < kLookAgainNs && launch_boost::extend(left * 1'000'000LL)) return;
   cpu_set_t allowed{}, fast{};
+  // An app that has just started keeps what is left of its launch window.
+  const int64_t limit = std::max<int64_t>(left * 1'000'000LL, launch_boost::left_ns());
   launch_boost::end();  // to see all the CPUs the thread may have
-  if (launch_boost::seams().getaffinity(0, sizeof allowed, &allowed) != 0 ||
-      !choose(t_who, info, allowed, &fast) || !launch_boost::begin_on(fast, allowed, left * 1'000'000LL))
+  if (!launch_boost::allowed_cpus(&allowed) || !choose(t_who, info, allowed, &fast) ||
+      !launch_boost::begin_on(fast, allowed, limit))
     return;
   if (!t_placed_ns)
-    logf("frame-cores: host pid %d (%s) works on %d CPUs after a touch", getpid(),
-         t_who == Who::kApp ? "an app" : "the compositor", CPU_COUNT(&fast));
+    logf("frame-cores: pid %d tid %d %s: CPUs %s of %s", getpid(), gettid(),
+         t_who == Who::kApp ? "app" : "compositor", cpu_text(launch_boost::tls_state.fast).text, cpu_text(allowed).text);
   t_placed_ns = now;
 }
 

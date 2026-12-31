@@ -382,7 +382,7 @@ void map_cache_file(const char* host_path, bool first) {
     // dyld_hw_tpro in apple[]).
     const bool keeps_writable = (cm.max_prot & 2) || (cm.init_prot & 2);
     void* r = mmap(reinterpret_cast<void*>(cm.addr), cm.size,
-                   to_host_prot(keeps_writable ? cm.init_prot | 2 : cm.init_prot),
+                   to_host_prot(keeps_writable && g_keep_cache_data ? cm.init_prot | 2 : cm.init_prot),
                    MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(cm.file_off));
     if (r == MAP_FAILED) fatal("map %s @%#llx: %s", host_path, (unsigned long long)cm.addr, strerror(errno));
     vm::mark(cm.addr, cm.size, true);
@@ -1441,7 +1441,7 @@ void reset_and_map_shared_cache(const char* guest_dir) {
         if (fd < 0) fatal("open %s: %s", g_wr_files[f], strerror(errno));
         ++remapped;
         const WrMap& wm = g_wr_maps[m];
-        void* r = mmap(reinterpret_cast<void*>(wm.addr), wm.size, to_host_prot(wm.init_prot | 2),
+        void* r = mmap(reinterpret_cast<void*>(wm.addr), wm.size, to_host_prot(g_keep_cache_data ? wm.init_prot | 2 : wm.init_prot),
                        MAP_PRIVATE | MAP_FIXED, fd, static_cast<off_t>(wm.file_off));
         if (r == MAP_FAILED)
           fatal("remap %s @%#llx: %s", g_wr_files[f], (unsigned long long)wm.addr, strerror(errno));

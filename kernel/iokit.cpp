@@ -8453,7 +8453,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           if (!frame_thread) {
             frame_thread = true;
             gpu::frame_thread(true);
-            if (!display) frame_cores::t_who = frame_cores::Who::kCompositor;
+            frame_cores::t_who = frame_cores::Who::kCompositor;  // of either panel of a Duo
           }
           if (log_on(Log::kMissing)) {
             // The whole state, as non-zero 32-bit words (to learn its layout).

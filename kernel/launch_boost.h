@@ -159,11 +159,17 @@ struct State {
   int64_t deadline_ns = 0;
   bool active = false;
   bool placed = false;  // false while temporarily suspended across clone/fork
+  int owed = 0;         // tries left to give `saved` back, which the host refused
+  int64_t owed_ns = 0;  // when to try next
 };
+
+constexpr int kOwedTries = 20;
+constexpr int64_t kOwedNs = 100'000'000;
 
 inline thread_local State tls_state;
 
 inline bool active() { return tls_state.active; }
+inline bool pending() { return tls_state.active || tls_state.owed; }
 
 inline bool is_subset(const cpu_set_t& sub, const cpu_set_t& sup) {
   cpu_set_t both{};
@@ -247,10 +253,40 @@ inline void restore_mask(State& st, bool log_error) {
   // while still restoring if our mask only shrank due to CPU hotplug offlining.
   if (s.getaffinity(0, sizeof current, &current) != 0 ||
       still_our_placement(current, st.fast, s)) {
-    if (s.setaffinity(0, sizeof st.saved, &st.saved) != 0 && log_error)
-      logf("launch-boost: cannot restore affinity (errno %d)", errno);
+    if (s.setaffinity(0, sizeof st.saved, &st.saved) != 0) {
+      if (log_error && !st.owed) logf("launch-boost: cannot restore affinity (errno %d)", errno);
+      st.owed = kOwedTries;
+      st.owed_ns = s.now_ns() + kOwedNs;
+    }
   }
   st.placed = false;
+}
+
+// A refused restore is tried again. Whoever gave the thread other CPUs meanwhile has the say.
+inline void settle_owed() {
+  State& st = tls_state;
+  if (!st.owed) return;
+  const Seams& s = seams();
+  cpu_set_t current{};
+  if (s.getaffinity(0, sizeof current, &current) == 0 && !still_our_placement(current, st.fast, s)) {
+    st.owed = 0;
+  } else if (s.setaffinity(0, sizeof st.saved, &st.saved) == 0) {
+    st.owed = 0;
+    logf("launch-boost: affinity restored later");
+  } else {
+    --st.owed;
+    st.owed_ns = s.now_ns() + kOwedNs;
+  }
+}
+
+// The CPUs the thread may have when it is not placed: not the fast ones alone where a restore failed.
+inline bool allowed_cpus(cpu_set_t* allowed) {
+  settle_owed();
+  if (tls_state.owed) {
+    *allowed = tls_state.saved;
+    return true;
+  }
+  return seams().getaffinity(0, sizeof *allowed, allowed) == 0;
 }
 
 // The calling thread on `fast`, a part of `allowed`, which is what it has now.
@@ -267,6 +303,7 @@ inline bool begin_on(const cpu_set_t& fast, const cpu_set_t& allowed, int64_t li
   st.deadline_ns = s.now_ns() + limit_ns;
   st.active = true;
   st.placed = true;
+  st.owed = 0;
   return true;
 }
 
@@ -278,8 +315,14 @@ inline bool begin_with(const cpu_topo::Info& topo, int64_t limit_ns = kLimitNs) 
     st.deadline_ns = 0;
   }
   cpu_set_t allowed{}, fast{};
-  if (seams().getaffinity(0, sizeof allowed, &allowed) != 0) return false;
+  if (!allowed_cpus(&allowed)) return false;
   return home_cores::choose(topo, allowed, &fast) && begin_on(fast, allowed, limit_ns);
+}
+
+// How long a placement still lasts, 0 where there is none.
+inline int64_t left_ns() {
+  const State& st = tls_state;
+  return st.active ? std::max<int64_t>(0, st.deadline_ns - seams().now_ns()) : 0;
 }
 
 // A placement that stands lasts at least this long from now. False where none does.
@@ -306,8 +349,13 @@ inline void end() {
 
 inline void tick() {
   State& st = tls_state;
-  if (!st.active) return;
-  if (seams().now_ns() >= st.deadline_ns) end();
+  if (!pending()) return;
+  const int64_t now = seams().now_ns();
+  if (!st.active) {
+    if (now >= st.owed_ns) settle_owed();
+  } else if (now >= st.deadline_ns) {
+    end();
+  }
 }
 
 // Children inherit the creator's CPU affinity. Temporarily restore the saved
@@ -351,6 +399,7 @@ class CloneGuard {
     tls_state.active = false;
     tls_state.placed = false;
     tls_state.deadline_ns = 0;
+    tls_state.owed = 0;
   }
 
   ~CloneGuard() {
