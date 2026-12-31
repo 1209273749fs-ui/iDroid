@@ -1,0 +1,29 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/video_heat/V1_4.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 15132
+Event count: 37830000000
+
+Overhead  Command          Shared Object
+60.69%    swapper          [kernel.kallsyms]
+2.62%     backboardd       unknown
+2.48%     unknown          [kernel.kallsyms]
+2.35%     simpleperf       [kernel.kallsyms]
+1.86%     discover         /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/07CD7835-06EA-4D01-85B6-B659E7A57CF6/discover.app/Frameworks/XYUniCore.framework/XYUniCore
+1.63%     backboardd       /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+1.30%     discover         /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+1.25%     backboardd       [kernel.kallsyms]
+0.90%     rvg-lane-0x1000  /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libreims_vgpu.so
+0.81%     discover         [kernel.kallsyms]
+0.69%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.68%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.64%     discover         unknown
+0.54%     backboardd       /data/data/dev.idroid.panel/files/duo/root/System/Library/Extensions/reims-graphics.bundle/reims-graphics
+0.50%     mali-event-hand  [kernel.kallsyms]
+0.47%     rvg-helper       /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libreims_vgpu.so
+0.39%     rvg-helper       /vendor/lib64/egl/libGLES_mali.so
+0.38%     rvg-lane-0x1000  /vendor/lib64/egl/libGLES_mali.so
+0.37%     pidof            [kernel.kallsyms]
+0.34%     libikernel.so    unknown
+0.34%     sh               [kernel.kallsyms]
+0.32%     simpleperf       /system/bin/simpleperf

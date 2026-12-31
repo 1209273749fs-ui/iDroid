@@ -1,0 +1,81 @@
+0 合计 304
+1 85.4 18150 libgpuhost.so
+1 69.4 20862 backboardd
+1 40.4 31019 discover
+1 16.9 15814 surfaceflinger
+1 12.4 15487 android.hardwar
+1 12.8 9019 system_server
+1 10.8 16568 ev.idroid.panel
+1 8.6 21201 audiomxd
+1 3.2 8621 android.hardwar
+1 3.3 2040 mali-gpuq-kthread
+1 3.4 20838 SpringBoard
+1 2.2 18243 libidroidrelay.
+1 2.6 269 disp_commit_0
+1 2.7 1769 android.hardwar
+1 1.0 16700 kworker/u41:5-mali_kcpu_wq_18150_18716
+1 1.1 1827 android.hardwar
+1 1.1 270 disp_pipe_0
+1 1.1 9044 kworker/u41:0-RxWork
+1 1.2 30470 xring_thread
+1 1.3 30471 napi/dummy#-0
+1 1.7 8615 audioserver
+1 1.9 12574 ndroid.systemui
+1 0.0 1 init
+1 0.0 10060 python3
+1 0.0 10308 passd
+1 0.0 10323 PerfPowerTeleme
+1 0.0 10359 financed
+1 0.0 10412 devicecheckd
+1 0.0 10415 amsengagementd
+1 0.0 10518 syncdefaultsd
+1 0.0 110 kswapd0
+1 0.0 12377 droid.bluetooth
+1 0.0 12435 com.android.nfc
+1 0.0 1298 irq/465-xiaomi_tp
+1 0.0 13010 logcat
+1 0.0 13184 iptables-restor
+1 0.0 13187 ip6tables-resto
+1 0.0 1322 servicemanager
+1 0.0 13260 mdl_coll
+1 0.0 1386 hypsys_vendor
+2 36.5 20862/21691 backboardd : backboardd
+2 11.8 15814/15814 surfaceflinger : surfaceflinger
+2 9.9 18150/18283 libgpuhost.so : m2v-complete
+2 8.1 21201/4170 audiomxd : audiomxd
+2 7.1 31019/31787 discover : discover
+2 7.2 18150/18282 libgpuhost.so : m2v-submit
+2 7.3 31019/31019 discover : discover
+2 7.6 18150/18271 libgpuhost.so : mali-event-hand
+2 5.1 18150/4165 libgpuhost.so : rvg-ring0-0
+2 5.3 15487/15897 android.hardwar : commitDSI-0
+2 5.3 18150/4166 libgpuhost.so : rvg-ring0-1
+2 5.8 18150/21655 libgpuhost.so : gpu-client-3
+2 4.1 18150/31770 libgpuhost.so : rvg-lane-0x1000
+2 4.4 20862/21657 backboardd : backboardd
+2 4.8 18150/4183 libgpuhost.so : rvg-ring0-2
+2 3.2 15487/15503 android.hardwar : binder:15487_1
+2 3.3 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 3.6 18150/18279 libgpuhost.so : m2v-reaper
+2 3.6 9019/9673 system_server : SensorService
+2 3.7 18150/18318 libgpuhost.so : reims-vgpu.wind
+2 2.0 20862/21301 backboardd : backboardd
+2 2.0 20862/21665 backboardd : backboardd
+2 2.1 18150/32488 libgpuhost.so : rvg-lane-0x1000
+2 2.1 20862/21090 backboardd : backboardd
+2 2.1 31019/31220 discover : discover
+2 2.2 18150/22054 libgpuhost.so : display-link-rx
+2 2.2 18243/18243 libidroidrelay. : libidroidrelay.
+2 2.3 18150/12190 libgpuhost.so : rvg-helper
+2 2.3 18150/12191 libgpuhost.so : rvg-helper
+2 2.3 18150/4190 libgpuhost.so : rvg-helper
+2 2.3 20862/21692 backboardd : backboardd
+2 2.3 8621/12987 android.hardwar : DAP (aidl_v4)
+2 2.4 18150/4174 libgpuhost.so : rvg-helper
+2 2.4 20862/21094 backboardd : backboardd
+2 2.6 16568/18389 ev.idroid.panel : motion-sensors
+2 2.6 20862/21092 backboardd : backboardd
+2 2.6 269/269 disp_commit_0 : disp_commit_0
+2 2.7 1769/1799 android.hardwar : android.hardwar
+2 2.7 20862/21669 backboardd : backboardd
+2 2.7 31019/31154 discover : discover

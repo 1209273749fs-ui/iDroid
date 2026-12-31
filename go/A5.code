@@ -1,0 +1,28 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/v2.1.4/A5.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 16039
+Event count: 40097500000
+
+Overhead  Command          Shared Object
+61.63%    swapper          [kernel.kallsyms]
+2.84%     simpleperf       [kernel.kallsyms]
+2.73%     unknown          [kernel.kallsyms]
+2.16%     backboardd       /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+2.16%     backboardd       unknown
+2.02%     bili-universal   /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+1.48%     backboardd       [kernel.kallsyms]
+1.03%     bili-universal   [kernel.kallsyms]
+0.72%     bili-universal   unknown
+0.67%     pidof            [kernel.kallsyms]
+0.61%     rvg-lane-0x1000  /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libreims_vgpu.so
+0.57%     m2v-standby      [kernel.kallsyms]
+0.56%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.52%     libikernel.so    unknown
+0.47%     backboardd       /data/data/dev.idroid.panel/files/duo/root/System/Library/Extensions/reims-graphics.bundle/reims-graphics
+0.46%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.37%     bili-universal   /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/356E19CF-F117-402C-92AB-CD4B183A1420/bili-universal.app/bili-universal
+0.37%     mali-event-hand  [kernel.kallsyms]
+0.34%     audiomxd         /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.44
+0.34%     DAP (aidl_v4)    /vendor/lib64/soundfx/libswdapaidl.so
+0.31%     mediaplaybackd   /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so

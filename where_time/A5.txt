@@ -1,0 +1,9 @@
+ 61.7%  0
+  6.8% backboardd 29512
+  6.5% libgpuhost.so 26591
+  6.2% bili-universal 3574
+  4.4% simpleperf 22201
+  1.5% surfaceflinger 15814
+  1.2% audiomxd 30039
+  1.0% android.hardware.graphics.composer3-service.xring 15487
+  1.0% system_server 9019

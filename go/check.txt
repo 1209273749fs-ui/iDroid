@@ -1,0 +1,80 @@
+A4 28 次采样，平均 5.7 W，电池 32.2 -> 32.5 度，显卡平均 906 MHz
+A5 29 次采样，平均 4.6 W，电池 31.6 -> 31.5 度，显卡平均 476 MHz
+B5 29 次采样，平均 5.8 W，电池 30.4 -> 30.8 度，显卡平均 553 MHz
+A7 38 次采样，平均 7.5 W，电池 30.4 -> 31.3 度，显卡平均 810 MHz
+解码芯片的中断次数：前 8293468 后 8293468
+解码芯片的中断次数：前 8293468 后 8293468
+      1 == 安卓一侧（frames= 大于 0 才算出过画面）
+     18 AVC asked: 160x90 profile 100 level 10
+     18 Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+      1 ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+     75 ikernel: video session avc1: connected to the phone's decoder
+     75 ikernel: video session avc1: goes on in iOS's own decoder
+     75 ikernel: video session avc1: pictures that iOS's own decoder took 1
+     74 ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+      1 ikernel: video session avc1: the phone's decoder has started, width 852 480
+m2v-positions: the device has no VK_EXT_sample_locations: not taken
+			"VK_EXT_robustness2" : 
+				"robustness2FeaturesEXT" : 
+				"robustness2PropertiesEXT" : 
+					"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+					"driverName" : "Mali-G2-Ultra-NX MC16"
+			"VK_KHR_robustness2" : 
+				"robustness2FeaturesKHR" : 
+				"robustness2PropertiesKHR" : 
+			"VK_KHR_unified_image_layouts" : 
+					"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+					"driverName" : "Mali-G2-Ultra-NX MC16",
+				"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+== 原来的 01:51:29
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot
+== 在iOS里 01:53:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 在iOS里3分钟后 01:55:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 回到安卓后 02:14:57
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot
+02:11:21 歇着 518400000 0 0 现在 518400000
+02:11:22 歇着 518400000 0 0 现在 518400000
+02:11:23 歇着 518400000 0 0 现在 518400000
+02:11:24 歇着 518400000 0 0 现在 518400000
+02:11:25 歇着 518400000 0 0 现在 518400000
+02:11:26 歇着 518400000 0 0 现在 518400000
+02:11:27 歇着 518400000 0 0 现在 518400000
+02:11:28 歇着 518400000 0 0 现在 518400000
+02:11:29 歇着 518400000 0 0 现在 518400000
+02:11:30 歇着 518400000 0 0 现在 518400000
+02:11:31 歇着 518400000 0 0 现在 518400000
+02:11:33 歇着 518400000 0 0 现在 518400000
+02:11:34 歇着 518400000 0 0 现在 518400000
+02:11:35 歇着 518400000 0 0 现在 518400000
+02:11:36 歇着 518400000 0 0 现在 576000000
+02:11:37 歇着 518400000 0 0 现在 518400000
+02:11:38 歇着 518400000 0 0 现在 518400000
+02:11:39 歇着 518400000 0 0 现在 518400000
+02:11:40 歇着 518400000 0 0 现在 518400000
+02:11:41 歇着 518400000 0 0 现在 518400000
+02:11:45 又点 518400000 0 0 现在 518400000
+02:11:46 又点 518400000 0 0 现在 518400000
+02:11:47 又点 518400000 0 0 现在 518400000
+02:11:48 又点 518400000 0 0 现在 518400000
+02:11:49 又点 518400000 0 0 现在 518400000
+02:11:50 又点 518400000 0 0 现在 518400000
+手势设置回到安卓后和原来：一样
+没做的：无

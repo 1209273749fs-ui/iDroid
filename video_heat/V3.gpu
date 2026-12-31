@@ -1,0 +1,5 @@
+m2v-share over 55.6 s: GPU ms of the display 2055, of the guests 60, own 208; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 59 frames to the app in 52.70 s (59 presents asked, 61 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 27 frames in 52.43 s took 2.4 ms from swap to picture at the median (longest 13.3) against 6.25 ms; 47 threads
+gpu-host: gpu work: 26 frames, 3.5 ms of the GPU's a frame, 25 above copy, 26 reported apart
+reims-vgpu: passes over 60.0 s: 38 passes, 0 restarts (0 skipped), 12 in-pass barriers, 22 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 0 resolves, GPU 15.9 ms; 0 memory allocations made by those who wait, 0.0 ms, of them 0 for textures (0.0 MiB) and 0 for texture blocks (0.0 MiB); 50 images made, 0.3 ms

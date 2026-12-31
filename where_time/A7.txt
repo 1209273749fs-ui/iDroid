@@ -1,0 +1,13 @@
+ 36.9%  0
+ 14.5% ProductName 26308
+  7.2% backboardd 27329
+  6.2% libgpuhost.so 24486
+  5.3% simpleperf 3919
+  5.2%  110
+  3.9% system_server 9019
+  3.5% audiomxd 27787
+  1.8% dev.idroid.panel 10481
+  1.6% surfaceflinger 15814
+  1.5%  2492
+  1.1% SpringBoard 27300
+  1.0% android.hardware.graphics.composer3-service.xring 15487

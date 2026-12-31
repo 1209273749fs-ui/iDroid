@@ -1,0 +1,345 @@
+== 登记
+ikernel: registering Android AVC decoder
+ikernel: registered Android AVC decoder
+ikernel: registering Android HEVC decoder
+ikernel: decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2
+ikernel: registered Android HEVC decoder
+== 会话（connected 只是接上，has started 是手机开始解码，goes on 只是苹果的解码器启动了，pictures … took 1、60 才说明它真的在解；这一页里自动播放的预览也算在内；一行没有不能说明没用系统解码）
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder has started, width 852 480
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+ikernel: video session avc1: connected to the phone's decoder
+ikernel: video session avc1: the phone's decoder cannot take this stream, width 160 90
+ikernel: video session avc1: goes on in iOS's own decoder
+ikernel: video session avc1: pictures that iOS's own decoder took 1
+== 安卓一侧（frames= 大于 0 才算出过画面）
+--------- beginning of main
+01-01 02:01:24.079 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:24.079 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:25.079 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:25.079 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:26.078 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:26.079 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:27.080 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:27.080 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:28.078 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:28.078 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:29.080 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:29.080 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:30.082 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:30.083 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:31.079 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:31.079 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:32.075 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:32.075 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:33.076 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:33.076 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:34.079 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:34.079 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:35.075 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:35.076 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:36.084 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:36.084 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:37.082 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:37.082 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:38.070 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:38.070 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:39.078 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:39.078 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:40.072 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:40.072 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)
+01-01 02:01:41.070 I/iDroidVideo( 9031): AVC asked: 160x90 profile 100 level 10
+01-01 02:01:41.071 W/iDroidVideo( 9031): Video session ended: java.io.IOException: No compatible hardware decoder for video/avc 160x90: c2.xring.avc.decoder: format c2.xring.avc.decoder: format c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2) c2.xring.avc.decoder: size (takes [144, 8192] x [144, 8192], step 2x2)

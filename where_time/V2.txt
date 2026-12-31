@@ -1,0 +1,9 @@
+ 60.0%  0
+  9.8% libgpuhost.so 18150
+  7.9% backboardd 20862
+  7.2% discover 31019
+  2.4% simpleperf 29156
+  1.8% surfaceflinger 15814
+  1.6% system_server 9019
+  1.2% android.hardware.graphics.composer3-service.xring 15487
+  1.1% dev.idroid.panel 16568

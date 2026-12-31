@@ -1,0 +1,81 @@
+0 合计 89
+1 18.9 31019 discover
+1 14.1 9019 system_server
+1 13.4 16568 ev.idroid.panel
+1 7.0 20838 SpringBoard
+1 6.0 20862 backboardd
+1 3.9 1769 android.hardwar
+1 2.7 12574 ndroid.systemui
+1 1.4 30260 sh
+1 1.8 1303 xrs_rx_read_thread
+1 0.0 10308 passd
+1 0.0 10359 financed
+1 0.0 10415 amsengagementd
+1 0.0 1169 sleep
+1 0.0 1298 irq/465-xiaomi_tp
+1 0.0 13184 iptables-restor
+1 0.0 13187 ip6tables-resto
+1 0.0 13211 mtkfusionrild
+1 0.0 1322 servicemanager
+1 0.0 1334 psimon
+1 0.0 1347 binder:1347_2
+1 0.0 1386 hypsys_vendor
+1 0.0 14736 mdnsd
+1 0.0 1481 f2fs_ckpt-254:76
+1 0.0 15 ksoftirqd/0
+1 0.0 15019 rs.media.module
+1 0.0 15248 aomi.xmsfkeeper
+1 0.0 15431 sh
+1 0.0 15432 busybox
+1 0.0 16331 tycenter.remote
+1 0.0 16489 m.xiaomi.joyose
+1 0.0 16700 kworker/u41:5-cldma1_workq_01000
+1 0.0 17050 touchrate
+1 0.0 1713 gnss_daemon
+1 0.0 1765 android.hardwar
+1 0.0 1793 vendor.xiaomi.h
+1 0.0 1796 vendor.xiaomi.h
+1 0.0 17962 .android.camera
+1 0.0 1804 XrCamProvider
+1 0.0 18062 appstored
+1 0.0 1825 vendor.xiaomi.h
+2 10.9 31019/31019 discover : discover
+2 9.3 16568/18389 ev.idroid.panel : motion-sensors
+2 7.7 9019/9673 system_server : SensorService
+2 3.0 16568/18391 ev.idroid.panel : panel-link-out
+2 3.7 20838/20838 SpringBoard : SpringBoard
+2 3.9 1769/1799 android.hardwar : android.hardwar
+2 2.6 12574/12574 ndroid.systemui : ndroid.systemui
+2 1.4 30260/30260 sh : sh
+2 1.6 20838/22438 SpringBoard : SpringBoard
+2 1.7 31019/31145 discover : discover
+2 1.8 1303/1303 xrs_rx_read_thread : xrs_rx_read_thread
+2 0.0 10308/10328 passd : passd
+2 0.0 10359/10379 financed : financed
+2 0.0 10415/10415 amsengagementd : amsengagementd
+2 0.0 10415/10484 amsengagementd : amsengagementd
+2 0.0 11455/11899 com.miui.home : r2d2-mgmt-0
+2 0.0 1169/1169 sleep : sleep
+2 0.0 12342/12413 rkstack.process : droid.tethering
+2 0.0 12342/28601 rkstack.process : binder:12342_9
+2 0.0 12342/30566 rkstack.process : NetworkMonitor/
+2 0.0 12435/12435 com.android.nfc : com.android.nfc
+2 0.0 12435/12489 com.android.nfc : binder:12435_3
+2 0.0 12435/12774 com.android.nfc : Thread-120810
+2 0.0 12539/12539 m.android.phone : m.android.phone
+2 0.0 12539/12595 m.android.phone : binder:12539_1
+2 0.0 12539/12783 m.android.phone : android.bg
+2 0.0 12539/13347 m.android.phone : binder:12539_D
+2 0.0 12539/13378 m.android.phone : binder:12539_10
+2 0.0 12539/13476 m.android.phone : Thread-13
+2 0.0 12539/13481 m.android.phone : Modem_MEWifiSta
+2 0.0 12539/13567 m.android.phone : FileObserver
+2 0.0 12539/17333 m.android.phone : KernelScoreMoni
+2 0.0 12574/13085 ndroid.systemui : MIUI Metrics Mo
+2 0.0 12574/13087 ndroid.systemui : 12574-ScoutStat
+2 0.0 12574/13252 ndroid.systemui : SysUiBg
+2 0.0 12574/13376 ndroid.systemui : RenderThread
+2 0.0 12574/13815 ndroid.systemui : WifiPickerTrack
+2 0.0 1298/1298 irq/465-xiaomi_tp : irq/465-xiaomi_tp
+2 0.0 13184/13184 iptables-restor : iptables-restor
+2 0.0 13187/13187 ip6tables-resto : ip6tables-resto

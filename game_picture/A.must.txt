@@ -1,0 +1,1 @@
+m2v-positions: the device has no VK_EXT_sample_locations: not taken

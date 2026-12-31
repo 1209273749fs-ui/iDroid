@@ -1,0 +1,94 @@
+===== gpuhost 6.2% of all
+-- threads
+   11.1% rvg-lane-0x1000
+   10.3% rvg-lane-0x1300
+   10.2% m2v-submit
+    9.5% m2v-complete
+    7.9% mali-event-hand
+    5.9% gpu-client-3
+    5.7% reims-vgpu.wind
+    4.9% rvg-ring0-1
+    4.2% rvg-ring0-0
+    4.1% gpu-client-124
+    4.0% rvg-ring0-2
+    3.9% m2v-standby
+    3.3% display-link-rx
+    2.7% m2v-reaper
+    2.3% rvg-queue-0x130
+    1.6% rvg-queue-0x100
+-- dso
+   36.4% [kernel]
+   30.6% libreims_vgpu.so
+   17.2% libGLES_mali.so
+    6.6% [vdso]
+    6.2% libc.so
+    1.9% libgpuhost.so
+    0.4% libbinder.so
+    0.2% libcutils.so
+    0.2% libutils.so
+    0.2% libbinder_ndk.so
+    0.2% libandroid.so
+-- kernel
+   35.2% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.2% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+    6.6% [vdso] 0x300
+    3.9% libGLES_mali.so 0x2e43000
+    1.0% libreims_vgpu.so 0x174c100
+    0.7% libgpuhost.so 0x39800
+    0.7% libc.so 0xa6000
+    0.5% libGLES_mali.so 0x2e43c00
+    0.4% libGLES_mali.so 0x1260700
+    0.4% libreims_vgpu.so 0x4dcf00
+    0.4% libc.so 0x7e500
+    0.4% libreims_vgpu.so 0x1787600
+    0.4% libGLES_mali.so 0x1186100
+    0.4% libc.so 0x6f400
+    0.4% libc.so 0x8fb00
+    0.3% libc.so 0xe0100
+    0.3% libGLES_mali.so 0x2e82900
+    0.3% libc.so 0x69b00
+===== backboardd 7.2% of all
+-- threads
+   97.9% backboardd
+    1.0% display-swap
+    0.9% panel-touch
+    0.1% libikernel.so
+-- dso
+   29.8% [bpf]
+   29.8% libikernel.so
+   26.5% [kernel]
+    3.7% reims-graphics
+    3.2% dyld_shared_cache_arm64e_x1.01
+    1.1% dyld_shared_cache_arm64e_x1.03
+    1.1% [vdso]
+    1.0% dyld_shared_cache_arm64e_x1.38
+    0.9% dyld_shared_cache_arm64e_x1.05
+    0.3% dyld_shared_cache_arm64e_x1.48
+    0.3% dyld_shared_cache_arm64e_x1.74
+    0.3% dyld_shared_cache_arm64e_x1.75
+    0.3% dyld_shared_cache_arm64e_x1.09
+    0.2% dyld_shared_cache_arm64e_x1.idroid-islands
+    0.2% dyld_shared_cache_arm64e_x1.39
+    0.2% dyld_shared_cache_arm64e_x1.17
+-- kernel
+   24.5% 0xffffffe6855123ce < 0xffffffe684211e9e
+    2.0% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+   21.5% libikernel.so 0x154700
+    1.8% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.6% [bpf] 0x18053d100
+    1.6% [bpf] 0x1842a2600
+    1.1% [vdso] 0x300
+    0.9% libikernel.so 0x259600
+    0.8% libikernel.so 0x232200
+    0.6% [bpf] 0x180616f00
+    0.5% dyld_shared_cache_arm64e_x1.38 0x7c00800
+    0.5% [bpf] 0x18053d000
+    0.5% [bpf] 0x184334400
+    0.4% libikernel.so 0x205600
+    0.4% [bpf] 0x18c1d5f00
+    0.3% [bpf] 0x18c1d5300
+    0.3% dyld_shared_cache_arm64e_x1.03 0x7c00800
+    0.3% [bpf] 0x1842a2700
+videocodecd none [('', 46), ('PerfPowerServic', 1), ('ProductName', 1), ('SpringBoard', 1), ('airplayd', 1), ('android.hardware.audio.service-aidl', 1), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.nqnfc-service.nxp', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('assistantd', 1), ('assistivetouchd', 1), ('audiomxd', 1), ('audioserver', 1), ('awk', 45), ('backboardd', 1), ('basename', 18), ('bluetoothd', 1), ('cat', 6), ('cloudd', 1), ('com.android.nfc', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.apple.Mobil', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerinsight', 1), ('com.miui.powerkeeper', 1), ('com.tencent.mm', 1), ('com.xiaomi.aicr:cognitionService', 1), ('com.xiaomi.cameramind', 1), ('com.xiaomi.hypercomm', 1), ('corespeechd', 1), ('cut', 1), ('date', 3), ('dev.idroid.panel', 1), ('dshboost', 1), ('dumpsys', 2), ('fileproviderd', 1), ('financed', 1), ('geod', 1), ('grep', 11), ('healthd', 1), ('identityservice', 1), ('init', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('linkd', 1), ('lmkd', 1), ('locationd', 1), ('logcat', 2), ('logd', 2), ('lspd', 1), ('mdl_coll', 1), ('media.metrics', 1), ('mediaremoted', 1), ('mobileassetd', 1), ('notifyd', 1), ('pidof', 9), ('powerd', 1)]

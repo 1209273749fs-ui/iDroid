@@ -1,0 +1,1248 @@
+ikernel: display counts in whole refreshes, 120 a second
+ikernel: cpu_topo: 10 CPUs (6 P, 4 E)
+ikernel: a thread that watches for work does it at rest, by WFET
+ikernel: battery: 99%, on battery, status 3, 4304 mV, -715 mA, 5676 mAh, 106 cycles
+ikernel: torch: flash present, available=1, on=0, max_strength=100
+ikernel: wifi: on, associated, sec=3, rssi=-31 dBm, freq=5200 MHz, 1733 Mbps, en0 IPv4=present
+loader: mapped dyld_shared_cache_arm64e_x1.idroid-islands (exec_maps=102 ro_ranges=106 overflow=0)
+[pid 6 fd 2] Obliterator: In INIT check
+[pid 6 fd 2] Obliterator: No obliteration needed, continue booting, returning 0
+[pid 7 fd 2] create_and_register_exclave_path_if_needed:890: Skipping the registration of the exclaves writable storage
+[pid 10 fd 2] About to call the FIPS_POST function in the corecrypto.dylib
+isa_compat: pid 25244 (/usr/libexec/cc_fips_test) hit 10000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a61240 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 25244 (/usr/libexec/cc_fips_test) hit 100000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0cbc4 tracked=0 corecrypto=1 cache=1)
+isa_compat: pid 25244 (/usr/libexec/cc_fips_test) hit 1000000 PAuth_LR/CPA SIGILL traps (pc=0x1d2a0b798 tracked=0 corecrypto=1 cache=1)
+ikernel: panel link on /data/user/0/dev.idroid.panel/files/duo/panel.sock
+ikernel: panel link on 127.0.0.1:27042
+hid: touchscreen id=0x10000033b uuid=<main> notify_port=34563 queue=0x3118a0000
+hid: touchscreen2 id=0x10000033c uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832 notify_port=36611 queue=0x3119a0000
+hid: hinge #1 deg=180.0 state=3 hinged=1
+hid: hinge #2 deg=180.0 state=3 hinged=1
+ikernel: microphone: iOS has an audio input
+ikernel: audio link on /data/user/0/dev.idroid.panel/files/duo/audio.sock
+ikernel: audio link on 127.0.0.1:27043
+ikernel: speaker: 48000 Hz, 2 channels, 32 bits
+ikernel: volume link on /data/user/0/dev.idroid.panel/files/duo/volume.sock
+hid: hinge #3 deg=180.0 state=3 hinged=1
+ikernel: colour backboardd: iomfb_populate_matched_displays: Local call to iomfb_match_callback
+iokit: frame_info display=0 on=1 mask=0 port=147203
+iokit: frame_info display=1 on=1 mask=0 port=158723
+ikernel: backlight property DisplayBrightnessNitsNVRAM = <integer size="32">0x66f4d0</integer>
+ikernel: backlight property CompensationTweak = (not a number)
+ikernel: colour backboardd: Failed to initialize AOD module
+ikernel: colour backboardd: Failed to move temporary segment: /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local/820429324035226 into segment list with error, Error Domain=BiomeStorageError Code=1 "Replace failed" UserInfo={NSLocalizedDescription=Replace failed}
+ikernel: colour backboardd: Unable to lastFrameStoreOrCreateWithTimestamp and   creation also failed for /private/var/db/biome/streams/restricted/Device.Display.TrueTone/local
+ikernel: colour backboardd: Failed to assign a frameStore for: /private/var/db/biome/streams/restricted/Device.Display.TrueTone
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+iokit: RequestPowerChange display=0 on=1 shown=0 hinged=1 uuid=(none)
+ikernel: framebuffer property enableSBIM = (not a number)
+iokit: RequestPowerChange display=1 on=1 shown=0 hinged=1 uuid=BF0DC480-5EE2-4EC1-B02B-C75E94759832
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+iokit: SwapEnd display=1 sz=1760 delta=0 id=1 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+framebuffer: active display switched to 1 (2007x2853, hinged=1)
+iokit: outer SwapEnd while inner shown count=1 surface=2 layers=1
+iokit: SwapEnd display=0 sz=1760 delta=0 id=2 surf=2 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+iokit: outer SwapEnd while inner shown count=2 surface=6 layers=1
+iokit: SwapEnd display=0 sz=1760 delta=0 id=3 surf=6 (1398x2034 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=4 surf=5 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=5 surf=9 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=6 surf=1 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=7 surf=5 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: SwapEnd display=1 sz=1760 delta=0 id=8 surf=9 (2007x2853 fmt=0x42475241) layers=1 waits=1 sigs=1
+iokit: outer SwapEnd while inner shown count=3 surface=11 layers=1
+ikernel: sync error in apsd: NSPOSIXErrorDomain 19
+ikernel: sync error in apsd: NSCocoaErrorDomain 4099
+hid: hinge #4 deg=180.0 state=3 hinged=1
+ikernel: sync error in apsd: com.apple.MobileActivation.ErrorDomain -1
+iokit: outer SwapEnd while inner shown count=4 surface=2 layers=1
+ikernel: asset nsurlsessiond: restoreState: com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Client com.apple.MobileAsset.DownloadService is a daemon or non-SpringBoard application
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Session <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> is for <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession> using resource timeout: 604800.000000, request timeout: 120.000000 allowsCellularAccess: 0, allowsExpensiveAccess: 0, al
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset error in nsurlsessiond: NSCocoaErrorDomain 4
+ikernel: asset error in nsurlsessiond: NSPOSIXErrorDomain 2
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: Error removing item at path: /.nofollow/private/var/MobileAsset/AssetsV2/downloadDir/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717, error: Error Domain=NSCocoaErrorDomain Code=4 "...............com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717......" UserInfo={NSUser
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+hid: virtual Home button made by /System/Library/CoreServices/AssistiveTouch.app/assistivetouchd
+ikernel: bt open_endpoint in -> fd 17
+ikernel: bt open_endpoint out -> fd 18
+ikernel: display colour matrix: red 1.000 green 1.000 blue 1.000 (display 0)
+ikernel: bt Duo setup seq=1 opcode=0xfc06 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=2 opcode=0xff0b len=16 status=0 replyBytes=7
+ikernel: bt Duo setup seq=3 opcode=0xfe44 len=24 status=0 replyBytes=7
+ikernel: bt Duo setup seq=4 opcode=0x0c03 len=0 status=0 replyBytes=7
+ikernel: bt Duo setup seq=5 opcode=0x1001 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=6 opcode=0x1002 len=0 status=0 replyBytes=71
+ikernel: bt Duo setup seq=7 opcode=0x1009 len=0 status=0 replyBytes=13
+ikernel: bt Duo setup seq=8 opcode=0x1003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=9 opcode=0x1004 len=1 status=0 replyBytes=17
+ikernel: bt Duo setup seq=10 opcode=0x2003 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=11 opcode=0x0c01 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=12 opcode=0x2001 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=13 opcode=0x0c56 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=14 opcode=0x0c6d len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=15 opcode=0x2002 len=0 status=0 replyBytes=10
+ikernel: bt Duo setup seq=16 opcode=0x201c len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=17 opcode=0x200f len=0 status=0 replyBytes=8
+ikernel: bt Duo setup seq=18 opcode=0x1005 len=0 status=0 replyBytes=14
+ikernel: bt Duo setup seq=19 opcode=0x0c33 len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=20 opcode=0x0c31 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=21 opcode=0x0c5b len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=22 opcode=0x0c45 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=23 opcode=0x0c13 len=248 status=0 replyBytes=7
+ikernel: bt Duo setup seq=24 opcode=0x0c52 len=241 status=0 replyBytes=7
+ikernel: bt Duo setup seq=25 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfff8 len=0
+ikernel: bt Duo setup seq=26 opcode=0xfff8 len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=27 opcode=0xfdf3 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=28 opcode=0xfe01 len=4 status=0 replyBytes=11
+ikernel: bt Duo setup seq=29 opcode=0xfe85 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=30 opcode=0xffa3 len=0 status=0 replyBytes=15
+ikernel: bt Duo setup seq=31 opcode=0xff71 len=8 status=0 replyBytes=7
+ikernel: bt Duo setup seq=32 opcode=0xfda3 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=33 opcode=0xff69 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=34 opcode=0xffea len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=35 opcode=0xff4a len=7 status=0 replyBytes=7
+ikernel: bt Duo setup seq=36 opcode=0xff4b len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=37 opcode=0xff4c len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=38 opcode=0xfeec len=33 status=0 replyBytes=7
+ikernel: bt Duo setup seq=39 opcode=0xfe8a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=40 opcode=0xfdad len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=41 opcode=0xfd10 len=9 status=0 replyBytes=7
+ikernel: bt Duo setup seq=42 opcode=0xfd10 len=2 status=0 replyBytes=7
+ikernel: bt Duo setup seq=43 opcode=0xfd73 len=0 status=0 replyBytes=11
+ikernel: bt Duo setup seq=44 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=45 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=46 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=47 opcode=0x0c24 len=3 status=0 replyBytes=7
+ikernel: bt Duo setup seq=48 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=49 opcode=0xfd46 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=50 opcode=0xffde len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=51 opcode=0xfdac len=4 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfe9e len=0
+ikernel: bt Duo setup seq=52 opcode=0xfe9e len=0 status=1 replyBytes=7
+ikernel: bt Duo setup seq=53 opcode=0xff41 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=54 opcode=0xfdc0 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=55 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=56 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=57 opcode=0xfe93 len=4 status=0 replyBytes=7
+ikernel: bt Duo setup seq=58 opcode=0xffbd len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=59 opcode=0xff77 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=60 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=61 opcode=0xff7a len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=62 opcode=0xff79 len=1 status=0 replyBytes=7
+ikernel: bt Duo setup seq=63 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=64 opcode=0xff80 len=202 status=0 replyBytes=7
+ikernel: bt Duo setup seq=65 opcode=0xfe79 len=6 status=0 replyBytes=7
+ikernel: bt Duo setup seq=66 opcode=0xfe79 len=12 status=18 replyBytes=7
+ikernel: bt Duo setup seq=67 opcode=0xfe72 len=2 status=0 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=68 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=69 opcode=0xfe19 len=31 status=0 replyBytes=7
+ikernel: bt Duo setup seq=70 opcode=0xff1e len=42 status=0 replyBytes=7
+ikernel: bt Duo scan seq=70 p0=0x02 scanning=0 discovering=0
+ikernel: light sensor als: every 99000 us
+ikernel: ambient light #0: 8.9 lux, x 0.3127 y 0.3291
+ikernel: light sensor als: every 100000 us
+ikernel: colour backboardd: Modules not ready: Caching CBAutoBrightnessAvailable property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessAuto property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightness property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationAvailable property
+ikernel: colour backboardd: Modules not ready: Caching ColorAdaptationEnabled property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionALSSuppression property
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: colour backboardd: Modules not ready: Caching AABCurveSync property
+ikernel: ambient light #1: 8.9 lux, x 0.3127 y 0.3291
+ikernel: ambient light #2: 8.9 lux, x 0.3931 y 0.3843
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: sync error in cdpd: com.apple.security.sos.error 1050
+ikernel: bt Duo setup seq=71 opcode=0xfe3b len=4 status=18 replyBytes=7
+ikernel: account error in itunesstored: NSCocoaErrorDomain 4099
+ikernel: store ipc itunesstored 1 30104
+ikernel: framebuffer property enableSBIM = (not a number)
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.340128+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.340748+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [KeyManager] 
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.340911+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [KeyManager] 
+ikernel: swap rhythm: 123 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 0, 3 3, 4 9, more 109; 0 of them one and a half; longest 59.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 121 frames late, 41.2 ms each: the compositor ran 1.1 ms and stood ready 2.0 (121 known), Home ran 6.5 ms and stood ready 4.1 (121 known)
+ikernel: swap timing: 2 frames in time, 5.6 ms each: the compositor ran 1.1 ms and stood ready 0.9 (2 known), Home ran 2.6 ms and stood ready 0.5 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 121 of 123 after
+ikernel: the outer display drew 5 frames meanwhile, which nothing shows
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.374888+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [DEFAULT] 
+ikernel: asset com.apple.Mobile: Starting up service | com.apple.MobileAsset.DownloadService.Builtin
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.375117+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [StartService]: Initializing DownloadManager: Taking com.apple.MobileAsset.DownloadService.Initializing transaction
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.377132+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.377174+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31357] [DEFAULT] 
+ikernel: asset com.apple.Mobile: [MADownloadServiceBuiltin]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.Builtin.StartupTransaction
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.377995+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31649] [DEFAULT] 
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:09.378885+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31662] [Download] 
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset mobileassetd: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.mobileassetd.client.com.apple.corespeechd) to UUID. This could lead to incorrect policies and accounting.
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1 gdmf.apple.com:443 in_progress parent-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: asset mobileassetd: nw_endpoint_flow_validate_delegation [C1.1.1 17.111.103.20:443 in_progress socket-flow (satisfied (Path is satisfied), interface: en0[802.11], ipv4, dns, uses wifi, LQM: unknown)] Network Delegation Failure: Invalid Bundle ID "com.apple.mobileassetd.client.com.apple.corespeechd" [I]
+ikernel: store step 7 3
+ikernel: store step 7 5
+ikernel: sync error in syncdefaultsd: NSOSStatusErrorDomain -50
+ikernel: sync error in cdpd: AKAuthenticationError -7013
+ikernel: sync error in cdpd: AKAuthenticationError -7075
+ikernel: sync error in cdpd: CDPStateError -5700
+ikernel: asset error in mobileassetd: NSOSStatusErrorDomain -67808
+ikernel: store step 3 3
+ikernel: store step 3 5
+ikernel: account error in appleaccountd: AKAuthenticationError -7097
+ikernel: store step 4 7
+ikernel: store step 5 9
+ikernel: store step 5 3
+ikernel: store step 4 3
+ikernel: store step 5 5
+ikernel: store step 4 5
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: asset com.apple.Mobile: [RegisterClient]: Taking com.apple.MobileAsset.DownloadService.ClientRegistered transaction
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: account error in akd: NSCocoaErrorDomain 4099
+ikernel: store ipc akd 1 30104
+ikernel: sync error in cdpd: CDPStateError -5304
+ikernel: swap rhythm: 120 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 1, 3 0, 4 7, more 112; 0 of them one and a half; longest 69.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 120 frames late, 41.7 ms each: the compositor ran 1.3 ms and stood ready 1.3 (120 known), Home ran 0.0 ms and stood ready 0.0 (120 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 120 of 120 after
+ikernel: store step 8 3
+ikernel: store step 8 5
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <9B8F462B-DE4B-46B5-87ED-D0DBA0795C37>.<32> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: colour backboardd: Modules not ready: Caching CBUIUserStyle property
+ikernel: colour backboardd: hasBlankedScreen notification suppressed for displays: {(.    "<main>",.    "BF0DC480-5EE2-4EC1-B02B-C75E94759832".)}
+ikernel: asset nsurlsessiond: Evaluating new XPC connection <NSXPCConnection: 0xa80d8f3e0> connection from pid 166 on mach service named com.apple.nsurlsessiond with client bundle identifier com.apple.MobileAsset.DownloadService.Builtin
+ikernel: asset nsurlsessiond: Using value from entitlement for bundle ID | com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: Capturing boost activity from com.apple.MobileAsset.DownloadService
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> client com.apple.MobileAsset.DownloadService connected result (N), XPC(N) proxy(N) for com.apple.MobileAsset.DownloadManager.DownloadSession
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: reconnecting existing session
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Session: com.apple.MobileAsset.DownloadManager.DownloadSession get tasks for reconnection: {.    28 = "<__NSCFURLSessionTaskInfo: 0xa810c5a40>";.    32 = "<__NSCFURLSessionTaskInfo: 0xa810c5c00>";.}
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Using XPC connection <NSXPCConnection: 0xa80d8f3e0> connection from pid 166 on mach service named com.apple.nsurlsessiond for client com.apple.MobileAsset.DownloadService with identifier com.apple.MobileAsset.DownloadManager.DownloadSession and PID 166
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A>.<com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>: instructed to send pending callbacks
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Delivering pending events immediately for client session: <com.apple.MobileAsset.DownloadService>.<com.apple.MobileAsset.DownloadManager.DownloadSession>. Signalled already: 0, isHandlingBackgroundSession: 0
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <?>.<0> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <23F0807A-A40E-4B22-829D-D73AD2BAD1E7>.<33> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <23F0807A-A40E-4B22-829D-D73AD2BAD1E7>.<33> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset nsurlsessiond: nw_parameters_set_source_application_by_bundle_id_internal Failed to convert from bundle ID (com.apple.MobileAsset.DownloadService) to UUID. This could lead to incorrect policies and accounting.
+ikernel: ambient light #100: 8.9 lux, x 0.3665 y 0.3739
+ikernel: asset error in nsurlsessiond: NSURLErrorDomain -1001
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <23F0807A-A40E-4B22-829D-D73AD2BAD1E7>.<33> for client com.apple.MobileAsset.DownloadService completed with error - code: -1001
+ikernel: asset com.apple.Mobile: 2027-01-01 02:02:16.635670+0900 com.apple.MobileAsset.DownloadService.Builtin[166:31663] [Default] 
+ikernel: asset error in com.apple.Mobile: NSURLErrorDomain -1001
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e"}
+ikernel: asset com.apple.Mobile: [Manager]: Tracking task | TaskDescriptor:{"descriptor":"com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717","downloadPath":"\/private\/var\/MobileAsset\/AssetsV2\/staging\/com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717"}
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 78) | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadingTasks
+ikernel: asset com.apple.Mobile: [Manager]: Download Request for task | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4 | IsContentCache:NO | URL:https://updates.cdn-apple.com/2026MobileAssets/mobileassets/140-67185/BE332280-5483-47A8-B20F-6A651C8A1BB0/com_apple_MobileAsset_ContextKit/e159fa17ee9bc012c15445bf3
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Taken the com.apple.MobileAsset.DownloadService.getDownloadSessionType transaction
+ikernel: asset com.apple.Mobile: [GetDownloadSessionType]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.getDownloadSessionType
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34> downloadTaskWithRequest: <NSMutableURLRequest: 0xa80e74f20> { URL: https://updates.cdn-apple.com/2026MobileAssets/mobileassets/140-67185/BE332280-5483-47A8-B20F-6A651C8A1BB0/com_apple_MobileAsset_ContextKit/e159fa17ee9bc0
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <?>.<0> current discretionary status for com.apple.MobileAsset.DownloadService is discretionary (opt-in: 1)
+ikernel: asset com.apple.Mobile: [Manager]: Download *not* performed from a content cache | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4
+ikernel: asset com.apple.Mobile: [Manager]: Adding Download task to active downloads | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4 | AutoJobId:N/A | NSURLSessionTaskID:Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34>
+ikernel: asset com.apple.Mobile: [Manager]: Started download for task | TaskDescriptor:com_apple_MobileAsset_ContextKit.8a082cbbf399457cddee17bacfa833acdf0e46b4 | AutoJobId:N/A | URL:https://updates.cdn-apple.com/2026MobileAssets/mobileassets/140-67185/BE332280-5483-47A8-B20F-6A651C8A1BB0/com_apple_MobileAsset_ContextKit/e159fa17ee9bc012c15445bf3886f
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.startDownloadWithParameters
+ikernel: asset com.apple.Mobile: [StartDownload]: Taken the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset com.apple.Mobile: Starting download for task | Client:mobileassetd (pid 78) | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717
+ikernel: asset com.apple.Mobile: [Manager]: Download already being tracked | TaskDescriptor:com_apple_MobileAsset_ContextKit.f925fad42f572232455464c49bfe499069b86717 | AutoJobId:N/A
+ikernel: asset com.apple.Mobile: [StartDownload]: Releasing the com.apple.MobileAsset.DownloadService.StartDownload transaction
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34> resumeTaskWithIdentifier, props {.    DoesSZExtractorConsumeExtractedData = 0;.    HasSZExtractor = 1;.    SZExtractor = "<SZExtractor<0xa80ddce60> prepared:N valid:N path:nil error:(null)>";.    TimeoutIntervalForResourc
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: asset nsurlsessiond: NDSession <81ED87A2-486B-4DEC-AFB2-E26D5226FF5A> Task <CECF8B84-379B-4E92-A140-EA44D590863D>.<34> for com.apple.MobileAsset.DownloadService is overriding discretionary status - forcing to Y
+ikernel: sync error in cloudd: CDPStateError -5403
+ikernel: colour backboardd: Modules not ready: Caching CBUIOrientation property
+ikernel: colour backboardd: Modules not ready: Caching DominoStateUpdate property
+ikernel: store step 2 3
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: store step 2 5
+hid: hinge #5 deg=180.0 state=3 hinged=1
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=72 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=73 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=74 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: swap rhythm: 123 frames in 5.0 s of motion (colour plain): 1 beat 5, 2 5, 3 4, 4 11, more 98; 1 of them one and a half; longest 85.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 118 frames late, 42.3 ms each: the compositor ran 1.0 ms and stood ready 2.8 (118 known), Home ran 16.0 ms and stood ready 6.4 (118 known)
+ikernel: swap timing: 5 frames in time, 7.7 ms each: the compositor ran 0.7 ms and stood ready 1.6 (5 known), Home ran 0.5 ms and stood ready 0.9 (5 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 118 of 123 after
+ikernel: the outer display drew 1 frames meanwhile, which nothing shows
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=75 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=76 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: account error in appstored: NSCocoaErrorDomain 4099
+ikernel: store ipc appstored 1 30104
+ikernel: location: demand -> 0
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=77 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=78 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=79 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=80 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=81 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=82 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=83 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=84 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching ActivateALS property
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=85 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=86 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=87 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=88 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=89 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=90 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: colour backboardd: Modules not ready: Caching DisplayAutoBrightnessStatus property
+ikernel: colour backboardd: Modules not ready: Caching UserInteractedWithUI property
+ikernel: bt unknown HCI opcode=0xfd20 len=1
+ikernel: bt Duo setup seq=91 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: light sensor als: every 400000 us
+ikernel: colour backboardd: Modules not ready: Caching DisplayTransitionSyncMode property
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=92 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=93 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=94 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+iokit: outer SwapEnd while inner shown count=8 surface=6 layers=1
+iokit: RequestPowerChange display=0 on=0 shown=1 hinged=1 uuid=(none)
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=95 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=96 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=97 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=32
+ikernel: bt Duo setup seq=98 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=99 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt unknown HCI opcode=0xfdf6 len=4
+ikernel: bt Duo setup seq=100 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=101 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=102 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=103 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=104 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=105 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=106 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=107 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3cc80> connection from pid 132 on mach service named com.apple.sirittsd
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3c1e0> connection from pid 132 on mach service named com.apple.sirittsd
+ikernel: bt Duo setup seq=108 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=109 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=110 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=111 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=112 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=113 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=114 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=115 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: XPC connection invalidated, <NSXPCConnection: 0xa80d3d180> connection from pid 132 on mach service named com.apple.sirittsd
+ikernel: bt Duo setup seq=116 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=117 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=118 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=119 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=120 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=121 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=122 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=123 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: Task finished: 0x0000000a80d421c0, request id: 720184482, error: success
+ikernel: speech error in sirittsd: com.apple.UnifiedAssetFramework 5000
+ikernel: speech sirittsd: -[UAFAssetSetConsistencyToken lock:] Failed to lock Asset Set Consistency Token 9463B1FA-3F97-4701-894B-3739C42EE1EA for assetSet com.apple.modelcatalog with atomic instance (null) rootsV2InstanceId (null) (unlocked with ref count 0) experimentActivated NO bootUUID E6402867-9057-438A-9674-65F544B7B775 isBootUUIDCurren
+ikernel: speech sirittsd: Invalid question bit value 'TQ'
+ikernel: speech sirittsd: lock failed for: com.apple.modelcatalog, 9463B1FA-3F97-4701-894B-3739C42EE1EA. Atttempting to reset state
+ikernel: bt Duo setup seq=124 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=125 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=126 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=127 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=128 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=129 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=130 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=131 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: colour backboardd: Modules not ready: Caching FreezeBrightness property
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/acronym.txt
+ikernel: speech sirittsd: Error mmap'ing resource path: /System/Library/PrivateFrameworks/SiriTTS.framework/InterpretAs/zh-HK_nashville/initialism.txt
+ikernel: sync error in cloudphotod: CloudPhotoLibraryErrorDomain 1006
+ikernel: sync error in cloudphotod: CKErrorDomain 9
+ikernel: sync error in cloudphotod: CKInternalErrorDomain 2011
+ikernel: speech sirittsd: Invalidation handler: Connection cannot be formed.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8120e700: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8104cf00: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: bt Duo setup seq=132 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=133 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=134 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=135 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8104cb40: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: bt Duo setup seq=136 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=137 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=138 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=139 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=140 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=141 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=142 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=143 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: speech sirittsd: AudioConverterOOP -> 0xa8104c6c0: PropertyID 1886547309 triggers an error: 561211770 in AudioConverterPropertyMarshaller.
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: store step 6 3
+ikernel: store step 6 5
+ikernel: ambient light #200: 8.9 lux, x 0.3634 y 0.3718
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: swap rhythm: 195 frames in 5.0 s of motion (colour plain): 1 beat 78, 2 24, 3 2, 4 11, more 80; 11 of them one and a half; longest 96.1 ms; 2 stalls over 100 ms, longest 490.7 ms
+ikernel: swap holds: the compositor stood 3 times for swaps not shown yet, 11 ms in all
+ikernel: swap timing: 117 frames late, 37.7 ms each: the compositor ran 2.2 ms and stood ready 3.4 (117 known), Home ran 17.5 ms and stood ready 5.8 (117 known)
+ikernel: swap timing: 78 frames in time, 7.6 ms each: the compositor ran 3.0 ms and stood ready 1.7 (78 known), Home ran 1.6 ms and stood ready 1.3 (78 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 117 of 195 after
+ikernel: the outer display drew 9 frames meanwhile, which nothing shows
+sysctl: kern.grade_cputype type=0x100000c subtype=0x8000000c native=12 -> grade=14
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: asset error in translationd: LTTranslationDaemonErrorDomain 14
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: ambient light #300: 8.9 lux, x 0.3729 y 0.3781
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: pid 259 (/System/Library/Frameworks/Intents.framework/XPCServices/intents_helper.xpc/intents_helper, host 4616) ended by pid 1 (launchd): signal 9
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: ambient light #400: 8.9 lux, x 0.3658 y 0.3734
+ikernel: asset com.apple.Mobile: [RegisterClient]: Releasing transaction(intentionally delayed) | Description:com.apple.MobileAsset.DownloadService.ClientRegistered
+ikernel: jetsam: pid 180 (/System/Library/ExtensionKit/Extensions/CollectionsPoster.appex/CollectionsPoster, host 32381) idle-exit after 120 s suspended
+ikernel: jetsam: pid 185 (/System/Library/ExtensionKit/Extensions/ClockPosterExtension.appex/ClockPosterExtension, host 32547) idle-exit after 120 s suspended
+ikernel: asset com.apple.Mobile: [StartService]: Releasing transaction | Description:com.apple.MobileAsset.DownloadService.Initializing
+ikernel: jetsam: pid 212 (/private/var/containers/Bundle/Application/.jbroot-000114514191980C/Applications/iGhostVT.app/PlugIns/iGhostVTWidgets.appex/iGhostVTWidgets, host 1226) idle-exit after 120 s suspended
+ikernel: jetsam: pid 203 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 1002) idle-exit after 120 s suspended
+ikernel: jetsam: pid 226 (/System/Library/PrivateFrameworks/AppleAccountUI.framework/PlugIns/AAUIFollowUpExtension.appex/AAUIFollowUpExtension, host 2370) idle-exit after 120 s suspended
+ikernel: jetsam: pid 187 (/private/var/containers/Bundle/Application/2E5E5D3D-1026-4570-818C-742487759917/Weather.app/Extensions/WeatherFace.appex/WeatherFace, host 32556) idle-exit after 120 s suspended
+ikernel: jetsam: pid 191 (/System/Library/PrivateFrameworks/AmbientUI.framework/PlugIns/InfographPoster.appex/InfographPoster, host 32631) idle-exit after 120 s suspended
+ikernel: jetsam: pid 190 (/Applications/ImagePlaygroundPosterApp.app/Extensions/ImagePlaygroundPosterExtension.appex/ImagePlaygroundPosterExtension, host 32609) idle-exit after 121 s suspended
+ikernel: jetsam: pid 193 (/System/Library/ExtensionKit/Extensions/PhotosClockPoster.appex/PhotosClockPoster, host 32708) idle-exit after 121 s suspended
+ikernel: jetsam: pid 195 (/System/Library/ExtensionKit/Extensions/PhotosMemoriesPoster.appex/PhotosMemoriesPoster, host 326) idle-exit after 122 s suspended
+ikernel: jetsam: pid 194 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleClockPosterExtension.appex/SimpleClockPosterExtension, host 32739) idle-exit after 121 s suspended
+ikernel: jetsam: pid 189 (/System/Library/ExtensionKit/Extensions/CalendarPosterExtension.appex/CalendarPosterExtension, host 32589) idle-exit after 122 s suspended
+ikernel: jetsam: pid 192 (/System/Library/PrivateFrameworks/ClockFacePosters.framework/PlugIns/SimpleDigitalPosterExtension.appex/SimpleDigitalPosterExtension, host 32652) idle-exit after 122 s suspended
+ikernel: jetsam: pid 196 (/System/Library/ExtensionKit/Extensions/AmbientPhotoFramePosterProvider.appex/AmbientPhotoFramePosterProvider, host 394) idle-exit after 123 s suspended
+ikernel: jetsam: pid 188 (/System/Library/ExtensionKit/Extensions/PhotosPosterProvider.appex/PhotosPosterProvider, host 32561) idle-exit after 123 s suspended
+hid: touch down #1 shown=1 -> touchscreen2 (queue=0x3119a0000 notify=36611) xy=(0.897,0.365)
+hid: touch_put #1 touchscreen2 phase=0 sender=0x10000033c queued=1 head=0->0 tail=0->380 xy=(0.897,0.365)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+frame-cores: pid 27300 tid 27300 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 27329 tid 28899 compositor: CPUs 4-9 of 0-9
+frame-cores: pid 27300 tid 27300 app: CPUs 8-9 given by the helper, it has 8-9
+hid: touch_put #2 touchscreen2 phase=2 sender=0x10000033c queued=1 head=18620->18620 tail=18620->19000 xy=(0.897,0.662)
+ikernel: jetsam: pid 186 (/System/Library/ExtensionKit/Extensions/WidgetFaceExtension.appex/WidgetFaceExtension, host 32552) idle-exit after 124 s suspended
+ikernel: jetsam: pid 244 (/private/var/containers/Bundle/Application/5398B73C-CB09-431C-8F01-2A301D7AC05B/Health.app/PlugIns/HealthBalanceWidgetExtension.appex/HealthBalanceWidgetExtension, host 3292) idle-exit after 121 s suspended
+ikernel: jetsam: pid 239 (/private/var/containers/Bundle/Application/C3E27E57-8946-4440-A821-4CD058BAC4EF/Install.app/PlugIns/Folder.appex/Folder, host 3036) idle-exit after 121 s suspended
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+hid: touch down #2 shown=1 -> touchscreen2 (queue=0x3119a0000 notify=36611) xy=(0.897,0.365)
+hid: touch_put #3 touchscreen2 phase=0 sender=0x10000033c queued=1 head=19000->19000 tail=19000->19380 xy=(0.897,0.365)
+hid: touch_put #4 touchscreen2 phase=2 sender=0x10000033c queued=1 head=37240->37240 tail=37620->38000 xy=(0.897,0.662)
+hid: touch down #3 shown=1 -> touchscreen2 (queue=0x3119a0000 notify=36611) xy=(0.126,0.289)
+hid: touch_put #5 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38000->38000 tail=38000->38380 xy=(0.126,0.289)
+hid: touch_put #6 touchscreen2 phase=2 sender=0x10000033c queued=1 head=38000->38000 tail=38380->38760 xy=(0.126,0.289)
+ikernel: ambient light #500: 8.9 lux, x 0.3776 y 0.3810
+ikernel: swap rhythm: 546 frames in 5.0 s of motion (colour plain): 1 beat 486, 2 51, 3 4, 4 3, more 2; 25 of them one and a half; longest 60.2 ms; 1 stalls over 100 ms, longest 290.5 ms
+ikernel: swap holds: the compositor stood 4 times for swaps not shown yet, 69 ms in all
+ikernel: swap timing: 60 frames late, 17.9 ms each: the compositor ran 6.8 ms and stood ready 0.4 (60 known), Home ran 4.0 ms and stood ready 0.3 (60 known)
+ikernel: swap timing: 486 frames in time, 8.1 ms each: the compositor ran 4.3 ms and stood ready 0.2 (486 known), Home ran 1.8 ms and stood ready 0.1 (486 known)
+ikernel: late frames by touch: 3 of 71 with the finger down, 1 of 11 within 50 ms of its lift, 56 of 464 after
+ikernel: jetsam: pid 204 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 1013) idle-exit after 140 s suspended
+ikernel: jetsam: pid 227 (/System/Library/ExtensionKit/Extensions/HomeWidgetIntentsExtension.appex/HomeWidgetIntentsExtension, host 2416) idle-exit after 120 s suspended
+hid: touch down #4 shown=1 -> touchscreen2 (queue=0x3119a0000 notify=36611) xy=(0.918,0.050)
+hid: touch_put #7 touchscreen2 phase=0 sender=0x10000033c queued=1 head=38760->38760 tail=38760->39140 xy=(0.918,0.050)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1939, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+hid: touch_put #8 touchscreen2 phase=2 sender=0x10000033c queued=1 head=39140->39140 tail=39140->39520 xy=(0.918,0.050)
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+ikernel: jetsam: pid 210 (/private/var/containers/Bundle/Application/934799FB-1934-4880-92ED-2A45B1BB2621/FindMy.app/PlugIns/FindMyWidgetItems.appex/FindMyWidgetItems, host 1193) idle-exit after 120 s suspended
+ikernel: jetsam: pid 209 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidgetLockScreen.appex/HomeWidgetLockScreen, host 1186) idle-exit after 120 s suspended
+hid: touch down #5 shown=1 -> touchscreen2 (queue=0x3119a0000 notify=36611) xy=(0.578,0.903)
+ikernel: swap rhythm: 271 frames in 5.1 s of motion (colour plain): 1 beat 162, 2 9, 3 11, 4 54, more 35; 1 of them one and a half; longest 77.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 5 times for swaps not shown yet, 24 ms in all
+ikernel: swap timing: 109 frames late, 34.3 ms each: the compositor ran 7.4 ms and stood ready 0.2 (109 known), Home ran 2.4 ms and stood ready 0.1 (109 known)
+ikernel: swap timing: 162 frames in time, 8.2 ms each: the compositor ran 4.1 ms and stood ready 0.1 (162 known), Home ran 0.4 ms and stood ready 0.1 (162 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 2 of 2 within 50 ms of its lift, 107 of 269 after
+ikernel: jetsam: pid 208 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeEnergyWidgetsExtension.appex/HomeEnergyWidgetsExtension, host 1178) idle-exit after 120 s suspended
+ikernel: jetsam: pid 207 (/private/var/containers/Bundle/Application/5D2FF618-6D99-45FF-A9E2-B4418CA96045/Home.app/PlugIns/HomeWidget.appex/HomeWidget, host 1171) idle-exit after 120 s suspended
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: account error in itunescloudd: NSCocoaErrorDomain 4099
+ikernel: store ipc itunescloudd 1 30104
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 10700 tid 10700 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 10700 tid 10700 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: bt Duo setup seq=144 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=145 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: swap rhythm: 375 frames in 5.0 s of motion (colour plain): 1 beat 283, 2 18, 3 35, 4 26, more 13; 5 of them one and a half; longest 98.6 ms; 1 stalls over 100 ms, longest 182.6 ms
+ikernel: swap timing: 92 frames late, 29.8 ms each: the compositor ran 8.2 ms and stood ready 0.4 (92 known), Home ran 2.0 ms and stood ready 0.1 (92 known)
+ikernel: swap timing: 283 frames in time, 8.0 ms each: the compositor ran 3.8 ms and stood ready 0.4 (283 known), Home ran 1.3 ms and stood ready 0.1 (283 known)
+ikernel: late frames by touch: 2 of 34 with the finger down, 0 of 5 within 50 ms of its lift, 90 of 336 after
+ikernel: ambient light #600: 8.9 lux, x 0.3694 y 0.3758
+ikernel: asset com.apple.Mobile: [Progress]: Stalled | TaskDescriptor:com_apple_MobileAsset_ContextKit.1d6a5ee2b0a27ba634b7ed09f9051c7c216a4e3e | Session:Task <F47F272E-5694-4F3A-982C-5651CE5A11E8>.<28>
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2246, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+ikernel: swap rhythm: 295 frames in 5.0 s of motion (colour plain): 1 beat 163, 2 18, 3 57, 4 49, more 8; 4 of them one and a half; longest 52.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 132 frames late, 28.1 ms each: the compositor ran 8.4 ms and stood ready 0.2 (132 known), Home ran 0.8 ms and stood ready 0.1 (132 known)
+ikernel: swap timing: 163 frames in time, 7.9 ms each: the compositor ran 4.7 ms and stood ready 0.3 (163 known), Home ran 0.2 ms and stood ready 0.0 (163 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 1 within 50 ms of its lift, 131 of 294 after
+ikernel: jetsam: pid 205 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 1023) idle-exit after 181 s suspended
+ikernel: pid 273 (/private/preboot/Cryptexes/OS/System/Library/ExtensionKit/Extensions/GPUExtension.appex/com.apple.WebKit.GPU, host 11332) ended by pid 26 (runningboardd): signal 9
+frame-cores: pid 10700 tid 10700 app: CPUs 8-9 asked for and not given, it has 4-9
+ikernel: bt Duo setup seq=146 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=147 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=148 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=149 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=150 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=151 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=152 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=153 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=154 opcode=0xfe1a len=2 status=1 replyBytes=7
+frame-cores: pid 12705 tid 12705 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 12705 tid 12705 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: speaker: sound begins (the app listens)
+ikernel: swap rhythm: 353 frames in 5.0 s of motion (colour plain): 1 beat 191, 2 99, 3 50, 4 7, more 6; 12 of them one and a half; longest 91.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 162 frames late, 21.3 ms each: the compositor ran 3.2 ms and stood ready 0.6 (162 known), Home ran 0.6 ms and stood ready 0.2 (162 known)
+ikernel: swap timing: 191 frames in time, 8.1 ms each: the compositor ran 2.2 ms and stood ready 0.5 (191 known), Home ran 0.2 ms and stood ready 0.1 (191 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 162 of 353 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1641, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 450 frames in 5.0 s of motion (colour plain): 1 beat 335, 2 73, 3 39, 4 3, more 0; 7 of them one and a half; longest 32.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 115 frames late, 19.9 ms each: the compositor ran 3.9 ms and stood ready 0.3 (115 known), Home ran 0.3 ms and stood ready 0.1 (115 known)
+ikernel: swap timing: 335 frames in time, 8.2 ms each: the compositor ran 2.4 ms and stood ready 0.3 (335 known), Home ran 0.1 ms and stood ready 0.0 (335 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 2 of 4 within 50 ms of its lift, 113 of 446 after
+ikernel: swap rhythm: 321 frames in 5.0 s of motion (colour plain): 1 beat 116, 2 129, 3 74, 4 2, more 0; 3 of them one and a half; longest 30.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 205 frames late, 19.9 ms each: the compositor ran 3.4 ms and stood ready 0.2 (205 known), Home ran 0.2 ms and stood ready 0.0 (205 known)
+ikernel: swap timing: 116 frames in time, 8.2 ms each: the compositor ran 2.6 ms and stood ready 0.1 (116 known), Home ran 0.1 ms and stood ready 0.0 (116 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 205 of 321 after
+ikernel: bt Duo setup seq=155 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=156 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=157 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=158 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=159 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=160 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=161 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=162 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=163 opcode=0xfe1a len=2 status=1 replyBytes=7
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 529 frames in 5.0 s of motion (colour plain): 1 beat 480, 2 40, 3 5, 4 2, more 2; 8 of them one and a half; longest 96.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 49 frames late, 21.1 ms each: the compositor ran 3.6 ms and stood ready 0.5 (49 known), Home ran 1.5 ms and stood ready 0.3 (49 known)
+ikernel: swap timing: 480 frames in time, 8.3 ms each: the compositor ran 2.4 ms and stood ready 0.3 (480 known), Home ran 0.3 ms and stood ready 0.1 (480 known)
+ikernel: late frames by touch: 0 of 81 with the finger down, 2 of 11 within 50 ms of its lift, 47 of 437 after
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 593, 2 7, 3 0, 4 0, more 0; 10 of them one and a half; longest 17.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 7 frames late, 14.1 ms each: the compositor ran 4.4 ms and stood ready 1.3 (7 known), Home ran 0.8 ms and stood ready 0.6 (7 known)
+ikernel: swap timing: 593 frames in time, 8.3 ms each: the compositor ran 2.1 ms and stood ready 0.2 (593 known), Home ran 0.2 ms and stood ready 0.0 (593 known)
+ikernel: late frames by touch: 1 of 34 with the finger down, 0 of 7 within 50 ms of its lift, 6 of 559 after
+ikernel: ambient light #700: 8.9 lux, x 0.3631 y 0.3716
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1065, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 596, 2 5, 3 0, 4 0, more 0; 17 of them one and a half; longest 17.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 5 frames late, 13.7 ms each: the compositor ran 4.1 ms and stood ready 0.1 (5 known), Home ran 0.0 ms and stood ready 0.0 (5 known)
+ikernel: swap timing: 596 frames in time, 8.3 ms each: the compositor ran 2.1 ms and stood ready 0.2 (596 known), Home ran 0.3 ms and stood ready 0.1 (596 known)
+ikernel: late frames by touch: 0 of 55 with the finger down, 0 of 6 within 50 ms of its lift, 5 of 540 after
+ikernel: jetsam: pid 53 (/System/Library/PrivateFrameworks/CoreAccessories.framework/XPCServices/ACCHWComponentAuthService.xpc/ACCHWComponentAuthService, host 27544) idle-exit after 240 s clean
+ikernel: jetsam: pid 92 (/usr/libexec/nanoregistrylaunchd, host 28822) idle-exit after 240 s clean
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 599, 2 2, 3 0, 4 0, more 0; 12 of them one and a half; longest 14.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 13.5 ms each: the compositor ran 3.1 ms and stood ready 2.8 (2 known), Home ran 2.9 ms and stood ready 1.6 (2 known)
+ikernel: swap timing: 599 frames in time, 8.3 ms each: the compositor ran 2.2 ms and stood ready 0.3 (599 known), Home ran 0.3 ms and stood ready 0.0 (599 known)
+ikernel: late frames by touch: 0 of 84 with the finger down, 0 of 6 within 50 ms of its lift, 2 of 511 after
+ikernel: jetsam: pid 140 (/usr/libexec/misagent, host 29760) idle-exit after 240 s clean
+ikernel: jetsam: pid 139 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 29679) idle-exit after 240 s clean
+ikernel: jetsam: pid 148 (/System/Library/PrivateFrameworks/SetupAssistant.framework/budd, host 30077) idle-exit after 240 s clean
+ikernel: jetsam: pid 154 (/System/Library/PrivateFrameworks/CoreRepairCore.framework/XPCServices/CoreRepairCoreXPCService.xpc/CoreRepairCoreXPCService, host 30244) idle-exit after 240 s clean
+ikernel: jetsam: pid 164 (/usr/libexec/cryptexd, host 31278) idle-exit after 241 s clean
+ikernel: jetsam: pid 141 (/usr/libexec/mobilerepaird, host 29839) idle-exit after 241 s clean
+ikernel: jetsam: pid 168 (/usr/libexec/captiveagent, host 31582) idle-exit after 241 s clean
+ikernel: jetsam: pid 108 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/WiFiCloudAssetsXPCService.xpc/WiFiCloudAssetsXPCService, host 29384) idle-exit after 240 s clean
+ikernel: jetsam: pid 178 (/System/Library/PrivateFrameworks/AppSSO.framework/Support/AppSSODaemon, host 32308) idle-exit after 240 s clean
+ikernel: jetsam: pid 179 (/System/Library/Frameworks/GSS.framework/Helpers/GSSCred, host 32351) idle-exit after 240 s clean
+ikernel: jetsam: pid 172 (/usr/libexec/splashboardd, host 32094) idle-exit after 241 s clean
+ikernel: jetsam: pid 182 (/System/Library/PrivateFrameworks/IntelligencePlatformCompute.framework/XPCServices/IntelligencePlatformComputeService.xpc/IntelligencePlatformComputeService, host 32391) idle-exit after 240 s clean
+ikernel: jetsam: pid 202 (/System/Library/PrivateFrameworks/FontServices.framework/XPCServices/UserFontManager.xpc/UserFontManager, host 922) idle-exit after 240 s clean
+ikernel: jetsam: pid 86 (/usr/libexec/deviceaccessd, host 28443) idle-exit after 240 s clean
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: jetsam: pid 101 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/ThreeBarsXPCService.xpc/ThreeBarsXPCService, host 29079) idle-exit after 240 s clean
+ikernel: bt Duo setup seq=164 opcode=0xfe1a len=2 status=1 replyBytes=7
+ikernel: speaker: sound begins (the app listens)
+frame-cores: pid 12705 tid 12705 app: CPUs 8-9 asked for and not given, it has 4-9
+ikernel: bt Duo setup seq=165 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=166 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=167 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=168 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=169 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=170 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=171 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=172 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: swap rhythm: 587 frames in 5.0 s of motion (colour plain): 1 beat 570, 2 13, 3 2, 4 2, more 0; 18 of them one and a half; longest 33.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 17 frames late, 18.1 ms each: the compositor ran 4.5 ms and stood ready 1.5 (17 known), Home ran 1.0 ms and stood ready 0.5 (17 known)
+ikernel: swap timing: 570 frames in time, 8.2 ms each: the compositor ran 1.9 ms and stood ready 0.2 (570 known), Home ran 0.1 ms and stood ready 0.0 (570 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 17 of 587 after
+ikernel: jetsam: pid 184 (/System/Library/PrivateFrameworks/AssetCacheServices.framework/XPCServices/AssetCacheLocatorService.xpc/AssetCacheLocatorService, host 32483) idle-exit after 240 s clean
+ikernel: jetsam: pid 173 (/System/Library/Frameworks/Speech.framework/XPCServices/localspeechrecognition.xpc/localspeechrecognition, host 32140) idle-exit after 240 s clean
+ikernel: jetsam: pid 131 (/usr/libexec/asd, host 29572) idle-exit after 241 s clean
+ikernel: jetsam: pid 114 (/System/Library/PrivateFrameworks/JetCore.framework/Support/jetpackassetd, host 29496) idle-exit after 241 s clean
+ikernel: jetsam: pid 113 (/usr/libexec/coreidvd, host 29491) idle-exit after 242 s clean
+ikernel: jetsam: pid 120 (/System/Library/PrivateFrameworks/CallHistory.framework/Support/CallHistorySyncHelper, host 29526) idle-exit after 242 s clean
+ikernel: jetsam: pid 129 (/System/Library/PrivateFrameworks/UsageTracking.framework/UsageTrackingAgent, host 29566) idle-exit after 243 s clean
+ikernel: jetsam: pid 220 (/System/Library/PrivateFrameworks/MobileInstallation.framework/XPCServices/com.apple.MobileInstallationHelperService.xpc/com.apple.MobileInstallationHelperService, host 2009) idle-exit after 242 s clean
+ikernel: jetsam: pid 198 (/System/Library/PrivateFrameworks/MediaAnalysis.framework/mediaanalysisd, host 645) idle-exit after 242 s clean
+ikernel: jetsam: pid 109 (/System/Library/PrivateFrameworks/SpaceAttribution.framework/spaceattributiond, host 29388) idle-exit after 241 s clean
+ikernel: swap rhythm: 535 frames in 5.0 s of motion (colour plain): 1 beat 470, 2 57, 3 8, 4 0, more 0; 7 of them one and a half; longest 26.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 65 frames late, 17.5 ms each: the compositor ran 3.0 ms and stood ready 0.5 (65 known), Home ran 0.2 ms and stood ready 0.0 (65 known)
+ikernel: swap timing: 470 frames in time, 8.2 ms each: the compositor ran 2.5 ms and stood ready 0.4 (470 known), Home ran 0.1 ms and stood ready 0.0 (470 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 1 of 7 within 50 ms of its lift, 64 of 528 after
+ikernel: jetsam: pid 142 (/System/Library/PrivateFrameworks/Categories.framework/XPCServices/CategoriesService.xpc/CategoriesService, host 29888) idle-exit after 242 s clean
+ikernel: jetsam: pid 234 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 2714) idle-exit after 242 s clean
+ikernel: jetsam: pid 237 (/System/Library/PrivateFrameworks/AppleDeviceQuerySupport.framework/XPCServices/AppleDeviceQueryService.xpc/AppleDeviceQueryService, host 2884) idle-exit after 243 s clean
+ikernel: jetsam: pid 228 (/System/Library/PrivateFrameworks/DeviceConfiguration.framework/DeviceConfigurationAgent, host 2566) idle-exit after 242 s clean
+ikernel: jetsam: pid 144 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 29988) idle-exit after 259 s clean
+ikernel: jetsam: pid 213 (/System/Library/PrivateFrameworks/iCloudDriveService.framework/XPCServices/ContainerMetadataExtractor.xpc/ContainerMetadataExtractor, host 1329) idle-exit after 243 s clean
+ikernel: jetsam: pid 236 (/System/Library/PrivateFrameworks/DeviceConfiguration.framework/deviceconfigurationd, host 2778) idle-exit after 244 s clean
+ikernel: jetsam: pid 62 (/usr/libexec/nanoregistryd, host 27871) idle-exit after 244 s clean
+ikernel: jetsam: pid 230 (/System/Library/PrivateFrameworks/CoreRepairCore.framework/XPCServices/CoreRepairCoreXPCService.xpc/CoreRepairCoreXPCService, host 2603) idle-exit after 246 s clean
+ikernel: jetsam: pid 104 (/System/Library/PrivateFrameworks/IntlPreferences.framework/Support/localizationswitcherd, host 29239) idle-exit after 244 s clean
+ikernel: account error in itunescloudd: AMSErrorDomain 100
+ikernel: swap rhythm: 572 frames in 5.0 s of motion (colour plain): 1 beat 540, 2 31, 3 1, 4 0, more 0; 12 of them one and a half; longest 21.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 32 frames late, 16.8 ms each: the compositor ran 3.4 ms and stood ready 0.4 (32 known), Home ran 0.3 ms and stood ready 0.1 (32 known)
+ikernel: swap timing: 540 frames in time, 8.3 ms each: the compositor ran 2.8 ms and stood ready 0.3 (540 known), Home ran 0.3 ms and stood ready 0.1 (540 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 32 of 572 after
+ikernel: jetsam: pid 224 (/usr/libexec/installd, host 2360) idle-exit after 245 s clean
+ikernel: jetsam: pid 197 (/System/Library/PrivateFrameworks/SiriTTSService.framework/sirittsd, host 618) idle-exit after 245 s clean
+ikernel: jetsam: pid 73 (/System/Library/PrivateFrameworks/WiFiPolicy.framework/XPCServices/WiFiCloudAssetsXPCService.xpc/WiFiCloudAssetsXPCService, host 28202) idle-exit after 260 s clean
+ikernel: jetsam: pid 214 (/System/Library/PrivateFrameworks/WeatherDaemon.framework/weatherd, host 1349) idle-exit after 245 s clean
+ikernel: pid 252 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterService.xpc/AudioConverterService, host 3639) ended by pid 1 (launchd): signal 9
+ikernel: jetsam: pid 118 (/System/Library/PrivateFrameworks/BookDataStore.framework/Support/bookdatastored, host 29519) idle-exit after 245 s clean
+ikernel: jetsam: pid 147 (/System/Library/PrivateFrameworks/CoreFollowUp.framework/followupd, host 30073) idle-exit after 245 s clean
+ikernel: jetsam: pid 211 (/System/Library/PrivateFrameworks/DeviceCheckInternal.framework/devicecheckd, host 1208) idle-exit after 246 s clean
+ikernel: jetsam: pid 240 (/usr/libexec/countryd, host 3038) idle-exit after 245 s clean
+ikernel: jetsam: pid 124 (/System/Library/PrivateFrameworks/BookLibraryCore.framework/Support/bookassetd, host 29547) idle-exit after 246 s clean
+ikernel: jetsam: pid 215 (/System/Library/PrivateFrameworks/InstallCoordination.framework/Support/installcoordinationd, host 1549) idle-exit after 246 s clean
+ikernel: ambient light #800: 8.9 lux, x 0.3819 y 0.3835
+ikernel: swap rhythm: 584 frames in 5.0 s of motion (colour plain): 1 beat 558, 2 26, 3 0, 4 0, more 0; 19 of them one and a half; longest 18.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 26 frames late, 15.3 ms each: the compositor ran 3.4 ms and stood ready 0.9 (26 known), Home ran 0.0 ms and stood ready 0.0 (26 known)
+ikernel: swap timing: 558 frames in time, 8.2 ms each: the compositor ran 2.8 ms and stood ready 0.3 (558 known), Home ran 0.1 ms and stood ready 0.0 (558 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 26 of 584 after
+ikernel: jetsam: pid 76 (/usr/libexec/dmd, host 28227) idle-exit after 247 s clean
+ikernel: jetsam: pid 35 (/System/Library/PrivateFrameworks/MobileTimer.framework/Executables/mobiletimerd, host 27327) idle-exit after 246 s clean
+ikernel: jetsam: pid 65 (/System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator, host 27988) idle-exit after 247 s clean
+ikernel: jetsam: pid 238 (/System/Library/PrivateFrameworks/ActionPredictionHeuristics.framework/XPCServices/HeuristicInterpreter.xpc/HeuristicInterpreter, host 2968) idle-exit after 247 s clean
+ikernel: jetsam: pid 258 (/System/Library/PrivateFrameworks/SensorKitHelper.framework/XPCServices/com.apple.SensorKit.SKMediaEventsHelper.xpc/com.apple.SensorKit.SKMediaEventsHelper, host 4206) idle-exit after 247 s clean
+ikernel: jetsam: pid 253 (/System/Library/PrivateFrameworks/MusicLibrary.framework/Support/medialibraryd, host 3763) idle-exit after 246 s clean
+ikernel: jetsam: pid 247 (/System/Library/PrivateFrameworks/AppPredictionFoundation.framework/XPCServices/AppPredictionIntentsHelperService.xpc/AppPredictionIntentsHelperService, host 3404) idle-exit after 245 s clean
+ikernel: jetsam: pid 137 (/usr/libexec/momentsd, host 29597) idle-exit after 245 s clean
+ikernel: jetsam: pid 135 (/System/Library/PrivateFrameworks/AppStoreDaemon.framework/Support/appstored, host 29586) idle-exit after 243 s clean
+ikernel: jetsam: pid 122 (/System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/amsengagementd, host 29534) idle-exit after 242 s clean
+ikernel: swap rhythm: 507 frames in 5.0 s of motion (colour plain): 1 beat 425, 2 68, 3 14, 4 0, more 0; 10 of them one and a half; longest 25.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 82 frames late, 18.0 ms each: the compositor ran 3.4 ms and stood ready 0.4 (82 known), Home ran 0.2 ms and stood ready 0.0 (82 known)
+ikernel: swap timing: 425 frames in time, 8.3 ms each: the compositor ran 2.8 ms and stood ready 0.3 (425 known), Home ran 0.1 ms and stood ready 0.0 (425 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 82 of 507 after
+ikernel: jetsam: pid 167 (/System/Library/Frameworks/Contacts.framework/Support/contactsd, host 31524) idle-exit after 240 s clean
+ikernel: jetsam: pid 57 (/usr/libexec/appprotectiond, host 27753) idle-exit after 240 s clean
+ikernel: jetsam: pid 143 (/System/Library/Frameworks/CryptoTokenKit.framework/ctkd, host 29974) idle-exit after 240 s clean
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 591, 2 9, 3 0, 4 0, more 0; 20 of them one and a half; longest 17.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 9 frames late, 13.5 ms each: the compositor ran 4.8 ms and stood ready 1.9 (9 known), Home ran 0.3 ms and stood ready 0.2 (9 known)
+ikernel: swap timing: 591 frames in time, 8.3 ms each: the compositor ran 2.8 ms and stood ready 0.3 (591 known), Home ran 0.1 ms and stood ready 0.0 (591 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 9 of 600 after
+ikernel: jetsam: pid 255 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 3827) idle-exit after 252 s clean
+ikernel: swap rhythm: 564 frames in 5.0 s of motion (colour plain): 1 beat 522, 2 41, 3 1, 4 0, more 0; 16 of them one and a half; longest 23.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 42 frames late, 16.4 ms each: the compositor ran 3.1 ms and stood ready 0.6 (42 known), Home ran 0.1 ms and stood ready 0.0 (42 known)
+ikernel: swap timing: 522 frames in time, 8.3 ms each: the compositor ran 2.7 ms and stood ready 0.2 (522 known), Home ran 0.1 ms and stood ready 0.0 (522 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 42 of 564 after
+ikernel: swap rhythm: 598 frames in 5.0 s of motion (colour plain): 1 beat 591, 2 7, 3 0, 4 0, more 0; 12 of them one and a half; longest 20.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 1 times for swaps not shown yet, 13 ms in all
+ikernel: swap timing: 7 frames late, 15.8 ms each: the compositor ran 5.4 ms and stood ready 0.7 (7 known), Home ran 0.2 ms and stood ready 0.0 (7 known)
+ikernel: swap timing: 591 frames in time, 8.3 ms each: the compositor ran 2.9 ms and stood ready 0.3 (591 known), Home ran 0.1 ms and stood ready 0.0 (591 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 7 of 598 after
+ikernel: jetsam: pid 251 (/System/Library/PrivateFrameworks/CoreRecents.framework/recentsd, host 3606) idle-exit after 240 s clean
+ikernel: swap rhythm: 567 frames in 5.0 s of motion (colour plain): 1 beat 533, 2 34, 3 0, 4 0, more 0; 10 of them one and a half; longest 18.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 34 frames late, 16.2 ms each: the compositor ran 3.0 ms and stood ready 0.3 (34 known), Home ran 0.1 ms and stood ready 0.0 (34 known)
+ikernel: swap timing: 533 frames in time, 8.3 ms each: the compositor ran 2.7 ms and stood ready 0.3 (533 known), Home ran 0.2 ms and stood ready 0.0 (533 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 34 of 567 after
+ikernel: account error in akd: AKAuthenticationError -7097
+ikernel: /System/Library/PrivateFrameworks/CoreFollowUp.framework/followupd runs again after its idle-exit
+ikernel: swap rhythm: 593 frames in 5.0 s of motion (colour plain): 1 beat 582, 2 11, 3 0, 4 0, more 0; 12 of them one and a half; longest 17.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 11 frames late, 15.8 ms each: the compositor ran 2.7 ms and stood ready 0.4 (11 known), Home ran 0.1 ms and stood ready 0.0 (11 known)
+ikernel: swap timing: 582 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.3 (582 known), Home ran 0.1 ms and stood ready 0.0 (582 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 11 of 593 after
+ikernel: swap rhythm: 549 frames in 5.0 s of motion (colour plain): 1 beat 502, 2 38, 3 7, 4 2, more 0; 9 of them one and a half; longest 31.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 47 frames late, 18.2 ms each: the compositor ran 3.0 ms and stood ready 0.3 (47 known), Home ran 0.1 ms and stood ready 0.0 (47 known)
+ikernel: swap timing: 502 frames in time, 8.3 ms each: the compositor ran 2.5 ms and stood ready 0.2 (502 known), Home ran 0.1 ms and stood ready 0.0 (502 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 47 of 549 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2092, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: bt Duo setup seq=173 opcode=0xfe1a len=2 status=1 replyBytes=7
+ikernel: /System/Library/PrivateFrameworks/IntlPreferences.framework/Support/localizationswitcherd runs again after its idle-exit
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: /usr/libexec/appprotectiond runs again after its idle-exit
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: bt Duo setup seq=174 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=175 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=176 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=177 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=178 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=179 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=180 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=181 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: /System/Library/PrivateFrameworks/DataMigration.framework/XPCServices/com.apple.datamigrator.xpc/com.apple.datamigrator runs again after its idle-exit
+ikernel: /usr/libexec/dmd runs again after its idle-exit
+ikernel: ambient light #900: 8.9 lux, x 0.3682 y 0.3750
+ikernel: /System/Library/PrivateFrameworks/Categories.framework/XPCServices/CategoriesService.xpc/CategoriesService runs again after its idle-exit
+ikernel: jetsam: pid 260 (/System/Library/Frameworks/Translation.framework/translationd, host 5201) idle-exit after 240 s clean
+ikernel: /usr/libexec/splashboardd runs again after its idle-exit
+ikernel: swap rhythm: 540 frames in 5.0 s of motion (colour plain): 1 beat 502, 2 26, 3 4, 4 3, more 5; 9 of them one and a half; longest 88.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 38 frames late, 23.5 ms each: the compositor ran 6.3 ms and stood ready 1.7 (38 known), Home ran 6.2 ms and stood ready 1.1 (38 known)
+ikernel: swap timing: 502 frames in time, 8.2 ms each: the compositor ran 2.9 ms and stood ready 0.3 (502 known), Home ran 0.6 ms and stood ready 0.1 (502 known)
+ikernel: late frames by touch: 7 of 51 with the finger down, 2 of 21 within 50 ms of its lift, 29 of 468 after
+ikernel: jetsam: pid 169 (/System/Library/PrivateFrameworks/IMDPersistence.framework/XPCServices/IMDPersistenceAgent.xpc/IMDPersistenceAgent, host 31793) idle-exit after 240 s clean
+ikernel: jetsam: pid 200 (/System/Library/PrivateFrameworks/GenerativeExperiencesRuntime.framework/generativeexperiencesd, host 703) idle-exit after 240 s clean
+ikernel: jetsam: pid 231 (/System/Library/PrivateFrameworks/ModelCatalogRuntime.framework/modelcatalogd, host 2638) idle-exit after 240 s clean
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1785, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 20554 tid 20554 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+frame-cores: pid 20554 tid 20554 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: /usr/libexec/deviceaccessd runs again after its idle-exit
+ikernel: asset mobileassetd: Failed to set xattr 'ClientUsage'='{length = 146, bytes = 0x62706c69 73743030 d4010203 04050607 ... 00000000 00000065 }' on path '/private/var/MobileSoftwareUpdate/MobileAsset/AssetsV2/com_apple_MobileAsset_SoftwareUpdateDocumentation/2ac92ec1fc2f96a74b0aa427c3ca2f57ef455efe.asset' with errno 2 (No such file or direct
+ikernel: /System/Library/PrivateFrameworks/MusicLibrary.framework/Support/medialibraryd runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/AppleMediaServicesUI.framework/amsengagementd runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService runs again after its idle-exit
+ikernel: asset com.apple.Mobile: [GetDownloadingTasks]: Taken the com.apple.MobileAsset.DownloadService.GetDownloadingTasks transaction
+ikernel: store step 7 3
+ikernel: store step 7 5
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1641, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: /usr/libexec/mobilerepaird runs again after its idle-exit
+ikernel: swap rhythm: 479 frames in 5.0 s of motion (colour plain): 1 beat 444, 2 12, 3 3, 4 4, more 16; 5 of them one and a half; longest 76.5 ms; 1 stalls over 100 ms, longest 126.9 ms
+ikernel: swap holds: the compositor stood 3 times for swaps not shown yet, 40 ms in all
+ikernel: swap timing: 35 frames late, 39.7 ms each: the compositor ran 5.8 ms and stood ready 0.6 (35 known), Home ran 2.5 ms and stood ready 0.3 (35 known)
+ikernel: swap timing: 444 frames in time, 8.2 ms each: the compositor ran 3.5 ms and stood ready 0.4 (444 known), Home ran 1.5 ms and stood ready 0.2 (444 known)
+ikernel: late frames by touch: 0 of 37 with the finger down, 0 of 8 within 50 ms of its lift, 35 of 434 after
+ikernel: ambient light #1000: 8.9 lux, x 0.3785 y 0.3815
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2246, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: location: demand -> 1
+ikernel: location: first fix (accuracy 52 m)
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: bt Duo setup seq=182 opcode=0xfe3b len=4 status=18 replyBytes=7
+ikernel: bt Duo setup seq=183 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=184 opcode=0xfdf6 len=4 status=1 replyBytes=7
+ikernel: bt Duo setup seq=185 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: bt Duo setup seq=186 opcode=0xfdf6 len=32 status=1 replyBytes=7
+ikernel: location: demand -> 0
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: bt Duo setup seq=187 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=188 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=189 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=190 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=191 opcode=0xfd20 len=1 status=1 replyBytes=7
+ikernel: bt Duo setup seq=192 opcode=0xfd20 len=1 status=1 replyBytes=7
+hid: the host's hinge ran from 175.0 to 179.0 deg; iOS is told 180.0
+ikernel: jetsam: pid 199 (/System/Library/PrivateFrameworks/PhotoAnalysis.framework/Support/photoanalysisd, host 689) idle-exit after 240 s clean
+ikernel: swap rhythm: 472 frames in 5.0 s of motion (colour plain): 1 beat 386, 2 61, 3 12, 4 9, more 4; 19 of them one and a half; longest 86.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 34 times for swaps not shown yet, 200 ms in all
+ikernel: swap timing: 86 frames late, 21.3 ms each: the compositor ran 6.0 ms and stood ready 1.2 (86 known), Home ran 4.3 ms and stood ready 0.5 (86 known)
+ikernel: swap timing: 386 frames in time, 8.2 ms each: the compositor ran 4.3 ms and stood ready 0.4 (386 known), Home ran 3.4 ms and stood ready 0.2 (386 known)
+ikernel: late frames by touch: 12 of 91 with the finger down, 0 of 15 within 50 ms of its lift, 74 of 366 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: ambient light #1100: 8.9 lux, x 0.3811 y 0.3771
+ikernel: jetsam: pid 254 (/System/Library/PrivateFrameworks/EmailDaemon.framework/maild, host 3776) idle-exit after 240 s clean
+ikernel: jetsam: pid 126 (/usr/libexec/findmydeviced, host 29557) idle-exit after 240 s clean
+ikernel: jetsam: pid 102 (/System/Library/Frameworks/Security.framework/XPCServices/TrustedPeersHelper.xpc/TrustedPeersHelper, host 29094) idle-exit after 241 s clean
+ikernel: jetsam: pid 225 (/System/Library/PrivateFrameworks/CoreLocationTiles.framework/XPCServices/TilesService.xpc/TilesService, host 2364) idle-exit after 241 s clean
+ikernel: pid 250 (/Applications/FindMyExtensionContainer.app/PlugIns/FindMyDeviceBluetoothExtension.appex/FindMyDeviceBluetoothExtension, host 3561) ended by pid 1 (launchd): signal 9
+ikernel: pid 248 (/Applications/FindMyExtensionContainer.app/PlugIns/FMDMagSafeExtension.appex/FMDMagSafeExtension, host 3517) ended by pid 1 (launchd): signal 9
+ikernel: jetsam: pid 264 (/usr/libexec/handwritingd, host 9329) idle-exit after 242 s clean
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1939, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+frame-cores: pid 27300 tid 27300 app: CPUs 8-9 asked for and not given, it has 4-9
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: jetsam: pid 257 (/usr/libexec/adid, host 4133) idle-exit after 240 s clean
+ikernel: jetsam: pid 245 (/usr/libexec/atc, host 3300) idle-exit after 240 s clean
+ikernel: jetsam: pid 243 (/System/Library/PrivateFrameworks/Pasteboard.framework/Support/pasted, host 3239) idle-exit after 240 s clean
+ikernel: jetsam: pid 269 (/System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterHighCapacityService.xpc/AudioConverterHighCapacityService, host 11008) idle-exit after 240 s clean
+ikernel: jetsam: pid 270 (/usr/libexec/metrickitd, host 11109) idle-exit after 240 s clean
+hid: the host's hinge ran from 176.0 to 179.0 deg; iOS is told 180.0
+frame-cores: pid 25131 tid 25131 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 25131 tid 25131 app: CPUs 8-9 given by the helper, it has 8-9
+ikernel: swap rhythm: 562 frames in 5.0 s of motion (colour plain): 1 beat 523, 2 35, 3 2, 4 1, more 1; 13 of them one and a half; longest 38.2 ms; 1 stalls over 100 ms, longest 160.7 ms
+ikernel: swap timing: 39 frames late, 16.9 ms each: the compositor ran 4.6 ms and stood ready 0.2 (39 known), Home ran 9.0 ms and stood ready 0.1 (39 known)
+ikernel: swap timing: 523 frames in time, 8.3 ms each: the compositor ran 4.1 ms and stood ready 0.2 (523 known), Home ran 3.4 ms and stood ready 0.2 (523 known)
+ikernel: late frames by touch: 5 of 26 with the finger down, 6 of 24 within 50 ms of its lift, 28 of 512 after
+ikernel: /System/Library/Frameworks/Translation.framework/translationd runs again after its idle-exit
+ikernel: speech SequoiaTranslato: DictionaryUI: [DUDictionaryManager _availableDictionaryAssets] returned nil. Error(2)
+ikernel: speech SequoiaTranslato: DictionaryUI: [DUDictionaryManager _availableDictionaryAssets] returned nil. Error(2)
+ikernel: speech error in SequoiaTranslato: NSCocoaErrorDomain 134400
+ikernel: speech SequoiaTranslato: CoreData+CloudKit: -[NSCloudKitMirroringDelegate _performSetupRequest:]_block_invoke(1236): <NSCloudKitMirroringDelegate: 0xa80e108c0>: Failed to set up CloudKit integration for store: <NSSQLCore: 0xa80dd9900> (URL: file:///var/mobile/Containers/Data/Application/BC34FF61-73CB-47E7-A791-E72D7C86B74A/Library/Application
+ikernel: speech SequoiaTranslato: CoreData+CloudKit: -[NSCloudKitMirroringDelegate recoverFromError:](2310): <NSCloudKitMirroringDelegate: 0xa80e108c0> - Attempting recovery from error: Error Domain=NSCocoaErrorDomain Code=134400 "Unable to initialize because even though there is an available account it does not have valid credentials. The user will n
+ikernel: speech SequoiaTranslato: CoreData+CloudKit: -[NSCloudKitMirroringDelegate _recoverFromError:withZoneIDs:forStore:inMonitor:](2623): <NSCloudKitMirroringDelegate: 0xa80e108c0> - Failed to recover from error: NSCocoaErrorDomain:134400.Recovery encountered the following error: (null):0
+ikernel: asset error in translationd: NSCocoaErrorDomain 260
+ikernel: asset error in translationd: NSPOSIXErrorDomain 2
+ikernel: asset translationd: Failed to read plist Error Domain=NSCocoaErrorDomain Code=260 ".....................asr_languages_all.plist..........................." UserInfo={NSFilePath=/private/var/MobileAsset/AssetsV2/com_apple_MobileAsset_UAF_Translation_Assets/purpose_auto/ddbc65bc2affad641a1b7f2a3ef17635687d26e0.asset/AssetData/asr_languages
+ikernel: speech SequoiaTranslato: Failed to read pair state for pair <_LTLocalePair: source:en_US target:es_ES>: readFailure
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServices.GryphonVoice failed: 2
+ikernel: speech SequoiaTranslato: Failed to read pair state for pair <_LTLocalePair: source:en_US target:es_ES>: readFailure
+ikernel: speech SequoiaTranslato: 2027-01-01 02:09:14.014791+0900 SequoiaTranslator[317:25131] [XPCErrors] 
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServicesVocalizerVoice failed: 2
+ikernel: asset error in translationd: LTTranslationDaemonErrorDomain 14
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: asset translationd: Asset sync query failure: Error Domain=LTTranslationDaemonErrorDomain Code=14 "MAQueryResult 2: Mobile asset query failed due to catalog not downloaded" UserInfo={NSLocalizedDescription=MAQueryResult 2: Mobile asset query failed due to catalog not downloaded}
+ikernel: speech SequoiaTranslato: Failed to read pair state for pair <_LTLocalePair: source:en_US target:es_ES>: readFailure
+ikernel: speech SequoiaTranslato: Failed to read pair state for pair <_LTLocalePair: source:en_US target:es_ES>: readFailure
+ikernel: speech SequoiaTranslato: Failed to read pair state for pair <_LTLocalePair: source:en_US target:es_ES>: readFailure
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServicesVocalizerVoice failed: 2
+ikernel: speech SequoiaTranslato: objc[317]: Class __SBRootFolderViewAccessibility_super is implemented in both /System/Library/AccessibilityBundles/SpringBoardHome.axbundle/SpringBoardHome (0x1ee3122a0) and /System/Library/AccessibilityBundles/SpringBoardHomePopAccessibility.axbundle/SpringBoardHomePopAccessibility (0x327b5ce30). This may cause spuri
+ikernel: speech SequoiaTranslato: objc[317]: Class SBRootFolderViewAccessibility is implemented in both /System/Library/AccessibilityBundles/SpringBoardHome.axbundle/SpringBoardHome (0x1ee312b38) and /System/Library/AccessibilityBundles/SpringBoardHomePopAccessibility.axbundle/SpringBoardHomePopAccessibility (0x327b5ce58). This may cause spurious cast
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServicesVocalizerVoice failed: 2
+ikernel: ambient light #1200: 7.0 lux, x 0.3794 y 0.3821
+ikernel: asset translationd: Query for com.apple.MobileAsset.VoiceServicesVocalizerVoice failed: 2
+ikernel: asset error in translationd: LTTranslationDaemonErrorDomain 19
+ikernel: asset translationd: Can't get speech asset info for pair <_LTLocalePair: source:en_US target:es_ES> because we don't have a complete bi-directional model: Error Domain=LTTranslationDaemonErrorDomain Code=19 "Incomplete speech translation model for <_LTLocalePair: source:en_US target:es_ES> taksHint: mt_app" UserInfo={NSLocalizedDescripti
+ikernel: asset error in translationd: TranslationErrorDomain 16
+ikernel: asset translationd: Failed to preheat engine: Error Domain=TranslationErrorDomain Code=16 "............" UserInfo={NSLocalizedDescription=............, NSLocalizedFailureReason=.................................}
+ikernel: speech error in SequoiaTranslato: TranslationErrorDomain 16
+ikernel: jetsam: pid 112 (/System/Library/Frameworks/StoreKit.framework/Support/storekitd, host 29479) idle-exit after 240 s clean
+ikernel: jetsam: pid 290 (/Applications/Batteries.app/PlugIns/BatteriesAvocadoWidgetExtension.appex/BatteriesAvocadoWidgetExtension, host 19814) idle-exit after 121 s suspended
+ikernel: asset translationd: Can't get speech asset info for pair <_LTLocalePair: source:en_US target:es_ES> because we don't have a complete bi-directional model: Error Domain=LTTranslationDaemonErrorDomain Code=19 "Incomplete speech translation model for <_LTLocalePair: source:en_US target:es_ES> taksHint: mt_app" UserInfo={NSLocalizedDescripti
+ikernel: asset translationd: Failed to preheat engine: Error Domain=TranslationErrorDomain Code=16 "............" UserInfo={NSLocalizedDescription=............, NSLocalizedFailureReason=.................................}
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: speech SequoiaTranslato: 2027-01-01 02:09:16.182299+0900 SequoiaTranslator[317:25131] [Invalid Configuration] 
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+frame-cores: pid 26308 tid 26308 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+ikernel: colour backboardd: Modules not ready: Caching DisplayBrightnessFadePeriod property
+ikernel: colour backboardd: Modules not ready: Caching BrightnessMinPhysicalWithFade property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+frame-cores: pid 26308 tid 26308 app: CPUs 8-9 given by the helper, it has 8-9
+hid: the host's hinge ran from 175.0 to 179.0 deg; iOS is told 180.0
+ikernel: speech SequoiaTranslato: Invalidation handler: Connection cannot be formed.
+ikernel: speaker: sound begins (the app listens)
+ikernel: /System/Library/Frameworks/StoreKit.framework/Support/storekitd runs again after its idle-exit
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationMode property
+ikernel: colour backboardd: Modules not ready: Caching WeakestColorAdaptationModeAnimated property
+ikernel: jetsam: pid 276 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 11870) idle-exit after 240 s clean
+ikernel: /System/Library/PrivateFrameworks/InstallCoordination.framework/Support/installcoordinationd runs again after its idle-exit
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 427 frames in 5.0 s of motion (colour plain): 1 beat 320, 2 72, 3 17, 4 9, more 9; 9 of them one and a half; longest 99.9 ms; 1 stalls over 100 ms, longest 139.2 ms
+ikernel: swap timing: 107 frames late, 22.4 ms each: the compositor ran 4.3 ms and stood ready 1.7 (107 known), Home ran 2.3 ms and stood ready 0.4 (107 known)
+ikernel: swap timing: 320 frames in time, 8.2 ms each: the compositor ran 3.0 ms and stood ready 0.4 (320 known), Home ran 1.0 ms and stood ready 0.2 (320 known)
+ikernel: late frames by touch: 2 of 10 with the finger down, 0 of 11 within 50 ms of its lift, 105 of 406 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3273 of 4358
+ikernel: jetsam: pid 285 (/System/Library/Frameworks/BrowserEngineKit.framework/XPCServices/BrowserEngineKit.Intermediary.xpc/BrowserEngineKit.Intermediary, host 12735) idle-exit after 240 s clean
+ikernel: swap rhythm: 306 frames in 5.0 s of motion (colour plain): 1 beat 22, 2 278, 3 3, 4 2, more 1; 0 of them one and a half; longest 58.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 284 frames late, 17.0 ms each: the compositor ran 2.4 ms and stood ready 0.2 (284 known), Home ran 1.3 ms and stood ready 0.2 (284 known)
+ikernel: swap timing: 22 frames in time, 8.5 ms each: the compositor ran 2.3 ms and stood ready 0.4 (22 known), Home ran 0.7 ms and stood ready 0.2 (22 known)
+ikernel: late frames by touch: 68 of 77 with the finger down, 38 of 41 within 50 ms of its lift, 178 of 188 after
+ikernel: jetsam: pid 305 (/System/Library/ExtensionKit/Extensions/FamilyIntents.appex/FamilyIntents, host 20782) idle-exit after 120 s suspended
+frame-cores: pid 27329 tid 28794 compositor: CPUs 4-9 of 0-9
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: jetsam: pid 306 (/System/Library/ExtensionKit/Extensions/SideButtonSettingsAppIntentsExtension.appex/SideButtonSettingsAppIntentsExtension, host 20808) idle-exit after 120 s suspended
+ikernel: jetsam: pid 308 (/System/Library/ExtensionKit/Extensions/InstalledAppsSettingsAppIntents.appex/InstalledAppsSettingsAppIntents, host 20840) idle-exit after 120 s suspended
+ikernel: swap rhythm: 295 frames in 5.0 s of motion (colour plain): 1 beat 20, 2 262, 3 9, 4 1, more 3; 0 of them one and a half; longest 86.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 275 frames late, 17.6 ms each: the compositor ran 2.2 ms and stood ready 0.2 (275 known), Home ran 0.6 ms and stood ready 0.1 (275 known)
+ikernel: swap timing: 20 frames in time, 8.4 ms each: the compositor ran 2.0 ms and stood ready 0.3 (20 known), Home ran 0.2 ms and stood ready 0.0 (20 known)
+ikernel: late frames by touch: 22 of 24 with the finger down, 14 of 14 within 50 ms of its lift, 239 of 257 after
+ikernel: jetsam: pid 146 (/System/Library/PrivateFrameworks/AppIntentsLiveEntitySupport.framework/XPCServices/AppIntentsLiveEntityService.xpc/AppIntentsLiveEntityService, host 30040) idle-exit after 240 s clean
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 18, 2 269, 3 9, 4 5, more 0; 3 of them one and a half; longest 33.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 283 frames late, 17.2 ms each: the compositor ran 2.3 ms and stood ready 0.2 (283 known), Home ran 0.3 ms and stood ready 0.1 (283 known)
+ikernel: swap timing: 18 frames in time, 8.1 ms each: the compositor ran 2.0 ms and stood ready 0.2 (18 known), Home ran 0.0 ms and stood ready 0.0 (18 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 283 of 301 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 293 frames in 5.0 s of motion (colour plain): 1 beat 26, 2 243, 3 16, 4 5, more 3; 1 of them one and a half; longest 67.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 267 frames late, 18.0 ms each: the compositor ran 2.3 ms and stood ready 0.2 (267 known), Home ran 0.4 ms and stood ready 0.1 (267 known)
+ikernel: swap timing: 26 frames in time, 7.8 ms each: the compositor ran 1.9 ms and stood ready 0.2 (26 known), Home ran 0.3 ms and stood ready 0.1 (26 known)
+ikernel: late frames by touch: 15 of 17 with the finger down, 5 of 5 within 50 ms of its lift, 247 of 271 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: ambient light #1300: 7.0 lux, x 0.4305 y 0.4020
+ikernel: swap rhythm: 297 frames in 5.0 s of motion (colour plain): 1 beat 16, 2 268, 3 11, 4 0, more 2; 4 of them one and a half; longest 70.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 281 frames late, 17.3 ms each: the compositor ran 2.3 ms and stood ready 0.1 (281 known), Home ran 0.3 ms and stood ready 0.1 (281 known)
+ikernel: swap timing: 16 frames in time, 8.7 ms each: the compositor ran 2.1 ms and stood ready 0.1 (16 known), Home ran 0.4 ms and stood ready 0.0 (16 known)
+ikernel: late frames by touch: 7 of 7 with the finger down, 3 of 3 within 50 ms of its lift, 271 of 287 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+ikernel: swap rhythm: 296 frames in 5.0 s of motion (colour plain): 1 beat 13, 2 271, 3 9, 4 1, more 2; 0 of them one and a half; longest 74.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 283 frames late, 17.3 ms each: the compositor ran 2.3 ms and stood ready 0.1 (283 known), Home ran 0.8 ms and stood ready 0.1 (283 known)
+ikernel: swap timing: 13 frames in time, 8.6 ms each: the compositor ran 1.9 ms and stood ready 0.2 (13 known), Home ran 0.0 ms and stood ready 0.0 (13 known)
+ikernel: late frames by touch: 6 of 7 with the finger down, 2 of 3 within 50 ms of its lift, 275 of 286 after
+ikernel: jetsam: pid 310 (/private/var/containers/Bundle/Application/84C8B01C-5AB8-4613-BFD4-6C12A6206EC2/Maps.app/PlugIns/GeneralMapsWidget.appex/GeneralMapsWidget, host 21710) idle-exit after 120 s suspended
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 14, 2 275, 3 10, 4 2, more 0; 1 of them one and a half; longest 33.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 287 frames late, 17.0 ms each: the compositor ran 2.2 ms and stood ready 0.1 (287 known), Home ran 0.5 ms and stood ready 0.1 (287 known)
+ikernel: swap timing: 14 frames in time, 8.8 ms each: the compositor ran 2.0 ms and stood ready 0.1 (14 known), Home ran 0.5 ms and stood ready 0.0 (14 known)
+ikernel: late frames by touch: 12 of 14 with the finger down, 8 of 12 within 50 ms of its lift, 267 of 275 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3878 of 4358
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 297 frames in 5.0 s of motion (colour plain): 1 beat 14, 2 269, 3 12, 4 1, more 1; 0 of them one and a half; longest 83.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 283 frames late, 17.3 ms each: the compositor ran 2.2 ms and stood ready 0.1 (283 known), Home ran 0.5 ms and stood ready 0.0 (283 known)
+ikernel: swap timing: 14 frames in time, 8.0 ms each: the compositor ran 1.8 ms and stood ready 0.1 (14 known), Home ran 0.3 ms and stood ready 0.0 (14 known)
+ikernel: late frames by touch: 8 of 9 with the finger down, 3 of 3 within 50 ms of its lift, 272 of 285 after
+ikernel: swap rhythm: 282 frames in 5.0 s of motion (colour plain): 1 beat 11, 2 246, 3 12, 4 9, more 4; 0 of them one and a half; longest 65.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 271 frames late, 18.2 ms each: the compositor ran 2.3 ms and stood ready 0.1 (271 known), Home ran 0.3 ms and stood ready 0.0 (271 known)
+ikernel: swap timing: 11 frames in time, 7.5 ms each: the compositor ran 1.7 ms and stood ready 0.2 (11 known), Home ran 0.0 ms and stood ready 0.0 (11 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 271 of 282 after
+ikernel: swap rhythm: 503 frames in 5.0 s of motion (colour plain): 1 beat 443, 2 28, 3 18, 4 11, more 3; 26 of them one and a half; longest 56.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap holds: the compositor stood 1 times for swaps not shown yet, 3 ms in all
+ikernel: swap timing: 60 frames late, 23.2 ms each: the compositor ran 3.1 ms and stood ready 0.3 (60 known), Home ran 0.5 ms and stood ready 0.0 (60 known)
+ikernel: swap timing: 443 frames in time, 8.2 ms each: the compositor ran 3.0 ms and stood ready 0.3 (443 known), Home ran 0.1 ms and stood ready 0.0 (443 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 60 of 503 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: jetsam: pid 256 (/System/Library/PrivateFrameworks/iTunesCloud.framework/Support/itunescloudd, host 3940) idle-exit after 240 s clean
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 2, 3 0, 4 0, more 0; 5 of them one and a half; longest 14.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 14.4 ms each: the compositor ran 1.9 ms and stood ready 0.4 (2 known), Home ran 0.0 ms and stood ready 0.0 (2 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 2.3 ms and stood ready 0.5 (600 known), Home ran 1.6 ms and stood ready 0.1 (600 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 2 of 602 after
+ikernel: ambient light #1400: 7.0 lux, x 0.3949 y 0.3853
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1353, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+ikernel: /System/Library/Frameworks/AudioToolbox.framework/XPCServices/AudioConverterHighCapacityService.xpc/AudioConverterHighCapacityService runs again after its idle-exit
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 3 of them one and a half; longest 13.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 13.2 ms each: the compositor ran 2.0 ms and stood ready 3.9 (1 known), Home ran 3.8 ms and stood ready 0.9 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.6 (601 known), Home ran 0.3 ms and stood ready 0.1 (601 known)
+ikernel: late frames by touch: 1 of 114 with the finger down, 0 of 53 within 50 ms of its lift, 0 of 435 after
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 4 of them one and a half; longest 11.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.9 (602 known), Home ran 0.6 ms and stood ready 0.3 (602 known)
+ikernel: late frames by touch: 0 of 224 with the finger down, 0 of 83 within 50 ms of its lift, 0 of 295 after
+hid: the host's hinge ran from 177.0 to 179.0 deg; iOS is told 180.0
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 2553, may 3148 of 4358
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 4 of them one and a half; longest 12.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.6 ms each: the compositor ran 2.2 ms and stood ready 3.9 (1 known), Home ran 1.4 ms and stood ready 0.7 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (601 known), Home ran 0.6 ms and stood ready 0.3 (601 known)
+ikernel: late frames by touch: 1 of 343 with the finger down, 0 of 78 within 50 ms of its lift, 0 of 181 after
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 3 of them one and a half; longest 12.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.7 ms each: the compositor ran 1.8 ms and stood ready 4.0 (1 known), Home ran 5.0 ms and stood ready 1.1 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (600 known), Home ran 0.6 ms and stood ready 0.3 (600 known)
+ikernel: late frames by touch: 0 of 238 with the finger down, 1 of 103 within 50 ms of its lift, 0 of 260 after
+hid: the host's hinge ran from 177.0 to 179.0 deg; iOS is told 180.0
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1785, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2198, may 3148 of 4358
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 2 of them one and a half; longest 12.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.5 ms each: the compositor ran 2.1 ms and stood ready 3.6 (1 known), Home ran 5.3 ms and stood ready 2.1 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (601 known), Home ran 0.6 ms and stood ready 0.2 (601 known)
+ikernel: late frames by touch: 1 of 332 with the finger down, 0 of 91 within 50 ms of its lift, 0 of 179 after
+hid: the host's hinge ran from 177.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 599, 2 2, 3 0, 4 0, more 0; 3 of them one and a half; longest 13.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 13.2 ms each: the compositor ran 1.9 ms and stood ready 3.6 (2 known), Home ran 2.7 ms and stood ready 1.6 (2 known)
+ikernel: swap timing: 599 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (599 known), Home ran 0.6 ms and stood ready 0.2 (599 known)
+ikernel: late frames by touch: 2 of 148 with the finger down, 0 of 92 within 50 ms of its lift, 0 of 361 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2371, may 3148 of 4358
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 3 of them one and a half; longest 12.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (602 known), Home ran 0.6 ms and stood ready 0.3 (602 known)
+ikernel: late frames by touch: 0 of 303 with the finger down, 0 of 50 within 50 ms of its lift, 0 of 249 after
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 598, 2 2, 3 0, 4 0, more 0; 3 of them one and a half; longest 15.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 14.1 ms each: the compositor ran 1.9 ms and stood ready 2.9 (2 known), Home ran 2.7 ms and stood ready 0.3 (2 known)
+ikernel: swap timing: 598 frames in time, 8.3 ms each: the compositor ran 1.6 ms and stood ready 0.8 (598 known), Home ran 0.5 ms and stood ready 0.3 (598 known)
+ikernel: late frames by touch: 2 of 266 with the finger down, 0 of 64 within 50 ms of its lift, 0 of 270 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: ambient light #1500: 7.0 lux, x 0.3846 y 0.3792
+ikernel: jetsam: pid 291 (/System/Library/CoreServices/osanalyticshelper, host 19906) idle-exit after 240 s clean
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 3024, may 3878 of 4358
+ikernel: jetsam: pid 71 (/System/Library/PrivateFrameworks/PowerLog.framework/XPCServices/PerfPowerTelemetryClientRegistrationService.xpc/PerfPowerTelemetryClientRegistrationService, host 28118) idle-exit after 240 s clean
+ikernel: jetsam: pid 229 (/System/Library/PrivateFrameworks/NeighborhoodActivityConduit.framework/XPCServices/com.apple.NeighborhoodActivityConduitService.xpc/com.apple.NeighborhoodActivityConduitService, host 2571) idle-exit after 240 s clean
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 0 of them one and a half; longest 16.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 16.3 ms each: the compositor ran 2.1 ms and stood ready 0.2 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.3 ms and stood ready 0.4 (600 known), Home ran 0.6 ms and stood ready 0.5 (600 known)
+ikernel: late frames by touch: 1 of 318 with the finger down, 0 of 85 within 50 ms of its lift, 0 of 198 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 596, 2 4, 3 0, 4 0, more 0; 9 of them one and a half; longest 14.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 4 frames late, 13.0 ms each: the compositor ran 2.1 ms and stood ready 1.3 (4 known), Home ran 1.1 ms and stood ready 0.6 (4 known)
+ikernel: swap timing: 596 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (596 known), Home ran 0.6 ms and stood ready 0.3 (596 known)
+ikernel: late frames by touch: 1 of 378 with the finger down, 1 of 57 within 50 ms of its lift, 2 of 165 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 2553, may 3148 of 4358
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 4 of them one and a half; longest 13.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 13.5 ms each: the compositor ran 1.7 ms and stood ready 4.6 (1 known), Home ran 0.6 ms and stood ready 0.5 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.7 (600 known), Home ran 0.7 ms and stood ready 0.3 (600 known)
+ikernel: late frames by touch: 1 of 342 with the finger down, 0 of 73 within 50 ms of its lift, 0 of 186 after
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 2 of them one and a half; longest 12.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.6 ms each: the compositor ran 2.0 ms and stood ready 1.0 (1 known), Home ran 10.4 ms and stood ready 2.0 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (601 known), Home ran 0.6 ms and stood ready 0.3 (601 known)
+ikernel: late frames by touch: 1 of 232 with the finger down, 0 of 56 within 50 ms of its lift, 0 of 314 after
+ikernel: jetsam: pid 163 (/System/Library/Frameworks/FileProvider.framework/Support/fileproviderd, host 30981) idle-exit after 240 s clean
+ikernel: jetsam: pid 302 (/System/Library/Frameworks/ClassKit.framework/progressd, host 20722) idle-exit after 240 s clean
+ikernel: jetsam: pid 121 (/System/Library/PrivateFrameworks/SyncedDefaults.framework/Support/syncdefaultsd, host 29531) idle-exit after 240 s clean
+ikernel: pid 217 (/System/Library/PrivateFrameworks/CloudDocs.framework/PlugIns/com.apple.CloudDocs.iCloudDriveFileProvider.appex/com.apple.CloudDocs.iCloudDriveFileProvider, host 1688) ended by pid 1 (launchd): signal 9
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1497, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: jetsam: pid 307 (/System/Library/PrivateFrameworks/CascadeSets.framework/XPCServices/SetStoreUpdateService.xpc/SetStoreUpdateService, host 20828) idle-exit after 240 s clean
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 3 of them one and a half; longest 15.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 15.7 ms each: the compositor ran 2.0 ms and stood ready 1.6 (1 known), Home ran 0.4 ms and stood ready 0.1 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (600 known), Home ran 0.6 ms and stood ready 0.3 (600 known)
+ikernel: late frames by touch: 0 of 299 with the finger down, 0 of 91 within 50 ms of its lift, 1 of 211 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 597, 2 3, 3 0, 4 0, more 0; 3 of them one and a half; longest 17.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 3 frames late, 14.2 ms each: the compositor ran 2.2 ms and stood ready 1.8 (3 known), Home ran 2.4 ms and stood ready 0.6 (3 known)
+ikernel: swap timing: 597 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (597 known), Home ran 0.6 ms and stood ready 0.2 (597 known)
+ikernel: late frames by touch: 1 of 318 with the finger down, 0 of 82 within 50 ms of its lift, 2 of 200 after
+ikernel: jetsam: pid 183 (/System/Library/Frameworks/AssetsLibrary.framework/Support/assetsd, host 32405) idle-exit after 240 s clean
+ikernel: jetsam: pid 105 (/usr/libexec/coreduetd, host 29349) idle-exit after 240 s clean
+ikernel: jetsam: pid 159 (/System/Library/PrivateFrameworks/Search.framework/searchd, host 30589) idle-exit after 241 s clean
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1497, may 3148 of 4358
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 5 of them one and a half; longest 12.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.5 ms each: the compositor ran 1.8 ms and stood ready 5.2 (1 known), Home ran 2.2 ms and stood ready 0.1 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (601 known), Home ran 0.6 ms and stood ready 0.2 (601 known)
+ikernel: late frames by touch: 1 of 309 with the finger down, 0 of 45 within 50 ms of its lift, 0 of 248 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 2 of them one and a half; longest 11.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (602 known), Home ran 0.6 ms and stood ready 0.2 (602 known)
+ikernel: late frames by touch: 0 of 332 with the finger down, 0 of 72 within 50 ms of its lift, 0 of 198 after
+ikernel: ambient light #1600: 7.0 lux, x 0.4177 y 0.3967
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1113, may 3148 of 4358
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 1 of them one and a half; longest 11.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (602 known), Home ran 0.7 ms and stood ready 0.3 (602 known)
+ikernel: late frames by touch: 0 of 267 with the finger down, 0 of 70 within 50 ms of its lift, 0 of 265 after
+ikernel: jetsam: pid 119 (/usr/libexec/appleaccountd, host 29522) idle-exit after 240 s clean
+ikernel: jetsam: pid 313 (/System/Library/PrivateFrameworks/MapsSync.framework/mapssyncd, host 21787) idle-exit after 240 s clean
+ikernel: /usr/libexec/appleaccountd runs again after its idle-exit
+ikernel: account error in appleaccountd: AKAuthenticationError -7097
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 599, 2 3, 3 0, 4 0, more 0; 4 of them one and a half; longest 14.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 3 frames late, 13.4 ms each: the compositor ran 2.1 ms and stood ready 3.8 (3 known), Home ran 3.2 ms and stood ready 1.5 (3 known)
+ikernel: swap timing: 599 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (599 known), Home ran 0.7 ms and stood ready 0.3 (599 known)
+ikernel: late frames by touch: 3 of 408 with the finger down, 0 of 60 within 50 ms of its lift, 0 of 134 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2544, may 2544 of 3686; cpu8 2044, may 3148 of 4358
+ikernel: jetsam: pid 315 (/System/Library/PrivateFrameworks/AppIntentsLiveEntitySupport.framework/XPCServices/AppIntentsLiveEntityService.xpc/AppIntentsLiveEntityService, host 22421) idle-exit after 240 s clean
+ikernel: jetsam: pid 312 (/System/Library/PrivateFrameworks/MapsSupport.framework/navd, host 21781) idle-exit after 240 s clean
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 2 of them one and a half; longest 12.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.5 ms each: the compositor ran 1.8 ms and stood ready 3.9 (1 known), Home ran 0.7 ms and stood ready 1.9 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (600 known), Home ran 0.6 ms and stood ready 0.3 (600 known)
+ikernel: late frames by touch: 1 of 338 with the finger down, 0 of 61 within 50 ms of its lift, 0 of 202 after
+ikernel: pid 315 (/System/Library/PrivateFrameworks/AppIntentsLiveEntitySupport.framework/XPCServices/AppIntentsLiveEntityService.xpc/AppIntentsLiveEntityService, host 22421) ended by pid 1 (launchd): signal 9
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 0, 3 0, 4 0, more 0; 4 of them one and a half; longest 12.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (601 known), Home ran 0.6 ms and stood ready 0.3 (601 known)
+ikernel: late frames by touch: 0 of 369 with the finger down, 0 of 84 within 50 ms of its lift, 0 of 148 after
+ikernel: account error in appstored: NSCocoaErrorDomain 4099
+ikernel: store ipc appstored 1 30104
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 3148, may 3273 of 4358
+ikernel: /System/Library/PrivateFrameworks/Search.framework/searchd runs again after its idle-exit
+ikernel: /System/Library/Frameworks/FileProvider.framework/Support/fileproviderd runs again after its idle-exit
+ikernel: swap rhythm: 600 frames in 5.0 s of motion (colour plain): 1 beat 598, 2 2, 3 0, 4 0, more 0; 2 of them one and a half; longest 13.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 13.2 ms each: the compositor ran 1.9 ms and stood ready 1.4 (2 known), Home ran 0.8 ms and stood ready 0.1 (2 known)
+ikernel: swap timing: 598 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.7 (598 known), Home ran 0.6 ms and stood ready 0.3 (598 known)
+ikernel: late frames by touch: 1 of 360 with the finger down, 0 of 56 within 50 ms of its lift, 1 of 184 after
+ikernel: /System/Library/PrivateFrameworks/SpaceAttribution.framework/spaceattributiond runs again after its idle-exit
+ikernel: /usr/libexec/coreduetd runs again after its idle-exit
+ikernel: jetsam: pid 311 (/System/Library/PrivateFrameworks/MapsSuggestions.framework/destinationd, host 21766) idle-exit after 241 s clean
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+frame-cores: pid 3161 tid 3161 app: CPUs 8-9 refused, the helper is asked, it has 4-9
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 2 of them one and a half; longest 11.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (602 known), Home ran 0.5 ms and stood ready 0.3 (602 known)
+ikernel: late frames by touch: 0 of 400 with the finger down, 0 of 34 within 50 ms of its lift, 0 of 168 after
+ikernel: /System/Library/PrivateFrameworks/ActionPredictionHeuristics.framework/XPCServices/HeuristicInterpreter.xpc/HeuristicInterpreter runs again after its idle-exit
+ikernel: /System/Library/PrivateFrameworks/Pasteboard.framework/Support/pasted runs again after its idle-exit
+ikernel: jetsam: pid 301 (/Applications/SystemVoiceAssistant.app/SystemVoiceAssistant, host 20669) shed suspended helper app at memory level 25 (available 2978088 of 15729460 kB, swap 7893832 of 16777212 kB)
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 3648, may 3878 of 4358
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 599, 2 2, 3 0, 4 0, more 0; 2 of them one and a half; longest 13.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 2 frames late, 13.6 ms each: the compositor ran 2.0 ms and stood ready 2.5 (2 known), Home ran 5.0 ms and stood ready 2.4 (2 known)
+ikernel: swap timing: 599 frames in time, 8.3 ms each: the compositor ran 1.6 ms and stood ready 0.9 (599 known), Home ran 0.7 ms and stood ready 0.3 (599 known)
+ikernel: late frames by touch: 1 of 378 with the finger down, 0 of 38 within 50 ms of its lift, 1 of 185 after
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 600, 2 1, 3 0, 4 0, more 0; 6 of them one and a half; longest 12.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.5 ms each: the compositor ran 1.8 ms and stood ready 0.1 (1 known), Home ran 1.2 ms and stood ready 0.3 (1 known)
+ikernel: swap timing: 600 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (600 known), Home ran 0.6 ms and stood ready 0.3 (600 known)
+ikernel: late frames by touch: 1 of 408 with the finger down, 0 of 30 within 50 ms of its lift, 0 of 163 after
+ikernel: ambient light #1700: 7.0 lux, x 0.4416 y 0.4058
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 2745, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2044, may 3148 of 4358
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 598, 2 3, 3 0, 4 0, more 0; 2 of them one and a half; longest 15.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 3 frames late, 14.4 ms each: the compositor ran 2.1 ms and stood ready 2.1 (3 known), Home ran 1.3 ms and stood ready 1.5 (3 known)
+ikernel: swap timing: 598 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (598 known), Home ran 0.9 ms and stood ready 0.4 (598 known)
+ikernel: late frames by touch: 2 of 374 with the finger down, 0 of 37 within 50 ms of its lift, 1 of 190 after
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 1 of them one and a half; longest 13.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 13.6 ms each: the compositor ran 2.0 ms and stood ready 5.4 (1 known), Home ran 6.0 ms and stood ready 0.8 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.8 (601 known), Home ran 0.7 ms and stood ready 0.4 (601 known)
+ikernel: late frames by touch: 1 of 426 with the finger down, 0 of 25 within 50 ms of its lift, 0 of 151 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1209, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 1497, may 3273 of 4358
+ikernel: swap rhythm: 601 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 0, 3 0, 4 0, more 0; 4 of them one and a half; longest 12.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.7 (601 known), Home ran 0.6 ms and stood ready 0.2 (601 known)
+ikernel: late frames by touch: 0 of 282 with the finger down, 0 of 54 within 50 ms of its lift, 0 of 265 after
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 3 of them one and a half; longest 13.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 13.3 ms each: the compositor ran 2.0 ms and stood ready 5.4 (1 known), Home ran 5.7 ms and stood ready 1.6 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.7 ms and stood ready 0.8 (601 known), Home ran 0.5 ms and stood ready 0.2 (601 known)
+ikernel: late frames by touch: 1 of 330 with the finger down, 0 of 81 within 50 ms of its lift, 0 of 191 after
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 5 of them one and a half; longest 13.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 13.3 ms each: the compositor ran 2.2 ms and stood ready 4.5 (1 known), Home ran 5.2 ms and stood ready 2.6 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.8 (601 known), Home ran 0.3 ms and stood ready 0.2 (601 known)
+ikernel: late frames by touch: 1 of 466 with the finger down, 0 of 31 within 50 ms of its lift, 0 of 105 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1353, may 2745 of 3148; cpu4 2419, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 2 of them one and a half; longest 12.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.7 (602 known), Home ran 0.2 ms and stood ready 0.0 (602 known)
+ikernel: late frames by touch: 0 of 602 with the finger down, 0 of 0 within 50 ms of its lift, 0 of 0 after
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 602, 2 0, 3 0, 4 0, more 0; 3 of them one and a half; longest 12.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 0 frames late, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: swap timing: 602 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.7 (602 known), Home ran 0.2 ms and stood ready 0.1 (602 known)
+ikernel: late frames by touch: 0 of 602 with the finger down, 0 of 0 within 50 ms of its lift, 0 of 0 after
+home-cores: Home slides on 2 CPUs from cpu8; MHz: cpu0 1353, may 2745 of 3148; cpu4 2131, may 2544 of 3686; cpu8 2044, may 3878 of 4358
+hid: the host's hinge ran from 178.0 to 179.0 deg; iOS is told 180.0
+ikernel: swap rhythm: 602 frames in 5.0 s of motion (colour plain): 1 beat 601, 2 1, 3 0, 4 0, more 0; 2 of them one and a half; longest 12.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 1 frames late, 12.6 ms each: the compositor ran 1.8 ms and stood ready 3.8 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: swap timing: 601 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.6 (601 known), Home ran 0.1 ms and stood ready 0.0 (601 known)
+ikernel: late frames by touch: 1 of 303 with the finger down, 0 of 6 within 50 ms of its lift, 0 of 293 after
+ikernel: ambient light #1800: 7.0 lux, x 0.3751 y 0.3795
+ikernel: jetsam: pid 59 (/usr/libexec/MobileGestaltHelper, host 27768) idle-exit after 240 s clean
+ikernel: swap rhythm: 578 frames in 5.0 s of motion (colour plain): 1 beat 562, 2 9, 3 6, 4 1, more 0; 0 of them one and a half; longest 35.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 16 frames late, 20.9 ms each: the compositor ran 2.3 ms and stood ready 0.2 (16 known), Home ran 0.2 ms and stood ready 0.1 (16 known)
+ikernel: swap timing: 562 frames in time, 8.3 ms each: the compositor ran 1.8 ms and stood ready 0.4 (562 known), Home ran 0.1 ms and stood ready 0.0 (562 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 16 of 578 after
+ikernel: jetsam: pid 138 (/System/Library/PrivateFrameworks/CoreSpeech.framework/corespeechd, host 29666) idle-exit after 240 s clean
+ikernel: jetsam: pid 274 (/usr/libexec/gamecontrollerd, host 11354) idle-exit after 240 s clean
+ikernel: jetsam: pid 327 (/System/Library/Frameworks/AppTrackingTransparency.framework/XPCServices/EnforcementService.xpc/EnforcementService, host 26704) idle-exit after 240 s clean
+ikernel: jetsam: pid 177 (/System/Library/PrivateFrameworks/DragUI.framework/Support/druid, host 32304) idle-exit after 241 s clean
+ikernel: jetsam: pid 87 (/System/Library/PrivateFrameworks/DoNotDisturbServer.framework/Support/donotdisturbd, host 28500) idle-exit after 241 s clean
+ikernel: /usr/libexec/gamecontrollerd runs again after its idle-exit
+ikernel: swap rhythm: 291 frames in 5.0 s of motion (colour plain): 1 beat 20, 2 253, 3 13, 4 2, more 3; 1 of them one and a half; longest 93.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 271 frames late, 17.9 ms each: the compositor ran 2.3 ms and stood ready 0.1 (271 known), Home ran 0.2 ms and stood ready 0.0 (271 known)
+ikernel: swap timing: 20 frames in time, 8.1 ms each: the compositor ran 1.7 ms and stood ready 0.1 (20 known), Home ran 0.1 ms and stood ready 0.0 (20 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 271 of 291 after
+ikernel: jetsam: pid 171 (/System/Library/PrivateFrameworks/ContextKit.framework/XPCServices/ContextService.xpc/ContextService, host 32088) idle-exit after 242 s clean
+ikernel: jetsam: pid 66 (/System/Library/PrivateFrameworks/CoreAccessories.framework/Support/accessoryd, host 28001) idle-exit after 242 s clean
+ikernel: jetsam: pid 275 (/System/Library/PrivateFrameworks/Synapse.framework/Support/contentlinkingd, host 11845) idle-exit after 243 s clean
+ikernel: jetsam: pid 206 (/System/Library/PrivateFrameworks/CacheDelete.framework/deleted, host 1153) idle-exit after 243 s clean
+ikernel: jetsam: pid 337 (/System/Library/Frameworks/BrowserEngineKit.framework/XPCServices/BrowserEngineKit.Intermediary.xpc/BrowserEngineKit.Intermediary, host 27114) idle-exit after 243 s clean
+ikernel: jetsam: pid 91 (/usr/libexec/manageddeviced, host 28817) idle-exit after 242 s clean
+ikernel: jetsam: pid 267 (/System/Library/PrivateFrameworks/WebPrivacy.framework/webprivacyd, host 10952) idle-exit after 243 s clean
+ikernel: jetsam: pid 69 (/usr/libexec/nehelper, host 28030) idle-exit after 242 s clean
+ikernel: /usr/libexec/manageddeviced runs again after its idle-exit
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 7, 2 287, 3 7, 4 0, more 0; 1 of them one and a half; longest 27.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 294 frames late, 16.8 ms each: the compositor ran 2.1 ms and stood ready 0.1 (294 known), Home ran 0.2 ms and stood ready 0.0 (294 known)
+ikernel: swap timing: 7 frames in time, 8.6 ms each: the compositor ran 1.6 ms and stood ready 0.1 (7 known), Home ran 1.3 ms and stood ready 0.0 (7 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 294 of 301 after
+ikernel: jetsam: pid 170 (/System/Library/PrivateFrameworks/ScreenTimeCore.framework/ScreenTimeAgent, host 31830) idle-exit after 240 s clean
+hid: the host's hinge ran from 176.0 to 179.0 deg; iOS is told 180.0
+ikernel: asset error in nsurlsessiond: NSPOSIXErrorDomain 1
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 1 of them one and a half; longest 20.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.3 ms and stood ready 0.1 (301 known), Home ran 0.2 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: jetsam: pid 150 (/usr/libexec/linkd, host 30100) idle-exit after 240 s clean
+ikernel: jetsam: pid 330 (/System/Library/Frameworks/ManagedAppDistribution.framework/Support/managedappdistributiond, host 26889) idle-exit after 240 s clean
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 297, 3 2, 4 0, more 0; 0 of them one and a half; longest 27.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 299 frames late, 16.7 ms each: the compositor ran 2.2 ms and stood ready 0.1 (299 known), Home ran 0.2 ms and stood ready 0.0 (299 known)
+ikernel: swap timing: 2 frames in time, 5.4 ms each: the compositor ran 1.5 ms and stood ready 0.0 (2 known), Home ran 0.0 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 299 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 0 of them one and a half; longest 19.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.3 ms and stood ready 0.1 (301 known), Home ran 0.2 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: jetsam: pid 271 (/System/Library/Frameworks/MediaAccessibility.framework/XPCServices/com.apple.accessibility.mediaaccessibilityd.xpc/com.apple.accessibility.mediaaccessibilityd, host 11310) idle-exit after 240 s clean
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 297, 3 2, 4 0, more 0; 3 of them one and a half; longest 24.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 299 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (299 known), Home ran 0.2 ms and stood ready 0.0 (299 known)
+ikernel: swap timing: 2 frames in time, 8.7 ms each: the compositor ran 1.6 ms and stood ready 0.1 (2 known), Home ran 0.1 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 299 of 301 after
+ikernel: ambient light #1900: 7.0 lux, x 0.3807 y 0.3768
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 0 of them one and a half; longest 19.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.3 ms and stood ready 0.1 (301 known), Home ran 0.2 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 1 of them one and a half; longest 19.8 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.3 ms and stood ready 0.1 (301 known), Home ran 0.4 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 297, 3 2, 4 0, more 0; 1 of them one and a half; longest 25.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 299 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (299 known), Home ran 0.2 ms and stood ready 0.0 (299 known)
+ikernel: swap timing: 2 frames in time, 9.9 ms each: the compositor ran 1.8 ms and stood ready 0.3 (2 known), Home ran 0.0 ms and stood ready 0.0 (2 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 299 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 299, 3 1, 4 0, more 0; 2 of them one and a half; longest 21.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 300 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (300 known), Home ran 0.2 ms and stood ready 0.0 (300 known)
+ikernel: swap timing: 1 frames in time, 12.1 ms each: the compositor ran 2.4 ms and stood ready 0.1 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 300 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 299, 3 1, 4 0, more 0; 0 of them one and a half; longest 24.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 300 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (300 known), Home ran 0.2 ms and stood ready 0.0 (300 known)
+ikernel: swap timing: 1 frames in time, 7.0 ms each: the compositor ran 1.6 ms and stood ready 0.0 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 300 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 299, 3 1, 4 0, more 0; 0 of them one and a half; longest 25.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 300 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (300 known), Home ran 0.2 ms and stood ready 0.0 (300 known)
+ikernel: swap timing: 1 frames in time, 8.5 ms each: the compositor ran 2.0 ms and stood ready 0.1 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 300 of 301 after
+ikernel: jetsam: pid 351 (/System/Library/ExtensionKit/Extensions/PhotosFileProvider.appex/PhotosFileProvider, host 7059) idle-exit after 120 s suspended
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 0 of them one and a half; longest 18.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.3 ms and stood ready 0.1 (301 known), Home ran 0.2 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 0, 2 301, 3 0, 4 0, more 0; 0 of them one and a half; longest 19.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 301 frames late, 16.6 ms each: the compositor ran 2.4 ms and stood ready 0.1 (301 known), Home ran 0.2 ms and stood ready 0.0 (301 known)
+ikernel: swap timing: 0 frames in time, 0.0 ms each: the compositor ran 0.0 ms and stood ready 0.0 (0 known), Home ran 0.0 ms and stood ready 0.0 (0 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 301 of 301 after
+ikernel: ambient light #2000: 7.0 lux, x 0.3820 y 0.3776
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 299, 3 1, 4 0, more 0; 0 of them one and a half; longest 26.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 300 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (300 known), Home ran 0.2 ms and stood ready 0.0 (300 known)
+ikernel: swap timing: 1 frames in time, 5.2 ms each: the compositor ran 1.9 ms and stood ready 0.0 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 300 of 301 after
+ikernel: swap rhythm: 301 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 299, 3 1, 4 0, more 0; 0 of them one and a half; longest 25.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: swap timing: 300 frames late, 16.7 ms each: the compositor ran 2.3 ms and stood ready 0.1 (300 known), Home ran 0.2 ms and stood ready 0.0 (300 known)
+ikernel: swap timing: 1 frames in time, 8.3 ms each: the compositor ran 1.4 ms and stood ready 0.1 (1 known), Home ran 0.0 ms and stood ready 0.0 (1 known)
+ikernel: late frames by touch: 0 of 0 with the finger down, 0 of 0 within 50 ms of its lift, 300 of 301 after

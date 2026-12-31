@@ -1,0 +1,17 @@
+navigation_mode=0
+0
+[ ] com.android.internal.systemui.navbar.threebutton
+[x] com.android.internal.systemui.navbar.transparent
+[ ] com.android.internal.systemui.navbar.gestural
+      Window #14: WindowStateAnimator{658972e NavigationBar0}
+    mNavigationBar=Window{efe96e2 u0 NavigationBar0}
+    mNavigationBarCanMove=false
+    mHasBottomNavigationBar=true
+    mBottomGestureHost=Window{efe96e2 u0 NavigationBar0}
+        InsetsSource id=2f370001 type=navigationBars frame=[0,1542][2364,1672] visible=false flags= sideHint=BOTTOM
+        InsetsSourceControl: {2f370001 mType=navigationBars mSurfacePosition=Point(0, 1542) mInsetsHint=Insets{left=0, top=0, right=0, bottom=130} mLeash=Surface(name=Surface(name=efe96e2 NavigationBar0#621881)/@0xfed30 - animation-leash of insets_animation#634926)/@0x3f62ee6}
+        (fake) InsetsSourceControl: {5fa0001 mType=navigationBars mSurfacePosition=Point(0, 0) mInsetsHint=Insets{left=0, top=0, right=0, bottom=0} mLeash=null}
+        mWin=Window{efe96e2 u0 NavigationBar0}
+        mWin=Window{efe96e2 u0 NavigationBar0}
+        mWin=Window{efe96e2 u0 NavigationBar0}
+        mWin=Window{efe96e2 u0 NavigationBar0}

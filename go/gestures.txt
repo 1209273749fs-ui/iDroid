@@ -1,0 +1,24 @@
+== 原来的 01:51:29
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot
+== 在iOS里 01:53:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 在iOS里3分钟后 01:55:14
+horizontal_ltr=none
+horizontal_rtl=none
+long_press=none
+up=none
+down=screen_shot
+== 回到安卓后 02:14:57
+horizontal_ltr=split_ltr
+horizontal_rtl=split_rtl
+long_press=partial_screen_shot
+up=launch_ai_memory
+down=screen_shot

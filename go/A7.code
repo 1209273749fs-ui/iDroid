@@ -1,0 +1,38 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 4 -o /data/local/tmp/v2.1.4/A7.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 16113
+Event count: 40282500000
+
+Overhead  Command          Shared Object
+36.90%    swapper          [kernel.kallsyms]
+9.36%     unknown          [kernel.kallsyms]
+3.30%     simpleperf       [kernel.kallsyms]
+2.94%     ProductName      [kernel.kallsyms]
+2.83%     ProductName      /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+2.78%     libikernel.so    /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/DAC88570-0122-4E43-9C8A-1627C96447B0/ProductName.app/Frameworks/UnityFramework.framework/UnityFramework
+2.49%     ProductName      /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/DAC88570-0122-4E43-9C8A-1627C96447B0/ProductName.app/Frameworks/UnityFramework.framework/UnityFramework
+2.15%     backboardd       unknown
+2.12%     backboardd       /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+1.80%     backboardd       [kernel.kallsyms]
+1.39%     audiomxd         /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+0.83%     unknown          /vendor/lib/modules/16k-mode/xr_compress.ko
+0.71%     libikernel.so    unknown
+0.66%     libikernel.so    [kernel.kallsyms]
+0.66%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.52%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.46%     audiomxd         /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.44
+0.46%     audiomxd         unknown
+0.43%     audiomxd         [kernel.kallsyms]
+0.42%     awk              [kernel.kallsyms]
+0.42%     rvg-lane-0x1000  /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libreims_vgpu.so
+0.41%     simpleperf       /system/lib64/liblzma.so
+0.40%     ProductName      unknown
+0.38%     mali-event-hand  [kernel.kallsyms]
+0.37%     m2v-submit       /vendor/lib64/egl/libGLES_mali.so
+0.36%     UMMS-AnonReclai  [kernel.kallsyms]
+0.34%     simpleperf       /system/bin/simpleperf
+0.34%     unknown          /vendor/lib/modules/16k-mode/xr_zram.ko
+0.34%     rvg-lane-0x1300  /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libreims_vgpu.so
+0.31%     pidof            [kernel.kallsyms]
+0.31%     sh               [kernel.kallsyms]

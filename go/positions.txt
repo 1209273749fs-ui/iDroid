@@ -1,0 +1,13 @@
+m2v-positions: the device has no VK_EXT_sample_locations: not taken
+			"VK_EXT_robustness2" : 
+				"robustness2FeaturesEXT" : 
+				"robustness2PropertiesEXT" : 
+					"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+					"driverName" : "Mali-G2-Ultra-NX MC16"
+			"VK_KHR_robustness2" : 
+				"robustness2FeaturesKHR" : 
+				"robustness2PropertiesKHR" : 
+			"VK_KHR_unified_image_layouts" : 
+					"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",
+					"driverName" : "Mali-G2-Ultra-NX MC16",
+				"driverInfo" : "v1.r56p0-15bet0.62068c9e2b6dab93feff4ddf773d9a12",

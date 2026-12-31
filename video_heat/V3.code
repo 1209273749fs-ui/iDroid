@@ -1,0 +1,21 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 10 -o /data/local/tmp/video_heat/V3.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 32488
+Event count: 81220000000
+
+Overhead  Command         Shared Object
+80.88%    swapper         [kernel.kallsyms]
+2.35%     simpleperf      [kernel.kallsyms]
+1.59%     unknown         [kernel.kallsyms]
+0.75%     libikernel.so   unknown
+0.73%     simpleperf      /apex/com.android.runtime/lib64/bionic/libc.so
+0.68%     sh              [kernel.kallsyms]
+0.59%     pidof           [kernel.kallsyms]
+0.54%     awk             [kernel.kallsyms]
+0.53%     discover        [kernel.kallsyms]
+0.46%     libikernel.so   [kernel.kallsyms]
+0.43%     motion-sensors  [JIT app cache]
+0.40%     discover        /data/app/~~JiH4D7BactEC48hB8KDXRg==/dev.idroid.panel-cVH94rCBQtIoxUd-rqAjlg==/lib/arm64/libikernel.so
+0.39%     simpleperf      /system/bin/simpleperf
+0.37%     SensorService   [kernel.kallsyms]
