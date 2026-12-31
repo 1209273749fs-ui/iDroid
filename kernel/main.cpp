@@ -136,6 +136,7 @@ int main(int argc, char** argv) {
   bool home_placement = false;
   bool refresh_given = false;
   Pace pace = Pace::kFollow;  // of an iPhone Duo's frames (heartbeat.h)
+  bool images_in_place = false;  // cache_words.h
   bool collector = true;
   bool transition_gate = true;
   bool start_order_on = true;
@@ -248,6 +249,7 @@ int main(int argc, char** argv) {
     }
     else if (!strcmp(argv[i], "--half-refreshes")) pace = Pace::kHalf;
     else if (!strcmp(argv[i], "--fixed-refresh")) pace = Pace::kFixed;
+    else if (!strcmp(argv[i], "--images-in-place")) images_in_place = true;
     else if (!strcmp(argv[i], "--no-collector")) collector = false;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--home-cores")) home_placement = true;
@@ -305,6 +307,7 @@ int main(int argc, char** argv) {
   threads::qos_nice_init();
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);
+  g_copy_images_once = !images_in_place && cache_words_known(identity::get().machine, identity::get().os_build);
   if (refresh_given) {
     static char beat[40];
     const char* machine = identity::get().machine;

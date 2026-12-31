@@ -48,12 +48,25 @@ void test_pace() {
   check(pace_for("iPhone19,4", nullptr, Pace::kFollow) == Pace::kFixed, "nor one that is not known");
   check(pace_for("iPhone14,7", "24B91034", Pace::kFollow) == Pace::kFixed, "nor another phone");
   // Each word says three before and two after, and nothing else of it changes.
-  for (const idroid::BeatWord& w : idroid::kNoThreeBeats) {
+  for (const idroid::CacheWord& w : idroid::kNoThreeBeats) {
     const bool code = w.was > 0xFFFF;
     const uint32_t field = code ? 0xFFFFu << 5 : ~0u, shift = code ? 5 : 0;
     check((w.was & field) >> shift == 3 && (w.now & field) >> shift == 2 && (w.was & ~field) == (w.now & ~field),
           "a word of three beats becomes one of two");
     check((w.addr & 3) == 0, "at a word's address");
+  }
+}
+
+void test_images_once() {
+  using idroid::cache_words_known;
+  check(cache_words_known("iPhone19,4", "24B91034"), "the words' own system is known");
+  check(!cache_words_known("iPhone19,4", "24C1") && !cache_words_known("iPhone14,7", "24B91034") &&
+            !cache_words_known(nullptr, "24B91034") && !cache_words_known("iPhone19,4", nullptr),
+        "and no other");
+  // The branch that was taken for an image with no bytes is taken for all, to the same place.
+  for (const idroid::CacheWord& w : idroid::kCopyImagesOnce) {
+    check((w.was & 0xFF000000) == 0xB4000000 && (w.now & 0xFC000000) == 0x14000000, "cbz becomes b");
+    check(((w.was >> 5) & 0x7FFFF) == (w.now & 0x3FFFFFF), "to where it went");
   }
 }
 
@@ -834,6 +847,7 @@ void test_display_pace() {
 int main() {
   test_heartbeat_rate();
   test_pace();
+  test_images_once();
   test_refresh_rate_conversion();
   test_refresh_rate_selection();
   test_display_switch_transitions();

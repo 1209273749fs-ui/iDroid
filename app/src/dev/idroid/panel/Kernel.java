@@ -470,6 +470,8 @@ final class Kernel {
         if (device == Device.DUO && !safe) {
             if (new File(home, "refresh.fixed").exists()) cmd.add("--fixed-refresh");
             else if (new File(home, "refresh.half").exists()) cmd.add("--half-refreshes");
+            // The compositor draws an image from its own memory, as before (kernel/cache_words.h).
+            if (new File(home, "images.inplace").exists()) cmd.add("--images-in-place");
         }
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);

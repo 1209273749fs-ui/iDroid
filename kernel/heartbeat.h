@@ -5,6 +5,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "cache_words.h"
+
 namespace idroid {
 
 // Whether QuartzCore takes the phone for one with an adaptive-refresh panel (MobileGestalt
@@ -45,13 +47,7 @@ inline int heartbeat_rate(const char* machine, int hz, Pace pace = Pace::kFixed)
 }
 
 // Where QuartzCore of V68AP / 24B91034 says "three beats" of its own accord, and "two" there.
-// The process's copy of the pages is changed (kernel/loader.cpp), not the prepared cache: which
-// pace a boot has is chosen as it starts.
-struct BeatWord {
-  uint64_t addr;
-  uint32_t was, now;
-};
-inline constexpr BeatWord kNoThreeBeats[] = {
+inline constexpr CacheWord kNoThreeBeats[] = {
     // The third entry of the table a rate is rounded down in (frame_interval_table, used by
     // CAFrameRateToFrameInterval and the two next to it).
     {0x18466835C, 3, 2},
@@ -62,12 +58,11 @@ inline constexpr BeatWord kNoThreeBeats[] = {
     {0x18463473C, 0x5280007B, 0x5280005B},
     {0x184634750, 0x5280006B, 0x5280004B},
 };
-inline constexpr const char* kNoThreeBeatsBuild = "24B91034";
 
 // The pace of a boot: `asked`, or kFixed where kFollow's addresses are not this system's.
 inline Pace pace_for(const char* machine, const char* build, Pace asked) {
   if (!adaptive_panel(machine)) return Pace::kFixed;
-  if (asked == Pace::kFollow && (!build || strcmp(build, kNoThreeBeatsBuild) != 0)) return Pace::kFixed;
+  if (asked == Pace::kFollow && !cache_words_known(machine, build)) return Pace::kFixed;
   return asked;
 }
 inline Pace g_pace = Pace::kFixed;  // this boot's; set before launchd starts

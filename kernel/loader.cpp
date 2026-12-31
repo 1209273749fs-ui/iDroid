@@ -34,6 +34,7 @@
 #include "cpu_topo.h"
 #include "darwin.h"
 #include "gpu.h"
+#include "cache_words.h"
 #include "heartbeat.h"
 #include "isa_compat.h"
 #include "log.h"
@@ -563,18 +564,18 @@ void apply_cache_words(const char* host_dir, const char* file) {
   logf("ikernel: %d cache words applied (%s)", count, p);
 }
 
-// A frame of three beats is no whole number of the host's refreshes (kernel/heartbeat.h): the
-// places that ask for one ask for two, in this process's copy of the pages, which its children
-// inherit. All of them or none: with one left as it was, the frames alternate again.
-void no_three_beats() {
-  for (const BeatWord& w : kNoThreeBeats) {
+// Changes words of the cache's code or tables in this process's copy of the pages, which its
+// children inherit. All of a list or none of it: half of one is neither what was nor what is meant.
+template <size_t N>
+void set_cache_words(const CacheWord (&words)[N], const char* what) {
+  for (const CacheWord& w : words) {
     if (vm::range_in_guest(w.addr, 4) && *reinterpret_cast<const uint32_t*>(w.addr) == w.was) continue;
-    logf("ikernel: frames may last three beats: %#llx is not what was expected", (unsigned long long)w.addr);
+    logf("ikernel: not done, %#llx is not what was expected: %s", (unsigned long long)w.addr, what);
     return;
   }
-  for (const BeatWord& w : kNoThreeBeats)
+  for (const CacheWord& w : words)
     if (!vm::write_code(w.addr, &w.now, 4)) fatal("cache code at %#llx: %s", (unsigned long long)w.addr, strerror(errno));
-  logf("ikernel: no frame is asked to last three beats");
+  logf("ikernel: %s", what);
 }
 
 // Every iPhone's counter runs at 24 MHz, and the firmware's audio libraries were built
@@ -1295,7 +1296,9 @@ void map_shared_cache(const char* guest_dir) {
   g_cache_cpu_apps = needs_cpu_apps();
   if (g_cache_name == kArm64e && g_cache_cpu_apps) apply_cache_words(host, "idroid-cpu-apps");
   if (g_cache_name == kArm64e && identity::phone()) set_counter_rate();
-  if (g_pace == Pace::kFollow) no_three_beats();
+  // A frame of three beats is no whole number of the host's refreshes (kernel/heartbeat.h).
+  if (g_pace == Pace::kFollow) set_cache_words(kNoThreeBeats, "no frame is asked to last three beats");
+  if (g_copy_images_once) set_cache_words(kCopyImagesOnce, "the compositor copies an image once");
   std::vector<vm::Range> tsd_text;
   std::vector<TSDSites> cpu_reads;
   patch_shared_cache_fast_svc(tsd_text, cpu_reads);
