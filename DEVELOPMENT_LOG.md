@@ -5043,6 +5043,157 @@ V3：
 
 **出包**：Release `xring-v2.1.5`，`iDroid-v2.1.5-db859301.apk`，SHA-256 `476097e7030849165fd8758763e00ab9657a3b92431500021dc8d3bdcc42654b`，证书和 v2.1.4 相同。GitHub 检查：`local`、`build-host`、`build-ikernel`、`scripts` 通过；`checks` 仍是早就有的那 10 项失败，没有新增；`guest`、`guest-build` 没跑。
 
+### 5.171 v2.1.5 真机结果（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+**版本**：手机上的安装包 SHA-256 与任务书一致（`476097e7…2654b`），由用户自己安装；`check.txt` 记的 `versionCode` 是 2603。`kit215` 的 `video_who.sh`、`heat_test.sh` 与仓库内容一致，换行是 LF，没有改过。`video_who.sh` 5 步跑到“全部完成”，“没测的”为空。
+
+**四组的条件一样**：屏幕亮度 35（自动亮度开着），媒体音量 75/150，没有插电，**都戴着散热背夹**（用户原话：“这次全程用了背夹”）。
+
+| 组 | 场景 | 平均功率 | 显卡平均 | 电池温度 | 每秒画面帧数：平均（最低～最高） | 看到的 |
+|---|---|---|---|---|---|---|
+| H1 | 哔哩哔哩，**开**硬件解码 | 5.0 W | 444 MHz | 31.0 → 31.0 | 106（55～121） | **黑屏**，进度和弹幕照走 |
+| H0 | 同一视频，平时设置 | 5.6 W | 516 MHz | 30.9 → 31.3 | 112（72～121） | 正常，点开 0.8 秒的截图已有画面 |
+| W1 | 小红书看视频，平时设置 | 6.0 W | 854 MHz | 31.0 → 31.8 | 120（120～121） | 正常 |
+| W2 | 同一视频，`refresh.half` | 3.4 W | 326 MHz | 30.9 → 30.2 | 31（29～33） | 正常 |
+
+#### 哔哩哔哩（H1、H0）
+- 视频：《BIGBANG湖南卫视跨年晚会压轴出场……》（作者 IMaiten，18 分钟），两组是同一个。**没有拖回开头**：H1 只要拖进度就卡在“正在缓冲”，所以两组都从历史记录的 00:35 接着放，点开后约 20～25 秒开始录。
+- **真正视频大小的那一行出现了，每次打开视频只有一次**：`in the phone's decoder, asked whether hardware decodes it, told yes; width, height, pictures 852 480 0`。问的时候解出 0 张。它前面是 `the phone's decoder has started, width 852 480` 和 `its table of properties has, of 2, 2`。
+- 安卓那边这个会话最后是 `AVC frames=1 submitted=1 direct=0`。
+- 答“是”之后 160×90 的试探照旧：H1 录完时累计 133 次，每次都是 `cannot take` → `goes on in iOS's own decoder` → `told yes; … 160 90 0` → `took 1`。
+- H0 没有任何解码会话，`videocodecd` 占 33.7%（100 等于一个核）。
+- H1 的 5.0 W 没有画面，不能拿来和 H0 比省电。
+- **H1 录过两次。** 第一次用的是《小平板也许是我今年最成功的消费》（1920×1080）：点开后**一张画面定住约半分钟，然后变黑**，进度照走；拖回开头后卡在“正在缓冲”，录到的就是缓冲状态（3.3 W），按任务书 `redo`。它的会话也一样：1920×1080 问了 1 次、答“是”、解出 0 张，160×90 累计 217 次。这个视频没有进历史记录，所以重录换了视频。第一次的数据留在 `H1-first`。
+
+#### 小红书（W1、W2）
+- 视频：作者吴克群，“23年，四百多趟归途。刘里长替那些没能回家的人……”，约 3 分 55 秒，和 5.168 的 V2 是同一个。两组都取消静音、拖回开头，**开录前画面上的剩余时间都是 3:51**，录完时 W1 剩 2:41、W2 剩 2:40，中途没有停，录的时候没有碰屏幕。
+- 刷新节拍已核对：W1 是 `display counts in whole refreshes, 120 a second`，W2 是 `display beat 240 a second for a 120 Hz screen`。
+- **功率 6.0 → 3.4 W；画面 120 → 31 帧/秒。** 交画面的次数：
+
+| 软件 | W1 每秒 | W2 每秒 |
+|---|---|---|
+| SpringBoard | 176 | 70 |
+| 小红书（discover） | 69 | 66 |
+
+- 处理器占用（100 等于一个核）：合计 359 → 257；显卡服务 102.3 → 44.7；`backboardd` 76.4 → 31.7；`surfaceflinger` 16.7 → 7.4；小红书 72.1 → 85.7。
+- 显卡每帧用时平均 5.2 → 14 毫秒，W2 的显卡频率也低得多。
+- W1 的 6.0 W 与 5.168 的 V2（6.1 W）、V4（5.8 W）相当。
+- 对照任务书的表：小红书的提交几乎没变，画面帧数降了；另外 **SpringBoard 的提交降了一半多，W1 里交得最多的是它，不是小红书**。哔哩哔哩两组里它也是最多的（每秒 297、311 次）。SpringBoard 在交什么，**没查**。
+- 各只录了一次。视频自身的帧率没有测；W2 的 31 帧是不是刚好等于视频帧率，不知道。
+
+#### 第 5 步：手感
+- 用户在 `refresh.half` 下亲手试的，原话：“小卡顿肯定是有的，变顿倒不至于，控制中心下滑依旧断档式卡顿”。
+- 脚本之外另做了一个小对比：用 adb 模拟同样的滑动，看 `the display:` 的帧数。数字包含滑动之间的停顿，只各做一次，只能当参考：
+
+| 动作 | `refresh.half`（03:53） | 平时设置（03:57） |
+|---|---|---|
+| 桌面左右翻页 6 次 | 387 帧 / 7.97 秒 | 429 帧 / 7.99 秒 |
+| 控制中心拉下、收起 3 次 | 430 帧 / 13.02 秒，最高一段 63/秒 | 623 帧 / 14.01 秒，最高一段 93/秒 |
+| “设置”右栏上下滑 8 次 | 337 帧 / 12.69 秒 | 377 帧 / 12.05 秒 |
+
+- 控制中心下滑的“断档”用户说是“依旧”，也就是平时就有。
+
+#### 两个软件有没有声明要高刷
+`CADisableMinimumFrameDurationOnPhone`：哔哩哔哩 `True`，小红书 `True`。
+
+#### `check.txt`（原样）
+
+```
+安装的版本 0.0-unknown（2603）
+测试前就开着的开关：
+H1 29 次采样，平均 5.0 W，电池 31.0 -> 31.0 度，显卡平均 444 MHz
+H0 28 次采样，平均 5.6 W，电池 30.9 -> 31.3 度，显卡平均 516 MHz
+W1 57 次采样，平均 6.0 W，电池 31.0 -> 31.8 度，显卡平均 854 MHz
+W2 57 次采样，平均 3.4 W，电池 30.9 -> 30.2 度，显卡平均 326 MHz
+== H1 画了几帧
+3211 帧，30.2 秒，平均每秒 106，最低 55，最高 121
+== H1 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：7434 次，平均每秒 297 次（5 段）
+bili-universal（266）→ backboardd：6138 次，平均每秒 205 次（6 段）
+WidgetRenderer_D（223）→ backboardd：326 次，平均每秒 105 次（1 段）
+     12 0 elsewhere, 0 not counted
+== H1 解码会话
+    134 video session avc1: connected to the phone's decoder
+    133 video session avc1: the phone's decoder cannot take this stream, width 160 90
+    133 video session avc1: pictures that iOS's own decoder took 1
+    133 video session avc1: in iOS's own decoder, asked whether hardware decodes it, told yes; width, height, pictures 160 90 0
+    133 video session avc1: goes on in iOS's own decoder
+      1 video session avc1: the phone's decoder has started, width 852 480
+      1 video session avc1: its table of properties has, of 2, 2
+      1 video session avc1: in the phone's decoder, asked whether hardware decodes it, told yes; width, height, pictures 852 480 0
+== H0 画了几帧
+3383 帧，30.2 秒，平均每秒 112，最低 72，最高 121
+== H0 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：7456 次，平均每秒 311 次（5 段）
+bili-universal（258）→ backboardd：6208 次，平均每秒 207 次（6 段）
+     11 0 elsewhere, 0 not counted
+== H0 解码会话
+== W1 画了几帧
+7251 帧，60.4 秒，平均每秒 120，最低 120，最高 121
+== W1 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：9735 次，平均每秒 176 次（12 段）
+WidgetRenderer_D（226）→ backboardd：332 次，平均每秒 553 次（1 段）
+discover（268）→ backboardd：4122 次，平均每秒 69 次（12 段）
+     25 0 elsewhere, 0 not counted
+== W1 解码会话
+== W2 画了几帧
+1883 帧，61.2 秒，平均每秒 31，最低 29，最高 33
+== W2 谁在交画面（没列出的软件是每 5 秒不到 100 次，不等于没有）
+SpringBoard（27）→ backboardd：3515 次，平均每秒 70 次（11 段）
+discover（257）→ backboardd：3939 次，平均每秒 66 次（12 段）
+     23 0 elsewhere, 0 not counted
+== W2 解码会话
+== 没测的
+```
+
+#### `where_time.py`（原样）
+
+W1：
+
+```
+ 49.2%  0
+  9.0% libgpuhost.so 7974
+  7.3% backboardd 10750
+  6.4% discover 25111
+  5.6%  110
+  4.3% system_server 9019
+  4.2% simpleperf 31406
+  1.5% surfaceflinger 15814
+  1.1% android.hardware.graphics.composer3-service.xring 15487
+  1.1%  2492
+  1.0% dev.idroid.panel 718
+```
+
+W2：
+
+```
+ 57.0%  0
+  8.2% discover 17362
+  6.1% simpleperf 23319
+  5.7%  110
+  4.6% libgpuhost.so 1496
+  2.9% backboardd 4435
+  2.3% system_server 9019
+  1.8%  2492
+  1.1%  2491
+```
+
+#### 没测、没查清的
+- 哔哩哔哩在 `refresh.half` 下的功率：**没测**。
+- 不戴背夹、长时间看视频时 `refresh.half` 的效果：**没测**。
+- 打歌、滑动列表等高帧场景在 `refresh.half` 下掉不掉帧：**没测**。
+- 哔哩哔哩 852×480 会话为什么只出 1 张就不再送：没查清。答“是”没有让黑屏消失。
+
+**手机现在的状态**：`video.on`、`refresh.half`、`video.copy` 都不存在，刷新节拍回到每秒 120，iDroid 已重新打开，哔哩哔哩平时设置有画面。没有安装、卸载、清数据、重启、动账号、关温控。
+
+**原始数据**在 `test-data-v2.1.5` 分支（不含截图和 plist）。`v2.1.5_result.tar.gz` 的 SHA-256 是 `09498BE9…FD63A7`，截图留在用户电脑的 `E:\idroid\result\v2.1.5`。
+
+**给云端的线索（不是结论）**
+1. 查看视频时 SpringBoard 每秒交 176 次在交什么；它是 W1、W2 之间变化最大的提交者。
+2. `refresh.half` 看视频省 2.6 W，手感用户说不至于变钝；要不要默认开、或只在看视频时开，先补上面没测的几项。
+3. 控制中心下滑断档，单独立一项查。
+4. 硬件解码继续默认关。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
