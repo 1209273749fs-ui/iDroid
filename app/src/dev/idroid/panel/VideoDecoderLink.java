@@ -39,14 +39,20 @@ final class VideoDecoderLink implements Closeable {
     private static final int PAUSE_MS = 5 * 60 * 1000;
     private final File path;
     private final boolean mac;
+    private final int most;  // sessions at once
     private final int available;
     private LocalSocket bound;
     private final HashSet<LocalSocket> current = new HashSet<>(); // guarded by this
     private volatile boolean closed;
 
     VideoDecoderLink(File path, boolean mac) {
+        this(path, mac, mac ? 2 : 1);
+    }
+
+    VideoDecoderLink(File path, boolean mac, int most) {
         this.path = path;
         this.mac = mac;
+        this.most = most;
         available = Build.VERSION.SDK_INT >= 29 ? capabilities(mac) : 0;
     }
 
@@ -65,12 +71,14 @@ final class VideoDecoderLink implements Closeable {
     // Keep the AVC marker and socket names when reattaching to an existing boot.
     private static final String ENABLED = "avc.enabled";
 
-    static VideoDecoderLink forBoot(File home, java.util.List<String> requested, boolean mac) {
+    static VideoDecoderLink forBoot(File home, java.util.List<String> requested, Device device) {
+        boolean mac = device == Device.MAC;
         File marker = new File(home, ENABLED);
         marker.delete();
         if (requested.isEmpty()) return null;
-        VideoDecoderLink link = listen(home, mac);
+        VideoDecoderLink link = listen(home, device);
         if (link != null) {
+            Log.i(TAG, "decoders of this phone: 0x" + Integer.toHexString(link.available));
             // macOS queries VT's hardware registrations before creating
             // a factory. Do not register codecs available only in software.
             if (mac) requested.removeIf(flag -> !link.supportsFlag(flag));
@@ -89,13 +97,17 @@ final class VideoDecoderLink implements Closeable {
         return link;
     }
 
-    static VideoDecoderLink reattach(File home, boolean mac) {
-        return new File(home, ENABLED).isFile() ? listen(home, mac) : null;
+    static VideoDecoderLink reattach(File home, Device device) {
+        return new File(home, ENABLED).isFile() ? listen(home, device) : null;
     }
 
-    private static VideoDecoderLink listen(File home, boolean mac) {
+    private static VideoDecoderLink listen(File home, Device device) {
+        // A feed of short videos has the next ones open beside the one that plays: one that is not
+        // admitted is decoded on the CPU, for as long as it lasts.
+        boolean mac = device == Device.MAC;
+        int most = device == Device.DUO ? 4 : mac ? 2 : 1;
         try {
-            VideoDecoderLink link = new VideoDecoderLink(new File(home, "avc.sock"), mac);
+            VideoDecoderLink link = new VideoDecoderLink(new File(home, "avc.sock"), mac, most);
             link.start();
             return link;
         } catch (IOException | RuntimeException e) {
@@ -156,7 +168,8 @@ final class VideoDecoderLink implements Closeable {
                     // The macOS wallpaper player prepares the next loop while
                     // the current one is still playing. Never queue a new
                     // request behind a paused player.
-                    if (closed || current.size() >= (mac ? 2 : 1)) {
+                    if (closed || current.size() >= most) {
+                        if (!closed) Log.i(TAG, "a video more than " + most + " at once, left to iOS");
                         peer.close();
                         continue;
                     }

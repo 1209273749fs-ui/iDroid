@@ -160,7 +160,7 @@ final class Kernel {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
             if ((current.phone() || current == Device.MAC) && video == null)
-                video = VideoDecoderLink.reattach(home(c), current == Device.MAC);
+                video = VideoDecoderLink.reattach(home(c), current);
             // A recreated :watch process finds its guest still running: the clock relay
             // starts again only in a process that boots or reattaches, so restore it here
             // with the alarm choice that guest booted with.
@@ -196,6 +196,12 @@ final class Kernel {
         BootStats.CarPlayMode carPlay = BootStats.takeCarPlay(extra);
         if (!device.ios() && !device.tvos()) extra = BootStats.withoutPhonePackageFlags(extra);
         java.util.List<String> decoders = takeDecoderOptions(extra, device == Device.MAC);
+        // Apps' video in the phone's own decoder rather than on the CPU. "video.off" beside
+        // ikernel.args leaves it to iOS, for a comparison.
+        if (device == Device.DUO && !safe && decoders.isEmpty() && !new File(home, "video.off").exists()) {
+            decoders.add("--avc-decoder");
+            decoders.add("--hevc-decoder");
+        }
         String customSerial = serial(c);
         String bootSerial = resolveBootSerial(defaultSerial(c), customSerial, extra);
         SafeModeNotice.forget(c);
@@ -461,7 +467,7 @@ final class Kernel {
         ended.delete();  // what an earlier system said as it ended
         final int thisBoot = generation;
         if (device.phone() || device == Device.MAC) {
-            video = VideoDecoderLink.forBoot(home, decoders, device == Device.MAC);
+            video = VideoDecoderLink.forBoot(home, decoders, device);
             if (video != null) cmd.addAll(beforeExtra, decoders);
         }
         try {

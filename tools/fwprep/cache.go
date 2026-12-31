@@ -1183,6 +1183,15 @@ var duoCodePatches = []codePatch{
 	// it are the same here. Pictures of some streams turned green. cbz w8, +12 for cbz w8, +144.
 	// Found at this address by zygame/iDroid_o3 (a5b937c).
 	{addr: 0x243C9E100, expect: []uint32{0x34000488}, words: []uint32{0x34000068}},
+	// VideoToolbox VTIsHardwareDecodeSupported (V68AP / 24B91034): it looks for a hardware decoder
+	// among those registered in the caller's own process. An iPhone's registers itself in every
+	// app; here the phone's decoder stands in within videocodecd alone (kernel/avc.h), so each
+	// app was told that there is none, and a player that asks first decodes on the CPU itself.
+	// True for 'avc1' and 'hvc1', and false for the others, for which there is none:
+	// movz/movk w8, 'avc1'; movz/movk w9, 'hvc1'; cmp w0, w8; ccmp w0, w9, #4, ne; cset w0, eq; ret.
+	{addr: 0x18E8E1728,
+		expect: []uint32{0xDAC1A7FE, 0xA9BD57F6, 0xA9014FF4, 0xA9027BFD, 0x910083FD, 0xAA0003F3, 0xB028C068, 0xF9431D08},
+		words:  []uint32{0x528C6628, 0x72AC2EC8, 0x528C6629, 0x72AD0EC9, 0x6B08001F, 0x7A491004, 0x1A9F17E0, 0xD65F03C0}},
 }
 
 // visionOS 27.2.1 (24N124, N301AP). Display compatibility and simulated input
@@ -2032,7 +2041,7 @@ var syncCache = func(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-15\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has; 13: missing poster staging URL; 14: Vision subject masks on CPU; 15: H.264 export frame rate hint
-	duoCachePatchVersion   = "duo-20\n"   // 20: H.264 pictures no longer turn green; 19: GSSCred starts although logging has begun; 18: a page settles without standing still short of its end; 17: Home keeps the App Library's icons and two screens of pages; 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-21\n"   // 21: apps are told of the H.264 and HEVC decoder; 20: H.264 pictures no longer turn green; 19: GSSCred starts although logging has begun; 18: a page settles without standing still short of its end; 17: Home keeps the App Library's icons and two screens of pages; 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

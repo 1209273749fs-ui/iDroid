@@ -80,7 +80,7 @@ void test_mac_codecs_and_is_service() {
 }
 
 void test_targets() {
-  check(sizeof(kTargets) / sizeof(kTargets[0]) == 2, "two built-in targets (iOS and macOS)");
+  check(sizeof(kTargets) / sizeof(kTargets[0]) == 3, "three built-in targets (iPhone, macOS and iPhone Duo)");
   check(!kTargets[0].mac && kTargets[1].mac, "target 0 is iOS, target 1 is macOS");
   check(kTargets[0].cache_fingerprint != kTargets[1].cache_fingerprint,
         "iOS and macOS fingerprints are distinct");
@@ -88,6 +88,15 @@ void test_targets() {
         "iOS target provides built-in factories and no macOS hook");
   check(kTargets[1].factory == 0 && kTargets[1].hevc_factory == 0 && kTargets[1].create_session != 0,
         "macOS target provides create_session hook");
+  // FNV-1a of the UUID that tools/fwprep/cache.go has as duoCacheUUID.
+  constexpr uint8_t duo[] = {0xfc, 0x6d, 0x6d, 0x51, 0x39, 0x13, 0x3c, 0x87,
+                             0x9f, 0x9d, 0xaf, 0xf2, 0xaf, 0xe3, 0xe9, 0x36};
+  uint64_t fingerprint = 14695981039346656037ull;
+  for (uint8_t b : duo) fingerprint = (fingerprint ^ b) * 1099511628211ull;
+  check(!kTargets[2].mac && kTargets[2].cache_fingerprint == fingerprint, "target 2 is the iPhone Duo's cache");
+  check(kTargets[2].factory && kTargets[2].hevc_factory && kTargets[2].registration && kTargets[2].resolve &&
+            !kTargets[2].create_session,
+        "the Duo's target has both factories");
 }
 
 }  // namespace

@@ -77,12 +77,15 @@ struct Target {
   unsigned panel_width = 0, panel_height = 0;
 };
 
-// iPhone14,7 24B156 and MacBookAir10,1 26B131. VTRegisterVideoDecoderWithInfo,
+// iPhone14,7 24B156, MacBookAir10,1 26B131 and iPhone19,4 24B91034. VTRegisterVideoDecoderWithInfo,
 // VTDecompressionSessionCreateWithOptions and dlsym are guest exports.
 // Never assume the same entry points or decoder ABI on another release or device.
+// The iPhone Duo's: exports of VideoToolbox and libdyld, and the factories that its H264SW
+// (_VCPAVCRegisterDecoder's block) and VCPHEVC (_HEVCVideoDecoder_CreateInstance) register.
 inline constexpr Target kTargets[] = {
     {false, 0x8f9fb4f80a791a26ull, 0x18e93db08, 0x18046058c, 0x245fc5234, 0x246181c98, 0},
     {true, 0x26908b8edcb12448ull, 0x196e24f9c, 0x180461bcc, 0, 0, 0x196c23444},
+    {false, 0xdc1364855c52a92dull, 0x18e69daf4, 0x18045b448, 0x243b7c234, 0x243d37c98, 0},
 };
 
 // Active target selected by signals.cpp once the release cache UUID and code ranges match.
