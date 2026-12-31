@@ -1999,6 +1999,9 @@ static void clear_assumed_identity();
     frame_cores::t_who = frame_cores::Who::kApp;
     if (gpu::frame_thread(false, true)) g_frame_thread_sent = true;
   }
+  // SpringBoard's main thread draws Home, Control Center and what an app opens from.
+  if (home_cores::sliding && !strcmp(resolved, "/System/Library/CoreServices/SpringBoard.app/SpringBoard"))
+    frame_cores::t_who = frame_cores::Who::kApp;
   idroid_enter_guest_regs(&r.x[0]);
 }
 

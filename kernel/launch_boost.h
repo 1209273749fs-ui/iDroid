@@ -159,12 +159,13 @@ struct State {
   int64_t deadline_ns = 0;
   bool active = false;
   bool placed = false;  // false while temporarily suspended across clone/fork
-  int owed = 0;         // tries left to give `saved` back, which the host refused
+  int owed = 0;         // more than 0 while `saved` is to be given back, which the host refused
   int64_t owed_ns = 0;  // when to try next
 };
 
 constexpr int kOwedTries = 20;
 constexpr int64_t kOwedNs = 100'000'000;
+constexpr int64_t kOwedSlowNs = 5'000'000'000;  // between two tries once those are used up
 
 inline thread_local State tls_state;
 
@@ -200,6 +201,16 @@ inline bool still_our_placement(const cpu_set_t& current, const cpu_set_t& expec
   return check_ownership(current, expected_mask, s) == Ownership::kOwned;
 }
 
+// What a placement that did not come about left: a refusal is owed, as that of one that ended.
+inline void give_back(const cpu_set_t& saved, const cpu_set_t& installed, const Seams& s) {
+  if (s.setaffinity(0, sizeof saved, &saved) == 0) return;
+  State& st = tls_state;
+  st.saved = saved;
+  st.fast = installed;
+  st.owed = kOwedTries;
+  st.owed_ns = s.now_ns() + kOwedNs;
+}
+
 // Apply `requested` (a subset of topo.p_mask with >= 2 CPUs) and re-read
 // sched_getaffinity() to verify the effective placement still keeps at least 2
 // online P-cores. If hotplug shrinks the effective set during placement,
@@ -217,7 +228,7 @@ inline bool apply_placement(cpu_set_t requested, const cpu_set_t& saved, const S
         const bool have_cur = s.getaffinity(0, sizeof cur, &cur) == 0;
         if (!have_cur || (is_subset(cur, installed) &&
                           check_ownership(cur, installed, s) != Ownership::kExternal)) {
-          s.setaffinity(0, sizeof saved, &saved);
+          give_back(saved, installed, s);
         }
       }
       return false;
@@ -226,13 +237,13 @@ inline bool apply_placement(cpu_set_t requested, const cpu_set_t& saved, const S
     has_installed = true;
     cpu_set_t effective{};
     if (s.getaffinity(0, sizeof effective, &effective) != 0) {
-      s.setaffinity(0, sizeof saved, &saved);
+      give_back(saved, installed, s);
       return false;
     }
     if (!is_subset(effective, requested)) return false;
     if (check_ownership(effective, requested, s) == Ownership::kExternal) return false;
     if (CPU_COUNT(&effective) < 2) {
-      s.setaffinity(0, sizeof saved, &saved);
+      give_back(saved, installed, s);
       return false;
     }
     if (CPU_EQUAL(&effective, &requested)) {
@@ -241,7 +252,7 @@ inline bool apply_placement(cpu_set_t requested, const cpu_set_t& saved, const S
     }
     requested = effective;
   }
-  s.setaffinity(0, sizeof saved, &saved);
+  give_back(saved, installed, s);
   return false;
 }
 
@@ -274,14 +285,15 @@ inline void settle_owed() {
     st.owed = 0;
     logf("launch-boost: affinity restored later");
   } else {
-    --st.owed;
-    st.owed_ns = s.now_ns() + kOwedNs;
+    // Never given up: the fast CPUs would pass for all that the thread may have.
+    if (st.owed > 1) --st.owed;
+    st.owed_ns = s.now_ns() + (st.owed > 1 ? kOwedNs : kOwedSlowNs);
   }
 }
 
 // The CPUs the thread may have when it is not placed: not the fast ones alone where a restore failed.
 inline bool allowed_cpus(cpu_set_t* allowed) {
-  settle_owed();
+  if (tls_state.owed && seams().now_ns() >= tls_state.owed_ns) settle_owed();
   if (tls_state.owed) {
     *allowed = tls_state.saved;
     return true;
@@ -367,6 +379,7 @@ class CloneGuard {
  public:
   CloneGuard() {
     State& st = tls_state;
+    if (st.owed) settle_owed();  // the new thread would keep the CPUs
     if (!st.active || !st.placed) return;
     const Seams& s = seams();
     cpu_set_t current{};

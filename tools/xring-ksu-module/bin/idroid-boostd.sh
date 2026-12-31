@@ -1,5 +1,10 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.19 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.20 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.20 changes:
+# - Gives a thread of iDroid the CPUs it asks for (iDroid v2.0.9, "c TID MASK" on the pipe): HyperOS
+#   keeps the main thread of an app on CPUs 4-9 whatever the app itself asks, and lets root change it
+#   (V2.0.8_DIAG). Only threads of iDroid's user, from a touch to 2.5 s after it; no clock is touched.
+#   Not with a file /data/adb/idroid-no-cores.
 # v1.19 changes:
 # - Ends what a daemon that was killed left holding iOS's shared libraries: it would have gone on beside
 #   the new one, and past a turning off.
@@ -145,6 +150,8 @@ SWITCH_FIFO="${SWITCH_FIFO:-/data/data/$PKG/files/duo/switch.fifo}"
 DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
 TOUCH_TOO="${TOUCH_TOO:-/data/adb/idroid-gpu-touch}"
+NO_CORES="${NO_CORES:-/data/adb/idroid-no-cores}"
+PROC="${PROC:-/proc}"
 FLOOR_CORE=1593600000
 FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
@@ -216,6 +223,28 @@ heal_floor() {
   log "上次没来得及还原的显卡最低频率，现在已还原到 $((${core:-0} / 1000000))"
 }
 
+# $1: a thread, $2: its CPUs, in hex. Only iDroid's own threads.
+place_thread() {
+  case "$1" in ''|*[!0-9]*) return ;; esac
+  case "$2" in ''|0|*[!0-9a-f]*|?????*) return ;; esac
+  [ -e "$NO_CORES" ] && return
+  uid=""
+  while read -r key uid _; do [ "$key" = Uid: ] && break; uid=""; done 2>/dev/null < "$PROC/$1/status"
+  [ -n "$uid" ] && [ "$uid" = "$CORES_UID" ] || return
+  if taskset -p "$2" "$1" >/dev/null 2>&1; then placed=$((placed + 1)); else unplaced=$((unplaced + 1)); fi
+}
+
+# A word from the pipe that asks for CPUs is done here; fails for any other.
+asks_cores() {
+  case "$1" in "c "*) ;; *) return 1 ;; esac
+  set -- $1
+  place_thread "$2" "$3"
+  if [ $((SECONDS - cores_told)) -ge 60 ] || [ "$placed" = 1 ]; then
+    cores_told=$SECONDS
+    log "给 iOS 的主线程换处理器：累计 $placed 次，没换成 $unplaced 次"
+  fi
+}
+
 # Waits for iDroid's word and holds the floor from it to 1.5 s after the last. Once a minute at most
 # it logs how often, and what the clock was before and after.
 switch_floor() {
@@ -224,6 +253,8 @@ switch_floor() {
   trap - EXIT
   exec 3<> "$FIFO" || exit 1
   core=2147483647; top=2147483647; raised=0; times=0; failed=0; told=0
+  placed=0; unplaced=0; cores_told=0
+  CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
   note_floors
   while :; do
     if ! read -t 10 -r word <&3; then
@@ -233,6 +264,7 @@ switch_floor() {
       continue
     fi
     [ -d "/proc/$$" ] || exit 0
+    asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     note_floors
@@ -245,7 +277,11 @@ switch_floor() {
     raise_floor gpufreq_top "$want_top"
     left=$FLOOR_FOR; held=0
     while [ "$left" -gt 0 ]; do
-      if read -t 0.1 -r word <&3; then left=$FLOOR_FOR; else left=$((left - 1)); fi
+      if read -t 0.1 -r word <&3; then
+        asks_cores "$word" || left=$FLOOR_FOR
+      else
+        left=$((left - 1))
+      fi
       floor_of gpufreq_core; raise_floor gpufreq_core "$FLOOR_CORE" && held=$((held + 1))
       floor_of gpufreq_top; raise_floor gpufreq_top "$want_top"
     done
@@ -272,6 +308,8 @@ find_fifo() {
 
 # Asks iDroid to tell of touches too, or no longer.
 ask_touches() {
+  offer="${FIFO%.fifo}.cores"
+  if [ -e "$NO_CORES" ]; then rm -f "$offer"; elif [ ! -e "$offer" ]; then : 2>/dev/null > "$offer" && chmod 644 "$offer"; fi
   ask="${FIFO%.fifo}.touch"
   if [ -e "$TOUCH_TOO" ] && [ ! -e "$NO_FLOOR" ]; then
     [ -e "$ask" ] && return
@@ -306,6 +344,7 @@ stop_floor() {
   FLOOR_PID=""
   # Seen through iDroid's process it is out of reach once that has ended.
   rm -f "${FIFO%.fifo}.touch" "${SWITCH_FIFO%.fifo}.touch" "/proc/1/root${SWITCH_FIFO%.fifo}.touch"
+  rm -f "${FIFO%.fifo}.cores" "${SWITCH_FIFO%.fifo}.cores" "/proc/1/root${SWITCH_FIFO%.fifo}.cores"
   heal_floor
 }
 
@@ -873,7 +912,7 @@ echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 heal_floor
 heal_hold
-log "idroid-boostd v1.19 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.20 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

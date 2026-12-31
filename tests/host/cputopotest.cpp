@@ -178,6 +178,47 @@ int main() {
       lb::tick();
       check(CPU_EQUAL(&mask, &info.all_mask), "and no more than that");
       check(!strcmp(fc::cpu_text(info.p_mask).text, "4-9"), "CPUs as text");
+      // A host that keeps the thread's CPUs whatever it asks (HyperOS 4, a main thread): a helper does it.
+      static uint64_t told;
+      static int tells;
+      static bool helper;
+      told = 0, tells = 0, helper = false;
+      lb::seams().setaffinity = [](pid_t, size_t, const cpu_set_t*) { return 0; };
+      fc::tell_cores = [](int32_t, uint64_t m) {
+        if (!helper) return false;
+        ++tells;
+        mask = {};
+        for (int c = 0; c < 64; ++c)
+          if (m >> c & 1) CPU_SET(c, &mask);
+        told = m;
+        return true;
+      };
+      fc::leave();
+      fc::t_who = fc::Who::kApp;
+      auto touch = [&](uint32_t ms) { window.store(idroid::motion::now_ms() + ms); fc::look(info); };
+      touch(2050);
+      check(!fc::t_asked.on && !lb::active() && CPU_EQUAL(&mask, &info.all_mask), "no helper: nothing changes");
+      helper = true;
+      touch(2060);
+      check(!tells, "and it is not tried at each touch");
+      clock += fc::kLookAgainNs;
+      touch(2070);
+      check(tells == 1 && told == 0x300 && fc::t_asked.on, "the helper is asked for the prime CPUs");
+      touch(2200);
+      check(tells == 1, "once for a run of touches");
+      clock += fc::kAskForNs;
+      touch(2300);
+      check(tells == 2 && told == 0x300, "again after some seconds");
+      clock += 3'000'000'000;
+      fc::look(info);
+      check(tells == 3 && told == 0x3ff && !fc::t_asked.on, "and for the old CPUs once the window is over");
+      CPU_ZERO(&mask);
+      CPU_SET(8, &mask);
+      CPU_SET(9, &mask);
+      touch(2100);
+      check(tells == 4 && told == 0x300 && CPU_EQUAL(&fc::t_asked.saved, &info.all_mask),
+            "CPUs a helper left behind are not taken for all there are");
+      fc::tell_cores = idroid::motion::tell_cores;
       fc::leave();
       fc::until = nullptr;
       lb::seams() = saved;

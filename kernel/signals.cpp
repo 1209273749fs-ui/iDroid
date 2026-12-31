@@ -38,6 +38,7 @@
 #include "gpu.h"
 #include "ipc.h"
 #include "kcdata.h"
+#include "frame_cores.h"
 #include "home_cores.h"
 #include "isa_compat.h"
 #include "kevent.h"
@@ -113,6 +114,7 @@ struct HostStart {
 void* host_start(void* p) {
   const HostStart s = *static_cast<HostStart*>(p);
   delete static_cast<HostStart*>(p);
+  frame_cores::new_thread();
   threads::g_nice_reset_new_thread();
   return s.main(s.arg);
 }
@@ -1511,6 +1513,7 @@ ThreadHost* thread_prepare() {
   asm volatile("mrs %0, tpidr_el0" : "=r"(tpidr));
   th->host_tpidr = tpidr;
   th->host_tid = static_cast<int32_t>(gettid());
+  frame_cores::new_thread();
   th->suspend_count = th->suspend_holds = 0;
   th->terminating = 0;
   th->pthread_made = 0;

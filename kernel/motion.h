@@ -41,6 +41,7 @@ constexpr uint32_t end_after(uint32_t now) { return now + kSettleMs ? now + kSet
 // closes, one byte a time: on an XRING O3 the GPU's clock took 0.6 s to follow the work, most of
 // the animation. Nothing is told where none reads.
 inline char switch_fifo[256];
+inline char cores_offered[256];
 inline char touch_wanted[256];  // while this file stands beside it, the helper is told of touches too
 inline void tell_switches(const char* panel_socket) {
   const char* slash = nullptr;
@@ -53,14 +54,27 @@ inline void tell_switches(const char* panel_socket) {
   if (n < 0 || n >= static_cast<int>(sizeof switch_fifo) ||
       (mkfifo(switch_fifo, 0600) && (lstat(switch_fifo, &st) || !S_ISFIFO(st.st_mode))))
     switch_fifo[0] = 0;
+  snprintf(cores_offered, sizeof cores_offered, "%.*s/switch.cores", static_cast<int>(slash - panel_socket), panel_socket);
   snprintf(touch_wanted, sizeof touch_wanted, "%.*s/switch.touch", static_cast<int>(slash - panel_socket), panel_socket);
 }
-inline void tell_switch() {
+inline void tell(const char* word, size_t size) {
   if (!switch_fifo[0]) return;
   const int fd = ::open(switch_fifo, O_WRONLY | O_NONBLOCK | O_CLOEXEC);  // ENXIO: none reads
   if (fd < 0) return;
-  if (::write(fd, "s\n", 2) != 2) {}  // full: the reader has enough to go by
+  if (::write(fd, word, size) != static_cast<ssize_t>(size)) {}  // full: the reader has enough to go by
   ::close(fd);
+}
+inline void tell_switch() { tell("s\n", 2); }
+
+// The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on
+// HyperOS 4 the main thread of an app or of SpringBoard keeps CPUs 4-9 whatever this program asks
+// for, while the same call by root holds (V2.0.8_DIAG). False where there is no such helper.
+inline bool tell_cores(int32_t tid, uint64_t mask) {
+  if (!switch_fifo[0] || access(cores_offered, F_OK)) return false;
+  char word[48];
+  const int n = snprintf(word, sizeof word, "c %d %llx\n", tid, static_cast<unsigned long long>(mask));
+  tell(word, static_cast<size_t>(n));
+  return true;
 }
 // After some seconds of rest an XRING O3's GPU stands at 119 to 238 MHz, and the first frames of a
 // slide took three times what they take at its full clock, all of a scroll more than twice.
