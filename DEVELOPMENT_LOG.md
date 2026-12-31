@@ -5041,6 +5041,8 @@ V3：
 
 **测试**：ikernel 能编译；`avcfallbacktest`（加了关掉后不回答、换手转告）、`avctest`、`avcseektest`、`videosurfacetest`、`framepacetest`（加了时间颠倒、新进程、四种编号）通过；`video_who.sh` 用假手机走过正常、打不开、太热、软件没开、重做、再来一轮。真机没测。
 
+**出包**：Release `xring-v2.1.5`，`iDroid-v2.1.5-db859301.apk`，SHA-256 `476097e7030849165fd8758763e00ab9657a3b92431500021dc8d3bdcc42654b`，证书和 v2.1.4 相同。GitHub 检查：`local`、`build-host`、`build-ikernel`、`scripts` 通过；`checks` 仍是早就有的那 10 项失败，没有新增；`guest`、`guest-build` 没跑。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
