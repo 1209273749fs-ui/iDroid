@@ -10,7 +10,7 @@ back() { if [ -f "$D/args.icon" ]; then cat "$D/args.icon" > "$A"; else rm -f "$
 trap 'back; exit 1' INT TERM HUP
 printf '\n%s\n' --log trap --only Preferences,iconservicesagent --guest-env OS_ACTIVITY_DT_MODE=1 >> "$A"; chmod 644 "$A"
 am force-stop $P; sleep 15
-monkey -p $P -c android.intent.category.LAUNCHER 1 >/dev/null 2>&1
+am start -n $P/.MainActivity >/dev/null 2>&1
 echo "等 iOS 进桌面（90 秒），不要碰屏幕"; sleep 90
 back  # 只对这一次开机有效
 echo "现在打开 iOS 的“设置”，慢慢滑到最底，再滑回最上，来回两次。共 60 秒"; sleep 60
