@@ -41,6 +41,9 @@ enum : uint64_t {
 // on an XRING O3, two steps left the threads of the UI waiting for a CPU as long as they ran).
 inline constexpr int kNiceRealtime = -7, kNiceHighPriority = -6, kNiceUserInteractive = -5;
 inline constexpr int kNiceUserInitiated = -1, kNiceDefault = 0, kNiceUtility = 2, kNiceBackground = 6;
+// Of every thread of a daemon that is still busy with the start's work, and of one that others wait
+// for then (start_order.h): behind the threads that draw.
+inline constexpr int kNiceLast = 12, kNiceFirst = -4;
 inline constexpr int kGuestNiceFloor = -7;
 inline constexpr int kMinRelpri = -15, kDarwinEinval = 22;
 // XNU osfmk/kern/sched.h user-thread priority bands (BASEPRI_DEFAULT = 31, MAXPRI_USER = 63).

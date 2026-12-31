@@ -29,6 +29,7 @@
 #include "lock.h"
 #include "kevent.h"
 #include "shm.h"
+#include "start_order.h"
 
 
 namespace idroid::threads {
@@ -56,7 +57,7 @@ constexpr int32_t kCpuTries = 4;
 // and the compositor 2.3 s of 20 s for one. The two fastest CPUs are theirs instead. The main
 // thread keeps the mask it has: launch_boost.h and home_cores.h move it.
 void apply_cpus(int32_t tid, int32_t* cached, int delta) {
-  if (!g_keep_prime || tid == static_cast<int32_t>(getpid())) return;
+  if (!g_keep_prime || tid == static_cast<int32_t>(getpid()) || start_order::places()) return;
   const int32_t want = delta <= qos_nice::kNiceUserInteractive ? 2 : 1;
   // A refusal is kept as -(what was asked << 3 | how often), so that another ask begins anew.
   const int32_t was = __atomic_load_n(cached, __ATOMIC_RELAXED);
@@ -163,6 +164,14 @@ void place(ThreadHost* th, int32_t tid, uint32_t state) {
       delta = d;
       pick = qos_nice::pick_of(d, 0, g_role == qos_nice::Role::kSnapshot ? g_role : qos_nice::Role::kNone, false);
     }
+  }
+  // At the start: only of threads that can be found again at its end.
+  if (th && start_order::goes_last()) {
+    delta = std::max(delta, qos_nice::kNiceLast);
+    pick = qos_nice::Pick::kBulk;
+  } else if (th && start_order::goes_first() && delta > qos_nice::kNiceFirst) {
+    delta = qos_nice::kNiceFirst;
+    if (pick == qos_nice::Pick::kBulk) pick = qos_nice::Pick::kNormal;
   }
   apply_nice_tid(tid, th ? &th->nice_delta : &t_nice, delta);
   apply_pick(tid, th ? &th->sched_pick : &t_sched_pick, pick, delta);
@@ -383,6 +392,10 @@ void override_dispatch_reset() {
   ThreadHost* th = self_thread();
   if (th && __atomic_load_n(&th->dispatch_qos, __ATOMIC_RELAXED))
     replace_thread(th, [](ThreadHost* t) { t->dispatch_qos = 0; });
+}
+
+void qos_nice_apply_again() {
+  each_live_thread([](ThreadHost* th) { replace_thread(th, [](ThreadHost*) {}); });
 }
 
 void qos_nice_set_self(qos_nice::SetSelfAction act) {

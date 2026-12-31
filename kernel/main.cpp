@@ -44,6 +44,7 @@
 #include "log.h"
 #include "path.h"
 #include "signals.h"
+#include "start_order.h"
 #include "threads.h"
 #include "tcp_endpoints.h"
 #include "ipc.h"
@@ -136,6 +137,7 @@ int main(int argc, char** argv) {
   bool half_refreshes = false;
   bool collector = true;
   bool transition_gate = true;
+  bool start_order_on = true;
   const char* envs[64];
   int nenv = 0;
   envs[nenv++] = "PATH=/usr/bin:/bin:/usr/sbin:/sbin";
@@ -251,6 +253,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-motion-cap")) proc::g_calm_apps = false;
     else if (!strcmp(argv[i], "--no-snapshots-behind")) proc::g_snapshots_behind = false;
     else if (!strcmp(argv[i], "--no-transition-gate")) transition_gate = false;
+    else if (!strcmp(argv[i], "--no-start-order")) start_order_on = false;
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
@@ -399,6 +402,10 @@ int main(int argc, char** argv) {
   if (proc::g_calm_apps && transition_gate) {
     motion::first_until = shm::make<std::atomic<uint32_t>>();
     motion::tell_switches(hostlink::g_panel_socket);
+  }
+  if (start_order_on) {
+    start_order::began = shm::make<std::atomic<int64_t>>();
+    start_order::began->store(start_order::coarse_ms(), std::memory_order_relaxed);
   }
   sandbox::init();
   if (bluetooth::socket_path) bluetooth::audio::init();
