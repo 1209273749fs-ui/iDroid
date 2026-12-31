@@ -47,11 +47,14 @@ final class SessionLog {
     }
 
     /** How the app's main process before this one ended, or null where Android does not say. */
-    private static ApplicationExitInfo last(Context c) {
+    private static ApplicationExitInfo last(Context c) { return last(c, 0); }
+
+    /** `pid`: that process's end alone, 0 for any. */
+    private static ApplicationExitInfo last(Context c, int pid) {
         if (Build.VERSION.SDK_INT < 30) return null;
         try {
             List<ApplicationExitInfo> all = c.getSystemService(ActivityManager.class)
-                    .getHistoricalProcessExitReasons(c.getPackageName(), 0, 8);
+                    .getHistoricalProcessExitReasons(c.getPackageName(), pid, 8);
             for (ApplicationExitInfo i : all)
                 if (c.getPackageName().equals(i.getProcessName())) return i;  // not one like :watch
         } catch (RuntimeException e) {
@@ -68,10 +71,44 @@ final class SessionLog {
                 + " (" + i.getDescription() + "), importance " + i.getImportance();
     }
 
-    /** Whether the app's last process was force-stopped, by the user or for them. */
+    private static final String OWNER = "ikernel.app";
+    private static final long EXIT_TOLD_MS = 1000;
+
+    /** This process of the app is the one that has the running system now. */
+    static void owns(File home) {
+        try {
+            Files.write(new File(home, OWNER).toPath(),
+                    Integer.toString(android.os.Process.myPid()).getBytes(StandardCharsets.UTF_8));
+        } catch (IOException e) {
+            Log.w("iDroid", "cannot write " + OWNER, e);
+        }
+    }
+
+    /**
+     * Whether the process of the app that last had the running system was force-stopped, by the user
+     * or for them. Its end alone counts, for an older one was of another system. Android writes the
+     * end down a moment after it, and an iDroid that is opened again at once waits for that.
+     */
     static boolean forceStopped(Context c) {
-        ApplicationExitInfo i = last(c);
-        return i != null && forceStop(i.getReason(), i.getDescription(), c.getPackageName());
+        if (Build.VERSION.SDK_INT < 30) return false;
+        int owner;
+        try {
+            File f = new File(Kernel.home(c), OWNER);
+            owner = Integer.parseInt(new String(Files.readAllBytes(f.toPath()), StandardCharsets.UTF_8).trim());
+            if (owner <= 0 || owner == android.os.Process.myPid()) return false;
+            long since = f.lastModified();
+            long deadline = SystemClock.uptimeMillis() + EXIT_TOLD_MS;
+            while (true) {
+                ApplicationExitInfo i = last(c, owner);
+                // (Not that of an earlier process with the same number.)
+                if (i != null && i.getTimestamp() >= since)
+                    return forceStop(i.getReason(), i.getDescription(), c.getPackageName());
+                if (SystemClock.uptimeMillis() >= deadline) return false;
+                SystemClock.sleep(20);
+            }
+        } catch (IOException | NumberFormatException e) {
+            return false;
+        }
     }
 
     /** ("stop dev.idroid.panel due to from pid 123": a task swiped away has the same reason, another text.) */

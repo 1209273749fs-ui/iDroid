@@ -178,7 +178,12 @@ final class Kernel {
         SessionLog.add(c, "boot", SessionLog.lastExit(c));
         // Two systems on one Data volume would ruin it: nothing below may touch its files before the
         // last one has ended.
-        if (stillEnding) return launchFailed(c, boot, "the last system has not ended yet", null);
+        // One that is held in the kernel (a frozen one, or one that waits for the disk) has been
+        // killed and runs none of its own code again: the second try goes on beside it.
+        boolean refuse = stillEnding && !refusedForIt;
+        if (stillEnding && !refuse) Log.w(TAG, "killed processes of the last system are held in the kernel: going on");
+        refusedForIt = refuse;
+        if (refuse) return launchFailed(c, boot, "the last system has not ended yet", null);
         boolean homeBefore = HomeReady.isSince(c, 0);  // the boot before this one got to the Home Screen
         File home = home(c);
         Device device = Device.current(c);
@@ -459,6 +464,7 @@ final class Kernel {
         try {
             LogShare.beforeBoot(home);
             BootRecord.write(home, versionCode(c), BootRecord.host(cmd));
+            SessionLog.owns(home);
             Pin.wrap(cmd);  // S20: keep ikernel and its guests off the M5 cores (#1961)
             ProcessBuilder builder = new ProcessBuilder(cmd);
             String hole = device == Device.PHONE && (display != null || !PhoneDisplay.panel(extra))
@@ -1258,6 +1264,7 @@ final class Kernel {
         }
         reattached = new Reattached(boot, findInitialIkernelIdentity(app));
         SessionLog.add(app, "reattached", SessionLog.lastExit(app));
+        SessionLog.owns(home(app));
         watchReattached(app, marker, reattached);
     }
 
@@ -1618,7 +1625,7 @@ final class Kernel {
      */
     /** A process of the last system that killAll waited for was still there. */
     private static volatile boolean stillEnding;
-    private static volatile boolean heldBefore;  // and the boot before was refused for it
+    private static boolean refusedForIt;  // the boot before this one (guarded by Kernel.class)
     private static final long SYSTEM_EXIT_MS = 10000;
 
     private static void stopForBoot(Context c) {
@@ -1687,9 +1694,9 @@ final class Kernel {
                 if (others != watch && watchProcess(e) != watch) continue;
                 String exe = exePath(Os.readlink("/proc/" + pid + "/exe"));
                 if (exe.endsWith("/libikernel.so")) {
-                    long began = procStartTime(pid);
+                    long born = procStartTime(pid);
                     android.os.Process.killProcess(pid);
-                    ended.add(new long[] { pid, began });
+                    ended.add(new long[] { pid, born });
                 } else if (exe.endsWith("/" + Gpu.HOST)) {
                     hosts.add(pid);
                 } else {
@@ -1724,9 +1731,9 @@ final class Kernel {
                 }
             }
             if (new File("/proc/" + pid).exists()) {
-                long began = procStartTime(pid);
+                long born = procStartTime(pid);
                 android.os.Process.killProcess(pid);
-                ended.add(new long[] { pid, began });
+                ended.add(new long[] { pid, born });
             }
         }
         // Where memory is short a killed process may take seconds to end. Until it has, it can still
@@ -1737,11 +1744,7 @@ final class Kernel {
             while (runs(p) && android.os.SystemClock.uptimeMillis() < deadline) android.os.SystemClock.sleep(10);
             left |= runs(p);
         }
-        // One that is held in the kernel (a frozen one, or one that waits for the disk) has been
-        // killed and runs none of its own code again: the second try goes on beside it.
-        if (left && heldBefore) Log.w(TAG, "killed processes of the last system are held in the kernel: going on");
-        stillEnding = left && !heldBefore;
-        heldBefore = stillEnding;
+        stillEnding = left;
     }
 
     /**

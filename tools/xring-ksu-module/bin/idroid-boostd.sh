@@ -747,7 +747,7 @@ group_of() {
   while IFS= read -r line; do
     case "$line" in
       0::*) [ -z "$2" ] && group=${line#0::} ;;
-      *:"$2":*|*:"$2",*|*,"$2":*) [ -n "$2" ] && group=/${line#*:*:/} ;;
+      *:"$2":*|*:"$2",*|*,"$2":*|*,"$2",*) [ -n "$2" ] && group=/${line#*:*:/} ;;
     esac
   done 2>/dev/null < "$PROC/$1/cgroup"
   [ -n "$group" ]
@@ -823,7 +823,7 @@ end_ios() {
 
 # With no iDroid process: whether iOS stays for it to come back to.
 mind_ios() {
-  populated "$OWN" || { GONE=0; SHORT=0; return; }
+  populated "$OWN" || { GONE=0; SHORT=0; [ "$SLOW" = 1 ] && fast_ios; return; }
   GONE=$((GONE + 1))
   if [ "$GONE" = 1 ]; then
     log "iDroid 应用进程没了，iOS 还在。原因：$(dumpsys activity exit-info "$PKG" 2>/dev/null | grep -m 1 -o 'reason=.*' | cut -c 1-120)"
@@ -881,8 +881,8 @@ slow_ios() {
   log "回到安卓后 iOS 放慢（原来在 $group，用量上限 $cap%）"
 }
 
-# The cap goes first, with one write; the processes follow, to the group of what is in front, where
-# they were from their start.
+# The cap goes first, with one write; the processes follow, to the group of what is in front: they are
+# in it from their start and stay when iDroid is left (V2.0.8_DIAG), so with no daemon all is as it was.
 fast_ios() {
   g="$CPUCTL/idroid-away"
   [ -d "$g" ] || return
