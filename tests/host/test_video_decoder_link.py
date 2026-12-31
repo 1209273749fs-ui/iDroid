@@ -75,6 +75,14 @@ STUBS = {
             public boolean isFeatureSupported(String f) { return false; }
             public boolean isFormatSupported(MediaFormat f) { return false; }
             public static final String FEATURE_LowLatency = "low-latency";
+            public VideoCapabilities getVideoCapabilities() { return null; }
+        }
+        public static class VideoCapabilities {
+            public boolean isSizeSupported(int w, int h) { return false; }
+            public Object getSupportedWidths() { return null; }
+            public Object getSupportedHeights() { return null; }
+            public int getWidthAlignment() { return 2; }
+            public int getHeightAlignment() { return 2; }
         }
         public boolean isEncoder() { return false; }
         public boolean isAlias() { return false; }
