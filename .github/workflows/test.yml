@@ -201,7 +201,7 @@ jobs:
         if: needs.plan.outputs.host_py == 'true'
         run: python3 -m unittest discover -s tests/host -p 'test_*.py'
       - name: Java unit tests
-        if: needs.plan.outputs.android == 'true'
+        if: ${{ !cancelled() && needs.plan.outputs.android == 'true' }}
         run: |
           mkdir -p build/host/java-classes
           javac --release 8 -encoding UTF-8 -Xlint:all -Xlint:-options -d build/host/java-classes \
