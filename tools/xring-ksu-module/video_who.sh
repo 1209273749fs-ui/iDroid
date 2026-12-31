@@ -97,7 +97,7 @@ go_on() {
 [ "$N" = 9 ] && { echo "已经全部完成，结果在 $OUT。想再测一轮用 new"; exit 0; }
 if [ ! -e $D/was ]; then # 第一次：什么都还没动，先记下原来的样子
   [ "$1" = end ] && { echo "还没开始，不用还原"; exit 0; }
-  grep -qE -e '--(avc|hevc)-decoder|--half-refreshes|--refresh' $F/ikernel.args 2>/dev/null &&
+  grep -qE -e '--(avc|hevc)-decoder|--half-refreshes|--fixed-refresh|--images-in-place|--refresh' $F/ikernel.args 2>/dev/null &&
     { echo "【停】$F/ikernel.args 里有会影响这次测试的参数，原样发回，不要自己删"; exit 1; }
   echo "安装的版本 $(dumpsys package $P | grep -m1 versionName | cut -d= -f2)（$(dumpsys package $P | grep -m1 -o 'versionCode=[0-9]*' | cut -d= -f2)）" > $D/version.txt
   for a in $F/root/private/var/containers/Bundle/Application/*/*.app; do
