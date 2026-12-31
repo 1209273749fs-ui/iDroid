@@ -3626,7 +3626,7 @@ Astra 复核的是 `6ae27352`。根因、直写的正常路径、双视频隔离
 
 **版本**：手机上的安装包 SHA-256 与任务书一致（`38aa2689…9e2f1f`），由用户自己安装；`versionCode` 2587，安装的和运行的一致。模块 v1.25 由脚本启动。`kit213` 的文件与仓库逐个比对 MD5 相同，`.sh` 都是 LF，没有改过。
 
-**证据**：`v2.1.3_result.tar.gz`（SHA-256 `A1E98749…DCFA8E8`）、`game_picture.tgz`（SHA-256 `701ECB9E…E82AE9`）和绝区零的四段录屏，都在用户电脑的 `E:\idroid\result\v2.1.3`，没有进仓库（画面里有游戏编号）。
+**证据**：`v2.1.3_result.tar.gz`（SHA-256 `A1E98749…DCFA8E8`）、`game_picture.tgz`（SHA-256 `701ECB9E…E82AE9`）和绝区零的四段录屏，原件在用户电脑的 `E:\idroid\result\v2.1.3`。用户 2027-01-01 同意上传：日志、simpleperf 录制、截图和录屏在本仓库的 [`test-data-v2.1.3`](https://github.com/1209273749fs-ui/iDroid/tree/test-data-v2.1.3) 分支（`git fetch origin test-data-v2.1.3`），先看里面的 `README.md`。游戏编号已遮掉，录屏重新压缩过，手机设置清单没有上传。
 
 **先说结论**
 1. **这一版看哔哩哔哩会黑屏，只有声音。** 连接手机解码器已经成功（上一版的问题修好了），但手机几乎每次都拒收，而且没有退回软件解码。发布给日常使用之前要先处理这一条。
