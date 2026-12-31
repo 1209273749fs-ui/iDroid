@@ -5234,6 +5234,124 @@ W2：
 
 **请复核**（基准 `5d6fd893`）：① `set_cache_words` 改代码页的时机和全改或全不改；② `update_image` 总走上传，图片内容事后会变的情形（同一张图更新、`modify_subimage`）会不会漏更新；③ `root.in-use` 的锁有没有误拒绝开机的情形；④ 自适应屏还回去以后，哪些动画会低于 120。
 
+### 5.173 `scanout-probe` 真机输出（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+对应 5.172 第五项。程序 SHA-256 与要求一致（`ba7b3180…a8c925e`），推到手机后又核对了一次，没有改过。先强行停止 iDroid，确认 `ikernel`、`gpu-host`、iOS 进程都没有了，再运行。没有插电，电池 29.8 度，没问散热背夹戴没戴。普通 shell 和 `su -mm -c` 各一次，都是 `exit 0`。跑完已删掉手机上的程序，iDroid 已重新打开。
+
+**输出里直接看到的**（两次一样）
+- **BGRA 硬件缓冲区申请得到，但 Vulkan 不认它是 BGRA**：`usage 0x300` 和 `0xb00` 都是 `format 0 (wanted 44), external 0x2f, features 0x61081`。程序只在格式对得上时才往上画，所以 **BGRA 缓冲区画上去多快没有测到**。
+- RGBA 硬件缓冲区（`0xb00`）格式对得上（37），能画，但比驱动自己的 BGRA 图慢。第 2 轮的数（微秒）：
+
+| 尺寸 | 画法 | 驱动自己的 BGRA | RGBA 硬件缓冲区 |
+|---|---|---|---|
+| 2007×2853 | clear+store | 107～112 | 181～287 |
+| 2007×2853 | load+store | 91～94 | 108～117 |
+| 1398×2034 | clear+store | 58～62 | 101～123 |
+| 1398×2034 | load+store | 51～52 | 63～84 |
+
+- 显示芯片肯不肯直接显示，这个程序回答不了，**没测**。
+- 开头四行 `linker` 警告和 `MEMPROF` 一行是系统自己打印的，照抄在下面。
+
+普通 shell（原样）：
+
+```
+04:22:58
+uid=2000(shell) gid=2000(shell) groups=2000(shell),1004(input),1007(log),1011(adb),1015(sdcard_rw),1028(sdcard_r),1078(ext_data_rw),1079(ext_obb_rw),3001(net_bt_admin),3002(net_bt),3003(inet),3006(net_bw_stats),3009(readproc),3011(uhid),3012(readtracefs) context=u:r:shell:s0
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+Mali-G2-Ultra-NX MC16, driver 0xe000000
+[1596816.989240] (scanout-probe) [MEMPROF] Memory instrumentation via debugfs enabled
+== round 1, 2007x2853
+the driver's own, as the surfaces are now
+  BGRA: 24100 KiB, clear+store 124 us, load+store 91 us
+  BGRA with sRGB views: 24100 KiB, clear+store 112 us, load+store 101 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 22916 KiB, clear+store 182 us, load+store 109 us
+  with sRGB views: 22916 KiB, clear+store 192 us, load+store 112 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 1, 1398x2034
+the driver's own, as the surfaces are now
+  BGRA: 11528 KiB, clear+store 65 us, load+store 58 us
+  BGRA with sRGB views: 11528 KiB, clear+store 58 us, load+store 52 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 11444 KiB, clear+store 102 us, load+store 78 us
+  with sRGB views: 11444 KiB, clear+store 119 us, load+store 79 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 2, 2007x2853
+the driver's own, as the surfaces are now
+  BGRA: 24100 KiB, clear+store 112 us, load+store 91 us
+  BGRA with sRGB views: 24100 KiB, clear+store 107 us, load+store 91 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 22916 KiB, clear+store 287 us, load+store 109 us
+  with sRGB views: 22916 KiB, clear+store 181 us, load+store 108 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 2, 1398x2034
+the driver's own, as the surfaces are now
+  BGRA: 11528 KiB, clear+store 58 us, load+store 51 us
+  BGRA with sRGB views: 11528 KiB, clear+store 60 us, load+store 52 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 11444 KiB, clear+store 123 us, load+store 84 us
+  with sRGB views: 11444 KiB, clear+store 109 us, load+store 80 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+exit 0
+```
+
+`su -mm -c`（原样）：
+
+```
+04:22:59
+uid=0(root) gid=0(root) groups=0(root) context=u:r:ksu:s0
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+Mali-G2-Ultra-NX MC16, driver 0xe000000
+[1596817.357306] (scanout-probe) [MEMPROF] Memory instrumentation via debugfs enabled
+== round 1, 2007x2853
+the driver's own, as the surfaces are now
+  BGRA: 24100 KiB, clear+store 111 us, load+store 97 us
+  BGRA with sRGB views: 24100 KiB, clear+store 106 us, load+store 92 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 22916 KiB, clear+store 184 us, load+store 109 us
+  with sRGB views: 22916 KiB, clear+store 237 us, load+store 142 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 1, 1398x2034
+the driver's own, as the surfaces are now
+  BGRA: 11528 KiB, clear+store 59 us, load+store 60 us
+  BGRA with sRGB views: 11528 KiB, clear+store 64 us, load+store 60 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 11444 KiB, clear+store 102 us, load+store 80 us
+  with sRGB views: 11444 KiB, clear+store 138 us, load+store 74 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 2, 2007x2853
+the driver's own, as the surfaces are now
+  BGRA: 24100 KiB, clear+store 108 us, load+store 91 us
+  BGRA with sRGB views: 24100 KiB, clear+store 111 us, load+store 94 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 22916 KiB, clear+store 251 us, load+store 108 us
+  with sRGB views: 22916 KiB, clear+store 182 us, load+store 117 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+== round 2, 1398x2034
+the driver's own, as the surfaces are now
+  BGRA: 11528 KiB, clear+store 59 us, load+store 52 us
+  BGRA with sRGB views: 11528 KiB, clear+store 62 us, load+store 52 us
+RGBA (1) usage 0xb00: stride 0, vulkan 0, format 37 (wanted 37), external 0x28, features 0x7dd83
+  plain: 11444 KiB, clear+store 101 us, load+store 63 us
+  with sRGB views: 11444 KiB, clear+store 107 us, load+store 82 us
+BGRA (5) usage 0x300: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+BGRA (5) usage 0xb00: stride 0, vulkan 0, format 0 (wanted 44), external 0x2f, features 0x61081
+exit 0
+```
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
