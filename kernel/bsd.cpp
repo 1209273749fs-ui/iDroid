@@ -4294,7 +4294,8 @@ __attribute__((noinline)) static Sys readv_watcher(uint64_t watcher, int fd, con
 
 Sys bsd(Ctx& c, int n, const uint64_t* a) {
   if (static_cast<int>(a[0]) >= fileport::kPrivate && takes_fd(n) &&
-      (is_open_receiver(a[0]) || gpu::is_host_pidfd(static_cast<int>(a[0]))))
+      (is_open_receiver(a[0]) || fileport::is_lock(static_cast<int>(a[0])) ||
+       gpu::is_host_pidfd(static_cast<int>(a[0]))))
     return Sys::fail(d::EBADF_);
   switch (n) {
     case B_exit: do_exit(static_cast<int>(a[0]));

@@ -2,6 +2,7 @@
 
 #include "loader.h"
 #include "loaderbounds.h"
+#include "hostlink.h"
 #include "identity.h"
 #include "isa_compat.h"
 #include "kept_pages.h"
@@ -42,6 +43,7 @@
 #include "macho.h"
 #include "pacga.h"
 #include "path.h"
+#include "proc.h"
 #include "readahead.h"
 #include "shm.h"
 #include "signals.h"
@@ -566,16 +568,22 @@ void apply_cache_words(const char* host_dir, const char* file) {
 
 // Changes words of the cache's code or tables in this process's copy of the pages, which its
 // children inherit. All of a list or none of it: half of one is neither what was nor what is meant.
+// False for none.
 template <size_t N>
-void set_cache_words(const CacheWord (&words)[N], const char* what) {
+bool set_cache_words(const CacheWord (&words)[N], const char* what) {
   for (const CacheWord& w : words) {
-    if (vm::range_in_guest(w.addr, 4) && *reinterpret_cast<const uint32_t*>(w.addr) == w.was) continue;
+    // (Read only where the cache is mapped: an address of the guest's may have nothing there.)
+    if (range_in_ro_cache(w.addr, 4)) {
+      const uint32_t is = *reinterpret_cast<const uint32_t*>(w.addr);
+      if (is == w.was || is == w.now) continue;
+    }
     logf("ikernel: not done, %#llx is not what was expected: %s", (unsigned long long)w.addr, what);
-    return;
+    return false;
   }
   for (const CacheWord& w : words)
     if (!vm::write_code(w.addr, &w.now, 4)) fatal("cache code at %#llx: %s", (unsigned long long)w.addr, strerror(errno));
   logf("ikernel: %s", what);
+  return true;
 }
 
 // Every iPhone's counter runs at 24 MHz, and the firmware's audio libraries were built
@@ -1297,7 +1305,16 @@ void map_shared_cache(const char* guest_dir) {
   if (g_cache_name == kArm64e && g_cache_cpu_apps) apply_cache_words(host, "idroid-cpu-apps");
   if (g_cache_name == kArm64e && identity::phone()) set_counter_rate();
   // A frame of three beats is no whole number of the host's refreshes (kernel/heartbeat.h).
-  if (g_pace == Pace::kFollow) set_cache_words(kNoThreeBeats, "no frame is asked to last three beats");
+  // Without that the panel would be shown 80 frames a second, so the whole of it is left: launchd's
+  // program is the first to get here, and every other process and its environment come from it.
+  if (g_pace == Pace::kFollow && !set_cache_words(kNoThreeBeats, "no frame is asked to last three beats")) {
+    static char beat[40];
+    g_pace = Pace::kFixed;
+    snprintf(beat, sizeof beat, "CA_HEARTBEAT_RATE=%d", heartbeat_rate(identity::get().machine, hostlink::g_refresh_hz));
+    proc::g_panel_env = beat;
+    proc::g_refresh_env = kWholeRefreshes;
+    logf("ikernel: display counts in whole refreshes after all, %d a second", hostlink::g_refresh_hz);
+  }
   if (g_copy_images_once) set_cache_words(kCopyImagesOnce, "the compositor copies an image once");
   std::vector<vm::Range> tsd_text;
   std::vector<TSDSites> cpu_reads;

@@ -32,7 +32,7 @@ int main() {
   const pid_t first = fork();
   if (first == 0) {
     int fd = -1;
-    if (take(root.c_str(), 0, 500, &fd) != Taken::kYes || fd < 500) _exit(1);
+    if (take(root.c_str(), 0, 500, false, &fd) != Taken::kYes || fd < 500) _exit(1);
     const pid_t child = fork();
     if (child == 0) {
       for (;;) pause();
@@ -43,11 +43,11 @@ int main() {
   pid_t child = -1;
   close(ready[1]);
   if (read(ready[0], &child, sizeof child) != sizeof child) return printf("FAIL the first did not take it\n"), 1;
-  check(take(root.c_str(), 0, 500) == Taken::kHeld, "a second system is refused");
-  check(take((root + "/").c_str(), 0, 500) == Taken::kHeld, "also by another way to write the root");
+  check(take(root.c_str(), 0, 500, false) == Taken::kHeld, "a second system is refused");
+  check(take((root + "/").c_str(), 0, 500, false) == Taken::kHeld, "also by another way to write the root");
   kill(first, SIGKILL);
   waitpid(first, nullptr, 0);
-  check(take(root.c_str(), 60, 500) == Taken::kHeld, "and while a child outlives the first process");
+  check(take(root.c_str(), 60, 500, false) == Taken::kHeld, "and while a child outlives the first process");
   const pid_t killer = fork();
   if (killer == 0) {
     usleep(150 * 1000);
@@ -55,14 +55,53 @@ int main() {
     _exit(0);
   }
   int fd = -1;
-  check(take(root.c_str(), 5000, 500, &fd) == Taken::kYes, "it starts once the last one has ended");
+  check(take(root.c_str(), 5000, 500, false, &fd) == Taken::kYes, "it starts once the last one has ended");
   waitpid(killer, nullptr, 0);
   check(fcntl(fd, F_GETFD) & FD_CLOEXEC, "no host program inherits it");
   const std::string other = std::string(dir) + "/other";
-  check(take(other.c_str(), 0, 500) == Taken::kYes, "another root is another system");
-  check(take((std::string(dir) + "/none/root").c_str(), 0, 500) == Taken::kNoLock, "nowhere to put it is no refusal");
+  check(take(other.c_str(), 0, 500, false) == Taken::kYes, "another root is another system");
+  check(take((std::string(dir) + "/none/root").c_str(), 0, 500, false) == Taken::kNoLock, "nowhere to put it is no refusal");
 
-  unlink((root + ".in-use").c_str());
+  // Past a system that is killed but held in the kernel: not past one that runs or is only stopped.
+  const std::string third = std::string(dir) + "/third";
+  int up[2];
+  if (pipe(up)) return perror("pipe"), 1;
+  const pid_t runs = fork();
+  if (runs == 0) {
+    const char is = take(third.c_str(), 0, 500, false) == Taken::kYes ? 'y' : 'n';
+    if (write(up[1], &is, 1) != 1) _exit(1);
+    for (;;) pause();
+  }
+  char is = 0;
+  check(read(up[0], &is, 1) == 1 && is == 'y', "a third root's system runs");
+  check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "no way past a system that runs");
+  kill(runs, SIGSTOP);
+  int how = 0;
+  waitpid(runs, &how, WUNTRACED);
+  check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "nor past one that is only stopped");
+  kill(runs, SIGKILL);
+  waitpid(runs, nullptr, 0);
+  // Held, with nobody left to be seen holding it but this process: what replaces the file does it.
+  const int old = open((third + ".in-use").c_str(), O_RDWR | O_CLOEXEC);
+  check(old >= 0 && flock(old, LOCK_EX | LOCK_NB) == 0, "the old file is locked by hand");
+  int past = -1;
+  check(take(third.c_str(), 0, 500, true, &past) == Taken::kPast && past >= 500, "past holders that are killed");
+  close(old);
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "whose lock then holds off another");
+  close(past);
+  check(take(third.c_str(), 0, 500, false) == Taken::kYes, "until it ends");
+  using idroid::one_system::detail::thread_is_killed;
+  check(!thread_is_killed("/proc/self/task/" + std::to_string(getpid())), "this thread is not killed");
+  const pid_t gone = fork();
+  if (gone == 0) _exit(0);
+  siginfo_t info;
+  waitid(P_PID, gone, &info, WEXITED | WNOWAIT);
+  check(thread_is_killed("/proc/" + std::to_string(gone)), "a zombie is");
+  waitpid(gone, nullptr, 0);
+  check(thread_is_killed("/proc/" + std::to_string(gone)), "and one that is gone");
+
+  for (const std::string& of : {root, other, third})
+    for (const char* end : {".in-use", ".in-use.turn"}) unlink((of + end).c_str());
   unlink((other + ".in-use").c_str());
   rmdir(root.c_str());
   rmdir(dir);

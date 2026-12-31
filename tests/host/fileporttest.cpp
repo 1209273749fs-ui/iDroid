@@ -442,6 +442,15 @@ static void limits(rlim_t soft, rlim_t hard) {
     fileport::init();
     if (now.rlim_cur > fileport::kPrivate) {
       assert(fileport::is_endpoint(fileport::kPrivate));
+      // The Data volume's lock (kernel/one_system.h) is out of the guest's reach, in a fork as well.
+      const int lock = fcntl(kLogFd, F_DUPFD_CLOEXEC, fileport::kPrivate);
+      assert(lock >= fileport::kPrivate && !fileport::is_internal_fd(lock) && !fileport::is_lock(-1));
+      fileport::keep_lock(lock);
+      assert(fileport::is_lock(lock) && fileport::is_endpoint(lock) && fileport::is_internal_fd(lock));
+      pid_t of_it = fork();
+      assert(of_it >= 0);
+      if (!of_it) _exit(fileport::is_lock(lock) && fileport::is_internal_fd(lock) ? 0 : 1);
+      reap(of_it);
       read_only();
     } else {
       int fd = open("/dev/null", O_RDONLY);

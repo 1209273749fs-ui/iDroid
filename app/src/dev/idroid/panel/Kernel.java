@@ -468,14 +468,18 @@ final class Kernel {
         // How the compositor picks its rate (kernel/heartbeat.h), for a comparison: "refresh.fixed" is what
         // it was before it followed what is drawn, "refresh.half" the real panel's, 80 a second and all.
         // Files and not ikernel.args, whose presence changes other things of a boot, and which still wins.
-        if (device == Device.DUO && !safe) {
+        // A safe boot changes nothing of the firmware's own drawing.
+        if (device == Device.DUO && safe) {
+            cmd.add("--fixed-refresh");
+            cmd.add("--images-in-place");
+        } else if (device == Device.DUO) {
             if (new File(home, "refresh.fixed").exists()) cmd.add("--fixed-refresh");
             else if (new File(home, "refresh.half").exists()) cmd.add("--half-refreshes");
             // The compositor draws an image from its own memory, as before (kernel/cache_words.h).
             if (new File(home, "images.inplace").exists()) cmd.add("--images-in-place");
         }
         // What is left of the last system still holds the kernel's own lock on the Data volume
-        // (kernel/one_system.h), but runs none of its code any more.
+        // (kernel/one_system.h), but runs none of its code any more; ikernel sees for itself.
         if (harmless) cmd.add("--past-last-system");
         cmd.addAll(extra);
         boolean requestsGpu = BootStats.requestsGpu(cmd);

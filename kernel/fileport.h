@@ -18,6 +18,10 @@ bool is_internal_fd(int fd);
 // to kPrivate or above, out of the guest's reach. Its number there, or -1 with errno set.
 // For one caller (fsevents::init): only the last fd given is remembered as an endpoint.
 int add_endpoint(int fd);
+// The lock on the Data volume (kernel/one_system.h), already at kPrivate or above and open in every
+// task: an endpoint too, so that no close of the guest's lets go of it before the task ends.
+void keep_lock(int fd);
+bool is_lock(int fd);
 
 // Called once before the first guest fork. Pidfd hosts need no relay.
 void init(bool try_pidfd = true);

@@ -73,6 +73,7 @@ bool private_pair(int& first, int& second, int minimum = kPrivate) {
 // endpoint. A private reply socket keeps concurrent callers' replies separate.
 int client = -1, server = -1;
 int added = -1;  // add_endpoint's
+int lock = -1;   // keep_lock's
 std::mutex server_lock;
 struct Held {
   uint64_t key;
@@ -308,7 +309,7 @@ bool raise_open_files(rlimit& was, rlimit& now) {
 // reserve descriptors actually allocated, not the entire high range.
 bool is_endpoint(int fd) {
   if (fd < kPrivate) return false;
-  if (fd == client || fd == server || fd == added) return true;
+  if (fd == client || fd == server || fd == added || fd == lock) return true;
   for (unsigned i = 0; i < nshared; ++i)
     if (fd == shared[i].send || fd == shared[i].receive) return true;
   return false;
@@ -329,6 +330,9 @@ bool is_internal_fd(int fd) {
   }
   return false;
 }
+
+void keep_lock(int fd) { lock = fd; }
+bool is_lock(int fd) { return fd >= kPrivate && fd == lock; }
 
 int add_endpoint(int fd) {
   added = fcntl(fd, F_DUPFD_CLOEXEC, kPrivate);
