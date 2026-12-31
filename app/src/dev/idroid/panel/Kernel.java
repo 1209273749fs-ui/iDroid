@@ -195,12 +195,16 @@ final class Kernel {
         boolean customArgs = !extra.isEmpty();
         BootStats.CarPlayMode carPlay = BootStats.takeCarPlay(extra);
         if (!device.ios() && !device.tvos()) extra = BootStats.withoutPhonePackageFlags(extra);
+        boolean surfaces = false;
         java.util.List<String> decoders = takeDecoderOptions(extra, device == Device.MAC);
         // Apps' video in the phone's own decoder rather than on the CPU. "video.off" beside
         // ikernel.args leaves it to iOS, for a comparison.
         if (device == Device.DUO && !safe && decoders.isEmpty() && !new File(home, "video.off").exists()) {
             decoders.add("--avc-decoder");
             decoders.add("--hevc-decoder");
+            // A decoded picture goes into iOS's surface at once, not through a socket and videocodecd.
+            // "video.copy" beside ikernel.args leaves that out.
+            if (!new File(home, "video.copy").exists()) surfaces = true;
         }
         String customSerial = serial(c);
         String bootSerial = resolveBootSerial(defaultSerial(c), customSerial, extra);
@@ -468,7 +472,10 @@ final class Kernel {
         final int thisBoot = generation;
         if (device.phone() || device == Device.MAC) {
             video = VideoDecoderLink.forBoot(home, decoders, device);
-            if (video != null) cmd.addAll(beforeExtra, decoders);
+            if (video != null) {
+                cmd.addAll(beforeExtra, decoders);
+                if (surfaces) cmd.add(beforeExtra, "--video-surfaces");
+            }
         }
         try {
             LogShare.beforeBoot(home);

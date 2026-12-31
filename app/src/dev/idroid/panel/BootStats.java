@@ -55,7 +55,7 @@ final class BootStats {
     // values take. The input-device options (--keyboard, --mouse, --gamepad) take six values.
     static int optionWidth(String arg) {
         if ("--keyboard".equals(arg) || "--mouse".equals(arg) || "--gamepad".equals(arg)) return 7;
-        if ("--direct-lookup".equals(arg) || "--carplay-bluetooth".equals(arg) || "--carplay".equals(arg)
+        if ("--direct-lookup".equals(arg) || "--video-surfaces".equals(arg) || "--carplay-bluetooth".equals(arg) || "--carplay".equals(arg)
                 || "--no-carplay".equals(arg)) return 1;
         return "--no-qos-nice".equals(arg) || "--packages".equals(arg)
                 || "--tweaks".equals(arg) || decoderFlag(arg) || "--pacga-trap".equals(arg)

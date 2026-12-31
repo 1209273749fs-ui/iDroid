@@ -15,6 +15,7 @@ constexpr bool admitted(uint8_t reply, unsigned codec) {
          (reply & codec) == codec;
 }
 inline unsigned requested = 0;
+inline bool surfaces_requested = false;  // --video-surfaces: pictures straight into surface RAM on iOS too
 inline std::atomic<unsigned> registered{0};
 inline std::atomic<int> mac_reg_state{0};  // 0 = uninit, 1 = registering, 2 = done
 inline std::atomic<bool> ios_avc_hooked{false}, ios_hevc_hooked{false};
@@ -85,6 +86,7 @@ struct Target {
   uintptr_t create_session;    // macOS VTDecompressionSessionCreateWithOptions (0 on iOS)
   unsigned mac_codecs = 0;
   bool aerial = false;
+  bool direct = false;  // the app writes a picture into the IOSurface itself, not through the socket
   unsigned panel_width = 0, panel_height = 0;
 };
 

@@ -53,7 +53,9 @@ final class VideoDecoderLink implements Closeable {
         this.path = path;
         this.mac = mac;
         this.most = most;
-        available = Build.VERSION.SDK_INT >= 29 ? capabilities(mac) : 0;
+        // Several at once are the iPhone Duo's (listen): its kernel asks for surfaces where it was told to.
+        int mask = Build.VERSION.SDK_INT >= 29 ? capabilities(mac) : 0;
+        available = most > 1 && mask != 0 ? mask | AvcProtocol.SURFACES : mask;
     }
 
     boolean supportsFlag(String flag) {
@@ -391,7 +393,7 @@ final class VideoDecoderLink implements Closeable {
         void run(LocalSocket socket, DataInputStream in, int magic, AerialDecoder aerial)
                 throws IOException, ErrnoException {
             stream = new AvcProtocol(in, magic, aerial != null);
-            if (stream.surfaces && !mac) throw new IOException("Unexpected surface request");
+            if (stream.surfaces && (available & AvcProtocol.SURFACES) == 0) throw new IOException("Unexpected surface request");
             if ((stream.vp9 && (available & AvcProtocol.VP9) == 0)
                     || (stream.av1 && (available & AvcProtocol.AV1) == 0))
                 throw new IOException("Unsupported video codec");

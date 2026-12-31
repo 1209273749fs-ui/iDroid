@@ -261,7 +261,7 @@ bool folder_provider() {
 // A decoder can fill a locked IOSurface in place. Only send the device
 // RAM to the app's authenticated video socket, never an arbitrary fd.
 Sys send_video_surface(int fd, uint64_t arg) {
-  if (!avc::active.mac || !avc::registered.load() || !arg) return Sys::fail(d::EINVAL_);
+  if (!avc::active.direct || !avc::registered.load() || !arg) return Sys::fail(d::EINVAL_);
   sockaddr_un peer{};
   socklen_t len = sizeof(peer);
   ucred owner{};
@@ -1118,7 +1118,7 @@ Sys do_open_impl(ThreadHost* th, int64_t dirfd, uint64_t p, int dflags, int mode
     // A reattached listener must understand the entire negotiated protocol.
     unsigned required = codec;
     if (codec == avc::kHevc && avc::active.aerial) required |= avc::kAerial;
-    if (avc::active.mac) required |= avc::kSurfaces;
+    if (avc::active.direct) required |= avc::kSurfaces;
     forced_cloexec = true;
     const char* at = "";
     Sys r = open_bridge(lflags | O_CLOEXEC, "avc.sock", 0, required, &at);
