@@ -3622,6 +3622,475 @@ Astra 复核的是 `6ae27352`。根因、直写的正常路径、双视频隔离
 - 上游 `666fa2a1` 比我们多 13 个 metal2vulkan 补丁。看过说明的 7 个里，读自身画布那几个（`Runtime-load-a-pass-that-reads-in-place-before-the-s` 等）说的是高通驱动。
 - **顺带的线索**：上游补丁 `Runtime-give-a-compute-pipeline-s-feedback-a-place-f`：ARM 旧驱动 r44p1 在反馈的阶段数为 0 时崩溃，结果“设置”里的图标和小组件空白，与用户的 4 个空白图标**现象相似**。但我们这里崩的是 graphics，65 份日志里没有一次 `vkCreateComputePipelines`，所以**没有证据**说是同一个原因。补丁本身无害，下一版可以带上。
 
+### 5.164 v2.1.3 真机结果（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+**版本**：手机上的安装包 SHA-256 与任务书一致（`38aa2689…9e2f1f`），由用户自己安装；`versionCode` 2587，安装的和运行的一致。模块 v1.25 由脚本启动。`kit213` 的文件与仓库逐个比对 MD5 相同，`.sh` 都是 LF，没有改过。
+
+**证据**：`v2.1.3_result.tar.gz`（SHA-256 `A1E98749…DCFA8E8`）、`game_picture.tgz`（SHA-256 `701ECB9E…E82AE9`）和绝区零的四段录屏，都在用户电脑的 `E:\idroid\result\v2.1.3`，没有进仓库（画面里有游戏编号）。
+
+**先说结论**
+1. **这一版看哔哩哔哩会黑屏，只有声音。** 连接手机解码器已经成功（上一版的问题修好了），但手机几乎每次都拒收，而且没有退回软件解码。发布给日常使用之前要先处理这一条。
+2. 音游两段都录到了，都稳定在 120 帧左右；显卡全速的采样从 11/29 降到 7/29。提速费多少电仍不能下结论。
+3. 擦屏幕变半屏，对应的是小米的“三指左右横滑进分屏”，键名找到了；设置里没找到单独的开关。
+4. 绝区零的脚下光圈和伤害数字白块，关掉我们三项画面优化后仍然有。两组日志都有一类渲染过程被翻译层拒绝。
+
+**go.sh**：8 步跑到“全部完成”，脚本报“没做的：无”。全程没有插电。除了打歌，录制时监听触摸屏硬件，没有人碰过屏幕。
+
+| 组 | 场景 | 平均功率 | 显卡平均 | 1593 MHz 的采样 | 电池温度 | `the display:` 平均（最低） |
+|---|---|---|---|---|---|---|
+| A1 | 桌面 | 1.2 W | 293 MHz | 0/19 | 30.9 → 30.7 | 1（画面不动） |
+| A4 | 小红书自动滑动 | 5.5 W | 890 MHz | 2/28 | 30.6 → 31.1 | 79.5（5.3） |
+| A5 | 哔哩哔哩，硬件解码开，**黑屏** | 4.6 W | 491 MHz | 0/28 | 33.7 → 33.8 | 101.3（22.8） |
+| B5 | 同一视频，硬件解码关，画面正常 | 5.8 W | 564 MHz | 0/29 | 34.6 → 35.3 | 116.1（99） |
+| A7 | 音游，显卡提速开 | 8.2 W | 780 MHz | 7/29 | 36.0 → 37.0 | 120（118.8） |
+| C7 | 音游，显卡提速关 | 8.7 W | 520 MHz | 0/29 | 37.5 → 39.1 | 120（118.8） |
+
+- **A4** 与上一版的 5.5、5.6 W 和 77、78 帧相当，没有变差。
+- **A5 的 4.6 W 不能算省电**，因为没有画面。
+- **A7、C7**：A7 的 7 次全速，5 次在开头、2 次在结尾，中间约 20 秒都放手在 518 MHz。C7 功率反而高 0.5 W，但它在后半段，手机更热，谱面也不同，两组不能直接相减。
+
+**硬件解码：断点从“连不上”变成“手机拒收”**
+- `ikernel.A.log` 里 avc1 会话 238 次 `connected to the phone's decoder`，其中 237 次 `the phone's decoder cannot take this stream`，1 次 `the phone's decoder has started`；没有看到 `frames=`。hvc1 有 59 次 connected，没有下文。
+- 安卓日志：`Video session ended: java.io.IOException: No compatible hardware decoder`。
+- 另有一行 `decoder registration no longer watched: asked 0x3, registered 0x1, on the way 0x2`。
+- 解码芯片的中断次数 A5、B5 前后都没有变化（8293453）。
+- 现象：黑屏，声音、弹幕和进度条正常；拖进度后停在“正在缓冲”。两个不同的视频都这样。建 `video.off` 后，同一个视频画面正常。
+- 补测 `video.copy`（确认 `--video-surfaces` 已不在启动参数里）：仍然黑屏，24 次会话有 23 次拒收。所以黑屏不是直写显存造成的，还没走到那一步。测完已删除。
+- 手机有 `c2.xring.avc.decoder`：硬件加速，支持 YUV420Flexible 和 SemiPlanar，最高 High / 6，尺寸 144x144 到 8192x8192，对齐 2x2。所以手机本身有 H.264 硬件解码器；是 `VideoDecoderLink` 选解码器时的哪个条件把它排除了，日志没有写，**不知道**。
+
+**返回手势**：`navigation_mode` 为 0（三键）。在 iOS 设置的“关于本机”里模拟左边缘返回，没有退回“通用”，前后两张截图相同，`iDroidBack` 0 行。右边缘没测。
+
+**用户原话**
+- 打歌：“没啥区别”；“流畅度其实没区别，但是越打越烫，我带着手机壳的，所以后背还好，主要是屏幕面太烫了，都烫手指了。”
+- 擦屏幕变半屏：“几根手指吧，没留意。变成了左右两半。”
+- 绝区零：“人物的脚底有奇怪的光圈，然后战斗场景有些贴图错误，我建议你等下录屏看看。”
+- 刷小红书、看视频和上一版比：用户没说。
+
+#### 附加一：安卓多指手势
+
+小米的说明写着“单个应用时，内屏支持三指手势左右横滑快速进入分屏”，和用户说的“左右两半”对得上。当时是几根手指，用户没留意，所以是对得上，不是当场复现。
+
+| 键（都在 `settings system`） | 现在的值 | 设置里的名字 |
+|---|---|---|
+| `three_gesture_horizontal_ltr` | `split_ltr` | 自由窗口页只有教程，**没找到开关** |
+| `three_gesture_horizontal_rtl` | `split_rtl` | 同上 |
+| `three_gesture_long_press` | `partial_screen_shot` | 快捷手势 → 三指长按“区域截屏”，开 |
+| `three_gesture_down` | `screen_shot` | 快捷手势 → 三指下拉截屏，开 |
+| `three_gesture_up` | `launch_ai_memory` | 快捷手势 → 三指上滑“超级小爱记忆”，开 |
+| `enable_three_gesture` | `1` | 作用没验证 |
+
+- 键名来自 `dumpsys window` 里 `MiuiMultiFingerGestureManager` 的登记，不是猜的。
+- 动过一次开关：关“三指长按”，系统把值从 `partial_screen_shot` 写成 `none`；马上改回，前后 `settings` 对比没有差异。分屏两项没有开关可动，**写成 `none` 能不能关掉分屏，没测**。
+- 位置：快捷手势在“辅助功能 / 通用 / 快捷手势”，自由窗口在“更多设置”或“折叠屏专区”。教程里另有四指、五指捏合进全览。
+- 监听触摸的有 `[Gesture Monitor] miui-gesture`、`MultiTaskSwitch`、`swipe-up`、`DualPanelReachability`、左右两个 `GestureStub`。
+
+#### 附加二：绝区零贴图错误
+
+A 是平时的样子；B 关掉 `RVG_FUSE`、`M2V_JOIN_SCRATCH`、`M2V_COMPRESS_COLORS`（已确认三项都在启动参数里）。用户走到同样两处，每处录 20 秒并截两张图。
+
+| 在哪 | 看见的 | A | B |
+|---|---|---|---|
+| HIA 大厅，圆形柜台旁 | 角色脚下一大片青蓝色光，跟着人走 | 有 | 有，看不出差别 |
+| 实战模拟战斗 | 蓝色伤害数字上盖着白色、银色的立体方块 | 有 | 有 |
+| 实战模拟战斗 | 角色脚边地面的橙黄色光，边缘有网点 | 有，窄长条，边缘笔直 | 有，大圆片，有时缺一角 |
+
+- 前两样不是这三项优化单独造成的。**橙黄光的形状两组不同**，但两次的位置和镜头朝向也不同，不能说是这三项设置改变的。
+- 没有在真 iPhone 上对照过，哪些是游戏本来的样子，没测。墙面偏绿、天空偏黄两组都有，也不确定算不算错。
+- 两组都没有闪退。电池温度 A 组录完 44.9 度，B 组录完 48.2 度，所以没有再加测。
+- 已运行 `end`：`gpu-host.args` 原来就没有，现在也没有；三个环境变量不在启动参数里。
+
+`A.refused.txt`（43 种）和 `B.refused.txt`（41 种）里，`with signal`、`pipeline not made` 都是 0 行。含 `refused` 的行如下（“degradation counts”汇总行太长，没有贴，相关的数写在后面）：
+
+```
+A: reims-vgpu: setSamplePositions:count:: a render pass at these sample positions is not built on metal2vulkan-runtime; refused (rt-unbuilt-render-pass), the first of its kind: sample positions, count 4: (0.25, 0.25) (0.75, 0.25) (0.25, 0.75) (0.75, 0.75)
+A: gpu-host: the CPU placement: the affinity for rvg-lane-0xc000 (3) on tid 14682 was refused; the next scan tries it again
+B: reims-vgpu: setSamplePositions:count:: a render pass at these sample positions is not built on metal2vulkan-runtime; refused (rt-unbuilt-render-pass), the first of its kind: sample positions, count 4: (0.25, 0.25) (0.75, 0.25) (0.25, 0.75) (0.75, 0.75)
+```
+
+- **最值得先查**：`rt-unbuilt-render-pass` 的累计数，A 组到 3089，B 组到 2602。A 组最早那行汇总里还没有这一项，后来依次是 174、2147、3038、3089。游戏要的是 4 个排成正方格的自定义采样点，翻译层没有支持。
+- **推断，没有证实**：缺了这些渲染过程，光影会少算或错算，可能就是光圈和地面光的来源。白色方块是不是同一个原因，不知道。
+
+#### 画面合成费在哪里（A4、A5、A7）
+
+- `where_time.py` 对 A4、A5、A7 都找不到 `backboardd` 和 `videocodecd`：录制里 iOS 进程的名字都是 `libikernel.so`。下面先贴原样输出，再贴在电脑上另做一份副本、按进程号认出两者的结果。仓库里的脚本没有改。
+- 新线索：backboardd 约 98% 的时间在它的主线程；`libikernel.so 0x153c00` 这 256 字节，占 backboardd 的 22.7%（A4）、12.4%（A5）、24.8%（A7）。小红书还有 `reims-graphics 0x39d00` 占 7.2%。请对着符号表查这是什么。
+- `[bpf]` 的地址都是 `0x18…`，像是 iOS 共享缓存被归错了类，这是推断。内核函数没有名字，只有地址。
+
+`A4.where.txt`（原样）：
+
+```
+===== gpuhost 4.6% of all
+-- threads
+   23.9% rvg-lane-0x1000
+   15.0% rvg-helper
+    7.8% rvg-ring0-2
+    7.6% m2v-submit
+    7.1% m2v-complete
+    6.0% gpu-client-3
+    5.5% mali-event-hand
+    4.5% m2v-reaper
+    3.9% reims-vgpu.wind
+    3.8% rvg-ring0-1
+    2.5% rvg-ring0-0
+    2.4% rvg-queue-0x100
+    1.7% display-link-rx
+    1.4% m2v-standby
+    1.3% gpu-client-4
+    1.1% display-link
+-- dso
+   38.2% libreims_vgpu.so
+   27.3% [kernel]
+   19.7% libGLES_mali.so
+    8.1% libc.so
+    4.6% [vdso]
+    1.8% libgpuhost.so
+    0.1% libbinder_ndk.so
+    0.1% libcutils.so
+-- kernel
+   26.7% 0xffffffe6855123ce < 0xffffffe684211e9e
+    0.6% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+    4.5% [vdso] 0x300
+    2.5% libGLES_mali.so 0x2e43000
+    1.0% libc.so 0xf2600
+    1.0% libc.so 0x6f400
+    1.0% libreims_vgpu.so 0x174b900
+    0.8% libGLES_mali.so 0x1186100
+    0.8% libc.so 0xf2800
+    0.8% libGLES_mali.so 0x28ad900
+    0.8% libGLES_mali.so 0x2e40a00
+    0.8% libreims_vgpu.so 0x12a5e00
+    0.7% libc.so 0xf2900
+    0.7% libc.so 0x8fb00
+    0.6% libreims_vgpu.so 0x404800
+    0.6% libreims_vgpu.so 0x11a7600
+    0.6% libreims_vgpu.so 0x15ed100
+    0.6% libgpuhost.so 0x39800
+backboardd none [('?', 6), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.memtrack-service.xring', 1), ('android.hardware.nqnfc-service.nxp', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('awk', 13), ('busybox', 2), ('cat', 15), ('cmd', 2), ('com.android.networkstack.process', 1), ('com.android.nfc', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.android.vending', 1), ('com.google.android.gms', 1), ('com.mediatek.ims', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerinsight', 1), ('com.miui.powerkeeper', 1), ('com.miui.securitycenter.remote', 1), ('com.tencent.mm', 1), ('com.tencent.mm:push', 1), ('com.xiaomi.aicr:cognitionService', 1), ('com.xiaomi.cameramind', 1), ('com.xiaomi.joyose', 1), ('cut', 1), ('date', 3), ('dev.idroid.panel', 1), ('dumpsys', 3), ('grep', 13), ('hypsys_vendor', 1), ('init', 1), ('input', 1), ('iptables-restore', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 45)]
+videocodecd none [('?', 6), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.memtrack-service.xring', 1), ('android.hardware.nqnfc-service.nxp', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('awk', 13), ('busybox', 2), ('cat', 15), ('cmd', 2), ('com.android.networkstack.process', 1), ('com.android.nfc', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.android.vending', 1), ('com.google.android.gms', 1), ('com.mediatek.ims', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerinsight', 1), ('com.miui.powerkeeper', 1), ('com.miui.securitycenter.remote', 1), ('com.tencent.mm', 1), ('com.tencent.mm:push', 1), ('com.xiaomi.aicr:cognitionService', 1), ('com.xiaomi.cameramind', 1), ('com.xiaomi.joyose', 1), ('cut', 1), ('date', 3), ('dev.idroid.panel', 1), ('dumpsys', 3), ('grep', 13), ('hypsys_vendor', 1), ('init', 1), ('input', 1), ('iptables-restore', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 45)]
+```
+
+A4 按进程号认出的结果：
+
+```
+===== backboardd 5.4% of all
+-- threads
+   98.0% backboardd
+    1.1% panel-touch
+    1.0% display-swap
+-- dso
+   31.4% libikernel.so
+   29.6% [bpf]
+   20.4% [kernel]
+   12.2% reims-graphics
+    1.8% dyld_shared_cache_arm64e_x1.01
+    1.1% [vdso]
+    0.7% dyld_shared_cache_arm64e_x1.05
+    0.7% dyld_shared_cache_arm64e_x1.38
+    0.4% dyld_shared_cache_arm64e_x1.03
+    0.4% dyld_shared_cache_arm64e_x1.75
+    0.2% dyld_shared_cache_arm64e_x1.02
+    0.2% dyld_shared_cache_arm64e_x1.09
+    0.2% dyld_shared_cache_arm64e_x1.17
+    0.1% dyld_shared_cache_arm64e_x1.39
+    0.1% dyld_shared_cache_arm64e_x1.04
+    0.1% dyld_shared_cache_arm64e_x1.idroid-islands
+-- kernel
+   19.0% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.1% 0xffffffe685513172 < 0xffffffe684212066
+    0.4% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   22.7% libikernel.so 0x153c00
+    7.2% reims-graphics 0x39d00
+    1.4% [bpf] 0x1842a2600
+    1.4% [bpf] 0x18053d100
+    1.2% libikernel.so 0x258b00
+    1.1% [vdso] 0x300
+    1.1% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    0.8% [bpf] 0x18055f800
+    0.7% [bpf] 0x180405900
+    0.7% [bpf] 0x184313000
+    0.7% libikernel.so 0x204b00
+    0.5% dyld_shared_cache_arm64e_x1.05 0x6ebb000
+    0.5% reims-graphics 0x122700
+    0.5% [bpf] 0x18c1d5f00
+    0.5% reims-graphics 0x4ba00
+    0.4% reims-graphics 0x36c00
+===== videocodecd 0.1% of all
+-- threads
+  100.0% videocodecd
+-- dso
+   56.2% [kernel]
+   31.2% dyld_shared_cache_arm64e_x1.44
+   12.5% [bpf]
+-- kernel
+   43.8% 0xffffffe6855123ce < 0xffffffe684211e9e
+    6.2% 0xffffffe685512402 < 0xffffffe684211e9e
+    6.2% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+   12.5% dyld_shared_cache_arm64e_x1.44 0x39a4800
+    6.2% dyld_shared_cache_arm64e_x1.44 0x3a57e00
+    6.2% dyld_shared_cache_arm64e_x1.44 0x3a77000
+    6.2% [bpf] 0x187d91800
+    6.2% dyld_shared_cache_arm64e_x1.44 0x39a3600
+    6.2% [bpf] 0x18053d600
+```
+
+`A5.where.txt`（原样）：
+
+```
+===== gpuhost 6.5% of all
+-- threads
+   12.3% rvg-lane-0x1000
+   10.1% m2v-complete
+    9.7% mali-event-hand
+    8.8% m2v-submit
+    8.5% rvg-ring0-2
+    7.6% rvg-helper
+    6.8% gpu-client-3
+    6.5% rvg-queue-0xf00
+    4.9% reims-vgpu.wind
+    4.1% rvg-queue-0x100
+    3.4% m2v-reaper
+    3.0% rvg-ring0-1
+    2.7% display-link-rx
+    2.3% gpu-service
+    1.7% gpu-client-121
+    1.7% m2v-standby
+-- dso
+   34.4% [kernel]
+   34.3% libreims_vgpu.so
+   15.7% libGLES_mali.so
+    8.5% libc.so
+    4.0% [vdso]
+    2.4% libgpuhost.so
+    0.3% libbinder.so
+    0.1% libpowermanager.so
+    0.1% libgui.so
+    0.1% linker64
+    0.1% libandroid.so
+    0.1% libbinder_ndk.so
+-- kernel
+   33.3% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.0% 0xffffffe685513172 < 0xffffffe684212066
+-- user 256 B
+    4.0% [vdso] 0x300
+    1.3% libGLES_mali.so 0x2e40a00
+    1.2% libGLES_mali.so 0x2e43000
+    1.1% libc.so 0xf2800
+    1.0% libreims_vgpu.so 0x174b900
+    1.0% libc.so 0x6f400
+    0.7% libGLES_mali.so 0x1186100
+    0.7% libreims_vgpu.so 0x404800
+    0.7% libc.so 0xf2600
+    0.6% libreims_vgpu.so 0x12a5e00
+    0.6% libc.so 0x8fd00
+    0.6% libreims_vgpu.so 0x11a7600
+    0.5% libGLES_mali.so 0x294e500
+    0.5% libc.so 0x90600
+    0.5% libreims_vgpu.so 0x3d3800
+    0.5% libGLES_mali.so 0x2e43c00
+backboardd none [('?', 1), ('android.hardware.audio.service-aidl', 1), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('audioserver', 1), ('awk', 13), ('cat', 8), ('com.android.networkstack.process', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerkeeper', 1), ('com.tencent.mm', 1), ('com.xiaomi.cameramind', 1), ('connsyslogger', 1), ('cut', 1), ('date', 2), ('dev.idroid.panel', 1), ('dumpsys', 3), ('grep', 13), ('init', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 31), ('logd', 1), ('lspd', 1), ('media.metrics', 1), ('mobile_log_d', 1), ('pidof', 10), ('sh', 12), ('simpleperf', 1), ('sleep', 12), ('surfaceflinger', 1), ('system_server', 1), ('touchboost', 1), ('tr', 3), ('vendor.xiaomi.hardware.displayfeature_aidl-service', 1)]
+videocodecd none [('?', 1), ('android.hardware.audio.service-aidl', 1), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('audioserver', 1), ('awk', 13), ('cat', 8), ('com.android.networkstack.process', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerkeeper', 1), ('com.tencent.mm', 1), ('com.xiaomi.cameramind', 1), ('connsyslogger', 1), ('cut', 1), ('date', 2), ('dev.idroid.panel', 1), ('dumpsys', 3), ('grep', 13), ('init', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 31), ('logd', 1), ('lspd', 1), ('media.metrics', 1), ('mobile_log_d', 1), ('pidof', 10), ('sh', 12), ('simpleperf', 1), ('sleep', 12), ('surfaceflinger', 1), ('system_server', 1), ('touchboost', 1), ('tr', 3), ('vendor.xiaomi.hardware.displayfeature_aidl-service', 1)]
+```
+
+A5 按进程号认出的结果：
+
+```
+===== backboardd 5.8% of all
+-- threads
+   97.7% backboardd
+    1.6% display-swap
+    0.6% panel-touch
+-- dso
+   32.2% [bpf]
+   26.7% libikernel.so
+   26.4% [kernel]
+    6.9% reims-graphics
+    1.8% [vdso]
+    1.7% dyld_shared_cache_arm64e_x1.01
+    0.9% dyld_shared_cache_arm64e_x1.03
+    0.4% dyld_shared_cache_arm64e_x1.09
+    0.3% dyld_shared_cache_arm64e_x1.57
+    0.3% dyld_shared_cache_arm64e_x1.73
+    0.2% dyld_shared_cache_arm64e_x1.75
+    0.2% dyld_shared_cache_arm64e_x1.74
+    0.2% dyld_shared_cache_arm64e_x1.48
+    0.2% dyld_shared_cache_arm64e_x1.05
+    0.2% dyld_shared_cache_arm64e_x1.17
+    0.2% dyld_shared_cache_arm64e_x1.38
+-- kernel
+   25.2% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.1% 0xffffffe685513172 < 0xffffffe684212066
+    0.1% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   12.4% libikernel.so 0x153c00
+    1.8% [vdso] 0x300
+    1.6% reims-graphics 0x39d00
+    1.5% [bpf] 0x180405900
+    1.2% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.2% libikernel.so 0x258b00
+    1.0% [bpf] 0x18053d100
+    1.0% libikernel.so 0x150300
+    0.8% [bpf] 0x1842f4900
+    0.6% libikernel.so 0x231700
+    0.5% [bpf] 0x1842f4300
+    0.5% [bpf] 0x1842a2600
+    0.5% libikernel.so 0x9df00
+    0.5% [bpf] 0x184334400
+    0.5% [bpf] 0x18c1d5f00
+    0.5% libikernel.so 0xac000
+===== videocodecd 0.2% of all
+-- threads
+   73.3% videocodecd
+   13.3% 24705
+    6.7% 24764
+    3.3% 24679
+    3.3% 24677
+-- dso
+   40.0% libikernel.so
+   40.0% [kernel]
+   13.3% [bpf]
+    3.3% dyld_shared_cache_arm64e_x1.11
+    3.3% dyld_shared_cache_arm64e_x1.01
+-- kernel
+   33.3% 0xffffffe6855123ce < 0xffffffe684211e9e
+    6.7% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   20.0% libikernel.so 0x153c00
+    3.3% libikernel.so 0x200300
+    3.3% [bpf] 0x180616c00
+    3.3% libikernel.so 0x231300
+    3.3% [bpf] 0x1805b0a00
+    3.3% [bpf] 0x180616f00
+    3.3% [bpf] 0x237f67300
+    3.3% libikernel.so 0x13a900
+    3.3% libikernel.so 0x23d900
+    3.3% libikernel.so 0x152c00
+    3.3% dyld_shared_cache_arm64e_x1.11 0x206200
+    3.3% libikernel.so 0x26d000
+    3.3% dyld_shared_cache_arm64e_x1.01 0x741400
+```
+
+`A7.where.txt`（原样）：
+
+```
+===== gpuhost 7.2% of all
+-- threads
+   12.4% rvg-lane-0x1000
+   12.2% m2v-submit
+    9.1% rvg-lane-0x1100
+    7.4% m2v-complete
+    7.1% mali-event-hand
+    5.8% gpu-client-3
+    5.4% reims-vgpu.wind
+    5.4% rvg-ring0-2
+    4.8% rvg-ring0-0
+    4.1% gpu-client-108
+    3.6% rvg-ring0-3
+    3.3% display-link-rx
+    3.2% m2v-reaper
+    2.7% m2v-standby
+    2.4% gpu-service
+    2.3% rvg-queue-0x110
+-- dso
+   34.7% [kernel]
+   32.9% libreims_vgpu.so
+   16.5% libGLES_mali.so
+    7.6% libc.so
+    4.9% [vdso]
+    2.4% libgpuhost.so
+    0.3% libgui.so
+    0.1% libnativewindow.so
+    0.1% libbinder_ndk.so
+    0.1% libandroid.so
+    0.1% android.hardware.power-V7-ndk.so
+    0.1% libc++.so
+    0.1% libpowermanager.so
+    0.1% linker64
+    0.1% libutils.so
+-- kernel
+   33.2% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.4% 0xffffffe685513172 < 0xffffffe684212066
+    0.1% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+    4.9% [vdso] 0x300
+    4.5% libGLES_mali.so 0x2e43000
+    1.4% libc.so 0xf2800
+    1.1% libc.so 0xf2600
+    1.0% libGLES_mali.so 0x2e40a00
+    0.9% libc.so 0x8fb00
+    0.6% libc.so 0x6f400
+    0.5% libreims_vgpu.so 0x1750800
+    0.5% libGLES_mali.so 0x2e43c00
+    0.4% libc.so 0x8fd00
+    0.4% libreims_vgpu.so 0x12a5e00
+    0.4% libgpuhost.so 0x39800
+    0.3% libc.so 0x6f300
+    0.3% libreims_vgpu.so 0x3d3800
+    0.3% libGLES_mali.so 0x28adb00
+    0.3% libreims_vgpu.so 0x174d400
+backboardd none [('android.hardware.audio.service-aidl', 1), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.nqnfc-service.nxp', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('audioserver', 1), ('awk', 12), ('cat', 4), ('cmd', 1), ('com.android.networkstack.process', 1), ('com.android.nfc', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerinsight', 1), ('com.miui.powerkeeper', 1), ('com.xiaomi.aicr:cognitionService', 1), ('com.xiaomi.cameramind', 1), ('connsyslogger', 1), ('dev.idroid.panel', 1), ('dshboost', 1), ('dumpsys', 1), ('grep', 8), ('init', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 28), ('logd', 1), ('lspd', 1), ('media.metrics', 1), ('mfp-daemon', 1), ('mobile_log_d', 1), ('pidof', 10), ('sap_log', 1), ('settings', 1), ('sh', 10), ('simpleperf', 1), ('sleep', 11)]
+videocodecd none [('android.hardware.audio.service-aidl', 1), ('android.hardware.graphics.composer3-service.xring', 1), ('android.hardware.nqnfc-service.nxp', 1), ('android.hardware.power.xring', 1), ('android.hardware.sensors-service.multihal', 1), ('android.hardware.wifi-service-lazy', 1), ('audioserver', 1), ('awk', 12), ('cat', 4), ('cmd', 1), ('com.android.networkstack.process', 1), ('com.android.nfc', 1), ('com.android.phone', 1), ('com.android.systemui', 1), ('com.miui.home', 1), ('com.miui.miwallpaper', 1), ('com.miui.powerinsight', 1), ('com.miui.powerkeeper', 1), ('com.xiaomi.aicr:cognitionService', 1), ('com.xiaomi.cameramind', 1), ('connsyslogger', 1), ('dev.idroid.panel', 1), ('dshboost', 1), ('dumpsys', 1), ('grep', 8), ('init', 1), ('libgpuhost.so', 1), ('libidroidrelay.so', 1), ('libikernel.so', 28), ('logd', 1), ('lspd', 1), ('media.metrics', 1), ('mfp-daemon', 1), ('mobile_log_d', 1), ('pidof', 10), ('sap_log', 1), ('settings', 1), ('sh', 10), ('simpleperf', 1), ('sleep', 11)]
+```
+
+A7 按进程号认出的结果：
+
+```
+===== backboardd 8.4% of all
+-- threads
+   98.2% backboardd
+    1.0% panel-touch
+    0.8% display-swap
+-- dso
+   33.6% libikernel.so
+   28.4% [bpf]
+   23.9% [kernel]
+    3.3% dyld_shared_cache_arm64e_x1.01
+    2.4% dyld_shared_cache_arm64e_x1.03
+    2.0% dyld_shared_cache_arm64e_x1.38
+    1.9% reims-graphics
+    1.0% [vdso]
+    0.8% dyld_shared_cache_arm64e_x1.05
+    0.5% dyld_shared_cache_arm64e_x1.75
+    0.4% backboardd
+    0.4% dyld_shared_cache_arm64e_x1.09
+    0.3% dyld_shared_cache_arm64e_x1.17
+    0.3% dyld_shared_cache_arm64e_x1.13
+    0.3% dyld_shared_cache_arm64e_x1.02
+    0.1% ApplePencilSessionFilter
+-- kernel
+   22.5% 0xffffffe6855123ce < 0xffffffe684211e9e
+    1.3% 0xffffffe685513172 < 0xffffffe684212066
+    0.1% 0xffffffe685512402 < 0xffffffe684211e9e
+-- user 256 B
+   24.8% libikernel.so 0x153c00
+    1.8% dyld_shared_cache_arm64e_x1.01 0x7c00800
+    1.6% [bpf] 0x18053d100
+    1.0% libikernel.so 0x258b00
+    0.9% [bpf] 0x180405900
+    0.8% [vdso] 0x300
+    0.7% dyld_shared_cache_arm64e_x1.38 0x7c00800
+    0.7% libikernel.so 0x231700
+    0.5% [bpf] 0x1805f2d00
+    0.4% [bpf] 0x184334400
+    0.4% [bpf] 0x1842a2600
+    0.4% [bpf] 0x18c1d5300
+    0.4% libikernel.so 0x231600
+    0.4% [bpf] 0x18053d000
+    0.4% [bpf] 0x180530f00
+    0.4% [bpf] 0x1842f4900
+```
+
+**没测到、不能当结论的**：硬件解码的省电效果；显卡提速在音游里多费多少电；分屏手势能不能用 `none` 关掉；右边缘返回；绝区零和真 iPhone 的对照；用户对小红书、视频的手感。
+
+**下一步（给云端 Claude）**
+1. 视频黑屏：在选解码器的地方打出宽、高、profile、level 和被哪个条件排除；手机拒收时要能退回软件解码，不能黑屏。修好之前，建议硬件解码默认关闭。
+2. 绝区零：给翻译层补上自定义采样点的渲染过程（`rt-unbuilt-render-pass`），再看光圈和白块还在不在。
+3. 分屏手势：先验证两个 `three_gesture_horizontal_*` 写成 `none` 是否有效，再让模块在 iOS 打开时关、离开时恢复原值。
+4. 查 `libikernel.so 0x153c00`；`where_time.py` 改成按进程号认 iOS 进程。
+5. 音游结尾为什么又回到全速。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
