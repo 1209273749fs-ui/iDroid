@@ -2379,7 +2379,7 @@ public final class SettingsActivity extends Activity {
         }
         if (current.phone()) {
             android.content.SharedPreferences prefs = getSharedPreferences("panel", MODE_PRIVATE);
-            boolean rightHome = prefs.getBoolean(MainActivity.RIGHT_EDGE_HOME, true);
+            boolean rightHome = MainActivity.rightEdgeHome(this);
             ui.switchRow(g, getString(R.string.settings_right_edge_home),
                     getString(rightHome ? R.string.settings_right_edge_home_on : R.string.settings_right_edge_home_off),
                     rightHome, (button, checked) -> {

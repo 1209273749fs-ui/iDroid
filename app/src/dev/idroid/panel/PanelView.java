@@ -2500,6 +2500,15 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         return slots.backStart(now, panelX(touchX), panelY(touchY), fromRight);
     }
 
+    /** iOS's back for one that says nothing of its finger. False if there is no iOS to take it. */
+    boolean backWhole() {
+        if (!showsIos()) return false;
+        endFling();
+        long now = SystemClock.uptimeMillis() * 1000000L;
+        reconcileStaleStylus(now, false);
+        return slots.backWhole(now, 0.55f);
+    }
+
     private void sendBackTouch(int finger, int phase, float u, float v) {
         int q;
         synchronized (lock) { q = quarterTurns; }

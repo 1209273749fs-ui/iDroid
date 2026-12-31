@@ -20,6 +20,8 @@ abstract class TouchSlots implements Runnable {
     static final float BACK_COMMIT_X = 0.6f;
     static final int BACK_END_STEPS = 4;
     static final long BACK_END_STEP_MS = 12;
+    /** A whole swipe that no finger led: as slow as a quick thumb, for the recognizer to see it. */
+    static final int BACK_WHOLE_STEPS = 12;
 
     /** Bottom-edge Home gesture mapped from an Android right-edge swipe (API 34+). */
     static final float HOME_CENTER_X = 0.5f;
@@ -50,6 +52,7 @@ abstract class TouchSlots implements Runnable {
 
     private int backFinger = -1;
     private int backStep;  // 0 while following; 1..steps while animating to completion
+    private int backSteps = BACK_END_STEPS;
     private int backMode = MODE_NONE;
     private float backX, backY, backFromX, backToX, backFromY, backToY;
     private int switcherPointer = FIRST_SWITCHER_ID;
@@ -247,8 +250,18 @@ abstract class TouchSlots implements Runnable {
         backTouch(backFinger, MOVE, backX, backY);
     }
 
+    /** A back that says nothing of its finger (a key, or a gesture told as one): a whole swipe. */
+    boolean backWhole(long nanos, float y) {
+        backStart(nanos, 0f, y, false);
+        if (!backHeld()) return false;
+        backEnd(true);
+        backSteps = BACK_WHOLE_STEPS;
+        return true;
+    }
+
     void backEnd(boolean commit) {
         if (!backHeld() || backStep != 0) return;
+        backSteps = BACK_END_STEPS;
         if (backMode == MODE_HOME) {
             backFromX = backToX = HOME_CENTER_X;
             backFromY = backY;
@@ -280,7 +293,7 @@ abstract class TouchSlots implements Runnable {
             backStep = 0;
             return;
         }
-        int steps = backMode == MODE_HOME ? HOME_END_STEPS : BACK_END_STEPS;
+        int steps = backMode == MODE_HOME ? HOME_END_STEPS : backSteps;
         long delay = backMode == MODE_HOME ? HOME_END_STEP_MS : BACK_END_STEP_MS;
         int f = backFinger;
         int step = backStep;

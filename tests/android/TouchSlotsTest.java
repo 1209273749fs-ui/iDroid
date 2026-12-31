@@ -64,6 +64,17 @@ public final class TouchSlotsTest extends TouchSlots {
         if (!isEmpty()) throw new AssertionError("slots must be empty after cancelled backEnd");
     }
 
+    private void testWholeBack() {
+        // A back told without a finger: one whole swipe from the left edge, slower than a tail.
+        if (!backWhole(15L, 0.55f)) throw new AssertionError("backWhole");
+        expect("bd0:0.00,0.55 bm0:0.00,0.55 ", true);
+        for (int i = 0; i < BACK_WHOLE_STEPS; ++i) tick();
+        expect("bm0:0.05,0.55 bm0:0.10,0.55 bm0:0.15,0.55 bm0:0.20,0.55 bm0:0.25,0.55 bm0:0.30,0.55 "
+                + "bm0:0.35,0.55 bm0:0.40,0.55 bm0:0.45,0.55 bm0:0.50,0.55 bm0:0.55,0.55 "
+                + "bm0:0.60,0.55 bu0:0.60,0.55 ", false);
+        if (!isEmpty()) throw new AssertionError("slots must be empty after a whole back");
+    }
+
     private void testOverlappingAndStalledBackEnd() {
         // A second back swipe starting before the 48 ms tail completes flushes the first swipe
         // cleanly and starts the new swipe instead of dropping it behind backStep != 0.
@@ -248,6 +259,7 @@ public final class TouchSlotsTest extends TouchSlots {
     public static void main(String[] args) {
         TouchSlotsTest t = new TouchSlotsTest();
         t.testNormalCommitAndCancel();
+        t.testWholeBack();
         t.testOverlappingAndStalledBackEnd();
         t.testAbandonedOnBackStartedSelfHeals();
         t.testOrphanedMultiTouchSlotSelfHeals();
