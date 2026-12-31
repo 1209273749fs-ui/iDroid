@@ -77,12 +77,15 @@ inline bool thread_is_killed(const std::string& dir) {
   return access(dir.c_str(), F_OK) != 0 && errno == ENOENT;
 }
 
-// Whether each of this user's processes that has `file` open is killed. False where one of them
-// does not say what it has open. (Another user's cannot open the file, which is 0600.)
+inline bool (*is_killed)(const std::string&) = thread_is_killed;  // (a test's own)
+
+// Whether each of this user's processes that has `file` open is killed, and there is one: somebody
+// holds the lock, so where none is seen, what this process may see is not enough to go by.
+// (Another user's cannot open the file, which is 0600.)
 inline bool holders_are_killed(const std::string& file) {
   DIR* procs = opendir("/proc");
   if (!procs) return false;
-  bool all = true;
+  bool all = true, any = false;
   while (dirent* p = all ? readdir(procs) : nullptr) {
     if (!is_number(p->d_name) || atoi(p->d_name) == getpid()) continue;
     const std::string dir = std::string("/proc/") + p->d_name;
@@ -95,21 +98,22 @@ inline bool holders_are_killed(const std::string& file) {
       while (dirent* f = holds ? nullptr : readdir(fds))
         holds = is_number(f->d_name) && link_of(dir + "/fd/" + f->d_name) == file;
       closedir(fds);
-    } else {
-      holds = errno != ENOENT;
     }
+    // One that may not be looked into is the app or another of its own programs, which never had the
+    // file: Android starts those as "not dumpable", and a system's processes are forks of this one.
     if (!holds) continue;
+    any = true;
     DIR* threads = opendir((dir + "/task").c_str());
     if (!threads) {
       all = errno == ENOENT;
       continue;
     }
     while (dirent* t = all ? readdir(threads) : nullptr)
-      if (is_number(t->d_name)) all = thread_is_killed(dir + "/task/" + t->d_name);
+      if (is_number(t->d_name)) all = is_killed(dir + "/task/" + t->d_name);
     closedir(threads);
   }
   closedir(procs);
-  return all;
+  return all && any;
 }
 
 inline int lock_file(const std::string& path, int more = 0) {

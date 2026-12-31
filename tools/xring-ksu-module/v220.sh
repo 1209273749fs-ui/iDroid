@@ -1,6 +1,6 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# v2.2.0：自动帧率省不省电、滑动顺不顺；图片只搬一次有没有用、会不会显示旧内容（root）。
+# v2.2.1：自动帧率省不省电、滑动顺不顺；图片只搬一次有没有用、会不会显示旧内容（root）。
 #   sh v220.sh            做下一步；做完它说的事，再运行同一条，直到“全部完成”
 #   sh v220.sh skip "原因"  这一步实在做不了
 #   sh v220.sh redo       上一步不算，重新准备、重录
@@ -8,7 +8,7 @@
 #   sh v220.sh new        全部完成以后想再测一轮：旧结果改名留着，从头开始
 # 断线、超时、中途停下都不要紧：再运行同一条，它会接着做这一步。
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 1
-P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; D=$T/v2.2.0; OUT=/sdcard/Download/v2.2.0_result.tar.gz
+P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; D=$T/v2.2.1; OUT=/sdcard/Download/v2.2.1_result.tar.gz
 SW="refresh.fixed refresh.half images.inplace video.on video.copy"; STEPS=10
 [ "$(id -u)" = 0 ] || { echo "要用 root：su -mm -c 'sh $HERE/v220.sh'"; exit 1; }
 [ -s heat_test.sh ] || { echo "【停】heat_test.sh 没有一起推过来"; exit 1; }
@@ -120,7 +120,7 @@ finish() {
   all_off; args_back; for s in $(cat $D/was 2>/dev/null); do switch_on "$s"; done
   report > $D/check.txt; cat $D/check.txt
   am start -n $P/.MainActivity </dev/null >/dev/null 2>&1; rm -f "${D:?}/ready" "$OUT"
-  tar -czf $OUT -C $T --exclude='*.png' v2.2.0 2>/dev/null && [ -s $OUT ] ||
+  tar -czf $OUT -C $T --exclude='*.png' v2.2.1 2>/dev/null && [ -s $OUT ] ||
     { echo "【停】设置已还原，但打包失败（看看手机空间）。再运行一次 sh v220.sh end"; exit 1; }
   echo 99 > $D/step; echo "打包好了（不含截图）：$OUT"
   echo "======== 全部完成 ======== iDroid 已按测试前的设置重新打开"

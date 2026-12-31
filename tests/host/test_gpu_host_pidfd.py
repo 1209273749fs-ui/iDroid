@@ -82,7 +82,7 @@ void adopt_peer(pid_t pid) { ucred peer{}; peer.pid = g_host_pid = pid;
 ''' + setup + r'''
 }
 }
-namespace fileport { bool is_endpoint(int) { return false; } bool is_internal_fd(int) { return false; } }
+namespace fileport { bool is_endpoint(int) { return false; } bool is_lock(int) { return false; } bool is_internal_fd(int) { return false; } }
 namespace kevent { bool is_internal_fd(int) { return false; } void fd_gone(int) {} void fd_duplicated(int, int) {} }
 namespace mig { enum class Kobj { kFileport }; }
 namespace ipc { mig::Kobj kobject_of(uint32_t, uint64_t* key) { *key = 1; return mig::Kobj::kFileport; } }

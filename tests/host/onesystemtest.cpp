@@ -79,17 +79,20 @@ int main() {
   int how = 0;
   waitpid(runs, &how, WUNTRACED);
   check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "nor past one that is only stopped");
+  // A process held in the kernel cannot be had here: the stopped one is taken for one.
+  using idroid::one_system::detail::is_killed;
+  is_killed = [](const std::string&) { return true; };
+  int past = -1;
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "nor past a killed one unasked");
+  check(take(third.c_str(), 0, 500, true, &past) == Taken::kPast && past >= 500, "past one that is killed");
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "whose place another cannot take then");
+  check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "nor when asked to: no other holder is seen");
   kill(runs, SIGKILL);
   waitpid(runs, nullptr, 0);
-  // Held, with nobody left to be seen holding it but this process: what replaces the file does it.
-  const int old = open((third + ".in-use").c_str(), O_RDWR | O_CLOEXEC);
-  check(old >= 0 && flock(old, LOCK_EX | LOCK_NB) == 0, "the old file is locked by hand");
-  int past = -1;
-  check(take(third.c_str(), 0, 500, true, &past) == Taken::kPast && past >= 500, "past holders that are killed");
-  close(old);
-  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "whose lock then holds off another");
+  check(take(third.c_str(), 0, 500, false) == Taken::kHeld, "also once the old one is gone");
   close(past);
   check(take(third.c_str(), 0, 500, false) == Taken::kYes, "until it ends");
+  is_killed = idroid::one_system::detail::thread_is_killed;
   using idroid::one_system::detail::thread_is_killed;
   check(!thread_is_killed("/proc/self/task/" + std::to_string(getpid())), "this thread is not killed");
   const pid_t gone = fork();
