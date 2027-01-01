@@ -166,7 +166,7 @@ enum Op : uint32_t {
   // Older hosts return kIOReturnUnsupported. Of no client.
   kDisplayColor = 24,
   // planes::Frame. Successful reply: status (0, hidden, skip), serial, valid slot mask.
-  kCompose = 25,
+  kCompose = 0x1000,  // Fork-private operation (docs/contracts/numbers.toml).
 };
 inline constexpr uint64_t kOpenOneWay = 1u;
 inline constexpr uint64_t kOpenShmRpc = 2u;
