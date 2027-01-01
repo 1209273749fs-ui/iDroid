@@ -5457,7 +5457,7 @@ ikernel: late frames by touch: 1 of 30 with the finger down, 0 of 12 within 50 m
 ```
 
 **没测 / 没记到**
-- 用户手感（比上一版顺还是钝）：还没回答。
+- 用户手感（问的是“滑动和看视频比上一版顺还是钝”），原话：“没啥区别”。这一条已回答，不算没测。
 - “两套 iOS 不能同时开”的锁：按要求没有故意试，没测。
 - 脚本的 `A/B/C/T.settings` 四个文件是空的（筛选那一行没匹配到），但脚本自己的核对都通过了；最后一次的 `ikernel.log` 里有 `display follows what is drawn`、`no frame is asked to last three beats`、`the compositor copies an image once`。
 - `version.txt` 里版本名是 `0.0-unknown（2623）`，照抄。
