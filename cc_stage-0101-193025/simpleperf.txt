@@ -1,0 +1,4 @@
+simpleperf I cmd_record.cpp:864] Recorded for 28.0194 seconds. Start post processing.
+simpleperf W dso.cpp:533] /data/adb/dsh-touch/touchboost doesn't contain symbol table
+simpleperf W dso.cpp:533] /data/app/~~WdR7fKgRN-w5lJwdjfl1uA==/com.tencent.mm-WA1xKTpAxouEmj9yTZD3Zw==/lib/arm64/libapp.so doesn't contain symbol table
+simpleperf I cmd_record.cpp:965] Samples recorded: 251,994. Samples lost: 0.
