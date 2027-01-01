@@ -69,18 +69,25 @@ cc_route() {
 cc_memory() {
   local dir
   dir=$1
-  awk -v point="$2" '
+  local parent
+  parent=${dir%/*}
+  awk -v parent="$parent/memory.stat" -v point="$2" '
     FILENAME=="/proc/uptime" {printf "mem %s %s",$1,point}
     $1=="full" {printf " %s %s",$2,$5}
     $1=="MemAvailable:" || $1=="MemFree:" {printf " %s%s",$1,$2}
+    FILENAME==parent {
+      if ($1 ~ /^(anon|file|pgmajfault|pgscan_direct|pswpin|pswpout)$/) printf " uid_%s=%s",$1,$2
+      next
+    }
+    FILENAME ~ /cgroup.procs$/ {n++; next}
     $1=="pswpin" || $1=="pswpout" {printf " %s_%s=%s",(FILENAME=="/proc/vmstat" ? "system" : "ios"),$1,$2}
-    FILENAME ~ /memory.stat$/ && $1 ~ /^(pgmajfault|pgscan_direct|workingset_refault_file|anon|inactive_file)$/ {
+    FILENAME ~ /memory.stat$/ && $1 ~ /^(pgmajfault|pgscan_direct|workingset_refault_file|anon|file|inactive_file)$/ {
       printf " %s=%s",$1,$2
     }
-    FILENAME ~ /memory.current$/ {printf " current=%s",$1}
+    FILENAME ~ /memory.current$/ {printf " %scurrent=%s",(FILENAME ~ /\/ios\// ? "" : "uid_"),$1}
     FILENAME ~ /memory.low$/ {printf " low=%s",$1}
-    END {print ""}
-  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low"
+    END {printf " ios_procs=%d\n",n}
+  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$parent/memory.stat" "$parent/memory.current" "$dir/cgroup.procs" "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low"
 }
 cc_timely() {
   awk -v a="$1" -v b="$2" 'BEGIN {exit !(a>0 && b>=a && b-a<3)}'

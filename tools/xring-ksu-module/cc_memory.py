@@ -23,7 +23,13 @@ def windows(lines):
             result = dict(interval=label + "-" + point, ms=time-start,
                           free_kib=int(row["MemFree"]), available_kib=int(row["MemAvailable"]),
                           low_mib=int(row["low"]) // 1048576, full10=float(row["avg10"]))
-            for key in ("total", "pgmajfault", "pgscan_direct", "workingset_refault_file",
+            for key in ("current", "anon", "file", "uid_current", "uid_anon", "uid_file"):
+                if key in row:
+                    result[key + "_mib"] = int(row[key]) // 1048576
+            if "ios_procs" in row:
+                result["ios_procs"] = int(row["ios_procs"])
+            for key in ("uid_pgmajfault", "uid_pgscan_direct", "uid_pswpin", "uid_pswpout",
+                        "total", "pgmajfault", "pgscan_direct", "workingset_refault_file",
                         "system_pswpin", "system_pswpout", "ios_pswpin", "ios_pswpout"):
                 if key in old and key in row:
                     delta = int(row[key]) - int(old[key])
