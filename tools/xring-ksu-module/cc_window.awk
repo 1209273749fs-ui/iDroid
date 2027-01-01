@@ -53,6 +53,9 @@ END {
       # SwapEnd gaps include idle time. Distinguish consecutive worker
       # completions during contact from intervals spanning the next down.
       held=tail=0
+      # An isolated completion may precede the gesture animation. Report
+      # the first cluster without treating it as proof of changed pixels.
+      cluster_min=cluster_max="NA"
       down_gap="NA"
       # Bounds for first completion after down. It may have been queued
       # earlier, so this is not a measurement of input-to-photon latency.
@@ -63,6 +66,10 @@ END {
       queue_max=next_max-delay[first]
       for (i=first;i<=last;i++) {
         if (!(i in delay)) exit 1
+        if (cluster_min=="NA" && i+2<=last && shown[i+2]-shown[i]<=50) {
+          cluster_min=shown[i]+lower-contact[j]
+          cluster_max=shown[i]+upper-contact[j]
+        }
         ms+=delay[i]
         if (delay[i]>mx) mx=delay[i]
         if (i>bound[1]+shift+1 && gap[i]>300) slow++
@@ -75,7 +82,7 @@ END {
         }
       }
       size=last-first+1
-      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d down_cross_ms=%s held_peak_ms=%d tail_peak_ms=%d held_frames=%d next_min_ms=%.0f next_max_ms=%.0f queued_min_ms=%.0f queued_max_ms=%.0f\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11),down_gap,held,tail,bound[j+1]-bound[j],next_min,next_max,queue_min,queue_max > segments
+      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d down_cross_ms=%s held_peak_ms=%d tail_peak_ms=%d held_frames=%d next_min_ms=%.0f next_max_ms=%.0f queued_min_ms=%.0f queued_max_ms=%.0f cluster_min_ms=%s cluster_max_ms=%s\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11),down_gap,held,tail,bound[j+1]-bound[j],next_min,next_max,queue_min,queue_max,cluster_min,cluster_max > segments
     }
     close(segments)
   }
