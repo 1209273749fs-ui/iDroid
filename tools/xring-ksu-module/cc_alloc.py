@@ -6,6 +6,15 @@ import sys
 from pathlib import Path
 
 
+def covered(spans):
+    """Wall time covered by at least one call, including parallel calls once."""
+    stop = total = 0
+    for a, b in sorted(spans):
+        total += max(0, b - max(stop, a))
+        stop = max(stop, b)
+    return total
+
+
 def report(events, contacts, split):
     stamps = [int(t)*1000 for t in re.findall(r"^touch path: ms=([0-9]+) ", contacts, re.M)]
     if len(stamps) != 12 or stamps != sorted(stamps) or stamps[0] >= stamps[-1]:
@@ -14,6 +23,7 @@ def report(events, contacts, split):
     indices = set()
     rows = {}
     standard = set()
+    windows = [[[], []] for _ in edges[1:]]
     for line in events.splitlines():
         if not re.fullmatch(r"m2v-alloc(?: [0-9]+){4} [012]", line):
             raise ValueError("invalid record")
@@ -27,6 +37,7 @@ def report(events, contacts, split):
             overlap = min(end, right) - max(end-duration, left)
             if overlap <= 0:
                 continue
+            windows[i-1][int(src == 2)].append((max(left, end-duration), min(end, right)))
             key = f"{i}:{('image', 'whole', 'ahead')[src]}"
             row = rows.setdefault(key, dict(count=0, overlap_us=0, max_us=0, sizes={}))
             row["count"] += 1
@@ -36,9 +47,15 @@ def report(events, contacts, split):
             sizes[size] = sizes.get(size, 0) + 1
     if not indices or indices != set(range(len(indices))):
         raise ValueError("missing events")
-    if not standard or max(standard) != (64 if split else 128)*1048576:
+    expected = (64 if split else 128)*1048576
+    if expected not in standard or not standard <= {16*1048576, expected}:
         raise ValueError("large speculative size unverified")
-    return dict(records=len(indices), by_gesture=rows)
+    wall = []
+    for i, (image, ahead) in enumerate(windows):
+        demand, maker = covered(image), covered(ahead)
+        wall.append(dict(span_us=edges[i+1]-edges[i], demand_us=demand, maker_us=maker,
+                         concurrent_us=demand + maker - covered(image + ahead)))
+    return dict(records=len(indices), by_gesture=rows, wall=wall)
 
 
 if __name__ == "__main__":
