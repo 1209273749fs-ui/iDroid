@@ -38,3 +38,13 @@ if cc_progress "$trace" 107; then exit 1; fi
 : > "$trace"
 if cc_progress "$trace" 108; then exit 1; fi
 echo PASS
+
+for phase in 0 2; do
+  echo "touch path: ms=12 panel=1 active=1 phase=$phase edge=1 hid=1 entered=4 queued=4 taken=4 done=3" >> "$trace"
+done
+cc_route "$trace" innercc 0
+if cc_route "$trace" cc 0 || cc_route "$trace" innercc 1; then exit 1; fi
+for bad in active=0 phase=3 hid=0; do
+  sed "s/${bad%=*}=[0-9]/$bad/" "$trace" | if cc_route /dev/stdin innercc 0; then exit 1; fi
+done
+echo route-PASS

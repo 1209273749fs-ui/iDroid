@@ -3675,6 +3675,12 @@ void frames_note(uint64_t taken_ms, uint64_t queued_ms) {
 // --log frames: what a finger that comes down gets to see. For each one the first quarter of a
 // second as "a/b": milliseconds from it to a swap's SwapEnd and to when that was shown; and whether
 // the picture moved as it came (a list still sliding), which it then has to stop first.
+// Diagnostic counters only. A queued swap need not reach the worker (coalescing),
+// and a worker completion is not proof of scanout. Read independently at HID edges.
+struct TraceProgress {
+  std::atomic<uint64_t> entered{0}, queued{0}, taken{0}, completed{0};
+};
+TraceProgress g_trace_progress[kDisplays];
 std::mutex g_touch_trace_mu;
 struct TouchTrace {
   uint64_t down = 0, moved = 0, lifted = 0;
@@ -3866,6 +3872,7 @@ void* show_swaps(void*) {
     }
     const bool trace_frames = log_on(Log::kFrames);
     const uint64_t taken_ms = trace_frames ? frames_now_ms() : 0;
+    if (trace_frames) g_trace_progress[disp].taken.fetch_add(1, std::memory_order_relaxed);
     const bool composed = Composer::composes(swap);
     bool copied = false;
     bool delivered = !composed;
@@ -4022,6 +4029,7 @@ void* show_swaps(void*) {
     if (swap.held) iosurface::unhold(swap.surface);
     swap.layers.clear();
     if (trace_frames) {
+      g_trace_progress[disp].completed.fetch_add(1, std::memory_order_relaxed);
       frames_note(taken_ms, swap.queued_ns / 1000000);
       touch_trace_shown(swap.queued_ns / 1000000, frames_now_ms());
     }
@@ -4236,6 +4244,8 @@ void swap_end(Swap swap) {
   }
   swap.presentable = presentable_surface;
   swap.queued_ns = frames_now_ns();
+  if (log_on(Log::kFrames) && !swap.blank && swap.display >= 0 && swap.display < kDisplays)
+    g_trace_progress[swap.display].queued.fetch_add(1, std::memory_order_relaxed);
   // Eventless swaps return immediately from SwapEnd; drop superseded older ones
   // so hidden-display pacing cannot build a backlog or replay stale frames on resume.
   // Only coalesce when the incoming swap is also eventless so an evented swap's
@@ -4767,8 +4777,20 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
   const uint32_t head_before = d.queue ? __atomic_load_n(&d.queue[1], __ATOMIC_ACQUIRE) : 0;
   const uint32_t tail_before = d.queue ? __atomic_load_n(&d.queue[2], __ATOMIC_ACQUIRE) : 0;
   const bool queued = hid_enqueue(d, q, n * static_cast<uint32_t>(sizeof(Element)));
+  if (!hover && !car && !finger && phase != 1 && log_on(Log::kFrames) && identity::get().panel2_width) {
+    // No position, sender, or queue addresses. One line on contact and release.
+    const auto& progress = g_trace_progress[display];
+    logf("touch path: ms=%llu panel=%d active=%d phase=%u edge=%d hid=%d entered=%llu queued=%llu taken=%llu done=%llu",
+         static_cast<unsigned long long>(frames_now_ms()), display, int(shows(display)), phase,
+         int(f.from_edge), int(queued),
+         static_cast<unsigned long long>(progress.entered.load(std::memory_order_relaxed)),
+         static_cast<unsigned long long>(progress.queued.load(std::memory_order_relaxed)),
+         static_cast<unsigned long long>(progress.taken.load(std::memory_order_relaxed)),
+         static_cast<unsigned long long>(progress.completed.load(std::memory_order_relaxed)));
+  }
   static int touch_q_logged = 0;
-  if (!car && (phase == 0 || phase == 2) && touch_q_logged < 8) {
+  if (!car && (phase == 0 || phase == 2) && touch_q_logged < 8 &&
+      !(log_on(Log::kFrames) && identity::get().panel2_width)) {
     ++touch_q_logged;
     const uint32_t head_after = d.queue ? __atomic_load_n(&d.queue[1], __ATOMIC_ACQUIRE) : 0;
     const uint32_t tail_after = d.queue ? __atomic_load_n(&d.queue[2], __ATOMIC_ACQUIRE) : 0;
@@ -8897,6 +8919,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           oscal[0] = ++swap_id;
           home_cores::on_swap();
         } else if (selector == 5 && inband.size() >= (identity::tv() ? 0xecu : 0xacu)) {  // SwapEnd(swap state)
+          if (log_on(Log::kFrames) && display >= 0 && display < kDisplays)
+            g_trace_progress[display].entered.fetch_add(1, std::memory_order_relaxed);
           // The thread that gives the swaps renders the compositor's frames: the GPU's host
           // puts it under the frame's performance hint (gpu.h), once.
           static thread_local bool frame_thread = false;

@@ -49,3 +49,12 @@ cc_progress() {
     return 1
   fi
 }
+
+# A single simulated finger must reach the intended active panel, down then up.
+cc_route() {
+  local panel
+  case "$2" in innercc) panel=1;; cc) panel=0;; *) return 1;; esac
+  awk -v p="$panel" -v n="$3" '
+    $4 != "panel=" p || $5 != "active=1" || $6 != "phase=" (NR%2 ? 0 : 2) || $8 != "hid=1" {bad=1}
+    END {exit (bad || NR != 2*(n+1))}' "$1"
+}
