@@ -1,0 +1,2 @@
+01-01 18:33:09.375 13795 19962 I iDroid  : display link: waited for the GPU before 108 frames, 664 ms in all, 32 at most, 3 over 16, 0 given up; 7 not drawn yet were kept, 0 were late after it and left out
+01-01 18:33:15.057 13795 19962 I iDroid  : display link: waited for the GPU before 2 frames, 4 ms in all, 4 at most, 0 over 16, 0 given up; 0 not drawn yet were kept, 0 were late after it and left out

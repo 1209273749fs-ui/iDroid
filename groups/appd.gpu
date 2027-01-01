@@ -1,0 +1,55 @@
+gpu-host: the display: 2 frames to the app in 1.94 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+rvg-fuse over 5.0 s: 15 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 64 kept for what they share, 4 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 85 frames to the app in 1.04 s (85 presents asked, 85 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 79 frames, 3.5 ms of the GPU's a frame, 76 above copy, 79 reported apart
+gpu-host: the display: 94 frames to the app in 1.00 s (94 presents asked, 92 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 91 frames, 3.8 ms of the GPU's a frame, 59 above copy, 91 reported apart
+gpu-host: gpu work: 41 frames, 5.5 ms of the GPU's a frame, 38 above copy, 41 reported apart
+gpu-host: the display: 44 frames to the app in 1.41 s (45 presents asked, 46 released, 0 dropped, 0 waits for release, 2 held)
+m2v-costs over 5.4 s: 159 command buffers sampled, 64.3 ms: [R2007x2853 BGRA8Unorm Load fetched: 74, 22.6 ms, 90% of it] [R2007x2853 BGRA8Unorm Clear fetched: 15, 6.0 ms] [R2853x2007 BGRA8Unorm Load fetched: 22, 4.2 ms, 95% of it] [R2432x2432 BGRA8Unorm Clear fetched: 4, 3.8 ms] [R2007x2853 RGBA8Unorm DontCare: 14, 3.3 ms] [R2007x2853 BGRA8Unorm Load: 25, 2.2 ms, 72% of it] [R4x4 BGRA8Unorm Clear: 71, 2.0 ms] [R3776x2912 BGRA8Unorm Load fetched: 4, 1.5 ms]; of all, 12032 passes, 58 joined, 0 not though next to one of their target
+gpu-host: the display: 115 frames to the app in 1.00 s (114 presents asked, 114 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 112 frames, 5.4 ms of the GPU's a frame, 80 above copy, 112 reported apart
+rvg-fuse over 5.0 s: 1552 command buffers, 68 passes put together, 134 moved ahead, 0 kept for the unknown, 2820 kept for what they share, 113 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 56 frames to the app in 1.00 s (56 presents asked, 55 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 52 frames, 6.1 ms of the GPU's a frame, 27 above copy, 52 reported apart
+gpu-host: the display: 56 frames to the app in 1.04 s (56 presents asked, 58 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 54 frames, 5.6 ms of the GPU's a frame, 49 above copy, 54 reported apart
+gpu-host: the display: 61 frames to the app in 1.01 s (61 presents asked, 58 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 57 frames, 8.7 ms of the GPU's a frame, 7 above copy, 57 reported apart
+m2v-costs over 5.0 s: 100 command buffers sampled, 107.5 ms: [R2007x2853 BGRA8Unorm Load fetched: 94, 37.1 ms, 96% of it] [R2007x2853 BGRA8Unorm Clear fetched: 17, 15.1 ms] [R3776x2912 BGRA8Unorm Load fetched: 7, 7.0 ms] [R130x182 RGBA16Float Clear: 8, 5.6 ms] [R2007x2853 RGBA8Unorm DontCare: 20, 4.9 ms] [R2007x2853 BGRA8Unorm Load: 34, 4.0 ms, 73% of it] [R2432x2432 BGRA8Unorm Clear fetched: 3, 2.8 ms] [R4x4 BGRA8Unorm Clear: 91, 2.7 ms]; of all, 12945 passes, 68 joined, 0 not though next to one of their target
+gpu-host: gpu work: 13 frames, 3.8 ms of the GPU's a frame, 10 above copy, 13 reported apart
+gpu-host: the display: 18 frames to the app in 1.00 s (18 presents asked, 18 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 102 frames, 5.7 ms of the GPU's a frame, 94 above copy, 102 reported apart
+gpu-host: the display: 102 frames to the app in 1.02 s (102 presents asked, 105 released, 0 dropped, 0 waits for release, 2 held)
+rvg-fuse over 5.2 s: 767 command buffers, 136 passes put together, 269 moved ahead, 0 kept for the unknown, 2539 kept for what they share, 73 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 21 frames to the app in 1.03 s (21 presents asked, 21 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 14 frames, 9.1 ms of the GPU's a frame, 4 above copy, 14 reported apart
+gpu-host: the display: 52 frames to the app in 1.39 s (52 presents asked, 52 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 49 frames, 8.9 ms of the GPU's a frame, 11 above copy, 49 reported apart
+gpu-host: the display: 107 frames to the app in 1.03 s (107 presents asked, 107 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 104 frames, 5.6 ms of the GPU's a frame, 91 above copy, 104 reported apart
+m2v-costs over 5.0 s: 118 command buffers sampled, 127.8 ms: [R2007x2853 BGRA8Unorm Load fetched: 119, 46.4 ms, 92% of it] [R2007x2853 BGRA8Unorm Clear fetched: 18, 15.9 ms] [R2007x2853 BGRA8Unorm Load: 33, 4.9 ms, 85% of it] [R4x4 BGRA8Unorm Clear: 78, 4.7 ms] [R2007x2853 RGBA8Unorm DontCare: 17, 4.6 ms] [R1006x1430 RGBA16Float Load: 15, 4.1 ms] [R2432x2432 BGRA8Unorm Clear fetched: 4, 3.6 ms] [R3756x2910 BGRA8Unorm Clear: 11, 3.5 ms]; of all, 13483 passes, 127 joined, 0 not though next to one of their target
+gpu-host: gpu work: 10 frames, 6.0 ms of the GPU's a frame, 7 above copy, 10 reported apart
+gpu-host: the display: 16 frames to the app in 1.00 s (16 presents asked, 13 released, 0 dropped, 0 waits for release, 5 held)
+rvg-fuse over 5.0 s: 774 command buffers, 73 passes put together, 142 moved ahead, 0 kept for the unknown, 2174 kept for what they share, 93 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 58 frames to the app in 1.46 s (58 presents asked, 61 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 56 frames, 8.4 ms of the GPU's a frame, 14 above copy, 56 reported apart
+gpu-host: the display: 105 frames to the app in 1.00 s (105 presents asked, 105 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 102 frames, 5.6 ms of the GPU's a frame, 91 above copy, 102 reported apart
+gpu-host: the display: 15 frames to the app in 1.00 s (15 presents asked, 12 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 8 frames, 4.7 ms of the GPU's a frame, 6 above copy, 8 reported apart
+gpu-host: the display: 60 frames to the app in 1.47 s (60 presents asked, 63 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 59 frames, 8.5 ms of the GPU's a frame, 19 above copy, 59 reported apart
+m2v-costs over 5.5 s: 90 command buffers sampled, 115.3 ms: [R2007x2853 BGRA8Unorm Load fetched: 80, 36.3 ms, 94% of it] [R2007x2853 BGRA8Unorm Clear fetched: 17, 18.1 ms] [R3776x2912 BGRA8Unorm Load fetched: 6, 5.6 ms] [R2007x2853 RGBA8Unorm DontCare: 17, 5.4 ms] [R130x182 RGBA16Float Clear: 5, 4.6 ms] [R2007x2853 BGRA8Unorm Load: 22, 4.4 ms, 95% of it] [R2432x2432 BGRA8Unorm Clear fetched: 4, 4.0 ms] [R1006x1430 RGBA16Float Load: 14, 3.7 ms]; of all, 11181 passes, 61 joined, 0 not though next to one of their target
+gpu-host: the display: 58 frames to the app in 1.00 s (58 presents asked, 55 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 51 frames, 5.3 ms of the GPU's a frame, 41 above copy, 51 reported apart
+rvg-fuse over 5.0 s: 713 command buffers, 130 passes put together, 267 moved ahead, 0 kept for the unknown, 2445 kept for what they share, 67 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 65 frames to the app in 1.00 s (65 presents asked, 68 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 64 frames, 6.2 ms of the GPU's a frame, 58 above copy, 64 reported apart
+gpu-host: the display: 3 frames to the app in 1.10 s (3 presents asked, 3 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 1 frames to the app in 1.00 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 2 frames to the app in 2.00 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+rvg-fuse over 5.5 s: 73 command buffers, 2 passes put together, 2 moved ahead, 0 kept for the unknown, 92 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 7.0 s: 46 command buffers sampled, 39.0 ms: [R2007x2853 BGRA8Unorm Load fetched: 47, 16.8 ms, 97% of it] [R2007x2853 RGBA8Unorm DontCare: 8, 3.7 ms] [R2007x2853 BGRA8Unorm Clear fetched: 4, 3.0 ms] [R3776x2912 BGRA8Unorm Load fetched: 3, 1.7 ms] [R3756x2910 BGRA8Unorm Clear: 4, 1.5 ms] [R130x182 RGBA16Float Clear: 3, 1.1 ms] [R2432x2432 BGRA8Unorm Clear fetched: 1, 0.9 ms] [R1398x2034 BGRA8Unorm Clear fetched: 1, 0.9 ms]; of all, 5306 passes, 62 joined, 0 not though next to one of their target
+gpu-host: the display: 2 frames to the app in 1.99 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 2 frames to the app in 2.03 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)

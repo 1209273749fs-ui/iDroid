@@ -1,0 +1,44 @@
+== A 组 18:32:11 等前一张：开，显卡让路：开（平时）；电池 359
+cca：1376 张，亮得晚（超过 17 毫秒）508 张，平均 17.6 毫秒，最晚 628；和上一张隔 25～300 毫秒 50 次
+cca：显卡平均 1337 MHz，全速占 71%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 4347 kept for what they share, 349 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+appa：1199 张，亮得晚（超过 17 毫秒）121 张，平均 7.5 毫秒，最晚 73；和上一张隔 25～300 毫秒 87 次
+appa：显卡平均 875 MHz，全速占 35%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 24 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+display link: waited for the GPU before 108 frames, 664 ms in all, 32 at most, 3 over 16, 0 given up; 7 not drawn yet were kept, 0 were late after it and left out
+display link: waited for the GPU before 2 frames, 4 ms in all, 4 at most, 0 over 16, 0 given up; 0 not drawn yet were kept, 0 were late after it and left out
+A 组做完了，截图 cca.png 应该是控制中心，appa.png 应该是“设置”
+== B 组 18:34:46 等前一张：关，显卡让路：开；电池 385
+ccb：1316 张，亮得晚（超过 17 毫秒）526 张，平均 19.2 毫秒，最晚 705；和上一张隔 25～300 毫秒 34 次
+ccb：显卡平均 1400 MHz，全速占 76%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 4100 kept for what they share, 326 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+appb：1184 张，亮得晚（超过 17 毫秒）187 张，平均 9.3 毫秒，最晚 65；和上一张隔 25～300 毫秒 94 次
+appb：显卡平均 836 MHz，全速占 33%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 28 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+B 组做完了，截图 ccb.png 应该是控制中心，appb.png 应该是“设置”
+== C 组 18:37:13 等前一张：开，显卡让路：关；电池 381
+ccc：1330 张，亮得晚（超过 17 毫秒）526 张，平均 20.8 毫秒，最晚 862；和上一张隔 25～300 毫秒 41 次
+ccc：显卡平均 1440 MHz，全速占 78%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 1912 kept for what they share, 145 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+appc：1247 张，亮得晚（超过 17 毫秒）142 张，平均 7.8 毫秒，最晚 76；和上一张隔 25～300 毫秒 85 次
+appc：显卡平均 855 MHz，全速占 34%
+4 passes put together, 4 moved ahead, 0 kept for the unknown, 114 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+display link: waited for the GPU before 76 frames, 503 ms in all, 26 at most, 5 over 16, 0 given up; 3 not drawn yet were kept, 0 were late after it and left out
+C 组做完了，截图 ccc.png 应该是控制中心，appc.png 应该是“设置”
+== D 组 18:39:40 等前一张：关，显卡让路：关；电池 382
+ccd：1292 张，亮得晚（超过 17 毫秒）543 张，平均 19.9 毫秒，最晚 1299；和上一张隔 25～300 毫秒 39 次
+ccd：显卡平均 1398 MHz，全速占 76%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 4264 kept for what they share, 336 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+appd：1200 张，亮得晚（超过 17 毫秒）153 张，平均 8.3 毫秒，最晚 71；和上一张隔 25～300 毫秒 92 次
+appd：显卡平均 848 MHz，全速占 35%
+2 passes put together, 2 moved ahead, 0 kept for the unknown, 92 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+D 组做完了，截图 ccd.png 应该是控制中心，appd.png 应该是“设置”
+== A2 组 18:42:08 等前一张：开，显卡让路：开（平时）；电池 377
+cca2：1459 张，亮得晚（超过 17 毫秒）531 张，平均 17.3 毫秒，最晚 253；和上一张隔 25～300 毫秒 44 次
+cca2：显卡平均 1436 MHz，全速占 76%
+0 passes put together, 0 moved ahead, 0 kept for the unknown, 2952 kept for what they share, 195 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+appa2：1165 张，亮得晚（超过 17 毫秒）160 张，平均 8.8 毫秒，最晚 67；和上一张隔 25～300 毫秒 102 次
+appa2：显卡平均 860 MHz，全速占 35%
+2 passes put together, 2 moved ahead, 0 kept for the unknown, 92 kept for what they share, 0 of them for memory used again alone; encoders not known by kind 0, pipeline 0, op 0, object 0
+display link: waited for the GPU before 96 frames, 584 ms in all, 23 at most, 8 over 16, 0 given up; 2 not drawn yet were kept, 0 were late after it and left out
+A2 组做完了，截图 cca2.png 应该是控制中心，appa2.png 应该是“设置”
