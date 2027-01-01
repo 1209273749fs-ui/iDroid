@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 已安装 v2.3.7 4bf67f05 / v1.36（224）。短测未命中新增 3GiB 档，见 5.226。
+> 已安装 v2.3.7 4bf67f05 / v1.36（224）。v2.3.8 1c2be2f2 正在构建，验签后测 bounded 和 short，见 5.227。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
