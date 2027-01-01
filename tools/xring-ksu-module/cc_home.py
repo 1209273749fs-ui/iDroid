@@ -39,6 +39,7 @@ def main():
     parser.add_argument("digest")
     parser.add_argument("reference")
     parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "reserve", "split", "layers", "drag300", "drag600"])
+    parser.add_argument("--sched", help="exclusive local numeric trace file, unprivileged probe")
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{64}", args.digest):
         parser.error("invalid digest")
@@ -48,6 +49,7 @@ def main():
     if not check(adb, ref):
         raise SystemExit("initial home mismatch")
     cmd = f"sh /data/local/tmp/cctrace2312/cc_copy.sh {args.digest} {args.mode} grid"
+    probe = None
     with subprocess.Popen(adb + ["shell", "-T", f"su -mm -c '{cmd}'"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8", errors="replace") as proc:
@@ -59,11 +61,29 @@ def main():
                 except (ValueError, OSError, subprocess.SubprocessError):
                     print("grid: capture failed", flush=True)
                     accepted = False
+                if accepted and args.sched:
+                    try:
+                        with open(args.sched, "xb") as trace:
+                            probe = subprocess.Popen(adb + ["shell", "-T",
+                                "/data/local/tmp/cctrace2312/cc_sched $(pgrep -x SpringBoard) $(pgrep -x backboardd)"],
+                                stdout=trace, stdin=subprocess.DEVNULL)
+                    except OSError:
+                        accepted = False
                 proc.stdin.write("match\n" if accepted else "stop\n")
                 proc.stdin.flush()
             else:
                 print(line.strip(), flush=True)
-        raise SystemExit(proc.wait() or int(not accepted))
+        rc = proc.wait()
+        if probe is not None:
+            try:
+                status = probe.wait(timeout=18)
+            except subprocess.TimeoutExpired:
+                probe.kill()
+                probe.wait()
+                status = 1
+            print(f"sched status={status}", flush=True)
+            rc = rc or status
+        raise SystemExit(rc or int(not accepted))
 
 
 if __name__ == "__main__":

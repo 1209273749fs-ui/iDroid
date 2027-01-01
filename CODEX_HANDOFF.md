@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.12 / v1.37，反序已做，reserve无稳定收益，已还原。按5.255在原包测drag300与drag600。
+> v2.3.12 / v1.37 已还原。两种下拉时长均首移1ms、首提交约320~370ms。按5.256用原包events叠加非root调度采样。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
