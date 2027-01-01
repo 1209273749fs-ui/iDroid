@@ -22,6 +22,7 @@ function fail() { invalid=1; exit 1 }
     split($i,t,/[+]/)
     ++count
     queued+=t[1]; shown[count]=queued+t[2]
+    if (count-1 in shown && shown[count]<shown[count-1]) fail()
     gap[count]=t[1]+0; delay[count]=t[2]+0
   }
   if (n==12 && count>ceiling[12]) complete=1
@@ -39,7 +40,7 @@ END {
       if (k in shown && contact[j]-shown[k]<hi) hi=contact[j]-shown[k]
       if (contact[j]-shown[k+1]>lo) lo=contact[j]-shown[k+1]
     }
-    if (valid && lo<=hi) {possible++; shift=offset}
+    if (valid && lo<=hi) {possible++; shift=offset; lower=lo; upper=hi}
   }
   if (possible!=1) exit 1
   # Group by delivery counter between finger downs. Final group ends at
@@ -49,14 +50,29 @@ END {
       stop=(j==11 ? 12 : j+2)
       first=bound[j]+shift+1; last=bound[stop]+shift
       ms=mx=slow=0
+      # SwapEnd gaps include idle time. Distinguish consecutive worker
+      # completions during contact from intervals spanning the next down.
+      held=tail=0
+      down_gap="NA"
+      # Bounds for first completion after down. It may have been queued
+      # earlier, so this is not a measurement of input-to-photon latency.
+      next_min=shown[first]+lower-contact[j]
+      next_max=shown[first]+upper-contact[j]
       for (i=first;i<=last;i++) {
         if (!(i in delay)) exit 1
         ms+=delay[i]
         if (delay[i]>mx) mx=delay[i]
         if (i>bound[1]+shift+1 && gap[i]>300) slow++
+        if (i-1 in shown) {
+          elapsed=shown[i]-shown[i-1]
+          if (i==first) down_gap=elapsed
+          else if (i<=bound[j+1]+shift) {
+            if (elapsed>held) held=elapsed
+          } else if (elapsed>tail) tail=elapsed
+        }
       }
       size=last-first+1
-      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11) > segments
+      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d down_cross_ms=%s held_peak_ms=%d tail_peak_ms=%d held_frames=%d next_min_ms=%.0f next_max_ms=%.0f\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11),down_gap,held,tail,bound[j+1]-bound[j],next_min,next_max > segments
     }
     close(segments)
   }
