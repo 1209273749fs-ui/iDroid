@@ -21,7 +21,8 @@ REV=v2.2.6
 [ "${0##*/}" = v2311.sh ] && REV=v2.3.11
 [ "${0##*/}" = v2312.sh ] && REV=v2.3.12
 [ "${0##*/}" = v2313.sh ] && REV=v2.3.13
-allocation_events() { [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
+[ "${0##*/}" = v2314.sh ] && REV=v2.3.14
+allocation_events() { [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
 recent_slabs() { [ "$REV" = v2.3.10 ] || allocation_events; }
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
@@ -32,7 +33,7 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13; do
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13 v2.3.14; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"
@@ -186,7 +187,7 @@ case $1 in
     echo "$2 组做完了，截图 cc$grp.png 应该是控制中心，app$grp.png 应该是“设置”" | tee -a $D/groups.txt;;
   open)
     trace=$3
-    case "$trace" in pause) [ "$REV" = v2.3.13 ] || stop "requires v2313";; reserve) [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.12 ] || stop "requires v2312";; events|split) allocation_events || stop "requires v2311";; esac
+    case "$trace" in small) [ "$REV" = v2.3.14 ] || stop "requires v2314";; pause) [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || stop "requires v2313";; reserve) [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.12 ] || stop "requires v2312";; events|split) allocation_events || stop "requires v2311";; esac
     [ "$trace" != exact ] || recent_slabs || stop "exact requires v2310"
     [ "$trace" != pace ] || { [ "$REV" = v2.3.9 ] || recent_slabs; } || stop "pace requires v239"
     case $2 in
@@ -206,6 +207,7 @@ case $1 in
     { [ "$REV" = v2.3.9 ] || recent_slabs; } && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
     case "$trace" in
+      small) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_PAUSE=1 --env IDROID_SLABS_SMALL_ONLY=1;;
       pause) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_PAUSE=1;;
       reserve) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_RESERVE=1;;
       events) put gpu-host.args --env IDROID_SLABS_EVENTS=1;;
@@ -291,7 +293,7 @@ case $1 in
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
       [ "$REV" != v2.3.8 ] && [ "$REV" != v2.3.9 ] && ! recent_slabs || cc_marker "$cc_uid" > "$D/$2.marker"
       drag_ms=450
-      if { [ "$REV" = v2.3.12 ] || [ "$REV" = v2.3.13 ]; } && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+      if { [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.12 ] || [ "$REV" = v2.3.13 ]; } && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
         case "${CC_DRAG_MS:-}" in 300|600) drag_ms=$CC_DRAG_MS;; esac
       fi
       echo "$drag_ms" > "$D/$2.drag"
@@ -421,6 +423,11 @@ case $1 in
       fi
     fi
     tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|plane detail:|planes: GL (retry|reset)|planes: output allocation failed' > $D/$2.gpu
+    if [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && recent_slabs; then
+      awk 'BEGIN {ok=0} /^offset=/ {for(i=1;i<=NF;i++) if ($i ~ /^max_ms=[0-9]+$/) {
+        split($i,a,"="); ok=(a[2]+0<3000)
+      }} END {exit !ok}' "$D/$2.active" || stop "活动帧延迟达到3秒或记录不全，先 end"
+    fi
     if [ "$watching" = 1 ] && grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)' "$D/$2.gpu" "$D/$2.planes"; then invalid=1; fi
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，电池端绝对功率均值 $(awk '{ t += $1; if ($1=="NA") bad=1 } END { if (!NR || bad) print "NA"; else printf "%.2f", t / NR }' $D/$2.power) W"
       if [ "$invalid" = 1 ]; then echo "本组无效：显卡重建、分配失败或持续未交付，停止四层转并执行 end"; fi
