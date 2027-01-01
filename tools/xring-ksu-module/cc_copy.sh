@@ -27,7 +27,11 @@ case "$ready" in *"SHA-256 $1"*) ;; *) echo wrong-apk; exit 1;; esac
 # cur= on the inactive display can also match. Match the default display only.
 size=$(dumpsys window displays | awk '/mDisplayId=[0-9]+ / {active=($0 ~ /mDisplayId=0 /)}
   active && match($0, /cur=[0-9]+x[0-9]+/) {print substr($0,RSTART+4,RLENGTH-4); exit}')
-[ "$size" = 1168x1712 ] || { echo wrong-display; exit 1; }
+case "$size" in
+  1168x1712) group=cc;;
+  2364x1672) group=innercc;;
+  *) echo wrong-display; exit 1;;
+esac
 cc_sample
 sleep 1
 cc_sample
@@ -43,5 +47,5 @@ if grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stall
   echo startup-plane-error
   exit 1
 fi
-sh v236.sh see cc ccauto
-test -s "/data/local/tmp/$(cat "$k/run")/cc.copy" || { echo empty-window; exit 1; }
+sh v236.sh see "$group" ccauto
+test -s "/data/local/tmp/$(cat "$k/run")/$group.copy" || { echo empty-window; exit 1; }

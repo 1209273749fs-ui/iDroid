@@ -70,7 +70,19 @@ plane_error() {
 lines() { wc -l < "$1" 2>/dev/null || echo 0; }
 # 重新打开会盖掉上一次的日志：先另存。
 keep() { cp $F/ikernel.log $D/ikernel.$(cat $D/mode 2>/dev/null || echo first).log 2>/dev/null; cp $F/gpu-host.log $D/gpu-host.$(cat $D/mode 2>/dev/null || echo first).log 2>/dev/null; }
-power() { awk -v i="$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)" -v v="$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)" 'BEGIN { if (i < 0) i = -i; if (i < 20000) i *= 1000; if (v < 100000) v *= 1000; printf "%.1f\n", i * v / 1e12 }'; }
+# Xring exports microamps and microvolts, including at near-zero current.
+power() {
+  local i v status
+  i=$(cat /sys/class/power_supply/battery/current_now 2>/dev/null)
+  v=$(cat /sys/class/power_supply/battery/voltage_now 2>/dev/null)
+  status=$(cat /sys/class/power_supply/battery/status 2>/dev/null)
+  echo "$i $v $status" >> "$D/$1.battery"
+  awk -v i="$i" -v v="$v" 'BEGIN {
+    if (i !~ /^-?[0-9]+$/ || v !~ /^[0-9]+$/ || v < 2000000 || v > 6000000) {print "NA"; exit}
+    if (i < 0) i = -i
+    printf "%.3f\n", i * v / 1e12
+  }'
+}
 warm() { cat /sys/class/power_supply/battery/temp 2>/dev/null; }
 now() { cut -d' ' -f1 /proc/uptime; }
 # 内核每 2 秒数一次，行里写着从几秒到几秒：只加起来完全落在 [A, B] 里的。
@@ -112,8 +124,18 @@ case $1 in
     b=$(grep 'idroid-boostd v' $T/idroid-boost.log | tail -n 1); echo "模块 $b"; expected=v1.28
     [ "$REV" != v2.2.6 ] && expected=v1.32
     [ "$REV" != v2.2.6 ] && [ -e /data/adb/idroid-no-memory-priority ] && bad="$bad；内存让路开关已停用"
-    case "$b" in *"idroid-boostd $expected "*) ;; *) bad="$bad；运行着的模块不是 $expected";; esac
     p=$(cat $T/idroid-boostd.pid 2>/dev/null); [ -n "$p" ] && [ -d /proc/$p ] || bad="$bad；模块没在运行"
+    # Rotation can remove the startup line. Verify the running shell's open script.
+    if [ -z "$b" ] && [ "$expected" = v1.32 ]; then
+      case "$p" in ''|*[!0-9]*) stop "模块 PID 无效";; esac
+      for fd in /proc/$p/fd/*; do
+        [ "$(readlink "$fd")" = /data/adb/idroid-xring-boost/idroid-boostd.sh ] || continue
+        if [ "$(sha256sum "$fd" | cut -d' ' -f1)" = 90de4ff69075e334f032aa46d81d45223d52bbacec3592d94c45cd46a4eee777 ]; then
+          b="idroid-boostd v1.32 verified"
+        fi
+      done
+    fi
+    case "$b" in *"idroid-boostd $expected "*) ;; *) bad="$bad；运行着的模块不是 $expected";; esac
     for x in accelerometer_rotation accelerometer_rotation_inner accelerometer_rotation_outer; do [ "$(settings get system $x </dev/null)" = 1 ] || bad="$bad；$x 不是 1"; done
     for x in display.early gpu-host.args mesh.original boot.safe planes.off bars.swipe refresh.fixed images.inplace video.on; do [ -e $F/$x ] && bad="$bad；已有开关文件 $x"; done
     for x in idroid-no-gpu-floor idroid-no-catch-up idroid-no-cores idroid-no-own-group; do [ -e /data/adb/$x ] && bad="$bad；已有模块开关 $x"; done
@@ -215,7 +237,10 @@ case $1 in
       [ -r "$HERE/cc_guard.sh" ] || stop "缺少 cc_guard.sh"
       . "$HERE/cc_guard.sh"
       size
-      [ "$W:$H" = "1168:1712" ] || stop "只测外屏竖屏"
+      case "$2:$W:$H" in
+        cc:1168:1712|innercc:2364:1672) geometry=$W:$H;;
+        *) stop "屏幕和测试组不符";;
+      esac
       auto=1
     else
       screencap -p $D/$2.png
@@ -234,6 +259,9 @@ case $1 in
         if [ "$n" -ge 20 ] && awk -v a="$A" -v b="$(now)" 'BEGIN {exit !(b-a>=30)}'; then break; fi
         cc_sample >> "$D/$2.guard" || stop "停测 $cc_reason，先 end 还原"
         if [ "$n" -lt 20 ]; then
+          size
+          [ "$W:$H" = "$geometry" ] || stop "屏幕尺寸改变"
+          front
           if [ $((n % 2)) = 0 ]; then
             input swipe $((W*95/100)) 2 $((W*95/100)) $((H*65/100)) 450 || stop "下拉失败"
           else
@@ -241,7 +269,7 @@ case $1 in
           fi
         fi
       fi
-      power >> $D/$2.power
+      power "$2" >> $D/$2.power
       if [ "$auto" = 1 ]; then sleep 0.85; else sleep 1; fi
       n=$((n + 1)); t=$(warm)
       [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }
@@ -266,7 +294,7 @@ case $1 in
     [ -n "$why" ] || sleep 11
     tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|plane detail:|planes: GL (retry|reset)|planes: output allocation failed' > $D/$2.gpu
     if [ "$watching" = 1 ] && grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)' "$D/$2.gpu" "$D/$2.planes"; then invalid=1; fi
-    { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，平均 $(awk '{ t += $1 } END { printf "%.1f", t / NR }' $D/$2.power) W"
+    { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，电池端绝对功率均值 $(awk '{ t += $1; if ($1=="NA") bad=1 } END { if (!NR || bad) print "NA"; else printf "%.2f", t / NR }' $D/$2.power) W"
       if [ "$invalid" = 1 ]; then echo "本组无效：显卡重建、分配失败或持续未交付，停止四层转并执行 end"; fi
       if [ "$REV" != v2.2.6 ] || [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; fi
       if [ "$REV" != v2.2.6 ]; then
