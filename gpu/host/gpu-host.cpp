@@ -877,14 +877,18 @@ class Host {
             f.cache_only = 1;
           // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
           const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
+          // Aggregate only changed layers, before taking the presentation lock.
+          uint64_t stages[3]{};  // queue wait, attach, download (ns)
           unsigned failed = 0;
           for (unsigned i = 0; i < f.count; ++i) {
             const auto& layer = f.layers[i];
             if ((f.changed & (1u << layer.slot)) &&
-                surface_lock(fd, layer.surface, true, true) != kIOReturnSuccess)
+                surface_lock(fd, layer.surface, true, true, begin ? stages : nullptr) != kIOReturnSuccess)
               failed |= 1u << layer.slot;
           }
+          const uint64_t surfaces_done = begin ? record_now_ns() : 0;
           std::unique_lock<std::mutex> hold(present_lock_);
+          const uint64_t acquired = begin ? record_now_ns() : 0;
           f.cache_only = planes::cache_only(f.cache_only, epoch, hide_epoch_.load(std::memory_order_relaxed),
                                              display_out_->showing());
           const bool invisible = f.cache_only;
@@ -931,10 +935,18 @@ class Host {
               rp.out[1] = ms;
             }
           }
-          if (begin)
+          if (begin) {
+            const auto finished = record_now_ns();
+            if (hold.owns_lock()) hold.unlock();
             say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",
                 f.swap, f.count, (unsigned long long)((synced - begin) / 1000),
-                (unsigned long long)((record_now_ns() - synced) / 1000), int(busy), int(!rp.result));
+                (unsigned long long)((finished - synced) / 1000), int(busy), int(!rp.result));
+            say("plane detail: swap %u surfaces %llu queue %llu attach %llu download %llu lock %llu setup %llu us cache %d failed %u",
+                f.swap, (unsigned long long)((surfaces_done - begin) / 1000),
+                (unsigned long long)(stages[0] / 1000), (unsigned long long)(stages[1] / 1000),
+                (unsigned long long)(stages[2] / 1000), (unsigned long long)((acquired - surfaces_done) / 1000),
+                (unsigned long long)((synced - acquired) / 1000), int(f.cache_only), failed);
+          }
           break;
         }
         case gpulink::kPresent: {
@@ -4650,7 +4662,8 @@ class Host {
   // of it): the command buffers that write the surface are waited for, the device's copy is
   // written to the pages where one of them wrote it since, and a lock to write moves the
   // surface's CPU generation, which has the device read the pages again at their next use.
-  int32_t surface_lock(int fd, uint32_t surface, bool read_only, bool strict = false) {
+  int32_t surface_lock(int fd, uint32_t surface, bool read_only, bool strict = false,
+                       uint64_t* stages = nullptr) {
     std::unique_lock<std::mutex> hold(surface_lock_);
     // Record every CPU write lock before checking whether a block exists (or waiting on one):
     // a write lock on an existing clean block can outlive block eviction, and a delayed
@@ -4691,6 +4704,14 @@ class Host {
     b.written = false;
     hold.unlock();
     int32_t result = kIOReturnSuccess;
+    using TraceClock = std::chrono::steady_clock;
+    auto stamp = stages ? TraceClock::now() : TraceClock::time_point{};
+    auto mark = [&](unsigned index) {
+      if (!stages) return;
+      const auto end = TraceClock::now();
+      stages[index] += std::chrono::duration_cast<std::chrono::nanoseconds>(end - stamp).count();
+      stamp = end;
+    };
     if (!writes.empty()) {
       SurfaceWrites::Targets targets;
       for (const auto& w : writes) targets.add(w);
@@ -4720,6 +4741,7 @@ class Host {
         }
       }
     }
+    mark(0);
     bool attached = false;
     bool attach_refused = false;
     uint32_t attach_status = RGFX_STATUS_OK;
@@ -4742,6 +4764,7 @@ class Host {
         }
       }
     }
+    mark(1);
     if (written && result == kIOReturnSuccess) {
       RgfxSurfaceDownload download = {};
       download.header.type = RGFX_CMD_SURFACE_DOWNLOAD;
@@ -4754,6 +4777,7 @@ class Host {
         if (strict) result = kIOReturnUnsupported;
       }
     }
+    mark(2);
     hold.lock();
     if (attach_refused && ++surfaces_refused_ <= 8)
       say("surface %u: attach on CPU lock refused (status %u)", surface, attach_status);
