@@ -1,0 +1,27 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 04:39:21 +0900
+Subject: [PATCH] Runtime: bound speculative slab growth on request
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index 8852f18dd7c448db2f4524c5d21680a6065dbaa7..9db7b21647512bf59fa582d4dcae176d85216c54 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -763,7 +763,13 @@ impl Slabs {
+         }
+         let host = self.host(now);
+         let mut state = self.lock();
++        // Limit speculative growth only. Never reclaim live ranges or deny a real request.
++        static CAP: OnceLock<bool> = OnceLock::new();
++        let cap = CAP.get_or_init(|| {
++            matches!(std::env::var("IDROID_SLABS_BOUNDED").as_deref(), Ok("1"))
++        });
+         let room = host.to_make(state.free_bytes());
++        let room = if *cap { room.min(768 * MIB) } else { room };
+         let want = state.wants(room, now);
+         state.refused_at = want.is_none().then_some(now);
+         want

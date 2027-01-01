@@ -15,6 +15,7 @@ REV=v2.2.6
 [ "${0##*/}" = v235.sh ] && REV=v2.3.5
 [ "${0##*/}" = v236.sh ] && REV=v2.3.6
 [ "${0##*/}" = v237.sh ] && REV=v2.3.7
+[ "${0##*/}" = v238.sh ] && REV=v2.3.8
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
 [ "$(id -u)" = 0 ] || { echo "要用 root：su -mm -c 'sh $HERE/v226.sh …'"; exit 1; }
@@ -24,7 +25,7 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7; do
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"
@@ -178,8 +179,9 @@ case $1 in
       *) stop "open 后面写 普通、4层 或 4层转";;
     esac
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
+    [ "$REV" = v2.3.8 ] && [ "$trace" = bounded ] && put gpu-host.args --env IDROID_SLABS_BOUNDED=1
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
-    if { [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || [ "$REV" = v2.3.7 ]; } && [ "$trace" = copy ]; then
+    if { [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || [ "$REV" = v2.3.8 ]; }; } && [ "$trace" = copy ]; then
       # Reims demotes repeated warnings at the same call site to debug.
       target=reims_vgpu::graphics::decode
       filter=$target=debug
@@ -294,7 +296,7 @@ case $1 in
       fi
       power "$2" >> $D/$2.power
       if [ "$auto" = 1 ]; then sleep 0.85; else sleep 1; fi
-      if [ "$auto" = 1 ] && [ "$REV" = v2.3.7 ] && [ "$n" -lt 20 ]; then
+      if [ "$auto" = 1 ] && { [ "$REV" = v2.3.7 ] || [ "$REV" = v2.3.8 ]; } && [ "$n" -lt 20 ]; then
         tail -n +$((k + 1)) "$F/ikernel.log" |
           grep -aoE 'touch path: ms=[0-9]+ panel=[01] active=[01] phase=[023] edge=[01] hid=[01] entered=[0-9]+ queued=[0-9]+ taken=[0-9]+ done=[0-9]+' > "$D/$2.path"
         cc_route "$D/$2.path" "$2" "$n" >> "$D/$2.guard" || stop "手势入队、屏幕或画面进度异常，先 end 还原"
@@ -311,7 +313,7 @@ case $1 in
     E=$(now)
     if [ "$auto" = 1 ]; then
       echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
-      if [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || [ "$REV" = v2.3.7 ]; then
+      if [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || [ "$REV" = v2.3.8 ]; }; then
         tail -n +$((g + 1)) "$F/gpu-host.log" |
           grep -aoE 'copy_us n=[0-9]+ total=[0-9]+ pages=[0-9]+ writers=[0-9]+ copy=[0-9]+ wait=(-1|[0-9]+) queue=(-1|[0-9]+) transfer=(-1|[0-9]+) staged=[0-9]+ copies=[0-9]+' > "$D/$2.copy"
       fi
