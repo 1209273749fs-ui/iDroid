@@ -195,7 +195,18 @@ case $1 in
       logcat -d -s iDroid:I iDroidCamera:I 2>/dev/null | grep -E 'motion given|metering point' | tail -n 4 | sed 's/.*motion given: /送进 iOS 的：/'; } | tee -a $D/holds.txt
     screencap -p $D/$2.hold.png;;
   see) name "$2"; front; t=$(warm); [ "${t:-0}" -lt 440 ] || stop "电池 $t（44 度以上），放凉再测"
-    k=$(lines $F/ikernel.log); g=$(lines $F/gpu-host.log); screencap -p $D/$2.png
+    k=$(lines $F/ikernel.log); g=$(lines $F/gpu-host.log)
+    # No concurrent gesture/collector jobs: failure is logged before end restores.
+    auto=0
+    if [ "${3:-}" = ccauto ]; then
+      [ -r "$HERE/cc_guard.sh" ] || stop "缺少 cc_guard.sh"
+      . "$HERE/cc_guard.sh"
+      size
+      [ "$W:$H" = "1168:1712" ] || stop "只测外屏竖屏"
+      auto=1
+    else
+      screencap -p $D/$2.png
+    fi
     b=$t; A=$(now); : > $D/$2.power; n=0; why=
     duration=30; invalid=0; watching=0
     if [ "$REV" = v2.3.4 ] && [ "$(cat "$D/mode" 2>/dev/null)" = turned ]; then
@@ -204,14 +215,34 @@ case $1 in
       ko=$(wc -c < "$F/ikernel.log" 2>/dev/null || echo 0)
       go=$(wc -c < "$F/gpu-host.log" 2>/dev/null || echo 0)
     fi
+    if [ "$auto" = 1 ]; then duration=40; fi
     while [ $n -lt $duration ]; do
-      power >> $D/$2.power; sleep 1; n=$((n + 1)); t=$(warm)
+      if [ "$auto" = 1 ]; then
+        if [ "$n" -ge 20 ] && awk -v a="$A" -v b="$(now)" 'BEGIN {exit !(b-a>=30)}'; then break; fi
+        cc_sample >> "$D/$2.guard" || stop "停测 $cc_reason，先 end 还原"
+        if [ "$n" -lt 20 ]; then
+          if [ $((n % 2)) = 0 ]; then
+            input swipe $((W*95/100)) 2 $((W*95/100)) $((H*65/100)) 450 || stop "下拉失败"
+          else
+            input swipe $((W/2)) $((H-4)) $((W/2)) $((H/2)) 180 || stop "上划失败"
+          fi
+        fi
+      fi
+      power >> $D/$2.power
+      if [ "$auto" = 1 ]; then sleep 0.85; else sleep 1; fi
+      n=$((n + 1)); t=$(warm)
       [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }
       if [ "$watching" = 1 ] && { plane_error "$F/ikernel.log" "$ko" || plane_error "$F/gpu-host.log" "$go"; }; then
         invalid=1; why="，多层交付异常提前停"; break
       fi
     done
-    E=$(now); front
+    E=$(now)
+    if [ "$auto" = 1 ]; then
+      echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
+      [ -z "$why" ] || stop "$why，请执行 end 还原"
+      n=$(awk -v a="$A" -v b="$E" 'BEGIN {print int(b-a)}')
+    fi
+    front
     if [ "$REV" = v2.3.4 ]; then
       tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
     fi
