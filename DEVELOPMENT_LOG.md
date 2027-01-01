@@ -5406,6 +5406,226 @@ Astra 复核 `f2b3be61`（反重力没额度，没参加）。逐条沿源码核
 
 **顺手拿上游 0.15.1（就是 `666fa2a1`）的稳定性修复**：`86960d5e`（震动不写进已被别的线程关掉的文件）、`0af6c937`、`8140ee30`、`e8522df8`（内部通信被打断后继续、有总时限，不会卡死）。没拿：`9c380aa6` 修的是上游自己先改出来的问题，我们没有；`a6891fb5` 依赖我们没有的镜头切换功能。
 
+### 5.176 v2.2.3 真机测试（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+- 安装包由用户自己装，手机上那份 SHA-256 为 `759f61da…4f66`，与要求一致。只用 `v220.sh`（任务单 `V2.2.3_TASKS.md`），10 步全部完成，没有跳过，没有 `redo`，没有出现【停】【注意】。脚本已还原设置并重新打开 iDroid。没有出现“上一次系统还没结束”，也没有故意同时开两套。
+- **条件**：第 1～7 步戴散热背夹（用户确认从 05:24 一直戴到摘下），第 8 步（L）不戴，摘下后等了约 4 分钟才录；第 9、10 步没有再问背夹。都没有插电。安卓亮度数值 51～52（自动亮度开着），媒体音量 75/150。**第 7 步（05:46）和第 8 步（12:08）隔了 6 个多小时**，同一次开机，电量从 94% 掉到 55%。
+- **视频**：小红书，作者吴克群，“聋人也可以出人头地！从大凉山走到律所……”，竖屏，约 5 分 40 秒，和 5.168、5.171 用的不是同一个（那个只有 3 分 55 秒，不够录 L）。A1、B1、C1、L 都取消静音、拖回开头，**开录前画面上的剩余时间都是 5:39**；录完时 A1 剩 4:26、B1 剩 4:23、C1 剩 4:24、L 剩 0:24，都没有放完、没有换视频，录的时候没碰屏幕。
+
+**结果**（各录一次）
+
+| 组 | 设置 | 平均功率 | 每秒画几帧 | 显卡平均 | 电池温度 | `libgpuhost.so` | `backboardd` |
+|---|---|---|---|---|---|---|---|
+| A1 视频 | 旧做法 | 6.2 W | 120 | 843 MHz | 28.8 → 29.9 | 93.3 | 77.8 |
+| B1 视频 | 只开自动帧率 | 3.6 W | 32 | 324 MHz | 30.5 → 30.2 | 49.6 | 37.1 |
+| C1 视频 | 再加图片只搬一次 | 3.6 W | 31 | 347 MHz | 30.4 → 30.3 | 44.6 | 32.5 |
+| A2 滑设置 | 旧做法 | 2.5 W | 29，最高 114 | 678 MHz | 31.0 → 30.3 | 27.6 | 36.6 |
+| B2 滑设置 | 只开自动帧率 | 2.5 W | 32，最高 118 | 726 MHz | 30.5 → 30.4 | 27.6 | 37.3 |
+| C2 滑设置 | 再加图片只搬一次 | 2.4 W | 31，最高 119 | 791 MHz | 30.6 → 30.4 | 25.1 | 33.6 |
+| L 视频 5 分钟，不戴背夹 | 同 C | 3.3 W | 31 | 308 MHz | 25.1 → 28.4 | 40.0 | 32.9 |
+
+- A2 录的时候 `iconservicesagent` 占 17.7，B2、C2 的前几名里没有它，所以 A2 和后两组不完全可比。
+- L 和 5.168 的 10 分钟（5.4～5.9 W）比：视频不同、时长不同、起始温度低约 9 度，温度不能直接比。
+
+**第 7 步：图片有没有停在旧内容**（C 组，看截图判断，六项都没看到旧画面或花块）
+
+| 项 | 结果 |
+|---|---|
+| a 桌面时钟、天气小组件 | 正常，秒针在走。备忘录小组件写“无备忘录”而应用里有 4 条，测试前 04:24 的截图就是这样 |
+| b 控制中心亮度条、音量条 | 正常，拖上去、拖回来都跟着变 |
+| c 照片翻页、裁剪后取消 | 正常，放弃更改后复原 |
+| d 备忘录打 abc 再删、光标 | 正常，空备忘录离开后自动消失 |
+| e 地图拖动、放大、缩小 | 正常（用单指手势缩放，没有试两指） |
+| f 小红书表情、动图 | 正常，动图在动 |
+
+- 另外看到：“设置”列表里“蓝牙”“电池”“密码”“SOS紧急联络”**没有图标**，等 40 多秒也没出来。A2、B2、C2 三组截图都一样，所以和“图片只搬一次”无关。原因没查。
+
+**第 9、10 步：触摸和控制中心**（`--log frames`；控制中心由 adb 模拟滑动拉下，用户没有动手）
+- 第 9 步滑设置 16 次：按下到第一张画面显示，中位 53 毫秒，最短 12，最长 79；“第一次移动”在按下后 3～15 毫秒。
+- 第 10 步（控制中心 3 次、开关设置 3 次）：静止时按下的 11 次，中位 78 毫秒，最短 29，最长 156。
+- 第 10 步控制中心那段，`frames:` 里“到上屏的时间”从几毫秒涨到 50～70 毫秒再落回，原文在 `T2.log`。节拍统计原文：
+
+```
+ikernel: swap rhythm: 423 frames in 5.0 s of motion (colour plain): 1 beat 313, 2 82, 3 16, 4 3, more 9; 4 of them one and a half; longest 80.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: late frames by touch: 10 of 61 with the finger down, 3 of 14 within 50 ms of its lift, 97 of 348 after
+ikernel: swap rhythm: 483 frames in 5.0 s of motion (colour plain): 1 beat 401, 2 59, 3 13, 4 4, more 6; 26 of them one and a half; longest 58.1 ms; 1 stalls over 100 ms, longest 191.2 ms
+ikernel: late frames by touch: 7 of 43 with the finger down, 4 of 15 within 50 ms of its lift, 71 of 425 after
+ikernel: swap rhythm: 476 frames in 5.0 s of motion (colour plain): 1 beat 380, 2 68, 3 21, 4 3, more 4; 40 of them one and a half; longest 95.1 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: late frames by touch: 11 of 59 with the finger down, 5 of 16 within 50 ms of its lift, 80 of 401 after
+ikernel: swap rhythm: 463 frames in 5.0 s of motion (colour plain): 1 beat 398, 2 30, 3 18, 4 7, more 10; 14 of them one and a half; longest 99.7 ms; 2 stalls over 100 ms, longest 115.1 ms
+ikernel: late frames by touch: 1 of 30 with the finger down, 0 of 12 within 50 ms of its lift, 64 of 421 after
+```
+
+**没测 / 没记到**
+- 用户手感（比上一版顺还是钝）：还没回答。
+- “两套 iOS 不能同时开”的锁：按要求没有故意试，没测。
+- 脚本的 `A/B/C/T.settings` 四个文件是空的（筛选那一行没匹配到），但脚本自己的核对都通过了；最后一次的 `ikernel.log` 里有 `display follows what is drawn`、`no frame is asked to last three beats`、`the compositor copies an image once`。
+- `version.txt` 里版本名是 `0.0-unknown（2623）`，照抄。
+
+`where_time.py` 输出（原样）：
+
+```
+A1
+ 55.1%  0
+ 10.7% discover 6681
+  9.5% libgpuhost.so 22997
+  7.3% backboardd 25343
+  4.0% simpleperf 18217
+  1.6% surfaceflinger 15814
+  1.3% system_server 9019
+  1.3% android.hardware.graphics.composer3-service.xring 15487
+
+C1
+ 57.3%  0
+ 12.3% discover 720
+  4.5% libgpuhost.so 18153
+  4.3% simpleperf 6970
+  4.1% system_server 9019
+  3.0% backboardd 20916
+  2.3%  110
+
+C2
+ 73.9%  0
+  4.3% simpleperf 9532
+  3.7% backboardd 20916
+  2.7% libgpuhost.so 18153
+  2.3% Preferences 7757
+  1.7% system_server 9019
+  1.2% surfaceflinger 15814
+```
+
+`check.txt` 全文：
+
+```
+安装的版本 0.0-unknown（2623）
+测试前就开着的开关：
+A1 57 次采样，平均 6.2 W，电池 28.8 -> 29.9 度，显卡平均 843 MHz
+B1 57 次采样，平均 3.6 W，电池 30.5 -> 30.2 度，显卡平均 324 MHz
+C1 57 次采样，平均 3.6 W，电池 30.4 -> 30.3 度，显卡平均 347 MHz
+A2 24 次采样，平均 2.5 W，电池 31.0 -> 30.3 度，显卡平均 678 MHz
+B2 24 次采样，平均 2.5 W，电池 30.5 -> 30.4 度，显卡平均 726 MHz
+C2 23 次采样，平均 2.4 W，电池 30.6 -> 30.4 度，显卡平均 791 MHz
+L 284 次采样，平均 3.3 W，电池 25.1 -> 28.4 度，显卡平均 308 MHz
+== A1 画了几帧
+7248 帧，60.4 秒，平均每秒 120，最低 120，最高 121
+== A1 最忙的进程
+1 95.7 6681 discover
+1 93.3 22997 libgpuhost.so
+1 77.8 25343 backboardd
+1 17.7 15814 surfaceflinger
+1 13.8 9019 system_server
+1 12.2 15487 android.hardwar
+== A1 谁在交画面
+SpringBoard（27）→ backboardd：3540 次，平均每秒 68 次（11 段）
+discover（290）→ backboardd：3936 次，平均每秒 66 次（12 段）
+== B1 画了几帧
+1929 帧，60.3 秒，平均每秒 32，最低 30，最高 62
+== B1 最忙的进程
+1 111.3 6140 discover
+1 49.6 23550 libgpuhost.so
+1 37.1 26051 backboardd
+1 13.1 9019 system_server
+1 9.8 26408 audiomxd
+1 7.3 2040 mali-gpuq-kthread
+== B1 谁在交画面
+SpringBoard（27）→ backboardd：3599 次，平均每秒 72 次（11 段）
+discover（262）→ backboardd：3945 次，平均每秒 66 次（12 段）
+WidgetRenderer_D（221）→ backboardd：433 次，平均每秒 722 次（1 段）
+== C1 画了几帧
+1893 帧，61.0 秒，平均每秒 31，最低 30，最高 32
+== C1 最忙的进程
+1 110.1 720 discover
+1 44.6 18153 libgpuhost.so
+1 32.5 20916 backboardd
+1 13.2 9019 system_server
+1 9.5 21290 audiomxd
+1 7.3 15814 surfaceflinger
+== C1 谁在交画面
+SpringBoard（27）→ backboardd：3626 次，平均每秒 74 次（11 段）
+discover（265）→ backboardd：3927 次，平均每秒 66 次（12 段）
+WidgetRenderer_D（217）→ backboardd：311 次，平均每秒 518 次（1 段）
+== A2 画了几帧
+1171 帧，39.7 秒，平均每秒 29，最低 0，最高 114
+== A2 最忙的进程
+1 36.6 25343 backboardd
+1 27.5 18962 Preferences
+1 27.6 22997 libgpuhost.so
+1 19.8 9019 system_server
+1 17.7 29713 iconservicesage
+1 12.6 17460 ev.idroid.panel
+== A2 谁在交画面
+SpringBoard（27）→ backboardd：2124 次，平均每秒 108 次（4 段）
+discover（290）→ backboardd：192 次，平均每秒 41 次（1 段）
+Preferences（316）→ backboardd：2292 次，平均每秒 124 次（4 段）
+== B2 画了几帧
+1201 帧，37.2 秒，平均每秒 32，最低 1，最高 118
+== B2 最忙的进程
+1 37.3 26051 backboardd
+1 27.6 23550 libgpuhost.so
+1 23.9 13266 Preferences
+1 20.2 9019 system_server
+1 12.2 17462 ev.idroid.panel
+1 10.9 26028 SpringBoard
+== B2 谁在交画面
+SpringBoard（27）→ backboardd：2183 次，平均每秒 109 次（4 段）
+Preferences（281）→ backboardd：2526 次，平均每秒 104 次（5 段）
+== C2 画了几帧
+1052 帧，33.8 秒，平均每秒 31，最低 0，最高 119
+== C2 最忙的进程
+1 33.6 20916 backboardd
+1 25.1 18153 libgpuhost.so
+1 21.9 7757 Preferences
+1 20.0 9019 system_server
+1 12.2 19016 ev.idroid.panel
+1 9.4 20890 SpringBoard
+== C2 谁在交画面
+SpringBoard（27）→ backboardd：2065 次，平均每秒 109 次（4 段）
+Preferences（285）→ backboardd：2528 次，平均每秒 104 次（5 段）
+== L 画了几帧
+9400 帧，300.4 秒，平均每秒 31，最低 29，最高 92
+== L 最忙的进程
+1 105.9 720 discover
+1 40.0 18153 libgpuhost.so
+1 32.9 20916 backboardd
+1 11.6 9019 system_server
+1 9.5 21290 audiomxd
+1 7.0 2040 mali-gpuq-kthread
+== L 谁在交画面
+discover（265）→ backboardd：19719 次，平均每秒 66 次（60 段）
+WidgetRenderer_D（217）→ backboardd：283 次，平均每秒 472 次（1 段）
+== 触摸
+touch: down at rest, 9622 ms after the last lift; first move +15, lifted +-1; 70/79 79/87 95/98 102/103 108/109 116/117 131/133 139/140 148/150 156/158 165/166 173/175 181/183 189/191 198/199 206/208 214/216 231/234 239/241 248/250
+touch: 4 of 23 with the finger down, 0 of 6 within 50 ms of its lift, 90 of 406 after
+touch: down at rest, 2635 ms after the last lift; first move +7, lifted +-1; 5/12 52/54 60/61 68/70 76/77 85/88 94/96 102/103 119/121 126/128 134/135 144/145 152/154 160/162 167/169 177/179 184/185 193/195 206/216 211/217 218/220 227/228 235/236 243/244
+touch: down at rest, 2644 ms after the last lift; first move +3, lifted +-1; 49/53 56/60 66/68 73/74 81/83 90/92 99/100 108/110 116/117 123/124 131/133 149/151 157/159 166/167 182/185 190/192 199/200 206/208 226/229 232/234 240/242 249/250
+touch: 8 of 54 with the finger down, 2 of 11 within 50 ms of its lift, 106 of 387 after
+touch: down at rest, 2641 ms after the last lift; first move +4, lifted +-1; 46/48 54/57 62/63 69/70 77/79 85/87 94/95 102/104 111/113 126/128 134/136 143/144 152/153 169/171 175/180 195/200 201/204 218/221 225/228 234/235
+touch: down at rest, 2633 ms after the last lift; first move +7, lifted +-1; 58/60 67/70 73/75 93/95 101/103 110/112 117/118 125/127 134/136 143/145 152/154 159/161 168/170 176/178 185/187 194/196 200/204 208/210 219/220 226/228 235/236 242/243
+touch: 8 of 51 with the finger down, 3 of 9 within 50 ms of its lift, 102 of 402 after
+touch: down at rest, 2644 ms after the last lift; first move +8, lifted +-1; 53/57 59/62 69/72 84/86 93/94 101/102 109/110 118/120 126/128 135/136 143/144 152/153 160/162 168/170 176/178 185/186 193/194 201/203 209/211 218/219 226/228 236/237 243/244
+touch: down at rest, 2635 ms after the last lift; first move +7, lifted +-1; 59/65 62/67 73/76 83/87 96/98 105/106 113/115 121/123 130/132 138/139 146/148 155/156 163/165 171/173 180/181 190/193 196/197 205/206 213/215 221/223 230/231 238/239 246/248
+touch: down at rest, 2656 ms after the last lift; first move +3, lifted +-1; 41/44 50/53 58/61 73/75 94/97 104/107 111/112 119/120 127/129 136/137 147/152 152/154 160/162 169/170 177/179 185/189 194/196 203/205 210/214 219/221 228/230 236/237 245/246
+touch: 4 of 82 with the finger down, 4 of 15 within 50 ms of its lift, 100 of 376 after
+touch: down at rest, 2652 ms after the last lift; first move +6, lifted +-1; 64/66 72/75 80/82 89/91 97/98 113/116 130/134 147/152 153/155 162/163 170/172 178/179 187/188 195/197 203/205 212/214 222/227 228/230 236/238 245/247
+touch: down at rest, 2643 ms after the last lift; first move +11, lifted +-1; 38/40 46/52 56/61 71/74 79/81 88/90 96/97 104/106 112/114 121/125 129/131 138/141 146/148 154/157 163/165 171/174 179/180 187/189 195/198 205/207 214/216 220/223 229/231 237/239 246/249
+touch: 4 of 53 with the finger down, 1 of 12 within 50 ms of its lift, 119 of 385 after
+touch: down at rest, 2655 ms after the last lift; first move +4, lifted +-1; 50/52 58/61 67/70 75/77 82/83 91/92 100/101 108/109 116/118 124/126 133/134 151/154 166/168 174/176 183/184 191/193 199/201 207/209 216/217 224/225 232/234
+touch: down at rest, 2639 ms after the last lift; first move +9, lifted +-1; 54/56 65/66 72/74 87/90 96/97 105/107 113/115 121/123 129/131 138/139 146/147 154/155 162/164 171/172 179/180 187/189 195/199 204/206 212/213 221/222 229/230 237/239 245/247
+touch: 4 of 54 with the finger down, 2 of 10 within 50 ms of its lift, 110 of 405 after
+touch: down at rest, 2656 ms after the last lift; first move +6, lifted +-1; 65/69 71/75 80/83 88/90 96/98 116/118 125/127 133/134 142/145 150/154 158/161 166/170 174/176 183/185 191/196 199/201 207/209 218/220 224/226 232/233 241/242 249/250
+touch: down at rest, 2639 ms after the last lift; first move +6, lifted +-1; 44/46 52/54 69/70 85/86 93/95 102/104 119/122 127/128 144/146 152/154 160/161 169/170 177/179 194/196 203/204 220/223 227/229 234/237
+touch: 10 of 47 with the finger down, 1 of 12 within 50 ms of its lift, 125 of 367 after
+touch: down at rest, 2646 ms after the last lift; first move +12, lifted +-1; 40/43 54/56 80/82 87/88 95/97 101/102 110/111 123/125 133/134 142/144 149/151 158/160 166/168 175/177 184/185 191/193 200/201 208/210 216/218 225/228 234/235 243/244
+touch: down at rest, 2642 ms after the last lift; first move +7, lifted +-1; 50/52 58/60 67/69 82/84 96/98 105/107 114/116 123/125 131/134 138/140 147/149 156/158 163/165 174/176 180/182 188/191 197/199 206/210 213/215 221/223 230/232 240/243 247/248
+== A 组的设置
+== B 组的设置
+== C 组的设置
+== T 组的设置
+== 没测的
+```
+
+原始数据在 `test-data-v2.2.3` 分支（不含截图）。
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
