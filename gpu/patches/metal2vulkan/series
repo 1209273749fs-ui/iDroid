@@ -132,3 +132,4 @@ Runtime-clamp-maxFragmentDualSrcAttachments-to-1-on-.patch
 Android-put-ARM-s-queues-below-the-other-programs.patch
 Runtime-bound-speculative-slab-growth-on-request.patch
 Runtime-pace-speculative-slabs-after-slow-allocation.patch
+Runtime-reuse-exact-large-image-ranges-on-request.patch

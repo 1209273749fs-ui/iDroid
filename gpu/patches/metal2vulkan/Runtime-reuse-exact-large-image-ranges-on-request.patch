@@ -1,0 +1,86 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 06:05:24 +0900
+Subject: [PATCH] Runtime: reuse exact large image ranges on request
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 31 ++++++++++++++++++++++--
+ 1 file changed, 29 insertions(+), 2 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index c5d6daa16810e0369ef2fdbd2986f437d11c6b27..7cea734c87f1dd37ab5cfffa53262582bd3b61c4 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -409,6 +409,7 @@ struct State {
+     failed_at: Option<u64>,
+     pace_until: u64,
+     paced: u64,
++    reused_exact: u64,
+     /// When a slab was last not made as the free ones reach the bound ([`room`]).
+     refused_at: Option<u64>,
+     /// When more than [`CALM_USED`] was last in use, or a slab was made.
+@@ -449,6 +450,14 @@ impl State {
+ 
+     /// The best range for `ask`: in a standard slab first, so that own slabs empty and go.
+     fn take(&mut self, ask: &Ask, now: u64) -> Option<Slot> {
++        static EXACT: OnceLock<bool> = OnceLock::new();
++        let exact = !ask.whole && ask.sort() == Sort::Large && *EXACT.get_or_init(|| {
++            matches!(std::env::var("IDROID_SLABS_EXACT").as_deref(), Ok("1"))
++        });
++        self.take_range(ask, now, exact)
++    }
++
++    fn take_range(&mut self, ask: &Ask, now: u64, exact: bool) -> Option<Slot> {
+         let sort = ask.sort();
+         if !ask.whole {
+             let demand = match self.demand.iter_mut().find(|d| d.kind == ask.kind) {
+@@ -466,7 +475,11 @@ impl State {
+         let (_, _, i, at) = (self.slabs.iter().enumerate())
+             .filter(|(_, s)| s.kind == ask.kind && s.sort == sort)
+             .filter_map(|(at, s)| s.fit(ask).map(|(len, i)| (!s.standard, len, i, at)))
+-            .min_by_key(|&(own, len, _, at)| (own, len, at))?;
++            // Preserve large contiguous standard ranges for the next larger image.
++            .min_by_key(|&(own, len, _, at)| (exact && len != ask.len, own, len, at))?;
++        if exact && !self.slabs[at].standard && self.slabs[at].free[i].1 == ask.len {
++            self.reused_exact += 1;
++        }
+         let slot = self.slabs[at].take(ask, i);
+         let used: u64 = self.slabs.iter().map(|s| s.len() - s.free_bytes()).sum();
+         if used > CALM_USED {
+@@ -618,7 +631,7 @@ impl State {
+         Some(format!(
+             "m2v-slabs cumulative at {} ms: hit={} miss={} miss-most={:.1}ms made={} failed={} \
+              freed={} | now: slabs={n}/{}MiB free={}MiB own={own_n}/{}MiB own-free={}MiB \
+-             longest-free={}MiB used-most={}MiB standard={} calmed={} paced={}",
++             longest-free={}MiB used-most={}MiB standard={} calmed={} paced={} exact={}",
+             now / 1_000_000,
+             c.hit,
+             c.miss,
+@@ -635,6 +648,7 @@ impl State {
+             u8::from(standard()),
+             c.calmed,
+             self.paced,
++            self.reused_exact,
+         ))
+     }
+ }
+@@ -980,6 +994,19 @@ mod tests {
+         assert_eq!(state.take(&ask(20 * MIB), 0).unwrap().memory.as_raw(), 1);
+     }
+ 
++    #[test]
++    fn exact_reuse_preserves_the_next_large_range() {
++        let mut state = with(&[
++            (1, 20 * MIB, Sort::Large, false),
++            (2, LARGE_SLAB, Sort::Large, true),
++        ]);
++        let a = state.take_range(&ask(20 * MIB), 0, true).unwrap();
++        let b = state.take_range(&ask(LARGE_SLAB), 0, true).unwrap();
++        assert_eq!((a.memory.as_raw(), b.memory.as_raw()), (1, 2));
++        assert_eq!(state.reused_exact, 1);
++        assert!(state.take_range(&ask(20 * MIB), 0, true).is_none());
++    }
++
+     #[test]
+     fn a_transient_takes_a_slab_whole() {
+         let mut state = with(&[

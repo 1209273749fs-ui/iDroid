@@ -26,7 +26,8 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9; do
+[ "${0##*/}" = v2310.sh ] && REV=v2.3.10
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"
@@ -171,7 +172,8 @@ case $1 in
     echo "$2 组做完了，截图 cc$grp.png 应该是控制中心，app$grp.png 应该是“设置”" | tee -a $D/groups.txt;;
   open)
     trace=$3
-    [ "$trace" != pace ] || [ "$REV" = v2.3.9 ] || stop "pace requires v239"
+    [ "$trace" != exact ] || [ "$REV" = v2.3.10 ] || stop "exact requires v2310"
+    [ "$trace" != pace ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } || stop "pace requires v239"
     case $2 in
       单层) m=single; w='--home-log is on'; set -- --log frames --planes 1 --home-log;;
       默认) m=default; w='--home-log is on'; set -- --log frames --home-log;;
@@ -181,14 +183,15 @@ case $1 in
       *) stop "open 后面写 普通、4层 或 4层转";;
     esac
     # The inner-screen visibility guard needs SpringBoard events in both modes.
-    if [ "$REV" = v2.3.9 ] && [ "${CC_GRID_CHECK:-}" = 1 ] && [ "$m" = turned ]; then
+    if { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } && [ "${CC_GRID_CHECK:-}" = 1 ] && [ "$m" = turned ]; then
       set -- "$@" --home-log
     fi
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
-    { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$trace" = bounded ] && put gpu-host.args --env IDROID_SLABS_BOUNDED=1
-    [ "$REV" = v2.3.9 ] && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
+    { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ "$trace" = bounded ] && put gpu-host.args --env IDROID_SLABS_BOUNDED=1
+    { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
-    if { [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; }; }; } && [ "$trace" = copy ]; then
+    [ "$REV" = v2.3.10 ] && [ "$trace" = exact ] && put gpu-host.args --env IDROID_SLABS_EXACT=1
+    if { [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; }; }; } && [ "$trace" = copy ]; then
       # Reims demotes repeated warnings at the same call site to debug.
       target=reims_vgpu::graphics::decode
       filter=$target=debug
@@ -252,20 +255,20 @@ case $1 in
         *) stop "屏幕和测试组不符";;
       esac
       cc_record="$D/$2.guard"
-      if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$2" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+      if { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ "$2" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
         grep -aq -- '--home-log is on' "$F/ikernel.log" || stop "未启用桌面开合记录，先 end 还原"
         echo check-home-grid
         read -r -t 15 answer && [ "$answer" = match ] || stop "内屏桌面布局未确认，先 end 还原"
         front
         echo home-grid-match >> "$cc_record"
-      elif { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$2" = innercc ] && ! cc_home_seen "$F/ikernel.log"; then
+      elif { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ "$2" = innercc ] && ! cc_home_seen "$F/ikernel.log"; then
         echo "STOP home-unconfirmed" >> "$cc_record"
         stop "未看到内屏桌面组件出现，取消本组手势，先 end 还原"
       fi
       cc_uid=$(stat -c %u /data/data/dev.idroid.panel)
       case "$cc_uid" in ""|*[!0-9]*) stop "无法核对应用内存组";; esac
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
-      [ "$REV" != v2.3.8 ] && [ "$REV" != v2.3.9 ] || cc_marker "$cc_uid" > "$D/$2.marker"
+      [ "$REV" != v2.3.8 ] && [ "$REV" != v2.3.9 ] && [ "$REV" != v2.3.10 ] || cc_marker "$cc_uid" > "$D/$2.marker"
       cc_last_input=
       auto=1
     else
@@ -314,11 +317,11 @@ case $1 in
       fi
       power "$2" >> $D/$2.power
       if [ "$auto" = 1 ]; then cc_settle "$REV" "$2" "${4:-}" "$n"; else sleep 1; fi
-      if [ "$auto" = 1 ] && { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; }; } && [ "$n" -lt 20 ]; then
+      if [ "$auto" = 1 ] && { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; }; } && [ "$n" -lt 20 ]; then
         tail -n +$((k + 1)) "$F/ikernel.log" |
           grep -aoE 'touch path: ms=[0-9]+ panel=[01] active=[01] phase=[023] edge=[01] hid=[01] entered=[0-9]+ queued=[0-9]+ taken=[0-9]+ done=[0-9]+' > "$D/$2.path"
         cc_route "$D/$2.path" "$2" "$n" >> "$D/$2.guard" || stop "手势入队、屏幕或画面进度异常，先 end 还原"
-        if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$2" = innercc ]; then
+        if { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ "$2" = innercc ]; then
           echo "observed $n $(now)" >> "$cc_record"
           tail -n +$((k + 1)) "$F/ikernel.log" | cc_visibility "$((n + 1))" >> "$cc_record" ||
             stop "控制中心开合未确认，先 end 还原"
@@ -336,12 +339,12 @@ case $1 in
     E=$(now)
     if [ "$auto" = 1 ]; then
       echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
-      if [ "$REV" = v2.3.9 ] && [ "$watching" = 1 ]; then
+      if { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } && [ "$watching" = 1 ]; then
         # Before the 11 s tail. Keep only fixed-format stage counters.
         tail -n +$((g + 1)) "$F/gpu-host.log" |
           grep -aoE 'plane stages: swap [0-9]+ layers [0-9]+ sync\+resize [0-9]+ us render\+submit [0-9]+ us busy [01] ok [01]|plane detail: swap [0-9]+ surfaces [0-9]+ queue [0-9]+ attach [0-9]+ download [0-9]+ lock [0-9]+ setup [0-9]+ us cache [01] failed [0-9]+' > "$D/$2.stages"
       fi
-      if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ -r "$HERE/cc_slabs.awk" ]; then
+      if { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ -r "$HERE/cc_slabs.awk" ]; then
         # Bound the last line before processing: the next sample may arrive during analysis.
         last_gpu=$(lines "$F/gpu-host.log")
         cc_marker "$cc_uid" >> "$D/$2.marker"
@@ -355,12 +358,12 @@ case $1 in
           echo unavailable > "$D/$2.slabs"
         fi
       fi
-      if [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; }; }; then
+      if [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; }; }; then
         tail -n +$((g + 1)) "$F/gpu-host.log" |
           grep -aoE 'copy_us n=[0-9]+ total=[0-9]+ pages=[0-9]+ writers=[0-9]+ copy=[0-9]+ wait=(-1|[0-9]+) queue=(-1|[0-9]+) transfer=(-1|[0-9]+) staged=[0-9]+ copies=[0-9]+' > "$D/$2.copy"
       fi
       [ -z "$why" ] || stop "$why，请执行 end 还原"
-      if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ -r "$HERE/cc_push.awk" ]; then
+      if { [ "$REV" = v2.3.8 ] || { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; }; } && [ -r "$HERE/cc_push.awk" ]; then
         awk -f "$HERE/cc_push.awk" "$F/ikernel.log" > "$D/$2.push" || echo unavailable > "$D/$2.push"
         [ -s "$D/$2.push" ] || echo unavailable > "$D/$2.push"
       fi
@@ -371,7 +374,7 @@ case $1 in
       tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
     fi
     [ -n "$why" ] || sleep 11
-    if [ "$REV" = v2.3.9 ] && [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ -z "$why" ]; then
+    if { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } && [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ -z "$why" ]; then
       awk -f "$HERE/cc_window.awk" "$F/ikernel.log" > "$D/$2.active" || echo unavailable > "$D/$2.active"
       : > "$D/$2.pad"
       if ! cc_bracket "$D/$2.path" "$F/gpu-host.log" "$D/$2.pad" |
