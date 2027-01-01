@@ -1,0 +1,68 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Align main-thread schedstat deltas with open gestures. No interpolation."""
+from pathlib import Path
+import re
+import sys
+
+
+def samples(text):
+    rows = []
+    for line in text.splitlines():
+        if not re.fullmatch(r"[0-9]+(?: [0-9]+){7}(?: [0-9]+ [0-9]+ [0-9]+)?", line):
+            raise ValueError("unexpected sample")
+        row = list(map(int, line.split()))
+        if (rows and len(row) != len(rows[0])) or (len(row)==11 and
+                (row[8] >= 10 or not 0 < row[9] <= 1023 or row[10] > 5000000)):
+            raise ValueError("invalid placement")
+        if rows:
+            old = rows[-1]
+            if row[0] <= old[0]+old[7] or any(row[k] < old[k] for k in range(1, 7)):
+                raise ValueError("clock or counter reset")
+        rows.append(row)
+    if len(rows) < 2:
+        raise ValueError("missing samples")
+    return rows
+
+
+def window(rows, start, stop):
+    # Only fully enclosed samples. No extrapolation to the touch boundaries.
+    inside = [r for r in rows if start <= r[0] and r[0]+r[7] <= stop]
+    if len(inside) < 2:
+        return None
+    a, b = inside[0], inside[-1]
+    worst = max([a[0]-start, stop-b[0]] +
+                [y[0]-x[0] for x, y in zip(inside, inside[1:])])
+    if worst > 50000 or max(r[7] for r in inside) > 5000:
+        return None
+    result = [round((b[0]-a[0])/1000, 2), round(worst/1000, 2)] + [
+        round((b[k]-a[k])/1e6, 2) if k%3 else b[k]-a[k] for k in range(1, 7)]
+    if len(a) == 11:
+        # Last CPU can remain unchanged across sleep. Count only samples
+        # following at least 1 ms of activity, not CPU residence time.
+        active = [y for x, y in zip(inside, inside[1:]) if y[1]-x[1] >= 1000000]
+        result.append(dict(samples=len(active), prime=sum(y[8] >= 8 for y in active),
+                           masks=sorted({y[9] for y in active}),
+                           min_khz=min((y[10] for y in active if y[10]), default=None)))
+    return result
+
+
+def report(trace, path, segments):
+    rows = samples(trace)
+    contacts = [int(x)*1000 for x in re.findall(r"^touch path: ms=([0-9]+) ", path, re.M)]
+    lines = segments.splitlines()
+    if len(contacts) != 12 or contacts != sorted(contacts) or len(lines) != 6:
+        raise ValueError("missing gesture")
+    for i in (0, 2, 4):
+        s = dict(field.split("=") for field in lines[i].split())
+        if int(s["gesture"]) != i+1 or int(s["start_ms"])*1000 != contacts[2*i]-contacts[0]:
+            raise ValueError("segment mismatch")
+        t = contacts[2*i]
+        # Leave one millisecond for the integer contact clock.
+        end = t + 1000*int(s["queued_min_ms"])
+        yield i+1, end-t, window(rows, t+1000, end), window(rows, t+1000, t+301000)
+
+
+if __name__ == "__main__":
+    print("gesture pre_us inner_ms max_step_ms home_run_ms ready_ms slices back_run_ms ready_ms slices; first300")
+    for result in report(*(Path(f).read_text() for f in sys.argv[1:])):
+        print(*result)
