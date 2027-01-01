@@ -6679,3 +6679,10 @@ gpu-host 的 kCompose 等 Vulkan 写入完成并同步共享内存，用 EGL/GLE
 **已测**。NDK r29 检查修改的内核文件和 gpu-host 通过。Java 用 SDK 37、临时 R 声明和隐藏接口桩编译通过，有 18 条警告，未编译正式资源。RimTouch、CameraMetering、DuoLockSteps 44 项、MotionAxes、accountreporttest、65,536 种掩码和布局检查通过。真机独立运行 iokittest 756 项、socktest、planeandroid 18 张离屏画面通过，覆盖四向、首张底图后只改上层、生产者复用、四层、裁剪、透明度、两种视频、跨屏、缓冲用尽仍留增量及恢复。测试中一次误改 NV12 色度导致白色断言失败，修正测试输入重跑通过。2007×2853 离屏串行等栅栏，8 次预热后每组 40 次，复测两层变化中位数跨组 3.76～9.77 ms，最后两组 8.96/8.99 ms，P95 12.59/12.56 ms。只换底层最后两组中位数 3.66/5.23 ms。没有计入真实生产、Vulkan 下载和系统显示，不能断言提速、省电。未跑完整 Linux local、checks、guest 或实际 APK。
 
 Android sh 语法及 sim/memory.sh、sim/protection.sh 假进程和假文件测试通过。用户允许调整测试机后，在余量不足时跳过第一次写入，之后在余量充足时单独调用保护和还原函数，三级 memory.low 从 0 到 3,556,769,792 再到 0，读回一致。未启动新守护进程，未实际执行新回收规则。已清理本轮独立测试临时目录。下一步云端只读复核，收到意见逐项核实，用户允许后再出包，按 V2.3.0_TASKS.md 验证。
+
+### 5.187 复核期间查阅 HakiOS（2027-01-01）
+
+只读核对 [haotian-hakios 的固定版本](https://github.com/soundmidsummer-cloud/haotian-hakios/tree/f02aac2eab07ed48d4e23c961eff23000add9e3d)。PORT_STATUS.md 的 6,580 帧对应早期 metal=1，后续 120 Hz、LTPO 和直接扫描另有独立记录，均为对方自报。小米 15 Pro 的 SM8750、Adreno、原生 XNU 和屏幕控制器与本机路线不同。未移植代码，未运行对方脚本，未改手机，不采用分区、固件、温控、时钟参数或 APSL 实现。
+
+- 参照 docs/O2_120HZ_PORT.md 和 docs/O2_ACCEPTANCE.md 的验收方法。用本项目 swap ID 对齐生产事件、输入同步、合成、提交、安卓实际呈现或丢弃、缓冲释放。检查每个已接收 ID 只有一个终态，停滑末帧不丢，交付前不复用。覆盖至少 1000 次提交和 10 轮切换，含完整单层、仅上层变化、恢复整帧、隐藏重进、折叠、占满和故障回退。单独统计重复、迟到和 P99。核对 plane_renderer.hpp 的 note_presented、note_drawn 与真实栅栏、显示回执的语义，不能将提交耗时当作上屏时间。
+- 对比无掩码整帧、带掩码整帧、多层三条路径的回读和上传。只有能安全保留下一次增量所需底图时才考虑扩大直送。Memoryless 先查多余附件读写，别重做 FAILED_ATTEMPTS 第 33 条。短信同步等待与第三方 APNs 到达是不同问题，未找到微信、小红书 APNs 端到端成功的证据。云端审查范围仍截至 feffab73，没有打包。
