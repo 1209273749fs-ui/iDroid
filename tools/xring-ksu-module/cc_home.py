@@ -41,6 +41,7 @@ def main():
     parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "pause", "reserve", "split", "layers", "drag300", "drag600"])
     parser.add_argument("--sched", help="exclusive local numeric trace file, unprivileged probe")
     parser.add_argument("--io-digest", help="opt in to root read_bytes with pinned probe SHA256")
+    parser.add_argument("--initial-reference", help="separately vetted coarse grid before restart")
     args = parser.parse_args()
     if args.io_digest is not None and (not args.sched or not re.fullmatch("[0-9a-f]{64}", args.io_digest)):
         parser.error("need --sched and valid probe digest")
@@ -49,7 +50,11 @@ def main():
     adb = ["adb", "-t", str(args.transport)]
     with Image.open(args.reference) as image:
         ref = coarse(image)
-    if not check(adb, ref):
+    initial = ref
+    if args.initial_reference:
+        with Image.open(args.initial_reference) as image:
+            initial = coarse(image)
+    if not check(adb, initial):
         raise SystemExit("initial home mismatch")
     cmd = f"sh /data/local/tmp/cctrace2313/cc_copy.sh {args.digest} {args.mode} grid"
     probe = None

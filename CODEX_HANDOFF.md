@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> v2.3.13 058047aa Test 已过，APK 仍在构建。手机 v2.3.12 / v1.37，见5.263–265。
+> 在机 v2.3.13 058047aa / v1.37，首轮 pause 因桌面参考不一致在手势前停下，已还原。冷却后按5.266继续。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 

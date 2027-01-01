@@ -7142,3 +7142,9 @@ cc_memory.py 增可选 cycles，逐组从下拉前到收起输入返回，三组
 
 058047aa Test 成功，APK 53215581718 已通过 GPU library，在编 GPU host。未重复派发。手机仍在原版前台，外置 cctrace2313 更新了 cc_push.awk。kernel/proc.cpp 用 account error in 加进程短名输出，comm[17] 只能容纳16字节，故兼容 mobileactivation 和 mobileactivationd。仅在 apsd 启动后输出激活 -1、4097/4099、-25300 三类固定标签，按轮去重。名称匹配不能确认进程身份或配对回信。
 设备 sh 假日志跨两次启动、截短名、串名、隐私尾缀、传输阶段通过。现有真实日志单次启动，仍只有 apsd 端 activation_error、queue1/2、telephony 4099 reason1、posix19，无激活服务同名错误或联网探针。不能据此认定激活成功或推送已修。未查看聊天、改账号或发送消息。
+
+### 5.266 v2.3.13 更新和首轮保护退出
+
+058047aa 两项 CI 成功。release 大小41595867，摘要、签名核对通过，指定机 adb install -r 成功，已装 APK SHA256 2e986c1fb90a51a0d1abc3d8286bf6cbcc362e6b392640463dfc1f6db65f6bbb。未更新模块，v1.37 就绪。未重启或清数据。
+083643 pause 单层26秒出桌面，两开关正确。重开前后40×28桌面右侧边缘有11格变化，超过10格，保护退出，未发送手势，不计性能。脚本 restored，marker、args.ok、gpu-host.args 均不存在，前台重新就绪，三级恢复4800MiB，apsd 单启动仍无联网探针。初始温度低，连续启动后30.5℃，等降温再测。
+离线验证两份桌面粗网格各自通过、交叉拒绝。cc_home.py 新增可选 --initial-reference，单独指定已确认的重开前参考，触控前始终用原位置参数，阈值没放宽。还原后 day311 已匹配（仅2格变化），优先两次都用 day311，若启动前匹配 dawn313 则仅初始用它。继续 pause 后 events，使用 cctrace2313，探针同5.262。
