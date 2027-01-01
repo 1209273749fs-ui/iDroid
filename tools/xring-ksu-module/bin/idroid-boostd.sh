@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.32 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.33 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.33: react to a short full PSI burst before avg10 catches up.
 # v1.32: publish short-lived pressure hint as app UID.
 # v1.31: restart stall sampling on each foreground entry.
 # v1.30: adjust soft protection for cold file pages and sustained stalls.
@@ -1258,10 +1259,10 @@ release_low() {
 }
 
 protect_memory() {
-  local base number value file current avail target prev a b c stall cold
+  local base number value file current avail target prev a b c stall cold stamp unused
   if [ -e "$NO_PRIORITY" ] || [ -e "$NO_OWN" ] || [ "$LOW_BLOCKED" = 1 ] ||
      [ ! -r "$OWN/memory.current" ] || ! is_idroid_foreground; then
-    LOW_STALLED=0 LOW_MISSING=0
+    LOW_STALLED=0 LOW_MISSING=0 LOW_TIME= LOW_TOTAL=
     release_low
     return
   fi
@@ -1275,9 +1276,20 @@ protect_memory() {
   # MemAvailable includes reclaimable files. Under heavy reclaim stalls
   # temporarily let Android reclaim even protected pages. Hysteresis avoids
   # restoring the full budget on the first dip. Tolerate two missing samples before falling back.
-  stall=$(awk '$1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
-    split($2,a,"="); print (a[2]+0>=10 ? 2 : a[2]+0>=2 ? 1 : 0); exit
-  }' "$PROC/pressure/memory" 2>/dev/null)
+  # full total is cumulative microseconds. Use awk, not 32-bit shell
+  # arithmetic. Ignore resets, implausible deltas and stale intervals.
+  stamp=
+  if [ -r "$PROC/uptime" ]; then read -r stamp unused < "$PROC/uptime" || stamp=; fi
+  set -- $(awk -v t="$stamp" -v last="${LOW_TIME:-}" -v old="${LOW_TOTAL:-}" '
+    $1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
+      split($2,a,"="); level=a[2]+0>=10 ? 2 : a[2]+0>=2 ? 1 : 0
+      for (i=3;i<=NF;i++) if ($i ~ /^total=[0-9]+$/) total=substr($i,7)
+      dt=t-last; us=total-old
+      if (old!="" && total!="" && last!="" && dt>=1 && dt<=6 &&
+          us>=dt*150000 && us<=dt*1010000) level=2
+      print level,total; exit
+    }' "$PROC/pressure/memory" 2>/dev/null)
+  stall=${1:-}; LOW_TOTAL=${2:-}; LOW_TIME=$stamp
   case "$stall" in
     2) LOW_STALLED=1; LOW_MISSING=0
        # Never open an app-controlled path as root. A lost update expires
@@ -1698,7 +1710,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.32 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.33 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -1716,7 +1728,7 @@ while true; do
     else
       TICKS=$((TICKS + 1))
       hold_reclaim
-      if [ "$((TICKS % 2))" -eq 0 ]; then protect_memory; fi
+      protect_memory
       start_floor
       start_hold
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
@@ -1740,7 +1752,7 @@ while true; do
       fi
     fi
   else
-    LOW_STALLED=0 LOW_MISSING=0
+    LOW_STALLED=0 LOW_MISSING=0 LOW_TIME= LOW_TOTAL=
     release_low
     LOW_SAMPLES=0
     AWAY_TICKS=$((AWAY_TICKS + 1))

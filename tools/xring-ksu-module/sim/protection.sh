@@ -12,7 +12,7 @@ mkdir -p "$OWN" || exit 1
 LOW_FILE="$w/journal"
 NO_PRIORITY="$w/off"
 NO_OWN="$w/no-group"
-trap 'rm -f "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.stat" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
+trap 'rm -f "$w/uptime" "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.stat" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
 sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
 . "$w/unit"
 LOW_LAST=0 LOW_BLOCKED=0
@@ -49,6 +49,21 @@ free=1500000; protect_memory; check 2147483648
 free=999999; protect_memory; check 0
 free=5000000; protect_memory; check 6442450944
 psi() { echo "full avg10=$1 avg60=1.00" > "$w/pressure/memory"; }
+burst() {
+  echo "$1 0" > "$w/uptime"
+  echo "full avg10=0.17 avg60=0.00 avg300=0.00 total=$2" > "$w/pressure/memory"
+  protect_memory; check "$3"
+}
+burst 100 5000000000 6442450944
+burst 102 5000299999 6442450944
+burst 104 5000599999 0
+burst 106 5000600000 6442450944
+burst 109.18 5001830534 0
+burst 111 100 6442450944
+burst 119 3000000 6442450944
+burst 121 8000000 6442450944
+fg=0; protect_memory; check 0; fg=1
+burst 123 8500000 6442450944
 psi 9.99; protect_memory; check 6442450944
 psi 10.00; protect_memory; check 0
 psi invalid; protect_memory; check 0
