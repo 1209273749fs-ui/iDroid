@@ -38,7 +38,7 @@ def main():
     parser.add_argument("transport", type=int)
     parser.add_argument("digest")
     parser.add_argument("reference")
-    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "reserve", "split", "layers"])
+    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "reserve", "split", "layers", "drag300", "drag600"])
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{64}", args.digest):
         parser.error("invalid digest")

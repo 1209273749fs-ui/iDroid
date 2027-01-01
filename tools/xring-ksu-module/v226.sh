@@ -279,6 +279,11 @@ case $1 in
       case "$cc_uid" in ""|*[!0-9]*) stop "无法核对应用内存组";; esac
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
       [ "$REV" != v2.3.8 ] && [ "$REV" != v2.3.9 ] && ! recent_slabs || cc_marker "$cc_uid" > "$D/$2.marker"
+      drag_ms=450
+      if [ "$REV" = v2.3.12 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+        case "${CC_DRAG_MS:-}" in 300|600) drag_ms=$CC_DRAG_MS;; esac
+      fi
+      echo "$drag_ms" > "$D/$2.drag"
       cc_last_input=
       auto=1
     else
@@ -318,7 +323,7 @@ case $1 in
           fi
           cc_last_input=$cc_input
           if [ $((n % 2)) = 0 ]; then
-            input swipe $((W*95/100)) 2 $((W*95/100)) $((H*65/100)) 450 || stop "下拉失败"
+            input swipe $((W*95/100)) 2 $((W*95/100)) $((H*65/100)) "$drag_ms" || stop "下拉失败"
           else
             input swipe $((W/2)) $((H-4)) $((W/2)) $((H/2)) 180 || stop "上划失败"
           fi
@@ -385,6 +390,9 @@ case $1 in
     fi
     [ -n "$why" ] || sleep 11
     if { [ "$REV" = v2.3.9 ] || recent_slabs; } && [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ -z "$why" ]; then
+      # Existing 250 ms touch trace. A missing lift here is not a missing HID up.
+      grep -aoE '^touch: down (at rest|on a moving picture), -?[0-9]+ ms after the last lift; first move [+]-?[0-9]+, lifted [+]-?[0-9]+;' "$F/ikernel.log" > "$D/$2.motion" || :
+      [ "$(wc -l < "$D/$2.motion")" = 6 ] || echo unavailable > "$D/$2.motion"
       : > "$D/$2.segments"
       if ! awk -v segments="$D/$2.segments" -f "$HERE/cc_window.awk" "$F/ikernel.log" > "$D/$2.active"; then
         echo unavailable > "$D/$2.active"

@@ -40,6 +40,13 @@ if [ "${3:-}" = grid ]; then
   [ "$group" = innercc ] || exit 1
   export CC_GRID_CHECK=1
 fi
+unset CC_DRAG_MS
+case "${2:-}" in
+  drag300|drag600)
+    [ "$group" = innercc ] && [ "${3:-}" = grid ] || exit 1
+    export CC_DRAG_MS=${2#drag}
+    set -- "$1" events grid;;
+esac
 armed=1
 case ${2:-copy} in
   bounded|pace|exact|events|split|reserve) sh v2312.sh open 默认 "$2"
