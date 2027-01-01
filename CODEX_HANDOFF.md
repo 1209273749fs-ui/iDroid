@@ -9,7 +9,7 @@
 | 用户能装的最新正式版 | v2.2.5，代码 `59678232`（真机已测，5.182） |
 | 正在出的版本 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
 | 打包 | 运行 `53115189802`：**写这份时还没跑完** |
-| 云端测试 | 运行 `53115187672`：**写这份时还没跑完**；`build-host` 已过 |
+| 云端测试 | 运行 `53115187672`：已跑完：`local`（内核全套）、`build-host`、`guest` 等都通过；`checks` 只有第 7 节列的 10 个旧失败 |
 | 模块 | 源码和压缩包 v1.28（`tools/xring-ksu-module/idroid-xring-boost-v1.28.zip`，SHA-256 `69234ed123dd31965b14ced9d436de6c610daa42b4184568ba6afb30e2f42b0e`）；手机上记录的仍是 v1.27 |
 | 最新提交 | 以 `git log -1 origin/iphone-duo-xring` 为准；`9c1668b3` 之后只有文档、测试脚本和模块说明文字，不影响安装包 |
 
@@ -104,12 +104,9 @@
 ## 6. 电脑连手机、脚本和数据
 
 - 用户的电脑是 Windows，仓库和结果放在 `E:\idroid`，结果在 `E:\idroid\result\版本号`。截图、录屏只留在那里，不进仓库。
-- **`adb.exe` 的具体路径：未知**，仓库里没有记录。在电脑上先运行 `where.exe adb`，没有就在 `E:\idroid` 里搜 `adb.exe`（上一位助手当时按要求自己装好了）。找到后请补写到这里。
-- 以前用的是无线 adb。手机的地址和端口没有记录，会变，也不要写进公开仓库。
-  1. 先 `adb devices -l`，看是不是还连着。
-  2. 没有：请用户插数据线、手机上点允许，`adb devices` 看到 `device` 后运行 `adb tcpip 5555`；用 `adb shell ip -f inet addr show wlan0` 查手机地址，`adb connect 手机地址:5555`，成功后再请用户拔线。电脑和手机要在同一个 Wi-Fi。
-  3. 也可以用手机“无线调试”里的配对码：`adb pair 地址:配对端口`，再 `adb connect 地址:连接端口`，两个端口不一样。
-  4. 同时有两个设备时，每条命令加 `-s 设备`。
+- **当初是这样连上的**：用户用数据线把手机接到这台 Windows 电脑，手机打开 USB 调试；电脑上的 Claude 装好 adb，改成无线连接，然后让用户拔线；之后每一轮都是无线操作、自己看截图，连不上就请用户再插一次线。
+- **未知**：`adb.exe` 装在哪个文件夹、当时具体敲了哪些命令、手机的地址和端口。那是电脑那边做的，仓库里没有记录。在电脑上运行 `where.exe adb`，找不到就在 `E:\idroid` 里搜 `adb.exe`。查到路径后补写到这里；手机地址不要写进公开仓库。
+- 先运行 `adb devices -l` 看是否还连着。没连上就照当初的办法重来：插线、手机点允许，再改无线。常用命令是 `adb tcpip 5555` 和 `adb connect 手机地址:5555`（这是通用做法，不是当时的记录）。
 - root 命令：`adb shell "su -mm -c 'sh /data/local/tmp/kit226/v226.sh ready'"`。推到手机的脚本换行必须是 LF。
 - 手机上的位置：iDroid 数据 `/data/data/dev.idroid.panel/files/duo`（日志 `ikernel.log`、`gpu-host.log`、`session.log`）；模块日志 `/data/local/tmp/idroid-boost.log`；脚本放 `/data/local/tmp/kit226`；结果包在 `/sdcard/Download`。
 - v2.2.6 用的脚本（都在 `tools/xring-ksu-module/`）：`V2.2.6_TASKS.md` 步骤，`v226.sh` 四组对照和探测，`gpu_where.sh` 显卡计数，`cc_stage.sh` 录控制中心和转屏，`sample_clocks.sh` 记频率。
