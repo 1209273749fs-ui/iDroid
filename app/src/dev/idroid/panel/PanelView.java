@@ -1028,8 +1028,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             w = frameWidth;
             h = frameHeight;
         } else if (!watch && !mac && vision == null && zoomButton == null
-                // The 18 Fold's inner screen is 0.5% taller than the Duo's: 4 pixels at each edge.
-                && (Math.abs(width / displayAspect - height) <= (duoInner ? height / 100f : width / 320f)
+                // The 18 Fold's screens differ from the Duo's by half a percent (inner 4 pixels at each
+                // edge, outer 6), whichever way they are held.
+                && (Math.abs(width / displayAspect - height) <= (duo ? Math.max(width, height) / 100f : width / 320f)
                     || (aboveNavigationBar && PhoneDisplay.navigationSeam(width, height, w)))) {
             // A guest height rounded to an even point can leave a hairline at either edge.
             w = width;

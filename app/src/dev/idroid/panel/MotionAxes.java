@@ -40,6 +40,16 @@ final class MotionAxes {
         return (wide ? rotation : rotation - 1) & 3;
     }
 
+    /**
+     * Clockwise degrees that bring a foldable's camera picture upright in the Duo's device frame,
+     * `turn` being duoRotation's. The mounts are Android's SENSOR_ORIENTATION. Verified on Xiaomi
+     * 18 Fold (back 90, front 270): outer 0 for both; inner held as usual (turn 3) back 90, front
+     * 270. The back camera looks the other way, so it turns against the screen.
+     */
+    static int duoCameraDegrees(int mount, boolean front, int turn) {
+        return Math.floorMod(front ? mount + 90 + turn * 90 : mount + 270 - turn * 90, 360);
+    }
+
     /** Screen-frame X component from natural sensor (x, y) at `rotation` (Surface.ROTATION_*). */
     static float remapX(int rotation, float x, float y) {
         switch (rotation) {

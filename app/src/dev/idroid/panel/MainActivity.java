@@ -54,6 +54,7 @@ public class MainActivity extends Activity {
     private PerformanceOverlay performance;
     private HomeReady homeReady;
     private OrientationLockSync orientationLock;
+    private DuoOrientationLock duoOrientationLock;
     private int appliedOrientation = android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED;
     private DisplayManager displayManager;
     private android.os.PowerManager powerManager;
@@ -514,17 +515,17 @@ public class MainActivity extends Activity {
             syncGuestDisplay();
         } else if (device == Device.HOMEVIEW || device == Device.DUO) {
             // Rotate/unfold the host window freely with Android; never force portrait letterbox on a foldable.
+            if (device == Device.DUO) {
+                cutWindowTurn();
+                duoOrientationLock = new DuoOrientationLock(this, this::syncRequestedOrientation);
+            }
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
         } else if (tv || vision) {
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
         } else if (watch) {
             setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT);
         } else {
-            // Android's turn is cut, not animated: the picture is turned back inside the window
-            // at once (PanelView), so iOS's own rotation is the one animation, as on an iPhone.
-            android.view.WindowManager.LayoutParams attrs = getWindow().getAttributes();
-            attrs.rotationAnimation = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
-            getWindow().setAttributes(attrs);
+            cutWindowTurn();
             orientationLock = new OrientationLockSync(this, device, this::syncRequestedOrientation,
                     () -> panel != null && panel.orientationSettled(),
                     () -> { if (panel != null) panel.resyncOrientation(); });
@@ -546,6 +547,7 @@ public class MainActivity extends Activity {
                 if (orientationLock != null) orientationLock.onHomeReady();
                 int boot = Kernel.generation();
                 runOnUiThread(() -> {
+                    if (duoOrientationLock != null) duoOrientationLock.onHomeReady();
                     bluetooth.reconcile();
                     if (iphonePanel() && AndroidHome.iconDue(this)) Installer.installHome(this, device);
                     if (device == Device.PHONE) {
@@ -1456,6 +1458,25 @@ public class MainActivity extends Activity {
             return;
         }
         if (orientationLock != null) applyRequestedOrientation(orientationLock.currentRequestedOrientation());
+        if (duoOrientationLock != null) {
+            // iOS's lock holds its outer picture upright; the inner panel's window is always free.
+            android.view.Display display = currentDisplay();
+            android.view.Display.Mode mode = display == null ? null : display.getMode();
+            boolean outer = mode != null && Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight()) < 1500;
+            applyRequestedOrientation(outer && duoOrientationLock.locked()
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
+        }
+    }
+
+    /**
+     * Android's turn is cut, not animated: the picture is turned back inside the window at once
+     * (PanelView), so iOS's own rotation is the one animation, as on an iPhone.
+     */
+    private void cutWindowTurn() {
+        android.view.WindowManager.LayoutParams attrs = getWindow().getAttributes();
+        attrs.rotationAnimation = android.view.WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
+        getWindow().setAttributes(attrs);
     }
 
     private void applyRequestedOrientation(int orientation) {
@@ -1529,6 +1550,7 @@ public class MainActivity extends Activity {
         if (link != null) link.refreshDisplayRotation();
         if (motionLink != null) motionLink.refreshDisplay(this);
         syncGuestDisplay();
+        if (duoOrientationLock != null) syncRequestedOrientation();  // folded or unfolded
         if (newConfig.densityDpi != lastDensityDpi) {
             lastDensityDpi = newConfig.densityDpi;
             if (panel != null) panel.onDensityChanged();
@@ -1730,6 +1752,10 @@ public class MainActivity extends Activity {
         registerLockReceiver();
         refreshPowerState();
         if (orientationLock != null) orientationLock.start();
+        if (duoOrientationLock != null) {
+            duoOrientationLock.start();
+            syncRequestedOrientation();
+        }
         android.view.Display startDisplay = currentDisplay();
         lastDisplayRotationState = displayRotationState(startDisplay);
         if (panel != null && !mac && !watch) panel.syncRotation();
@@ -2146,6 +2172,7 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 29) unregisterThermalListener();
         lastDisplayRotationState = -1;
         if (orientationLock != null) orientationLock.stop();
+        if (duoOrientationLock != null) duoOrientationLock.stop();
         if (camera != null) camera.pause();
         if (haptics != null) { haptics.close(); haptics = null; }
         volumeHandler.removeCallbacks(volumePoll);

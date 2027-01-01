@@ -203,16 +203,16 @@ final class CameraLink implements Closeable {
     /** The name the guest's ultrawide lens has in the capabilities and the D27 profile. */
     static final String ULTRA_WIDE = "Back Ultra Wide Camera";
     private int copyRotation;
-    private int duoAltRotation;
+    private int duoMount;
     private boolean duoLiveFold;
-    private volatile boolean duoInnerNow;
+    private volatile int duoTurnNow;
     private long lastDisplayCheckMs;
     private final DisplayManager.DisplayListener displayListener = new DisplayManager.DisplayListener() {
         @Override public void onDisplayAdded(int displayId) { noteDisplays(); }
         @Override public void onDisplayRemoved(int displayId) { noteDisplays(); }
         @Override public void onDisplayChanged(int displayId) {
             if (displayId == Display.DEFAULT_DISPLAY) {
-                duoInnerNow = isDuoInnerDisplay(activity);
+                duoTurnNow = duoTurn(activity);
                 lastDisplayCheckMs = SystemClock.uptimeMillis();
             }
         }
@@ -276,7 +276,7 @@ final class CameraLink implements Closeable {
                 availabilityRegistered = true;
             }
             DisplayManager dm = activity.getSystemService(DisplayManager.class);
-            duoInnerNow = isDuoInnerDisplay(activity);
+            duoTurnNow = duoTurn(activity);
             lastDisplayCheckMs = SystemClock.uptimeMillis();
             if (dm != null) dm.registerDisplayListener(displayListener, handler);
             socketThread.start();
@@ -538,32 +538,26 @@ final class CameraLink implements Closeable {
                 int degrees = mount == null ? 0 : (mount + 270) % 360;
                 boolean duo = Device.current(activity) == Device.DUO;
                 boolean currentInner = duo && isDuoInnerDisplay(activity);
+                int nowTurn = duo ? duoTurn(activity) : 0;
                 if (duo) {
                     note("open front=" + client.front + " sensor=" + info.get(CameraCharacteristics.SENSOR_INFO_PIXEL_ARRAY_SIZE)
                             + " stillTarget=" + source.still + " focalLengths="
                             + java.util.Arrays.toString(info.get(CameraCharacteristics.LENS_INFO_AVAILABLE_FOCAL_LENGTHS))
                             + " zoomRange=" + (Build.VERSION.SDK_INT >= 30
                                 ? info.get(CameraCharacteristics.CONTROL_ZOOM_RATIO_RANGE) : null));
-                    duoInnerNow = currentInner;
+                    duoTurnNow = nowTurn;
                     lastDisplayCheckMs = SystemClock.uptimeMillis();
                 }
                 boolean duoInner = duo && (client.sentDuoInner != null
                         ? client.sentDuoInner : currentInner);
-                int altDegrees = degrees;
                 if (duo) {
-                    // Verified on Xiaomi 18 Fold (lhasa, back mount=90, front mount=270):
-                    // - Outer Front: degrees=0 (verified upright in v17 & v18)
-                    // - Outer Back:  degrees=0 (verified upright in v18 & v19)
-                    // - Inner Front: degrees=270 (verified upright in v18 & v19)
-                    // - Inner Back:  degrees=90  (verified upright in v18 & v19)
-                    if (client.front) degrees = (degrees + 180) % 360;
-                    int innerDegrees = (degrees + (client.front ? 270 : 90)) % 360;
-                    int outerDegrees = degrees;
-                    degrees = duoInner ? innerDegrees : outerDegrees;
-                    altDegrees = duoInner ? outerDegrees : innerDegrees;
+                    // The stream keeps the shape of the panel it was first opened on; each picture is
+                    // then turned for the panel and the way the phone is held at the time.
+                    degrees = MotionAxes.duoCameraDegrees(mount == null ? 90 : mount, client.front,
+                            duoInner == currentInner ? nowTurn : duoInner ? MotionAxes.ROTATION_270 : 0);
                     if (client.sentDuoInner == null) client.sentDuoInner = duoInner;
                 }
-                final int altSoftwareRotation = altDegrees;
+                final int openedMount = mount == null ? 90 : mount;
                 final int openedDegrees = degrees;
                 Integer rotation = duo ? null : scalerRotation(info, degrees);
                 int softwareRotation = rotation != null && rotation != CaptureRequest.SCALER_ROTATE_AND_CROP_NONE
@@ -571,7 +565,7 @@ final class CameraLink implements Closeable {
                 if (duo) {
                     Log.i("iDroidCamera", "Duo open id=" + source.id + " front=" + client.front
                             + " inner=" + duoInner + " nowInner=" + currentInner
-                            + " mount=" + mount + " deg=" + degrees + " altDeg=" + altSoftwareRotation
+                            + " mount=" + mount + " turn=" + nowTurn + " deg=" + degrees
                             + " swRot=" + softwareRotation);
                 }
                 boolean hasFlash = Boolean.TRUE.equals(info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE));
@@ -607,7 +601,7 @@ final class CameraLink implements Closeable {
                         if (guestZoom != null && zoomRatio != null) client.userGuestZoom = guestZoom;
                         targetFpsRange = null;
                         copyRotation = softwareRotation;
-                        duoAltRotation = altSoftwareRotation;
+                        duoMount = openedMount;
                         duoLiveFold = duo;
                         startPreview(client, source);
                     }
@@ -686,6 +680,14 @@ final class CameraLink implements Closeable {
         // Camera2 PREVIEW is bounded by the display and 1080p when paired with maximum YUV.
         return selectSize(sizes, Math.min(1920, Math.max(w, h)),
                           Math.min(1080, Math.min(w, h)));
+    }
+
+    /** How the device frame of the panel in use is turned (MotionAxes.duoRotation). */
+    private static int duoTurn(Context context) {
+        DisplayManager dm = context.getSystemService(DisplayManager.class);
+        Display display = dm == null ? null : dm.getDisplay(Display.DEFAULT_DISPLAY);
+        Display.Mode mode = display == null ? null : display.getMode();
+        return mode == null ? 0 : MotionAxes.duoRotation(mode.getPhysicalWidth(), mode.getPhysicalHeight(), display.getRotation());
     }
 
     private static boolean isDuoInnerDisplay(Context context) {
@@ -1414,7 +1416,7 @@ final class CameraLink implements Closeable {
         int wireH = swap ? width : height;
         final int readerGeneration = generation;
         final boolean liveFold = duoLiveFold;
-        final int altRotation = duoAltRotation;
+        final int mount = duoMount;
         ImageReader images = ImageReader.newInstance(width, height, ImageFormat.JPEG, 2);
         images.setOnImageAvailableListener(new ImageReader.OnImageAvailableListener() {
             private boolean busy;
@@ -1434,6 +1436,8 @@ final class CameraLink implements Closeable {
                     buf.get(jpeg);
                 }
                 busy = true;
+                // iPhone Duo folded, opened or turned since the stream began: as makeReader does it.
+                final int taken = liveFold ? liveDuoRotation(client.front, mount) : rotation;
                 client.inFlightJpegStills++;
                 jpegDecoder.post(() -> {
                     // Once JPEG bytes are acquired, finish delivering them across pause/resume as long
@@ -1445,11 +1449,7 @@ final class CameraLink implements Closeable {
                         });
                         return;
                     }
-                    // iPhone Duo folded or opened since the stream began: as makeReader does it.
-                    boolean turned = liveFold && client.sentDuoInner != null
-                            && currentDuoInner() != client.sentDuoInner;
-                    byte[] frame = CameraJpeg.decodeToNv12Frame(jpeg, wireW, wireH,
-                            turned ? altRotation : rotation, ts);
+                    byte[] frame = CameraJpeg.decodeToNv12Frame(jpeg, wireW, wireH, taken, ts);
                     if (current != client || closed) {
                         handler.post(() -> {
                             busy = false;
@@ -1506,19 +1506,20 @@ final class CameraLink implements Closeable {
         firePendingAfCaptures();
     }
 
-    private boolean currentDuoInner() {
+    /** What to turn a picture taken now by: the phone may have been folded or turned since it opened. */
+    private int liveDuoRotation(boolean front, int mount) {
         long now = SystemClock.uptimeMillis();
         if (now - lastDisplayCheckMs >= 250) {
-            duoInnerNow = isDuoInnerDisplay(activity);
+            duoTurnNow = duoTurn(activity);
             lastDisplayCheckMs = now;
         }
-        return duoInnerNow;
+        return MotionAxes.duoCameraDegrees(mount, front, duoTurnNow);
     }
 
     private ImageReader makeReader(Client client, OutputStream out, Size size, int tag) {
         int width = size.getWidth(), height = size.getHeight(), rotation = copyRotation;
         final boolean liveFold = duoLiveFold;
-        final int altRotation = duoAltRotation;
+        final int mount = duoMount;
         int payload = 1 + Long.BYTES;
         byte[] frame = new byte[payload + width * height * 3 / 2];
         CameraYuv yuv = new CameraYuv(width, height, rotation);
@@ -1591,12 +1592,13 @@ final class CameraLink implements Closeable {
                     Image.Plane[] planes = image.getPlanes();
                     Image.Plane y = planes[0], u = planes[1], v = planes[2];
                     int liveRotation = rotation;
-                    if (liveFold && client.sentDuoInner != null) {
-                        boolean innerNow = currentDuoInner();
-                        if (innerNow != client.sentDuoInner) liveRotation = altRotation;
+                    if (liveFold) {
+                        liveRotation = liveDuoRotation(client.front, mount);
                         if (liveRotation != lastLiveRotation) {
                             lastLiveRotation = liveRotation;
-                            Log.i("iDroidCamera", "Duo live fold tag=" + tag + " inner=" + innerNow
+                            // A tap is undone by the same turn; across a fold the shapes differ.
+                            if ((liveRotation - rotation) % 180 == 0) client.rotation = liveRotation;
+                            Log.i("iDroidCamera", "Duo live turn tag=" + tag + " turn=" + duoTurnNow
                                     + " liveRot=" + liveRotation + " wireRot=" + rotation);
                         }
                     }

@@ -776,7 +776,26 @@ public final class MotionAxesTest {
               "early rate change before first attitude preserves pending identity filter");
     }
 
+    private static void testDuoCamera() {
+        check(MotionAxes.duoCameraDegrees(90, false, 0) == 0 && MotionAxes.duoCameraDegrees(270, true, 0) == 0,
+              "outer panel: both cameras as they come");
+        check(MotionAxes.duoCameraDegrees(90, false, 3) == 90 && MotionAxes.duoCameraDegrees(270, true, 3) == 270,
+              "inner panel held as usual: back 90, front 270");
+        check(MotionAxes.duoCameraDegrees(90, false, 1) == 270 && MotionAxes.duoCameraDegrees(270, true, 1) == 90,
+              "inner panel upside down: both turned right round");
+        boolean sound = true;
+        for (int turn = 0; turn < 4; turn++)
+            for (int mount = 0; mount < 360; mount += 90) {
+                int back = MotionAxes.duoCameraDegrees(mount, false, turn), front = MotionAxes.duoCameraDegrees(mount, true, turn);
+                sound &= back >= 0 && back < 360 && front >= 0 && front < 360;
+                sound &= Math.floorMod(MotionAxes.duoCameraDegrees(mount, false, turn + 1) - back, 360) == 270;
+                sound &= Math.floorMod(MotionAxes.duoCameraDegrees(mount, true, turn + 1) - front, 360) == 90;
+            }
+        check(sound, "a quarter turn of the phone turns back and front camera opposite ways");
+    }
+
     public static void main(String[] args) {
+        testDuoCamera();
         testVectorRemap();
         testFlatFromGravity();
         testIdleSampling();
