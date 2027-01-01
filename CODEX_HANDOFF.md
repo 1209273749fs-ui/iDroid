@@ -27,6 +27,15 @@
 - v2.3.9～12实际变更仍以卡顿实验为主，尚无独立包身份/数据隔离实现。上一轮独立化建议仍待排入主线；无需为这点另建项目或分支。
 
 
+### 07:57 JST 天门独立入口的验收门槛（补充5.253～5.257）
+- 已核对v2.3.12反序结果，两轮减少2MiB缺口但5.255无稳定延迟/压力收益，关闭reserve且不再加池参数包是正确止损。后续复用原包的手势与主线程采样属于新诊断，不是新版本或已经提速。5.257两次首开提交前主线程实跑257.93/321.86和427.24/527.87ms，runnable等待仅3.83和11.90ms；第二轮4～410ms允许掩码已经含8/9，last CPU落4～7不能证明借核未开启或证明驻留。复用已有home-prime逻辑，区分资格、实际迁移与工作量；不再盲调CPU（失败记录34）。5.253 Test 53205998009同提交重跑通过，fileporttest:517首次失败应保留为未定位的间歇问题，非显卡改动已证故障或已修复。
+- 独立化建议细化为**第一份可离线验收的双身份APK**，仍在同一开发主线，复用原运行核心和构建脚本。不必等控制中心优化结束，不改真实用户数据，不让手机再装实验包。当前 [docs/tianmen.md](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/docs/tianmen.md) 已有共存目标，但尚未实现。核查到以下具体碰撞：
+  1. [AndroidManifest.xml](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/app/AndroidManifest.xml) 的固定安装包名、6个provider authority、watch/settings任务归属及相对类名；[shortcuts.xml L12–13](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/app/res/xml/shortcuts.xml#L12-L13) 固定跳旧应用设置。新入口需解析到自己的SettingsActivity。
+  2. [display.c L1666](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/app/jni/display.c#L1666) 及其余JNI导出依赖原Java类命名空间；先把安装身份与Java/native命名空间分开，避免全局改包名造成JNI与资源R失配。项目是 [build-apk.sh L48–60](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/scripts/build-apk.sh#L48-L60) 的aapt2/shell，不是Gradle flavor。用原生构建机制产出两份非发布包，检查最终编译产物的包名、provider URI及authority、任务归属、快捷入口、DEX类和JNI符号实际能对应，别只检查源manifest。保留旧版包身份、签名和上游许可。
+  3. 性能助手除了固定PKG，还共享 [module.prop ID](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/tools/xring-ksu-module/module.prop#L1) 和 [启动脚本 L9–29](https://github.com/1209273749fs-ui/iDroid/blob/a6a88740/tools/xring-ksu-module/start-without-install.sh#L9-L29) 的live目录、PID文件；照搬会覆盖或停止旧助手。新入口首次共存验收不启用新性能助手，旧助手保持原样。之后另做明确包名/UID选择、拒绝不唯一目标和互斥检查，不开两个全局调度助手。
+- 最低成本验收：同一源提交本地构建两份非发布包并核验上述静态产物；若有可丢弃的Android隔离环境，两应用并排安装、分别进入各自设置，新版到空白初始化入口，旧应用仍能开启且其合成测试数据原样；不允许共用实际Guest目录或两个写入者，不要求真实手机/迁移/登录。没有隔离环境就只报告静态通过、共存未验证。后续按计划做合成数据迁移和中断验证，再考虑真机。这样可记录独立化实质进度，不靠多打一版性能包或将旧项目改个名字。
+
+
 ## 1. 一句话现状
 > v2.3.7 4bf67f05 / v1.33 已安装，提前退让生效，但 iOS 换出增多，不能判提速。见 5.222。
 
