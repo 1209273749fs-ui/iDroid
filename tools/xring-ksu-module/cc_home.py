@@ -11,21 +11,26 @@ def coarse(image):
     return image.convert("RGB").resize((40, 28), Image.Resampling.BOX)
 
 
-def matches(ref, frame):
+def matches(ref, frame, *, diagnose=False):
     if frame.size != (2364, 1672):
+        if diagnose:
+            print("grid: wrong geometry", flush=True)
         return False
     diff = ImageChops.difference(ref, coarse(frame))
     # Reject uniform references and local changes hidden by a global average.
-    return (min(ImageStat.Stat(ref).stddev) > 25
-            and max(ImageStat.Stat(diff).mean) < 6
-            and sum(max(diff.getpixel((x, y))) > 40
-                    for y in range(diff.height) for x in range(diff.width)) <= 10)
+    spread = min(ImageStat.Stat(ref).stddev)
+    mean = max(ImageStat.Stat(diff).mean)
+    changed = sum(max(diff.getpixel((x, y))) > 40
+                  for y in range(diff.height) for x in range(diff.width))
+    if diagnose:
+        print(f"grid: spread={spread:.2f} mean={mean:.2f} changed={changed}", flush=True)
+    return spread > 25 and mean < 6 and changed <= 10
 
 
 def check(adb, ref):
     data = subprocess.check_output(adb + ["exec-out", "screencap", "-p"], timeout=8)
     with Image.open(io.BytesIO(data[data.index(b"\x89PNG"):])) as frame:
-        return matches(ref, frame)
+        return matches(ref, frame, diagnose=True)
 
 
 def main():
@@ -52,6 +57,7 @@ def main():
                 try:
                     accepted = check(adb, ref)
                 except (ValueError, OSError, subprocess.SubprocessError):
+                    print("grid: capture failed", flush=True)
                     accepted = False
                 proc.stdin.write("match\n" if accepted else "stop\n")
                 proc.stdin.flush()
