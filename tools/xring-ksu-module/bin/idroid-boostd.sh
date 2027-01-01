@@ -279,7 +279,7 @@ half_clock() {
   [ "$half" = "$FLOOR_CORE" ] && half=$FLOOR_HALF
 }
 
-# A word: "b" of a display whose pictures come late because of the GPU, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
+# A word: "b" of a display whose pictures come late, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
 # before the "s" of a swipe home, which ends a game. Until when
 # the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
 # both, an app opened out of a long scroll would have none.
@@ -292,8 +292,9 @@ heed() {
     # game's taps have theirs on purpose.
     [ "$now" -lt "$half_end" ] && [ "$tap_soft" = 0 ] && [ ! -e "$NO_CATCH_UP" ] || return
     [ "$whole_end" -gt "$now" ] || caught_up=$((caught_up + 1))
-    [ "$whole_end" -lt $((now + FLOOR_BEHIND)) ] && whole_end=$((now + FLOOR_BEHIND))
-    [ "$whole_end" -gt "$half_end" ] && whole_end=$half_end
+    behind_end=$((now + FLOOR_BEHIND))
+    [ "$behind_end" -gt "$half_end" ] && behind_end=$half_end
+    [ "$whole_end" -lt "$behind_end" ] && whole_end=$behind_end  # an app's that opens may stand longer
   elif [ "$1" = t ]; then
     [ "$tap_rest" = "$FLOOR_LONG" ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && return
     [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now

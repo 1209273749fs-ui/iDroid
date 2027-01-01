@@ -62,6 +62,8 @@ final class MotionSensors implements SensorEventListener {
     private final Runnable applyCompassRate = () -> applyCompassMotionRate(micros[COMPASS_MOTION]);
     // Read and written on `handler` only.
     private int cachedPortraitRotation = Surface.ROTATION_0;
+    private int lastSeen;  // the panel and whether it was turned by a quarter, as displayTurned saw them last
+    private final Runnable turnLate = () -> cachedPortraitRotation = readPortraitSensorRotation();
     private final boolean duo;
     private float lastHingeDegrees = Float.NaN;
     private boolean hingeRegistered;
@@ -90,7 +92,7 @@ final class MotionSensors implements SensorEventListener {
         displayListener = new DisplayManager.DisplayListener() {
             @Override public void onDisplayAdded(int id) { cachedPortraitRotation = readPortraitSensorRotation(); }
             @Override public void onDisplayRemoved(int id) { cachedPortraitRotation = readPortraitSensorRotation(); }
-            @Override public void onDisplayChanged(int id) { cachedPortraitRotation = readPortraitSensorRotation(); }
+            @Override public void onDisplayChanged(int id) { displayTurned(); }
         };
         if (displayManager != null) displayManager.registerDisplayListener(displayListener, handler);
         post(() -> {
@@ -99,6 +101,22 @@ final class MotionSensors implements SensorEventListener {
                 hingeRegistered = manager.registerListener(hingeListener, hingeSensor, SensorManager.SENSOR_DELAY_UI, handler);
             }
         });
+    }
+
+    /**
+     * A Duo's axes turn with the picture: the view is laid out a little after the display has
+     * turned, and tells then (setDisplayQuarterTurns). No layout comes where it turned right
+     * round; where none comes for another reason, the axes follow half a second later.
+     */
+    private void displayTurned() {
+        Display d = currentDisplay(context);
+        Display.Mode mode = d == null ? null : d.getMode();
+        // Its width tells one panel from the other.
+        int seen = mode == null ? 0 : mode.getPhysicalWidth() << 1 | (d.getRotation() & 1);
+        handler.removeCallbacks(turnLate);
+        if (duo && seen != lastSeen) handler.postDelayed(turnLate, 500);
+        else cachedPortraitRotation = readPortraitSensorRotation();
+        lastSeen = seen;
     }
 
     private Sensor first(int type, int otherwise) {

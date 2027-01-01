@@ -3770,7 +3770,7 @@ void* show_swaps(void*) {
       motion::tell_behind();
       if (!was_behind) ++behind_times;
       if (!was_behind && (behind_times & (behind_times - 1)) == 0)
-        logf("ikernel: the display's pictures come late because of the GPU: %u times so far", behind_times);
+        logf("ikernel: the display's pictures come late: %u times so far", behind_times);
     }
     g_display_hidden.store(display_hidden, std::memory_order_release);
     if (asked_ns && copied) {
@@ -3981,11 +3981,11 @@ void swap_end(Swap swap) {
   } else if (wait_shown) {
     // The compositor draws its next frame for the time it is then: held here it skips the
     // frames the display has no time for, where a queue would show them all, ever later.
-    const size_t most = swaps_pending_most();
     const uint64_t from = frames_now_ns();
     hold.lock();
+    // (The bound is read each time: it changes as pictures come late and no more.)
     g_swaps_changed.wait_for(hold, std::chrono::milliseconds(kSwapWaitMs),
-                             [&] { return swaps_pending(seq) <= most; });
+                             [&] { return swaps_pending(seq) <= swaps_pending_most(); });
     if (const uint64_t us = (frames_now_ns() - from) / 1000; us >= 1000) {
       g_swap_holds.fetch_add(1, std::memory_order_relaxed);
       g_swap_held_us.fetch_add(static_cast<uint32_t>(us), std::memory_order_relaxed);
@@ -5217,11 +5217,13 @@ struct DeviceStateEvent {
 struct LatestDeviceState {
   shm::Lock lock;
   bool have;
+  // Shared, as the one who asks first (hinge_default) may be another process than the one the
+  // host's sensors come to.
+  uint8_t hinge;        // 1 shut, 2 half open, 3 flat; 0 not told yet
+  uint8_t orientation;  // UIDeviceOrientation, 1 to 4; 0 not told yet: portrait
   DeviceStateEvent q;
 };
 LatestDeviceState* g_latest_state;
-
-uint8_t g_state_hinge = 0, g_state_orientation = 1;
 
 static HidService* hid_service_or_node(uint32_t page, uint32_t usage) {
   if (HidService* d = hid_service_for(page, usage)) return d;
@@ -5229,7 +5231,19 @@ static HidService* hid_service_or_node(uint32_t page, uint32_t usage) {
   return node >= 0 ? hid_service(node) : nullptr;
 }
 
-static void send_device_state(uint64_t time_ns) {
+// Tells iOS the device state with what is new of it (0: as it was), where that changes it or
+// `anyway`. With no hinge told it only keeps the orientation, for the report the hinge brings.
+static void tell_device_state(uint8_t hinge, uint8_t orientation, uint64_t time_ns, bool anyway) {
+  if (!g_latest_state) return;
+  uint8_t o = 1;
+  {
+    shm::Hold hold(g_latest_state->lock);
+    const bool news = (hinge && hinge != g_latest_state->hinge) ||
+                      (orientation && orientation != g_latest_state->orientation);
+    if (hinge) g_latest_state->hinge = hinge;
+    if (orientation) g_latest_state->orientation = orientation;
+    if (!g_latest_state->hinge || (!news && !anyway)) return;
+  }
   HidService* d = hid_service_or_node(kUsagePageAppleVendorMotion, kUsageDeviceState);
   if (!d) return;
   DeviceStateEvent q{};
@@ -5241,11 +5255,11 @@ static void send_device_state(uint64_t time_ns) {
   q.usage_page = kUsagePageAppleVendorMotion;
   q.usage = kUsageDeviceState;
   q.length = sizeof q.report;
-  const uint8_t o = g_state_orientation;
-  const uint8_t report[8] = {2, o, o, o, g_state_hinge, 0, 1, 0};
-  memcpy(q.report, report, sizeof report);
-  if (g_latest_state) {
+  {
     shm::Hold hold(g_latest_state->lock);
+    if (g_latest_state->orientation) o = g_latest_state->orientation;
+    const uint8_t report[8] = {2, o, o, o, g_latest_state->hinge, 0, 1, 0};
+    memcpy(q.report, report, sizeof report);
     g_latest_state->q = q;
     g_latest_state->have = true;
   }
@@ -5254,30 +5268,30 @@ static void send_device_state(uint64_t time_ns) {
 
 // Which way up the phone is held, in the device state too: an iPhone Duo's iOS turns its screen by this
 // one (UIKit registers for CoreMotion's device state as its orientation), and while it said portrait
-// for ever, no app turned. Sent where it changes, once the hinge is known; face up and face down keep
-// what it was held like last. Ported from zygame/iDroid_o3 (tiiime, GPL-3.0-or-later).
+// for ever, no app turned. Face up and face down keep what it was held like last. Ported from zygame/iDroid_o3 (tiiime, GPL-3.0-or-later).
 static void device_state_from_orientation(uint32_t orientation, uint64_t time_ns) {
-  if (g_held_upright || orientation < 1 || orientation > 4 || orientation == g_state_orientation) return;
-  g_state_orientation = static_cast<uint8_t>(orientation);
+  if (g_held_upright || orientation < 1 || orientation > 4) return;
+  static uint32_t last = 0;
   static int lines = 0;
-  if (lines < 60 && identity::get().panel2_width) {
+  if (orientation != last && lines < 60 && identity::get().panel2_width) {
     ++lines;
-    logf("hid: the device is held as %u, its hinge's state %u", orientation, g_state_hinge);
+    logf("hid: the device is held as %u", orientation);
   }
-  if (g_state_hinge) send_device_state(time_ns ? time_ns : now_ns());
+  last = orientation;
+  tell_device_state(0, static_cast<uint8_t>(orientation), time_ns ? time_ns : now_ns(), false);
 }
 
 static void device_state_from_hinge(double degrees, uint64_t time_ns) {
   // Shut below 30 deg, half-open 30..149 deg, flat from 150 deg on.
-  g_state_hinge = degrees >= 150 ? 3 : degrees >= 30 ? 2 : 1;
+  const uint8_t state = degrees >= 150 ? 3 : degrees >= 30 ? 2 : 1;
   if (g_displays) {
-    g_displays->hinged.store(g_state_hinge == 2 ? -1 : g_state_hinge == 1 ? 0 : 1,
-                             std::memory_order_release);
+    g_displays->hinged.store(state == 2 ? -1 : state == 1 ? 0 : 1, std::memory_order_release);
   }
-  send_device_state(time_ns);
+  tell_device_state(state, 0, time_ns, true);
 }
 
-static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns) {
+// `if_none`: only where nothing has been told of the hinge yet (hinge_default).
+static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns, bool if_none = false) {
   static Hinge hinge;
   const auto [degrees, velocity] = hinge.read(host_degrees, time_ns);
   // What the host's sensor says, where it changed, once in five seconds at the most.
@@ -5312,6 +5326,7 @@ static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns
   q.e.velocity = velocity;
   if (g_latest_hinge) {
     shm::Hold hold(g_latest_hinge->lock);
+    if (if_none && g_latest_hinge->have) return;  // the host's came meanwhile
     g_latest_hinge->q = q;
     g_latest_hinge->have = true;
   }
@@ -5320,7 +5335,7 @@ static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns
   static int hinge_logged = 0;
   if (hinge_logged < 5) {
     ++hinge_logged;
-    logf("hid: hinge #%d deg=%.1f state=%u hinged=%d", hinge_logged, degrees, g_state_hinge,
+    logf("hid: hinge #%d deg=%.1f hinged=%d", hinge_logged, degrees,
          g_displays ? g_displays->hinged.load(std::memory_order_acquire) : -1);
   }
 }
@@ -5332,7 +5347,7 @@ static void hinge_default() {
     if (g_latest_hinge->have) return;
   }
   if (HidService* d = hid_service_or_node(kUsagePageSensor, kUsageHingeAngle)) {
-    hinge_from_host(*d, 0.0, now_ns());
+    hinge_from_host(*d, 0.0, now_ns(), true);
   }
 }
 
