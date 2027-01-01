@@ -33,7 +33,7 @@ def main():
     parser.add_argument("transport", type=int)
     parser.add_argument("digest")
     parser.add_argument("reference")
-    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "split", "layers"])
+    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "reserve", "split", "layers"])
     args = parser.parse_args()
     if not re.fullmatch("[0-9a-f]{64}", args.digest):
         parser.error("invalid digest")
@@ -42,7 +42,7 @@ def main():
         ref = coarse(image)
     if not check(adb, ref):
         raise SystemExit("initial home mismatch")
-    cmd = f"sh /data/local/tmp/cctrace2311/cc_copy.sh {args.digest} {args.mode} grid"
+    cmd = f"sh /data/local/tmp/cctrace2312/cc_copy.sh {args.digest} {args.mode} grid"
     with subprocess.Popen(adb + ["shell", "-T", f"su -mm -c '{cmd}'"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           text=True, encoding="utf-8", errors="replace") as proc:

@@ -1,10 +1,10 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run from an isolated directory with v226.sh copied as v2311.sh.
+# Run from an isolated directory with v226.sh copied as v2312.sh.
 set -e
 cd "$(dirname "$0")"
 . ./cc_guard.sh
-k=/data/local/tmp/v2.3.11.keep
+k=/data/local/tmp/v2.3.12.keep
 f=/data/data/dev.idroid.panel/files/duo
 mkdir /data/local/tmp/cc235.lock || exit 1
 armed=0
@@ -12,7 +12,7 @@ finish() {
   rc=$?
   trap - EXIT HUP INT TERM
   if [ "$armed" = 1 ] && [ -e "$k/args.ok" ]; then
-    sh v2311.sh end >/dev/null || rc=2
+    sh v2312.sh end >/dev/null || rc=2
     if [ -e "$k/args.ok" ]; then rc=2; else echo restored; fi
   fi
   rmdir /data/local/tmp/cc235.lock
@@ -22,8 +22,8 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 case "${1:-}" in ""|*[!0-9a-f]*) exit 1;; esac
 [ "${#1}" = 64 ] || exit 1
-ready=$(sh v2311.sh ready) || { echo preflight-failed; exit 1; }
-test -s "$k/run" && grep -qxE "^v2[.]3[.]11-[0-9]{4}-[0-9]{6}$" "$k/run" || exit 1
+ready=$(sh v2312.sh ready) || { echo preflight-failed; exit 1; }
+test -s "$k/run" && grep -qxE "^v2[.]3[.]12-[0-9]{4}-[0-9]{6}$" "$k/run" || exit 1
 case "$ready" in *"SHA-256 $1"*) ;; *) echo wrong-apk; exit 1;; esac
 # cur= on the inactive display can also match. Match the default display only.
 size=$(dumpsys window displays | awk '/mDisplayId=[0-9]+ / {active=($0 ~ /mDisplayId=0 /)}
@@ -42,11 +42,11 @@ if [ "${3:-}" = grid ]; then
 fi
 armed=1
 case ${2:-copy} in
-  bounded|pace|exact|events|split) sh v2311.sh open 默认 "$2"
+  bounded|pace|exact|events|split|reserve) sh v2312.sh open 默认 "$2"
          # Use identical extra settling time for both allocation trials.
          # Keep the original grid check and refresh log offsets only after it settles.
          case "$2" in
-           events|split)
+           events|split|reserve)
              i=0
              while [ "$i" -lt 30 ]; do
                cc_sample || exit 1
@@ -55,17 +55,17 @@ case ${2:-copy} in
              done
              cc_sample || exit 1;;
          esac
-         sh v2311.sh see "$group" ccauto short
+         sh v2312.sh see "$group" ccauto short
          exit 0;;
-  short) sh v2311.sh open 默认
-         sh v2311.sh see "$group" ccauto short
+  short) sh v2312.sh open 默认
+         sh v2312.sh see "$group" ccauto short
          exit 0;;
-  default) sh v2311.sh open 默认
-           sh v2311.sh see "$group" ccauto
+  default) sh v2312.sh open 默认
+           sh v2312.sh see "$group" ccauto
            exit 0;;
   layers) [ "$group" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ] || exit 1
-          sh v2311.sh open 4层转 copy;;
-  copy) sh v2311.sh open 4层转 copy;;
+          sh v2312.sh open 4层转 copy;;
+  copy) sh v2312.sh open 4层转 copy;;
   *) exit 1;;
 esac
 for i in 1 2 3; do
@@ -79,8 +79,8 @@ if grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stall
   exit 1
 fi
 if [ "${2:-}" = layers ]; then
-  sh v2311.sh see "$group" ccauto short
+  sh v2312.sh see "$group" ccauto short
 else
-  sh v2311.sh see "$group" ccauto
+  sh v2312.sh see "$group" ccauto
 fi
 test -s "/data/local/tmp/$(cat "$k/run")/$group.copy" || { echo empty-window; exit 1; }

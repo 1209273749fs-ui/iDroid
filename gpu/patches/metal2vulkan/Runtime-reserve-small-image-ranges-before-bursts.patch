@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 06:59:26 +0900
+Subject: [PATCH] Runtime: reserve small image ranges before bursts
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 11 ++++++++++-
+ 1 file changed, 10 insertions(+), 1 deletion(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index fa74b4a083560e7099976107a4c327114c7065dd..1eb26cb6e98b00e0f022e346e3961d00313f2f27 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -261,7 +261,16 @@ impl Sort {
+     /// The headroom, and the shortest range that counts for it.
+     fn headroom(self) -> (u64, u64) {
+         match self {
+-            Sort::Small => (SMALL_HEADROOM, SMALL_HEADROOM_RANGE),
++            Sort::Small => {
++                // Keep four small slabs worth of usable ranges before a burst.
++                // The maker still checks host room for every 16 MiB block.
++                static RESERVE: OnceLock<bool> = OnceLock::new();
++                let reserve = *RESERVE.get_or_init(|| {
++                    matches!(std::env::var("IDROID_SLABS_RESERVE").as_deref(), Ok("1"))
++                });
++                let target = if reserve { 4 * SMALL_SLAB } else { SMALL_HEADROOM };
++                (target, SMALL_HEADROOM_RANGE)
++            }
+             Sort::Large => (HEADROOM, HEADROOM_RANGE),
+         }
+     }

@@ -19,7 +19,9 @@ REV=v2.2.6
 [ "${0##*/}" = v239.sh ] && REV=v2.3.9
 [ "${0##*/}" = v2310.sh ] && REV=v2.3.10
 [ "${0##*/}" = v2311.sh ] && REV=v2.3.11
-recent_slabs() { [ "$REV" = v2.3.10 ] || [ "$REV" = v2.3.11 ]; }
+[ "${0##*/}" = v2312.sh ] && REV=v2.3.12
+allocation_events() { [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
+recent_slabs() { [ "$REV" = v2.3.10 ] || allocation_events; }
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
 [ "$(id -u)" = 0 ] || { echo "要用 root：su -mm -c 'sh $HERE/v226.sh …'"; exit 1; }
@@ -29,7 +31,7 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11; do
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"
@@ -174,7 +176,7 @@ case $1 in
     echo "$2 组做完了，截图 cc$grp.png 应该是控制中心，app$grp.png 应该是“设置”" | tee -a $D/groups.txt;;
   open)
     trace=$3
-    case "$trace" in events|split) [ "$REV" = v2.3.11 ] || stop "requires v2311";; esac
+    case "$trace" in reserve) [ "$REV" = v2.3.12 ] || stop "requires v2312";; events|split) allocation_events || stop "requires v2311";; esac
     [ "$trace" != exact ] || recent_slabs || stop "exact requires v2310"
     [ "$trace" != pace ] || { [ "$REV" = v2.3.9 ] || recent_slabs; } || stop "pace requires v239"
     case $2 in
@@ -194,6 +196,7 @@ case $1 in
     { [ "$REV" = v2.3.9 ] || recent_slabs; } && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
     case "$trace" in
+      reserve) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_RESERVE=1;;
       events) put gpu-host.args --env IDROID_SLABS_EVENTS=1;;
       split) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_SPLIT=1;;
     esac
@@ -388,7 +391,7 @@ case $1 in
         echo unavailable > "$D/$2.segments"
       fi
       : > "$D/$2.pad"
-      if [ "$REV" = v2.3.11 ]; then
+      if allocation_events; then
         grep -aE '^m2v-alloc [0-9]+ [0-9]+ [0-9]+ [0-9]+ [012]$' "$F/gpu-host.log" > "$D/$2.alloc" || :
       fi
       need_exact=0
