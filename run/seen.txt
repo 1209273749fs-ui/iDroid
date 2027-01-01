@@ -1,0 +1,36 @@
+== m0（plain）30 秒，电池 377 → 378，平均 8.7 W
+m0：5311 张，亮得晚（超过 17 毫秒）0 张，平均 1.8 毫秒，最晚 7；和上一张隔 25～300 毫秒 0 次
+== z0（plain）30 秒，电池 386 → 399，平均 11.5 W
+z0：2157 张，亮得晚（超过 17 毫秒）1 张，平均 2.4 毫秒，最晚 25；和上一张隔 25～300 毫秒 283 次
+== x0（plain）30 秒，电池 415 → 404，平均 6.0 W
+x0：3166 张，亮得晚（超过 17 毫秒）32 张，平均 5.5 毫秒，最晚 34；和上一张隔 25～300 毫秒 654 次
+== home4（four）30 秒，电池 401 → 382，平均 1.5 W
+swaps: whole=30 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4（four）30 秒，电池 365 → 368，平均 8.6 W
+swaps: whole=3605 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: display 0 1920x1080=3605 | server 6 1920x1080=3605 | drawn 23 1920x1080=3605 | drawn 65535 1920x1080=3605 | server 65535 1920x1080=3605 | display 65535 1920x1080=3605
+== z4（four）30 秒，电池 370 → 386，平均 12.1 W
+swaps: whole=1679 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: display 0 2853x2007=1679 | server 6 2853x2007=1679 | drawn 23 2853x2007=1679 | drawn 65535 2853x2007=1679 | server 65535 2853x2007=1679 | display 65535 2853x2007=1679
+== x4（four）30 秒，电池 359 → 356，平均 5.2 W
+swaps: whole=3001 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: drawn 65535 1129x2007=493 | server 65535 1129x2007=493 | display 65535 1129x2007=493 | drawn 2 1129x2007=1660 | drawn 65535 951x535=1 | server 65535 951x535=1 | display 65535 951x535=1 | drawn 2 951x535=33 | drawn 65535 2853x1605=341 | server 65535 2853x1605=341 | display 65535 2853x1605=341 | drawn 2 2853x1605=1138
+== b4（four）30 秒，电池 348 → 349，平均 5.3 W
+swaps: whole=2852 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: display 0 1128x2007=2845 | server 6 1128x2007=2845 | drawn 23 1128x2007=2845 | drawn 2 2853x2007=2845 | drawn 65535 1128x2007=1809 | server 65535 1128x2007=1809 | display 65535 1128x2007=1809 | drawn 65535 2853x2007=1808 | server 65535 2853x2007=1808 | display 65535 2853x2007=1808
+== home4r（turned）30 秒，电池 362 → 341，平均 1.4 W
+swaps: whole=31 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4r（turned）30 秒，电池 378 → 390，平均 11.9 W
+swaps: whole=0 | part=0 | two=3401 | three=0 | four=0 | none=0
+handing over: display 0 1920x1080=3398 | drawn 0 1920x1080=6796 | server 0 1920x1080=6796 | drawn 65535 1920x1080=3398 | server 65535 1920x1080=3398 | display 65535 1920x1080=3398
+== z4r（turned）30 秒，电池 392 → 406，平均 12.6 W
+swaps: whole=123 | part=0 | two=833 | three=0 | four=0 | none=0
+handing over: display 0 2853x2007=470 | drawn 0 2853x2007=968 | server 0 2853x2007=968 | drawn 65535 2853x2007=480 | server 65535 2853x2007=480 | display 65535 2853x2007=480 | drawn 8 2853x2007=45 | drawn 65535 2007x2853=356 | server 65535 2007x2853=356 | display 65535 2007x2853=356 | drawn 8 2007x2853=18 | display 0 2007x2853=360 | server 0 2007x2853=735 | drawn 0 2007x2853=735
+== x4r（turned）30 秒，电池 423 → 413，平均 5.8 W
+swaps: whole=3004 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: drawn 2 1129x2007=2997 | drawn 65535 1129x2007=890 | server 65535 1129x2007=890 | display 65535 1129x2007=890 | drawn 65535 376x669=1 | server 65535 376x669=1 | display 65535 376x669=1 | drawn 2 376x669=30
+== b4r（turned）30 秒，电池 396 → 407，平均 10.6 W
+swaps: whole=461 | part=0 | two=1780 | three=0 | four=0 | none=0
+handing over: drawn 65535 2853x2007=1521 | server 65535 2853x2007=1521 | display 65535 2853x2007=1521 | display 0 1128x2007=1780 | drawn 0 1128x2007=4022 | server 0 1128x2007=4022 | drawn 2 2853x2007=2242 | drawn 65535 1128x2007=1779 | server 65535 1128x2007=1779 | display 65535 1128x2007=1779

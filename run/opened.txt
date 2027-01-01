@@ -1,0 +1,7 @@
+好了：plain（27 秒出桌面）
+planes: disp0 says it has 4 layers, needs no whole frame, and turns none
+planes: dispsec says it has 4 layers, needs no whole frame, and turns none
+好了：four（28 秒出桌面）
+planes: disp0 says it has 4 layers, needs no whole frame, and turns them
+planes: dispsec says it has 4 layers, needs no whole frame, and turns them
+好了：turned（27 秒出桌面）

@@ -1,0 +1,31 @@
+2027-01-01T15:22:46	app 14516	outer-lock	before: unlocked
+2027-01-01T15:23:15	app 14516	outer-lock	before: unlocked
+2027-01-01T15:23:22	app 14516	outer-lock	lifted
+2027-01-01T16:16:32	app 15352	outer-lock	before: unlocked
+2027-01-01T16:16:39	app 15352	outer-lock	lifted
+2027-01-01T16:29:58	app 16322	outer-lock	before: unlocked
+2027-01-01T16:30:05	app 16322	outer-lock	lifted
+2027-01-01T16:44:42	app 23050	outer-lock	before: unlocked
+2027-01-01T16:44:49	app 23050	outer-lock	lifted
+2027-01-01T16:46:39	app 27419	outer-lock	before: unlocked
+2027-01-01T16:46:46	app 27419	outer-lock	lifted
+2027-01-01T16:49:37	app 19742	outer-lock	before: unlocked
+2027-01-01T16:49:44	app 19742	outer-lock	lifted
+2027-01-01T18:30:11	app 12614	outer-lock	before: unlocked
+2027-01-01T18:30:24	app 12614	outer-lock	would not lock
+2027-01-01T18:31:30	app 13795	outer-lock	before: unlocked
+2027-01-01T18:31:41	app 13795	outer-lock	lifted
+2027-01-01T18:34:06	app 14722	outer-lock	before: unlocked
+2027-01-01T18:34:16	app 14722	outer-lock	lifted
+2027-01-01T18:36:32	app 3122	outer-lock	before: unlocked
+2027-01-01T18:36:42	app 3122	outer-lock	lifted
+2027-01-01T18:39	app 20649	outer-lock	before: unlocked
+2027-01-01T18:39:07	app 20649	outer-lock	lifted
+2027-01-01T18:41:27	app 10597	outer-lock	before: unlocked
+2027-01-01T18:41:37	app 10597	outer-lock	lifted
+2027-01-01T18:44	app 30233	outer-lock	before: unlocked
+2027-01-01T18:44:08	app 30233	outer-lock	lifted
+2027-01-01T19:06:39	app 17750	outer-lock	before: unlocked
+2027-01-01T19:06:49	app 17750	outer-lock	lifted
+2027-01-01T19:19:27	app 6342	outer-lock	before: unlocked
+2027-01-01T19:19:37	app 6342	outer-lock	lifted

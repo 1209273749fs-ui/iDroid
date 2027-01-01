@@ -1,0 +1,48 @@
+planes: from 2155593.5 to 2155595.6, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1094 ms; behind others 0 ms, for the picture 6 ms each (longest 6); 1094+6
+frames: 2 swaps in 1913 ms; behind others 0 ms, for the picture 6 ms each (longest 8); 931+5 980+8
+planes: from 2155595.6 to 2155598.6, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1050 ms; behind others 0 ms, for the picture 10 ms each (longest 10); 1048+10
+frames: 2 swaps in 1938 ms; behind others 0 ms, for the picture 8 ms each (longest 8); 953+8 987+8
+planes: from 2155598.6 to 2155601.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1010 ms; behind others 1 ms, for the picture 10 ms each (longest 10); 1007+11
+frames: 1 swaps in 1047 ms; behind others 0 ms, for the picture 7 ms each (longest 7); 1051+7
+planes: from 2155601.5 to 2155604.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 1940 ms; behind others 0 ms, for the picture 6 ms each (longest 8); 948+5 991+8
+frames: 1 swaps in 1000 ms; behind others 0 ms, for the picture 5 ms each (longest 5); 1003+5
+planes: from 2155604.5 to 2155606.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1012 ms; behind others 0 ms, for the picture 5 ms each (longest 5); 1012+5
+frames: 1 swaps in 1002 ms; behind others 2 ms, for the picture 6 ms each (longest 6); 999+8
+planes: from 2155606.5 to 2155608.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1014 ms; behind others 0 ms, for the picture 5 ms each (longest 5); 1017+5
+frames: 2 swaps in 1977 ms; behind others 0 ms, for the picture 5 ms each (longest 8); 993+8 986+3
+planes: from 2155608.5 to 2155611.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1010 ms; behind others 0 ms, for the picture 10 ms each (longest 10); 1003+10
+frames: 1 swaps in 1030 ms; behind others 0 ms, for the picture 10 ms each (longest 10); 1030+10
+planes: from 2155611.5 to 2155614.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 1983 ms; behind others 0 ms, for the picture 7 ms each (longest 8); 964+7 1020+9
+planes: from 2155614.5 to 2155616.6, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 2011 ms; behind others 0 ms, for the picture 6 ms each (longest 6); 980+6 1034+6
+frames: 2 swaps in 1970 ms; behind others 0 ms, for the picture 6 ms each (longest 7); 979+5 990+7
+planes: from 2155616.6 to 2155619.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1013 ms; behind others 0 ms, for the picture 7 ms each (longest 7); 1013+7
+frames: 1 swaps in 1087 ms; behind others 0 ms, for the picture 9 ms each (longest 9); 1085+9
+planes: from 2155619.5 to 2155621.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 2002 ms; behind others 0 ms, for the picture 7 ms each (longest 9); 923+9 1083+5
+planes: from 2155621.5 to 2155624.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 1893 ms; behind others 0 ms, for the picture 9 ms each (longest 11); 896+11 995+7
+planes: from 2155624.5 to 2155626.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 2006 ms; behind others 0 ms, for the picture 8 ms each (longest 9); 991+9 1015+7
+frames: 1 swaps in 1007 ms; behind others 0 ms, for the picture 8 ms each (longest 8); 1006+8
+planes: from 2155626.5 to 2155628.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 1993 ms; behind others 0 ms, for the picture 7 ms each (longest 9); 995+9 1000+6
+planes: from 2155628.5 to 2155630.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 2006 ms; behind others 0 ms, for the picture 6 ms each (longest 11); 1002+2 999+11
+planes: from 2155630.5 to 2155632.5, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1005 ms; behind others 0 ms, for the picture 14 ms each (longest 14); 1002+14
+planes: from 2155632.5 to 2155634.6, swaps: whole=2 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 2 swaps in 2033 ms; behind others 0 ms, for the picture 10 ms each (longest 13); 998+7 1036+13
+frames: 2 swaps in 1956 ms; behind others 0 ms, for the picture 5 ms each (longest 6); 955+5 1008+6
+planes: from 2155634.6 to 2155637.5, swaps: whole=3 | part=0 | two=0 | three=0 | four=0 | none=0
+frames: 1 swaps in 1009 ms; behind others 1 ms, for the picture 10 ms each (longest 10); 1004+11
+frames: 1 swaps in 1016 ms; behind others 1 ms, for the picture 4 ms each (longest 4); 1022+5

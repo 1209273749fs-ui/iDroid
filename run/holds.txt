@@ -1,0 +1,209 @@
+== outer1 18:48:21 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154416.174 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2154416.313 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2154417.616 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2154417.971 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude 0.118 0.336 0.908 0.219, up 0.07 0.66 0.75, hinge 1
+送进 iOS 的：turn 0, attitude 0.168 0.420 0.865 0.217, up 0.11 0.80 0.59, hinge 1
+送进 iOS 的：turn 0, attitude 0.211 0.501 0.776 0.320, up 0.01 0.91 0.41, hinge 1
+送进 iOS 的：turn 0, attitude 0.222 0.507 0.772 0.313, up 0.03 0.92 0.39, hinge 1
+== outer2 18:49:10 窗口 1712x1168
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 3
+ikernel: widgets SpringBoard: 2154416.313 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2154417.616 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2154417.971 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2154461.296 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude -0.495 -0.233 -0.760 0.351, up 0.92 0.01 0.40, hinge 0
+送进 iOS 的：turn 0, attitude -0.494 -0.246 -0.731 0.402, up 0.92 -0.04 0.39, hinge 1
+送进 iOS 的：turn 0, attitude -0.520 -0.273 -0.737 0.335, up 0.95 0.05 0.31, hinge 0
+送进 iOS 的：turn 0, attitude -0.574 -0.280 -0.697 0.327, up 0.98 0.02 0.18, hinge 0
+== outer3 18:49:41 窗口 1712x1168
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 4
+ikernel: widgets SpringBoard: 2154417.616 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2154417.971 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2154461.296 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2154511.260 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude -0.150 0.415 0.314 0.840, up -0.79 0.01 0.61, hinge 0
+送进 iOS 的：turn 0, attitude -0.240 0.552 0.287 0.745, up -0.96 -0.04 0.28, hinge 0
+送进 iOS 的：turn 0, attitude -0.197 0.558 0.274 0.758, up -0.95 0.01 0.30, hinge 0
+送进 iOS 的：turn 0, attitude -0.202 0.563 0.277 0.751, up -0.96 0.01 0.28, hinge 0
+== outer4 18:50:30 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：1
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154540.653 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+ikernel: widgets SpringBoard: 2154550.161 Enabling global orientation lock for user
+ikernel: widgets SpringBoard: 2154550.161 SB orientation locked: YES; user lock: YES; orientation: portrait (1)
+ikernel: widgets SpringBoard: 2154550.178 SB orientation lock change handler fired! is locked: YES; performed update: YES
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude -0.534 -0.171 -0.783 0.268, up 0.93 -0.02 0.37, hinge 0
+送进 iOS 的：turn 0, attitude -0.568 -0.177 -0.739 0.315, up 0.95 -0.10 0.29, hinge 0
+送进 iOS 的：turn 0, attitude -0.581 -0.175 -0.725 0.326, up 0.96 -0.12 0.26, hinge 0
+送进 iOS 的：turn 0, attitude -0.559 -0.268 -0.721 0.309, up 0.97 0.04 0.23, hinge 0
+== level1 18:52:09 窗口 2364x1672
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154617.388 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2154617.400 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.001 0.006 0.889 0.459, up -0.00 0.01 1.00, hinge 180
+送进 iOS 的：turn 3, attitude 0.003 0.005 0.888 0.459, up 0.00 0.01 1.00, hinge 180
+送进 iOS 的：turn 3, attitude 0.003 0.006 0.888 0.459, up 0.00 0.01 1.00, hinge 180
+送进 iOS 的：turn 3, attitude 0.004 0.006 0.887 0.461, up 0.00 0.01 1.00, hinge 180
+== level2 18:52:32 窗口 2364x1672
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154617.388 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2154617.400 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.296 0.546 0.682 0.386, up -0.02 0.97 0.23, hinge 177
+送进 iOS 的：turn 3, attitude 0.314 0.548 0.673 0.384, up 0.00 0.98 0.20, hinge 177
+送进 iOS 的：turn 3, attitude 0.312 0.546 0.679 0.379, up 0.01 0.98 0.21, hinge 177
+送进 iOS 的：turn 3, attitude 0.316 0.545 0.680 0.375, up 0.02 0.98 0.21, hinge 177
+== level3 18:52:55 窗口 2364x1672
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154617.388 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2154617.400 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.157 0.657 0.533 0.509, up -0.50 0.86 0.09, hinge 177
+送进 iOS 的：turn 3, attitude 0.156 0.659 0.533 0.508, up -0.50 0.86 0.08, hinge 177
+送进 iOS 的：turn 3, attitude 0.157 0.660 0.531 0.508, up -0.50 0.86 0.08, hinge 177
+送进 iOS 的：turn 3, attitude 0.157 0.660 0.530 0.508, up -0.50 0.86 0.08, hinge 177
+== level4 18:53:30 窗口 2364x1672
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154617.388 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2154617.400 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.210 0.384 0.796 0.419, up 0.01 0.79 0.62, hinge 179
+送进 iOS 的：turn 3, attitude 0.184 0.322 0.825 0.426, up 0.03 0.69 0.72, hinge 179
+送进 iOS 的：turn 3, attitude 0.175 0.310 0.828 0.434, up 0.02 0.66 0.75, hinge 179
+送进 iOS 的：turn 3, attitude 0.202 0.347 0.811 0.426, up 0.03 0.73 0.68, hinge 179
+== level4b 18:54:05 窗口 2364x1672
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154617.388 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2154617.400 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.126 0.235 0.855 0.445, up 0.01 0.51 0.86, hinge 179
+送进 iOS 的：turn 3, attitude 0.127 0.236 0.854 0.445, up 0.01 0.52 0.86, hinge 179
+送进 iOS 的：turn 3, attitude 0.126 0.233 0.856 0.444, up 0.01 0.51 0.86, hinge 179
+送进 iOS 的：turn 3, attitude 0.127 0.234 0.855 0.445, up 0.01 0.51 0.86, hinge 179
+== cam1 18:55:53 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+ikernel: widgets SpringBoard: 2154816.450 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154816.724 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude 0.292 0.564 0.693 0.342, up 0.02 0.98 0.19, hinge 3
+送进 iOS 的：turn 0, attitude 0.250 0.564 0.700 0.359, up -0.06 0.97 0.24, hinge 4
+送进 iOS 的：turn 0, attitude 0.282 0.503 0.730 0.366, up 0.04 0.94 0.33, hinge 2
+送进 iOS 的：turn 0, attitude 0.315 0.556 0.673 0.371, up 0.01 0.98 0.18, hinge 6
+== cam2 18:57:07 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2154629.575 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154629.799 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+ikernel: widgets SpringBoard: 2154816.450 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+ikernel: widgets SpringBoard: 2154816.724 CMMagicPose surface orientation changed: cover Lr -> Po, inner Lr -> Po
+方向锁记录：1798796638279
+2027-01-01T18:39:07	outer-lock	lifted
+2027-01-01T18:41:27	outer-lock	before: unlocked
+2027-01-01T18:41:37	outer-lock	lifted
+2027-01-01T18:44	outer-lock	before: unlocked
+2027-01-01T18:44:08	outer-lock	lifted
+送进 iOS 的：turn 0, attitude 0.315 0.603 0.659 0.321, up 0.03 1.00 0.07, hinge 26
+送进 iOS 的：turn 0, attitude 0.309 0.598 0.667 0.320, up 0.03 1.00 0.09, hinge 26
+送进 iOS 的：turn 0, attitude 0.311 0.603 0.662 0.319, up 0.03 1.00 0.08, hinge 25
+送进 iOS 的：turn 0, attitude 0.323 0.605 0.656 0.315, up 0.04 1.00 0.06, hinge 26
