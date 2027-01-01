@@ -1,0 +1,76 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 05:17:11 +0900
+Subject: [PATCH] Runtime: pace speculative slabs after slow allocations
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 21 ++++++++++++++++++++-
+ 1 file changed, 20 insertions(+), 1 deletion(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index 9db7b21647512bf59fa582d4dcae176d85216c54..c5d6daa16810e0369ef2fdbd2986f437d11c6b27 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -407,6 +407,8 @@ struct State {
+     counts: Counts,
+     reported: u64,
+     failed_at: Option<u64>,
++    pace_until: u64,
++    paced: u64,
+     /// When a slab was last not made as the free ones reach the bound ([`room`]).
+     refused_at: Option<u64>,
+     /// When more than [`CALM_USED`] was last in use, or a slab was made.
+@@ -495,6 +497,9 @@ impl State {
+         if (self.failed_at).is_some_and(|at| now.saturating_sub(at) < FAILED_NANOS) {
+             return None;
+         }
++        if now < self.pace_until {
++            return None;
++        }
+         let free = self.free_bytes();
+         (self.demand.iter())
+             .flat_map(|d| Sort::ALL.map(|sort| (d, sort)))
+@@ -613,7 +618,7 @@ impl State {
+         Some(format!(
+             "m2v-slabs cumulative at {} ms: hit={} miss={} miss-most={:.1}ms made={} failed={} \
+              freed={} | now: slabs={n}/{}MiB free={}MiB own={own_n}/{}MiB own-free={}MiB \
+-             longest-free={}MiB used-most={}MiB standard={} calmed={}",
++             longest-free={}MiB used-most={}MiB standard={} calmed={} paced={}",
+             now / 1_000_000,
+             c.hit,
+             c.miss,
+@@ -629,6 +634,7 @@ impl State {
+             used_most / MIB,
+             u8::from(standard()),
+             c.calmed,
++            self.paced,
+         ))
+     }
+ }
+@@ -785,6 +791,15 @@ impl Slabs {
+         match made {
+             Some(made) => {
+                 state.counts.made.add(made.1.bytes, nanos);
++                // Back off only speculative replenishment after a slow driver allocation.
++                // No sleeping under the lock, and real image requests still take or allocate.
++                static PACE: OnceLock<bool> = OnceLock::new();
++                if nanos >= 16_000_000 && *PACE.get_or_init(|| {
++                    matches!(std::env::var("IDROID_SLABS_PACE").as_deref(), Ok("1"))
++                }) {
++                    state.pace_until = now.saturating_add(nanos.min(250_000_000));
++                    state.paced += 1;
++                }
+                 state.failed_at = None;
+                 state.join(made, want.kind, want.sort, true, now);
+             }
+@@ -994,6 +1009,10 @@ mod tests {
+         };
+         assert_eq!(state.wants(FREE, 0), Some(want));
+         assert_eq!(state.wants(0, 0), None, "the host is short of memory");
++        state.pace_until = 250_000_000;
++        assert_eq!(state.wants(FREE, 249_999_999), None);
++        assert_eq!(state.wants(FREE, 250_000_000), Some(want));
++        state.pace_until = 0;
+         for n in 1.. {
+             let Some(want) = state.wants(FREE, 0) else {
+                 assert_eq!(n - 1, HEADROOM.div_ceil(LARGE_SLAB));

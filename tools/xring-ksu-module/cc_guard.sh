@@ -115,7 +115,7 @@ cc_home_seen() {
 cc_settle() {
   # The first close took up to 1.151 s after input returned in the reference runs.
   # Both short trials use the same cadence. No retry or extra gesture on a miss.
-  if [ "$1" = v2.3.8 ] && [ "$2" = innercc ] && [ "$3" = short ] && [ $(($4 % 2)) = 1 ]; then
+  if { [ "$1" = v2.3.8 ] || [ "$1" = v2.3.9 ]; } && [ "$2" = innercc ] && [ "$3" = short ] && [ $(($4 % 2)) = 1 ]; then
     sleep 1.25
   else
     sleep 0.85

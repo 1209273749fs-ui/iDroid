@@ -1,10 +1,10 @@
 #!/system/bin/sh
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Run from an isolated directory with v226.sh copied as v238.sh.
+# Run from an isolated directory with v226.sh copied as v239.sh.
 set -e
 cd "$(dirname "$0")"
 . ./cc_guard.sh
-k=/data/local/tmp/v2.3.8.keep
+k=/data/local/tmp/v2.3.9.keep
 f=/data/data/dev.idroid.panel/files/duo
 mkdir /data/local/tmp/cc235.lock || exit 1
 armed=0
@@ -12,7 +12,7 @@ finish() {
   rc=$?
   trap - EXIT HUP INT TERM
   if [ "$armed" = 1 ] && [ -e "$k/args.ok" ]; then
-    sh v238.sh end >/dev/null || rc=2
+    sh v239.sh end >/dev/null || rc=2
     if [ -e "$k/args.ok" ]; then rc=2; else echo restored; fi
   fi
   rmdir /data/local/tmp/cc235.lock
@@ -22,7 +22,7 @@ trap finish EXIT
 trap 'exit 1' HUP INT TERM
 case "${1:-}" in ""|*[!0-9a-f]*) exit 1;; esac
 [ "${#1}" = 64 ] || exit 1
-ready=$(sh v238.sh ready) || { echo preflight-failed; exit 1; }
+ready=$(sh v239.sh ready) || { echo preflight-failed; exit 1; }
 case "$ready" in *"SHA-256 $1"*) ;; *) echo wrong-apk; exit 1;; esac
 # cur= on the inactive display can also match. Match the default display only.
 size=$(dumpsys window displays | awk '/mDisplayId=[0-9]+ / {active=($0 ~ /mDisplayId=0 /)}
@@ -41,16 +41,16 @@ if [ "${3:-}" = grid ]; then
 fi
 armed=1
 case ${2:-copy} in
-  bounded) sh v238.sh open 默认 bounded
-         sh v238.sh see "$group" ccauto short
+  bounded|pace) sh v239.sh open 默认 "$2"
+         sh v239.sh see "$group" ccauto short
          exit 0;;
-  short) sh v238.sh open 默认
-         sh v238.sh see "$group" ccauto short
+  short) sh v239.sh open 默认
+         sh v239.sh see "$group" ccauto short
          exit 0;;
-  default) sh v238.sh open 默认
-           sh v238.sh see "$group" ccauto
+  default) sh v239.sh open 默认
+           sh v239.sh see "$group" ccauto
            exit 0;;
-  copy) sh v238.sh open 4层转 copy;;
+  copy) sh v239.sh open 4层转 copy;;
   *) exit 1;;
 esac
 for i in 1 2 3; do
@@ -63,5 +63,5 @@ if grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stall
   echo startup-plane-error
   exit 1
 fi
-sh v238.sh see "$group" ccauto
+sh v239.sh see "$group" ccauto
 test -s "/data/local/tmp/$(cat "$k/run")/$group.copy" || { echo empty-window; exit 1; }

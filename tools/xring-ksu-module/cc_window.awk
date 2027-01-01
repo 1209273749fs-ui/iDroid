@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Replay an uninterrupted single-panel three-pair trace. Only aggregate counters leave the device.
+# Batch log order can lag done, so require each touch to agree with adjacent batch counts.
+function fail() { invalid=1; exit 1 }
+/^touch path:/ {
+  if (++n>12 || $4!="panel=1" || $5!="active=1" || $6!="phase=" (n%2?0:2) ||
+      $8!="hid=1" || $12!~/^done=[0-9]+$/) fail()
+  done=substr($12,6)+0
+  if ($3!~/^ms=[0-9]+$/ || done<bound[n-1]) fail()
+  bound[n]=done; contact[n]=substr($3,4)+0; floor[n]=count
+  next
+}
+/^frames:/ {
+  if ($2!~/^[0-9]+$/ || $2>10000 || $3!="swaps") fail()
+  if (!n) { count+=$2; next }
+  if (complete) next
+  for (j=n;j>0 && !(j in ceiling);j--) ceiling[j]=count+$2
+  if (NF!=18+$2 || count+$2<bound[n]) fail()
+  for (i=19;i<=NF;i++) {
+    sub(/^</,"",$i)
+    if ($i!~/^[0-9]+[+][0-9]+$/) fail()
+    split($i,t,/[+]/)
+    ++count
+    queued+=t[1]; shown[count]=queued+t[2]
+    gap[count]=t[1]+0; delay[count]=t[2]+0
+  }
+  if (n==12 && count>ceiling[12]) complete=1
+}
+END {
+  if (invalid || n!=12 || count<bound[12] || bound[12]<=bound[1]+1) exit 1
+  # Frame batches are global but done is per panel. Find the unique constant
+  # offset compatible with every contact falling between two completions.
+  if (ceiling[1]-bound[1]>10000) exit 1
+  for (offset=0;offset<=ceiling[1]-bound[1];offset++) {
+    lo=-1e12; hi=1e12
+    for (j=1;j<=n;j++) {
+      k=bound[j]+offset
+      if (k<floor[j] || k>ceiling[j] || !(k+1 in shown)) {lo=1e12; break}
+      if (k in shown && contact[j]-shown[k]<hi) hi=contact[j]-shown[k]
+      if (contact[j]-shown[k+1]>lo) lo=contact[j]-shown[k+1]
+    }
+    if (lo<=hi) {possible++; shift=offset}
+  }
+  if (possible!=1) exit 1
+  bound[1]+=shift; bound[12]+=shift
+  for (i=bound[1]+1;i<=bound[12];i++) {
+    if (!(i in delay)) exit 1
+    sum+=delay[i]; late+=(delay[i]>17)
+    if (delay[i]>worst) worst=delay[i]
+    # The first interval crosses the left boundary and can include idle clock ticks.
+    if (i==bound[1]+1) continue
+    if (gap[i]>peak) peak=gap[i]
+    longgap+=(gap[i]>300); mid+=(gap[i]>25 && gap[i]<=300)
+  }
+  frames=bound[12]-bound[1]
+  printf "offset=%d frames=%d late=%d mean_ms=%.2f max_ms=%d gaps26_300=%d gaps_gt300=%d max_gap_ms=%d\n",shift,frames,late,sum/frames,worst,mid,longgap,peak
+}
