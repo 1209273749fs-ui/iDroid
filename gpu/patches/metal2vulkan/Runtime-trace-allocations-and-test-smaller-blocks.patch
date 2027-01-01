@@ -1,0 +1,84 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 06:34:34 +0900
+Subject: [PATCH] Runtime: trace allocations and test smaller blocks
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 42 ++++++++++++++++++++++--
+ 1 file changed, 40 insertions(+), 2 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index 7cea734c87f1dd37ab5cfffa53262582bd3b61c4..fa74b4a083560e7099976107a4c327114c7065dd 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -245,7 +245,16 @@ impl Sort {
+     fn slab(self) -> u64 {
+         match self {
+             Sort::Small => SMALL_SLAB,
+-            Sort::Large => LARGE_SLAB,
++            Sort::Large => {
++                static SPLIT: OnceLock<bool> = OnceLock::new();
++                if *SPLIT.get_or_init(|| {
++                    matches!(std::env::var("IDROID_SLABS_SPLIT").as_deref(), Ok("1"))
++                }) {
++                    LARGE_SLAB / 2
++                } else {
++                    LARGE_SLAB
++                }
++            }
+         }
+     }
+ 
+@@ -425,6 +434,28 @@ pub(crate) struct Want {
+     sort: Sort,
+ }
+ 
++// Fixed numeric records only, outside the slab lock. The end timestamp
++// and driver duration do not imply serial execution across threads.
++fn allocation_event(now: u64, nanos: u64, bytes: u64, source: u8) {
++    use std::sync::atomic::{AtomicU32, Ordering};
++    static TRACE: OnceLock<bool> = OnceLock::new();
++    static NEXT: AtomicU32 = AtomicU32::new(0);
++    if !*TRACE.get_or_init(|| {
++        matches!(std::env::var("IDROID_SLABS_EVENTS").as_deref(), Ok("1"))
++    }) {
++        return;
++    }
++    let Ok(index) = NEXT.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |n| {
++        (n < 4096).then_some(n + 1)
++    }) else {
++        return;
++    };
++    crate::pass_trace::say(&format!(
++        "m2v-alloc {} {} {} {} {}",
++        index, now / 1000, nanos / 1000, bytes, source
++    ));
++}
++
+ impl Want {
+     pub(crate) fn len(&self) -> u64 {
+         self.sort.slab()
+@@ -725,7 +756,11 @@ impl Slabs {
+         state.counts.miss_most = state.counts.miss_most.max(nanos);
+         state.join(own, ask.kind, ask.sort(), false, now);
+         let slab = state.slabs.last_mut().expect("just joined");
+-        slab.take(ask, 0)
++        let slot = slab.take(ask, 0);
++        let bytes = slab.len();
++        drop(state);
++        allocation_event(now, nanos, bytes, u8::from(ask.whole));
++        slot
+     }
+ 
+     /// The range of a gone image, which no pending work uses: whether its slab is empty now, which
+@@ -815,7 +850,10 @@ impl Slabs {
+                     state.paced += 1;
+                 }
+                 state.failed_at = None;
++                let bytes = made.1.bytes;
+                 state.join(made, want.kind, want.sort, true, now);
++                drop(state);
++                allocation_event(now, nanos, bytes, 2);
+             }
+             None => {
+                 state.counts.failed += 1;
