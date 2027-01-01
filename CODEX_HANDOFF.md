@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.11 2bb9dd5f / v1.37。首轮重开后布局未匹配，未触控，参数已还原。按5.250先测 events，再测 split。
+> 在机 v2.3.11 / v1.37，已还原。v2.3.12 0dc0e561 构建中，APK 53205995942、Test 53205998009。按5.251测 events、reserve。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
