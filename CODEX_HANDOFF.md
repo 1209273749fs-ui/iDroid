@@ -1,19 +1,19 @@
-# 给 Codex 的交接（v2.3.0 已出包，待安装验收）
+# 给 Codex 的交接（v2.3.0 单层已测，异常停测）
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
 ## 1. 一句话现状
-> **v2.3.0 和模块 v1.29 已获用户许可打包，已发布并校验。** 见开发日志 5.194。手机仍是 v2.2.6 和模块 v1.28，未安装或重启。默认单层，4r 仅测试。天门准备另见 docs/tianmen.md。
+> v2.3.0 与 v1.29 已安装，默认单层因安卓 umms_selfcheck 结束前台界面而停测，参数已还原。详见开发日志 5.195，脱敏统计在 test-data-v2.3.0（a2dfe0d1）。优先排查稳定性，四层转未测。
 
-**发布提交 5bf9d9ff。** 先看 DEVELOPMENT_LOG.md 5.194。用户自行覆盖安装 APK，助手核对安装哈希。用户准备好并保存进度后，由助手安装模块、免重启启动，再按测试单验收。
+**发布提交 5bf9d9ff。** 先看 5.195，手机已装本版，未重启。
 
 | 项目 | 现在 |
 |---|---|
-| 手机上现有版本 | v2.2.6，9c1668b3，模块 v1.28，旧版哈希见 5.185 |
-| 最新安装包，未装 | v2.3.0，5bf9d9ff0ed6044de357886930f7a672f5c10872，安卓显示 0.0-unknown（2673） |
+| 上一版 | v2.2.6，9c1668b3，模块 v1.28 |
+| 现已安装 | v2.3.0，5bf9d9ff，安卓 0.0-unknown（2673） |
 | 打包 | 53141067812 成功。[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.3.0/iDroid-v2.3.0-5bf9d9ff.apk)，41,583,579 字节，SHA-256 `37c3514661be1c74413d7cd4665de9c803d9823b5f8f909e18c6eb8a17fced78`，签名同前 |
 | 云端测试 | 53141070123 的 local、guest 均通过，checks 仅 test_guest_end 和 test_camera_link 两项旧失败，19 项跳过 |
-| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.29.zip，SHA-256 `f6989b02b2df5e700ddd25e816011bab347deb13f560a4086569556b329f8de3`，未装 |
+| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.29.zip，SHA-256 `f6989b02b2df5e700ddd25e816011bab347deb13f560a4086569556b329f8de3`，已免重启运行 |
 | 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.0 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。
@@ -92,8 +92,8 @@ Windows 真机已核对 v2.2.6 APK 和 v1.28 模块包，SHA-256 均与上表一
 
 ## 5. 接下来按这个顺序
 
-1. 确认用户已安装本次 APK，实际 SHA-256 必须匹配，不能只看安卓版本名。
-2. 用户已保存进度并准备好后按第 6 节与 tools/xring-ksu-module/V2.3.0_TASKS.md 安装验证模块并测试，禁止重启。
+1. 默认单层发生系统结束前台进程，先查 5.195，避免直接开始四层转。
+2. 测试参数已还原。后续重测先另存旧结果，确认用户已保存进度。
 3. 重点复测 iOS 原生通知、动态内存保护还原、内屏桌面回转、多层画面和耗时、相机九格、控制中心和游戏上划。
 
 ### v2.2.6 结束时的计划（历史记录）
