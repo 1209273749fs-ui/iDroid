@@ -48,12 +48,22 @@ def windows(lines):
                 if key in row:
                     result[key + "_mib"] = int(row[key]) // 1048576
             result["retention_memory_gate"] = retention_memory_gate(row)
-            for key in ("MemTotal", "SwapTotal", "SwapFree"):
+            for key in ("MemTotal", "SwapTotal", "SwapFree", "PageTables", "CmaFree", "SUnreclaim"):
                 if key in row:
                     result[key + "_kib"] = int(row[key])
             if "ios_procs" in row:
                 result["ios_procs"] = int(row["ios_procs"])
-            for key in ("uid_pgmajfault", "uid_pgscan_direct", "uid_pswpin", "uid_pswpout",
+            if "gpu_raw" in row:
+                result["gpu_raw"] = int(row["gpu_raw"])
+            if "zram_used" in row:
+                result["zram_used_mib"] = int(row["zram_used"]) // 1048576
+            # Independent, non-atomic reads. Do not add parent and child groups
+            # or clamp differences into falsely precise per-app attribution.
+            for key in ("apps_pswpin", "apps_pswpout", "apps_pgscan_direct", "apps_pgscan_kswapd",
+                        "syscg_pswpin", "syscg_pswpout", "syscg_pgscan_direct", "syscg_pgscan_kswapd",
+                        "system_pgscan_direct", "system_pgscan_kswapd", "system_compact_stall",
+                        "system_allocstall_normal", "system_allocstall_movable",
+                        "uid_pgmajfault", "uid_pgscan_direct", "uid_pswpin", "uid_pswpout",
                         "total", "pgmajfault", "pgscan_direct", "workingset_refault_file",
                         "system_pswpin", "system_pswpout", "ios_pswpin", "ios_pswpout"):
                 if key in old and key in row:

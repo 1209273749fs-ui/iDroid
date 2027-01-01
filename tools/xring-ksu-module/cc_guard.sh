@@ -92,7 +92,24 @@ cc_memory() {
       full=substr($2,7)+0; have_full=1; printf " %s %s",$2,$5
     }
     $1=="MemFree:" && $2 ~ /^[0-9]+$/ {free=$2+0; have_free=1}
-    $1 ~ /^(MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree):$/ {printf " %s%s",$1,$2}
+    $1 ~ /^(MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree|PageTables|CmaFree|SUnreclaim):$/ {printf " %s%s",$1,$2}
+    # The apps group includes the panel UID. "system_" already means vmstat.
+    FILENAME=="/sys/fs/cgroup/apps/memory.stat" || FILENAME=="/sys/fs/cgroup/system/memory.stat" {
+      if ($1 ~ /^(pswpin|pswpout|pgscan_direct|pgscan_kswapd)$/)
+        printf " %s_%s=%s",(FILENAME ~ /apps/ ? "apps" : "syscg"),$1,$2
+      next
+    }
+    FILENAME=="/proc/vmstat" && $1 ~ /^(allocstall_normal|allocstall_movable|pgscan_direct|pgscan_kswapd|compact_stall)$/ {
+      printf " system_%s=%s",$1,$2; next
+    }
+    FILENAME=="/proc/xgpu/gpu_memory" {
+      if ($1=="mali0" && $2 ~ /^[0-9]+$/) printf " gpu_raw=%s",$2
+      next
+    }
+    FILENAME=="/sys/block/zram0/mm_stat" {
+      if ($3 ~ /^[0-9]+$/) printf " zram_used=%s",$3
+      next
+    }
     FILENAME==parent {
       if ($1 ~ /^(anon|file|pgmajfault|pgscan_direct|pswpin|pswpout)$/) printf " uid_%s=%s",$1,$2
       next
@@ -109,7 +126,8 @@ cc_memory() {
       if (!have_free || !have_full) exit 2
       if (free<65536 && full>=10) exit 42
     }
-  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$parent/memory.stat" "$parent/memory.current" "$dir/cgroup.procs" "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low" || status=$?
+  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat /sys/fs/cgroup/apps/memory.stat /sys/fs/cgroup/system/memory.stat \
+    /proc/xgpu/gpu_memory /sys/block/zram0/mm_stat "$parent/memory.stat" "$parent/memory.current" "$dir/cgroup.procs" "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low" || status=$?
   if ! cc_pressure_sample "$status"; then
     echo "STOP $cc_reason point=$2"
     return 1

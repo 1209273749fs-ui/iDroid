@@ -24,6 +24,16 @@ class GateTest(unittest.TestCase):
         self.assertEqual(retention_memory_gate(dict(row, MemAvailable=2097151)), "unknown")
         self.assertEqual(retention_memory_gate(dict(row, MemTotal=24000000)), "unknown")
 
+    def test_independent_counters(self):
+        base = "avg10=0.1 low=0 MemAvailable:2200000 MemFree:310000"
+        a = "mem 1 check0 " + base + " apps_pswpout=9 syscg_pswpout=4 uid_pswpout=3 gpu_raw=800"
+        b = "mem 2 after0 " + base + " apps_pswpout=17 syscg_pswpout=6 uid_pswpout=8 gpu_raw=700 zram_used=2097152"
+        row, = windows([a, b])
+        self.assertEqual([row[k] for k in ("apps_pswpout", "syscg_pswpout", "uid_pswpout",
+                                          "gpu_raw", "zram_used_mib")], [8, 2, 5, 700, 2])
+        with self.assertRaises(ValueError):
+            list(windows([a, b.replace("syscg_pswpout=6", "syscg_pswpout=1")]))
+
     def test_interval_endpoint(self):
         values = "avg10=11.0 low=0 MemAvailable:2000000 MemFree:300000 SwapTotal:100"
         a = "mem 1 check0 " + values + " SwapFree:51"
