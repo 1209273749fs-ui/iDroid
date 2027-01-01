@@ -37,4 +37,12 @@ for bad in ("2", "9 0"):
     except ValueError:
         continue
     raise AssertionError()
+io = vm.replace("\n"," 30 60\n")+"9 40 "
+assert window(samples(io+"90"), 0, 22000)[-1] == dict(main_read_bytes=10, group_read_bytes=30)
+try:
+    window(samples(io+"59"), 0, 22000)
+except ValueError:
+    pass
+else:
+    raise AssertionError()
 print("sched-PASS")

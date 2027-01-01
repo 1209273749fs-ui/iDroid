@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Unprivileged bounded Android probe. Columns: monotonic us, then
+// By default unprivileged. Optional privileged IO counters only. Bounded Android probe. Columns: monotonic us, then
 // SpringBoard and backboardd main thread run ns, ready ns, slices.
 // Then read time (us), last CPU, allowed mask, sampled policy kHz.
 // CPU and frequency are snapshots, not time-weighted residency.
@@ -81,7 +81,8 @@ static int placement(int stat, int status, int *freq, unsigned *cpu, unsigned *m
 }
 
 int main(int argc, char **argv) {
-    if (argc != 3) return 1;
+    int io = argc == 4 && !strcmp(argv[3], "--io");
+    if (argc != 3 && !io) return 1;
     int home = thread_fd(argv[1], "SpringBoard\n", "schedstat");
     int stat = thread_fd(argv[1], "SpringBoard\n", "stat");
     int status = thread_fd(argv[1], "SpringBoard\n", "status");
@@ -96,6 +97,16 @@ int main(int argc, char **argv) {
     }
     int back = thread_fd(argv[2], "backboardd\n", "schedstat");
     if (home < 0 || back < 0) return 2;
+    int leader = -1, group = -1;
+    U reads[2];
+    if (io) {
+        if (!track) return 8;
+        leader = thread_fd(argv[1], "SpringBoard\n", "io");
+        char path[64];
+        snprintf(path, sizeof path, "/proc/%s/io", argv[1]);
+        group = open(path, O_RDONLY);
+        if (leader < 0 || group < 0) return 8;
+    }
     U start = clock_us(), v[6];
     if (!start) return 3;
     for (unsigned i = 0; i < 750; ++i) {
@@ -106,12 +117,19 @@ int main(int argc, char **argv) {
         struct Faults faults = {0};
         if (!placement(stat, status, freq, &cpu, &mask, &khz, &faults)) return 6;
         if (track && !vm_counts(vm, counts)) return 7;
+        if (io) for (int j=0; j<2; ++j) {
+            char buf[512] = {0};
+            if (pread(j ? group : leader, buf, sizeof buf - 1, 0) <= 0) return 9;
+            const char *key = strstr(buf, "\nread_bytes:");
+            if (!key || sscanf(key, " read_bytes: %llu", reads+j) != 1) return 9;
+        }
         U end = clock_us();
         if (end < now) return 5;
         printf("%llu %llu %llu %llu %llu %llu %llu %llu %u %u %u %llu %llu %llu %u",
                now, v[0], v[1], v[2], v[3], v[4], v[5], end-now, cpu, mask, khz,
                faults.minor, faults.major, faults.ticks, faults.state);
         if (track) printf(" %llu %llu %llu %llu", faults.swap, counts[0], counts[1], counts[2]);
+        if (io) printf(" %llu %llu", reads[0], reads[1]);
         putchar('\n');
         usleep(20000);
     }

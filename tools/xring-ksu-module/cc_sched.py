@@ -8,10 +8,10 @@ import sys
 def samples(text):
     rows = []
     for line in text.splitlines():
-        if not re.fullmatch(r"[0-9]+(?: [0-9]+){7}(?:(?: [0-9]+){3}(?:(?: [0-9]+){4}(?: [0-9]+){0,4})?)?", line):
+        if not re.fullmatch(r"[0-9]+(?: [0-9]+){7}(?:(?: [0-9]+){3}(?:(?: [0-9]+){4}(?: [0-9]+){0,6})?)?", line):
             raise ValueError("unexpected sample")
         row = list(map(int, line.split()))
-        if len(row) not in (8, 11, 15, 19) or (rows and len(row) != len(rows[0])) or (len(row)>=11 and
+        if len(row) not in (8, 11, 15, 19, 21) or (rows and len(row) != len(rows[0])) or (len(row)>=11 and
                 (row[8] >= 10 or not 0 < row[9] <= 1023 or row[10] > 5000000)):
             raise ValueError("invalid placement")
         if rows:
@@ -49,11 +49,15 @@ def window(rows, start, stop):
     if len(a) >= 15:
         result.append(dict(minor=b[11]-a[11], major=b[12]-a[12], io_ticks=b[13]-a[13],
                            states=[sum(r[14] == k for r in inside) for k in range(4)]))
-    if len(a) == 19:
+    if len(a) >= 19:
         delta = [b[k]-a[k] for k in range(16, 19)]
         if any(y[k] < x[k] for x, y in zip(inside, inside[1:]) for k in range(16, 19)):
             raise ValueError("vm counter reset")
         result.append(dict(swap_kib=b[15]-a[15], system_in_anon_file=delta))
+    if len(a) == 21:
+        if any(y[k] < x[k] for x, y in zip(inside, inside[1:]) for k in (19, 20)):
+            raise ValueError("IO counter reset")
+        result.append(dict(main_read_bytes=b[19]-a[19], group_read_bytes=b[20]-a[20]))
     return result
 
 

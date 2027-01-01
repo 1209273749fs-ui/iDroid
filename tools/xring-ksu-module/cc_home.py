@@ -40,7 +40,10 @@ def main():
     parser.add_argument("reference")
     parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "reserve", "split", "layers", "drag300", "drag600"])
     parser.add_argument("--sched", help="exclusive local numeric trace file, unprivileged probe")
+    parser.add_argument("--io-digest", help="opt in to root read_bytes with pinned probe SHA256")
     args = parser.parse_args()
+    if args.io_digest is not None and (not args.sched or not re.fullmatch("[0-9a-f]{64}", args.io_digest)):
+        parser.error("need --sched and valid probe digest")
     if not re.fullmatch("[0-9a-f]{64}", args.digest):
         parser.error("invalid digest")
     adb = ["adb", "-t", str(args.transport)]
@@ -64,8 +67,13 @@ def main():
                 if accepted and args.sched:
                     try:
                         with open(args.sched, "xb") as trace:
-                            probe = subprocess.Popen(adb + ["shell", "-T",
-                                "/data/local/tmp/cctrace2312/cc_sched $(pgrep -x SpringBoard) $(pgrep -x backboardd)"],
+                            path = "/data/local/tmp/cctrace2312/cc_sched"
+                            command = path + " $(pgrep -x SpringBoard) $(pgrep -x backboardd)"
+                            if args.io_digest:
+                                command = (f"su -mm -c 'exec 7<{path} || exit 10; "
+                                           f"test $(sha256sum /proc/$$/fd/7 | cut -c1-64) = {args.io_digest} "
+                                           "&& /proc/$$/fd/7 $(pgrep -x SpringBoard) $(pgrep -x backboardd) --io'")
+                            probe = subprocess.Popen(adb + ["shell", "-T", command],
                                 stdout=trace, stdin=subprocess.DEVNULL)
                     except OSError:
                         accepted = False
