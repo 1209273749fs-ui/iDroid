@@ -245,7 +245,12 @@ case $1 in
         *) stop "屏幕和测试组不符";;
       esac
       cc_record="$D/$2.guard"
-      if [ "$REV" = v2.3.8 ] && [ "$2" = innercc ] && ! cc_home_seen "$F/ikernel.log"; then
+      if [ "$REV" = v2.3.8 ] && [ "$2" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+        echo check-home-grid
+        read -r -t 15 answer && [ "$answer" = match ] || stop "内屏桌面布局未确认，先 end 还原"
+        front
+        echo home-grid-match >> "$cc_record"
+      elif [ "$REV" = v2.3.8 ] && [ "$2" = innercc ] && ! cc_home_seen "$F/ikernel.log"; then
         echo "STOP home-unconfirmed" >> "$cc_record"
         stop "未看到内屏桌面组件出现，取消本组手势，先 end 还原"
       fi

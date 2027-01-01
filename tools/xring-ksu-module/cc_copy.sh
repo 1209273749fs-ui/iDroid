@@ -35,6 +35,10 @@ esac
 cc_sample
 sleep 1
 cc_sample
+if [ "${3:-}" = grid ]; then
+  [ "$group" = innercc ] || exit 1
+  export CC_GRID_CHECK=1
+fi
 armed=1
 case ${2:-copy} in
   bounded) sh v238.sh open 默认 bounded
