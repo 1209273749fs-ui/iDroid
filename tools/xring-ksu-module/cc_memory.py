@@ -6,6 +6,27 @@ import sys
 from pathlib import Path
 
 
+def retention_memory_gate(row):
+    """Only the raw memory prerequisites of duo_lru_age, never a retention verdict."""
+    available, free = int(row["MemAvailable"]), int(row["MemFree"])
+    # On this large foreground Duo, >=2 GiB rules out trim_early. If
+    # available is also >=12%, swap_pressure_policy has no sub-90s
+    # foreground app age. Cache adjustments only increase availability.
+    ram = int(row.get("MemTotal", 0))
+    if ram >= 10 * 1024 * 1024 and available >= 2048 * 1024 and available*100 >= ram*12:
+        return "no_short_age"
+    if available < 1536 * 1024:
+        return "available_low"
+    if free < 256 * 1024:
+        return "free_low"
+    if "SwapTotal" not in row or "SwapFree" not in row:
+        return "unknown"
+    total, remaining = int(row["SwapTotal"]), int(row["SwapFree"])
+    if total <= 0 or remaining <= 0 or remaining > total or remaining < total // 2:
+        return "swap_blocked"
+    return "prerequisites_only"
+
+
 def windows(lines):
     previous = None
     for line in lines:
@@ -26,6 +47,10 @@ def windows(lines):
             for key in ("current", "anon", "file", "uid_current", "uid_anon", "uid_file"):
                 if key in row:
                     result[key + "_mib"] = int(row[key]) // 1048576
+            result["retention_memory_gate"] = retention_memory_gate(row)
+            for key in ("MemTotal", "SwapTotal", "SwapFree"):
+                if key in row:
+                    result[key + "_kib"] = int(row[key])
             if "ios_procs" in row:
                 result["ios_procs"] = int(row["ios_procs"])
             for key in ("uid_pgmajfault", "uid_pgscan_direct", "uid_pswpin", "uid_pswpout",

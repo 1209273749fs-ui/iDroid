@@ -74,7 +74,7 @@ cc_memory() {
   awk -v parent="$parent/memory.stat" -v point="$2" '
     FILENAME=="/proc/uptime" {printf "mem %s %s",$1,point}
     $1=="full" {printf " %s %s",$2,$5}
-    $1=="MemAvailable:" || $1=="MemFree:" {printf " %s%s",$1,$2}
+    $1 ~ /^(MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree):$/ {printf " %s%s",$1,$2}
     FILENAME==parent {
       if ($1 ~ /^(anon|file|pgmajfault|pgscan_direct|pswpin|pswpout)$/) printf " uid_%s=%s",$1,$2
       next

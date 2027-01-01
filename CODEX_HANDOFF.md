@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 已安装 v2.3.8 1c2be2f2 / v1.36（224）。v2.3.9 改用 83bd6103 构建，验签后测 short 和 pace，见 5.235。
+> 已安装 v2.3.8 1c2be2f2 / v1.36（224）。v2.3.9 改用 83bd6103 构建，验签后测 short 和 pace，分开看压力标记和后台保留，见 5.236。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
