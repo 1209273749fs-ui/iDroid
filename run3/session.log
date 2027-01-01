@@ -1,0 +1,159 @@
+2026-12-31T17:44:29	app 13159	boot	the app's last process 469 ended 63 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2026-12-31T17:45:22	app 13159	shown	51632 ms after coming to the front
+2026-12-31T17:46:13	app 10633	boot	the app's last process 13159 ended 26 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:29996), importance 100
+2026-12-31T17:46:28	app 12419	reattached	the app's last process 10633 ended 2 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 100
+2026-12-31T17:46:46	app 12419	shown	19520 ms after coming to the front
+2026-12-31T17:55:39	app 14938	boot	the app's last process 12419 ended 15 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:3380), importance 100
+2026-12-31T17:56:07	app 14938	shown	27142 ms after coming to the front
+2026-12-31T17:59:37	app 448	reattached	the app's last process 14938 ended 67 s ago, reason 2 (), importance 100
+2026-12-31T17:59:37	app 448	shown	107 ms after coming to the front
+2026-12-31T17:59:37	app 448	shown	71 ms after coming to the front
+2026-12-31T18:02:55	app 6676	reattached	the app's last process 448 ended 70 s ago, reason 2 (), importance 100
+2026-12-31T18:02:55	app 6676	shown	141 ms after coming to the front
+2026-12-31T18:02:55	app 6676	shown	58 ms after coming to the front
+2026-12-31T18:03:50	app 6676	shown	70 ms after coming to the front
+2026-12-31T18:10:03	app 6676	shown	26 ms after coming to the front
+2026-12-31T18:10:03	app 6676	shown	28 ms after coming to the front
+2026-12-31T18:11:28	app 6836	boot	the app's last process 6676 ended 21 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:27204), importance 100
+2026-12-31T18:11:54	app 6836	shown	25125 ms after coming to the front
+2026-12-31T18:13:49	app 31893	reattached	the app's last process 6836 ended 1 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:18152), importance 100
+2026-12-31T18:13:50	app 31893	shown	118 ms after coming to the front
+2026-12-31T18:17:17	app 22278	boot	the app's last process 31893 ended 15 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:31693), importance 100
+2026-12-31T18:17:42	app 22278	shown	24216 ms after coming to the front
+2026-12-31T18:21:34	app 31993	boot	the app's last process 22278 ended 15 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:23154), importance 100
+2026-12-31T18:22	app 31993	shown	25578 ms after coming to the front
+2026-12-31T18:27:20	app 19011	reattached	the app's last process 31993 ended 0 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:20559), importance 100
+2026-12-31T18:27:20	app 19011	shown	162 ms after coming to the front
+2026-12-31T19:11:30	app 19011	shown	26 ms after coming to the front
+2026-12-31T19:11:30	app 19011	shown	29 ms after coming to the front
+2026-12-31T19:17:02	app 19011	shown	40 ms after coming to the front
+2026-12-31T19:17:04	app 19011	shown	32 ms after coming to the front
+2026-12-31T19:18:58	app 19011	shown	93 ms after coming to the front
+2026-12-31T19:19:01	app 19011	shown	52 ms after coming to the front
+2026-12-31T19:21:39	app 15855	reattached	the app's last process 19011 ended 2 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:19939), importance 100
+2026-12-31T19:21:39	app 15855	shown	291 ms after coming to the front
+2026-12-31T19:21:39	app 15855	shown	80 ms after coming to the front
+2026-12-31T19:22:44	app 15855	shown	143 ms after coming to the front
+2026-12-31T19:22:52	app 15855	shown	21 ms after coming to the front
+2026-12-31T19:22:52	app 15855	shown	37 ms after coming to the front
+2026-12-31T19:27:38	app 15855	shown	93 ms after coming to the front
+2026-12-31T19:27:39	app 15855	shown	45 ms after coming to the front
+2026-12-31T19:34:02	app 15855	shown	48 ms after coming to the front
+2026-12-31T19:38:19	app 15855	shown	21 ms after coming to the front
+2026-12-31T19:38:20	app 15855	shown	34 ms after coming to the front
+2026-12-31T19:57:38	app 19834	boot	the app's last process 15855 ended 16 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:24189), importance 125
+2026-12-31T19:58:07	app 19834	shown	28738 ms after coming to the front
+2026-12-31T20:01:26	app 19836	reattached	the app's last process 19834 ended 2 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:17003), importance 100
+2026-12-31T20:01:28	app 19836	shown	155 ms after coming to the front
+2026-12-31T20:03:31	app 19836	shown	188 ms after coming to the front
+2026-12-31T20:15:09	app 19836	shown	27 ms after coming to the front
+2026-12-31T20:15:10	app 19836	shown	72 ms after coming to the front
+2026-12-31T20:16:33	app 19836	shown	161 ms after coming to the front
+2026-12-31T20:37:11	app 21058	boot	the app's last process 19836 ended 53 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2026-12-31T20:37:40	app 21058	shown	28679 ms after coming to the front
+2026-12-31T20:48:10	app 21058	shown	39 ms after coming to the front
+2026-12-31T20:48:10	app 21058	shown	69 ms after coming to the front
+2026-12-31T20:49:10	app 21058	shown	111 ms after coming to the front
+2026-12-31T20:54:51	app 12269	boot	the app's last process 21058 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:26904), importance 125
+2026-12-31T20:55:20	app 12269	shown	28758 ms after coming to the front
+2026-12-31T20:59:46	app 12269	shown	73 ms after coming to the front
+2026-12-31T21:00:07	app 12269	shown	25 ms after coming to the front
+2026-12-31T21:00:08	app 12269	shown	38 ms after coming to the front
+2026-12-31T21:20:16	app 12269	shown	26 ms after coming to the front
+2026-12-31T21:20:17	app 12269	shown	37 ms after coming to the front
+2026-12-31T21:36:46	app 24774	boot	the app's last process 12269 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:11680), importance 100
+2026-12-31T21:37:14	app 24774	shown	27886 ms after coming to the front
+2026-12-31T21:40:53	app 8210	boot	the app's last process 24774 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:5754), importance 100
+2026-12-31T21:41:20	app 8210	shown	26393 ms after coming to the front
+2026-12-31T21:50:33	app 8210	shown	25 ms after coming to the front
+2026-12-31T21:50:34	app 8210	shown	35 ms after coming to the front
+2026-12-31T22:09:43	app 8210	shown	38 ms after coming to the front
+2026-12-31T22:09:43	app 8210	shown	37 ms after coming to the front
+2026-12-31T22:25:43	app 9412	boot	the app's last process 8210 ended 396 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2026-12-31T22:26:09	app 9412	shown	25556 ms after coming to the front
+2026-12-31T22:41:49	app 11394	boot	the app's last process 9412 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:3150), importance 100
+2026-12-31T22:42:17	app 11394	shown	27866 ms after coming to the front
+2026-12-31T22:45:12	app 17163	boot	the app's last process 11394 ended 10 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:25496), importance 100
+2026-12-31T22:45:40	app 17163	shown	27344 ms after coming to the front
+2027-01-01T00:21:37	app 4339	boot	the app's last process 17163 ended 265 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2027-01-01T00:22:04	app 4339	shown	26074 ms after coming to the front
+2027-01-01T00:30:24	app 4342	boot	the app's last process 4339 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:25200), importance 100
+2027-01-01T00:30:52	app 4342	shown	27354 ms after coming to the front
+2027-01-01T00:42:20	app 7897	boot	the app's last process 4342 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:11658), importance 100
+2027-01-01T00:42:49	app 7897	shown	28363 ms after coming to the front
+2027-01-01T00:48:35	app 20663	boot	the app's last process 7897 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:19853), importance 125
+2027-01-01T00:49:03	app 20663	shown	27612 ms after coming to the front
+2027-01-01T00:54:22	app 28401	boot	the app's last process 20663 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:16174), importance 100
+2027-01-01T00:54:51	app 28401	shown	28914 ms after coming to the front
+2027-01-01T00:59:07	app 15880	boot	the app's last process 28401 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:9768), importance 100
+2027-01-01T00:59:39	app 15880	shown	30921 ms after coming to the front
+2027-01-01T01:46:36	app 15880	shown	60 ms after coming to the front
+2027-01-01T01:51:44	app 9031	boot	the app's last process 15880 ended 198 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2027-01-01T01:52:13	app 9031	shown	28502 ms after coming to the front
+2027-01-01T02:01:54	app 10481	boot	the app's last process 9031 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:22493), importance 100
+2027-01-01T02:02:20	app 10481	shown	26046 ms after coming to the front
+2027-01-01T02:14:44	app 10481	shown	140 ms after coming to the front
+2027-01-01T02:14:57	app 10481	shown	15 ms after coming to the front
+2027-01-01T02:14:57	app 10481	shown	43 ms after coming to the front
+2027-01-01T02:15:13	app 16568	boot	the app's last process 10481 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:16783), importance 100
+2027-01-01T02:15:40	app 16568	shown	26266 ms after coming to the front
+2027-01-01T02:37:52	app 26869	boot	the app's last process 16568 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:2627), importance 100
+2027-01-01T02:38:19	app 26869	shown	26375 ms after coming to the front
+2027-01-01T02:43:14	app 25704	boot	the app's last process 26869 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:30218), importance 100
+2027-01-01T02:43:41	app 25704	shown	26714 ms after coming to the front
+2027-01-01T02:44:08	app 19091	boot	the app's last process 25704 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:13410), importance 100
+2027-01-01T02:44:33	app 19091	shown	23948 ms after coming to the front
+2027-01-01T03:00:58	app 19091	shown	27 ms after coming to the front
+2027-01-01T03:00:58	app 19091	shown	33 ms after coming to the front
+2027-01-01T03:22:02	app 29695	boot	the app's last process 19091 ended 130 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2027-01-01T03:22:29	app 29695	shown	26797 ms after coming to the front
+2027-01-01T03:26:41	app 29697	boot	the app's last process 29695 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:30200), importance 100
+2027-01-01T03:27:07	app 29697	shown	26276 ms after coming to the front
+2027-01-01T03:29:32	app 30705	boot	the app's last process 29697 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:18821), importance 100
+2027-01-01T03:29:58	app 30705	shown	25830 ms after coming to the front
+2027-01-01T03:34:55	app 5496	boot	the app's last process 30705 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:13949), importance 100
+2027-01-01T03:35:21	app 5496	shown	25588 ms after coming to the front
+2027-01-01T03:39:11	app 718	boot	the app's last process 5496 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:6025), importance 100
+2027-01-01T03:39:37	app 718	shown	26069 ms after coming to the front
+2027-01-01T03:43:32	app 21526	boot	the app's last process 718 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:31723), importance 100
+2027-01-01T03:43:57	app 21526	shown	24343 ms after coming to the front
+2027-01-01T03:54:33	app 17657	boot	the app's last process 21526 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:9032), importance 100
+2027-01-01T03:54:57	app 17657	shown	23461 ms after coming to the front
+2027-01-01T04:23:20	app 8959	boot	the app's last process 17657 ended 25 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:3056), importance 100
+2027-01-01T04:23:45	app 8959	shown	24792 ms after coming to the front
+2027-01-01T04:37:41	app 8959	shown	27 ms after coming to the front
+2027-01-01T04:44:28	app 8959	shown	29 ms after coming to the front
+2027-01-01T04:44:29	app 8959	shown	37 ms after coming to the front
+2027-01-01T04:48:46	app 8959	shown	41 ms after coming to the front
+2027-01-01T04:49:52	app 8959	shown	46 ms after coming to the front
+2027-01-01T04:49:53	app 8959	shown	45 ms after coming to the front
+2027-01-01T05:24:29	app 17460	boot	the app's last process 8959 ended 1953 s ago, reason 16 (stop dev.idroid.panel due to killDueToPackageUpdate), importance 125
+2027-01-01T05:24:55	app 17460	shown	26176 ms after coming to the front
+2027-01-01T05:31:32	app 17462	boot	the app's last process 17460 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:21971), importance 100
+2027-01-01T05:31:58	app 17462	shown	25966 ms after coming to the front
+2027-01-01T05:36:48	app 19016	boot	the app's last process 17462 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:16132), importance 100
+2027-01-01T05:37:12	app 19016	shown	23819 ms after coming to the front
+2027-01-01T12:13:38	app 24546	boot	the app's last process 19016 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:8921), importance 100
+2027-01-01T12:14:04	app 24546	shown	25494 ms after coming to the front
+2027-01-01T12:17:41	app 19146	boot	the app's last process 24546 ended 13 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:32751), importance 100
+2027-01-01T12:18:06	app 19146	shown	24760 ms after coming to the front
+2027-01-01T12:37:37	app 19146	shown	27 ms after coming to the front
+2027-01-01T12:43:29	app 19146	shown	57 ms after coming to the front
+2027-01-01T12:43:29	app 19146	shown	67 ms after coming to the front
+2027-01-01T12:47:13	app 19146	shown	175 ms after coming to the front
+2027-01-01T13:22:01	app 8090	boot	the app's last process 7310 ended 143 s ago, reason 10 ([REMOVE TASK] remove task), importance 400
+2027-01-01T13:22:33	app 8090	shown	32419 ms after coming to the front
+2027-01-01T13:25:41	app 9872	boot	the app's last process 8090 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:5580), importance 100
+2027-01-01T13:26:07	app 9872	shown	25483 ms after coming to the front
+2027-01-01T13:29:18	app 11150	boot	the app's last process 9872 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:26713), importance 100
+2027-01-01T13:29:44	app 11150	shown	25550 ms after coming to the front
+2027-01-01T13:31:33	app 18561	boot	the app's last process 11150 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:13913), importance 100
+2027-01-01T13:31:58	app 18561	shown	24569 ms after coming to the front
+2027-01-01T13:37:41	app 8083	boot	the app's last process 18561 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:13556), importance 100
+2027-01-01T13:38:07	app 8083	shown	25837 ms after coming to the front
+2027-01-01T13:42:09	app 31639	boot	the app's last process 8083 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:7597), importance 100
+2027-01-01T13:42:35	app 31639	shown	25577 ms after coming to the front
+2027-01-01T13:43:51	app 16737	boot	the app's last process 31639 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:22349), importance 100
+2027-01-01T13:44:17	app 16737	shown	25130 ms after coming to the front
+2027-01-01T13:50	app 16551	boot	the app's last process 16737 ended 12 s ago, reason 10 ([FORCE STOP] stop dev.idroid.panel due to from process:23260), importance 100
+2027-01-01T13:50:26	app 16551	shown	25599 ms after coming to the front

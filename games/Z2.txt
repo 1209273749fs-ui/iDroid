@@ -1,0 +1,18 @@
+14:23:55 waiting
+14:23:59 touches 859
+14:24:03 touches 880
+14:24:07 touches 584
+14:24:07 began by taps
+temp 456
+开始 Z2，40 秒，请正常操作，结束前不要停
+38 次采样，平均 11.5 W，电池 45.6 -> 46.1 度，显卡平均 812 MHz
+0 合计 548
+1 197.7 20706 ZenlessZoneZero
+1 81.7 21243 libgpuhost.so
+1 74.5 24273 backboardd
+1 32.3 23607 system_server
+1 17.9 29296 com.apple.WebKi
+1 16.1 24633 audiomxd
+已结束 Z2
+temp 464
+14:25:12 finished

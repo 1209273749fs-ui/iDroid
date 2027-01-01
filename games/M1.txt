@@ -1,0 +1,24 @@
+14:14:42 waiting
+14:14:46 touches 2
+14:14:50 touches 3
+14:15:06 touches 1
+14:15:10 touches 1
+14:15:30 touches 4
+14:15:34 touches 6
+14:15:38 touches 10
+14:15:42 touches 9
+14:15:46 touches 18
+14:15:46 began by taps
+temp 353
+开始 M1，40 秒，请正常操作，结束前不要停
+38 次采样，平均 8.3 W，电池 35.3 -> 36.5 度，显卡平均 641 MHz
+0 合计 493
+1 157.4 4939 ProductName
+1 80.2 21243 libgpuhost.so
+1 64.0 24273 backboardd
+1 35.0 24633 audiomxd
+1 31.3 23607 system_server
+1 18.9 15814 surfaceflinger
+已结束 M1
+temp 370
+14:16:46 finished

@@ -1,0 +1,767 @@
+gpu-host: the display: composer overlay buffers
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+WARNING: linker: normalize_path - invalid input: "$/vendor/lib64/hw/../egl", the input path should be absolute
+WARNING: linker: Warning: unable to normalize "$/vendor/lib64/hw/../egl" (ignoring)
+gpu-host: the display: live refresh 120.0 Hz (8333332 ns)
+gpu-host: the display: the app shows it
+[1631107.846382] (libgpuhost.so) [MEMPROF] Memory instrumentation via debugfs enabled
+m2v-positions: the device has no VK_EXT_sample_locations: not taken
+metal2vulkan: device: disjoint buffer/image memory types (private=8, shared=14, img_bits=0x1040)
+m2v-slabs cumulative at 1631107874 ms: hit=15/0MiB/0.0ms miss=1/2MiB/0.3ms miss-most=0.3ms made=1/16MiB/2.6ms failed=0 freed=0/0MiB/0.0ms | now: slabs=1/16MiB free=15MiB own=1/2MiB own-free=1MiB longest-free=15MiB used-most=1MiB standard=1 calmed=0
+gpu-host: the CPU placement: the P set is 6 of the 10 CPUs that may run (3148 to 4358 MHz); the frame threads get nice -8 on cpu 4-9
+gpu-host: wire 3, region 1024 MiB, features 0x35a877bb9dff3aaf ext 0xfdec, taken 0x200058c0800, device info version 3
+gpu-host: surfaces: in place, cached, deferred (surface RAM 1024 MiB, linear textures' rows aligned to 64 bytes, zero-hole deferral on)
+gpu-host: pool: none (shared buffers in region) (0 MiB at 0)
+gpu-host: listening on @dev.idroid.panel.gpu.c2a6cea6-48b9-4d35-aa16-40859d650c85
+gpu-host: warm (start): 8192 cache files (76.0 MiB readahead), 0.0 MiB swap + 0.0 MiB surfaces populated in 233 ms
+m2v-slabs cumulative at 1631116779 ms: hit=31/4MiB/0.0ms miss=1/2MiB/0.3ms miss-most=0.3ms made=1/16MiB/2.6ms failed=0 freed=0/0MiB/0.0ms | now: slabs=1/16MiB free=12MiB own=1/2MiB own-free=2MiB longest-free=12MiB used-most=4MiB standard=1 calmed=0
+2027-01-01T04:54:38.000860Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-denormals): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000928Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-fast-math-rewrites): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000930Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-color-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000930Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-interpolation): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000931Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-half-output-fast-math-blend): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000931Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-half-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.000932Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-nan-encoding): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024281Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-pixel-sampler-scaling): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024292Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-nan-encoding): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024293Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-half-texel-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024294Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-srgb-texel-decode): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024294Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-sampling): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024296Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-division): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024297Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-min-max): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:38.024298Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-capped-lod-bias): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the display holds context 2
+gpu-host: the display: composer overlay buffers
+gpu-host: the display: resized to 2007x2853
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+2027-01-01T04:54:38.069968Z reims-vgpu: window shown: display 0
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the frame hint: the session takes 31 of the 42 threads
+gpu-host: the frame hint: a session of iOS's 3 threads
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the display: buffer 2007x2853 stride=0 fmt=1
+gpu-host: the frame hint: a session of iOS's 4 threads
+gpu-host: the frame hint: a session of iOS's 5 threads
+gpu-host: the frame hint: a session of iOS's 6 threads
+gpu-host: the display: 30 frames to the app in 1.00 s (29 presents asked, 28 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 30 frames in 1.04 s took 2.4 ms from swap to picture at the median (longest 32.2) against 6.25 ms; 37 threads
+gpu-host: guest work: 3 samples, 0 above copy, 1536 us mean CPU, 0 errors
+gpu-host: gpu work: 22 frames, 0.9 ms of the GPU's a frame, 4 above copy, 22 reported apart
+gpu-host: the frame hint: a session of iOS's 7 threads
+gpu-host: the frame hint: a session of iOS's 8 threads
+2027-01-01T04:54:40.054032Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-transcendentals): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.054050Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-arithmetic): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.054052Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-transcendentals): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.054059Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-dot): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.054059Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-mix): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.057233Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-unordered-fetch-within-draw): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 45 threads
+2027-01-01T04:54:40.135500Z reims-vgpu: newComputePipelineStateWithDescriptor:options:reflection:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-texel-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.135515Z reims-vgpu: newComputePipelineStateWithDescriptor:options:reflection:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-pack-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:40.140891Z reims-vgpu: renderCommandEncoderWithDescriptor:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-rounded-resolve): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the frame hint: 25 frames in 1.04 s took 1.1 ms from swap to picture at the median (longest 4.8) against 6.25 ms; 39 threads
+gpu-host: guest work: 2 samples, 0 above copy, 331 us mean CPU, 0 errors
+gpu-host: gpu work: 25 frames, 0.6 ms of the GPU's a frame, 2 above copy, 25 reported apart
+gpu-host: the display: 25 frames to the app in 1.01 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 26 frames in 1.04 s took 1.0 ms from swap to picture at the median (longest 8.7) against 6.25 ms; 39 threads
+gpu-host: gpu work: 26 frames, 0.7 ms of the GPU's a frame, 3 above copy, 26 reported apart
+gpu-host: the frame hint: the session takes 31 of the 59 threads
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 25 frames in 1.03 s took 1.0 ms from swap to picture at the median (longest 2.7) against 6.25 ms; 39 threads
+gpu-host: gpu work: 25 frames, 0.7 ms of the GPU's a frame, 4 above copy, 25 reported apart
+m2v-slabs cumulative at 1631121786 ms: hit=330/7995MiB/0.0ms miss=7/81MiB/12.4ms miss-most=5.4ms made=8/912MiB/139.6ms failed=0 freed=1/2MiB/0.0ms | now: slabs=8/912MiB free=677MiB own=6/79MiB own-free=33MiB longest-free=128MiB used-most=393MiB standard=1 calmed=0
+rvg-fuse over 5.0 s: 155 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.0 s: GPU ms of the display 95, of the guests 0, own 157; 2 groups held for the display, 5.9 ms in all, longest 3.1 ms
+gpu-host: the display: 24 frames to the app in 1.03 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.01 s took 1.3 ms from swap to picture at the median (longest 9.4) against 6.25 ms; 39 threads
+gpu-host: gpu work: 24 frames, 0.5 ms of the GPU's a frame, 0 above copy, 24 reported apart
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.00 s took 2.2 ms from swap to picture at the median (longest 13.9) against 6.25 ms; 39 threads
+gpu-host: gpu work: 24 frames, 0.8 ms of the GPU's a frame, 3 above copy, 24 reported apart
+gpu-host: the display: 24 frames to the app in 1.00 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 25 frames in 1.03 s took 1.2 ms from swap to picture at the median (longest 6.2) against 6.25 ms; 39 threads
+gpu-host: gpu work: 25 frames, 0.8 ms of the GPU's a frame, 6 above copy, 25 reported apart
+gpu-host: the frame hint: the session takes 31 of the 61 threads
+gpu-host: the display: 25 frames to the app in 1.04 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 25 frames in 1.04 s took 0.9 ms from swap to picture at the median (longest 1.9) against 6.25 ms; 39 threads
+gpu-host: gpu work: 25 frames, 0.6 ms of the GPU's a frame, 4 above copy, 25 reported apart
+gpu-host: the frame hint: a session of iOS's 9 threads
+gpu-host: the frame hint: a session of iOS's 10 threads
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 11 threads
+gpu-host: the frame hint: 25 frames in 1.03 s took 0.8 ms from swap to picture at the median (longest 1.0) against 6.25 ms; 42 threads
+gpu-host: gpu work: 25 frames, 0.4 ms of the GPU's a frame, 1 above copy, 25 reported apart
+m2v-slabs cumulative at 1631126794 ms: hit=578/16266MiB/0.0ms miss=7/81MiB/12.4ms miss-most=5.4ms made=8/912MiB/139.6ms failed=0 freed=1/2MiB/0.0ms | now: slabs=8/912MiB free=677MiB own=6/79MiB own-free=33MiB longest-free=128MiB used-most=393MiB standard=1 calmed=0
+rvg-fuse over 5.0 s: 125 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.0 s: GPU ms of the display 75, of the guests 0, own 140; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: the session takes 31 of the 60 threads
+gpu-host: the display: 24 frames to the app in 1.02 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.02 s took 0.8 ms from swap to picture at the median (longest 3.2) against 6.25 ms; 42 threads
+gpu-host: gpu work: 24 frames, 0.4 ms of the GPU's a frame, 2 above copy, 24 reported apart
+gpu-host: the display: 24 frames to the app in 1.00 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.01 s took 2.1 ms from swap to picture at the median (longest 8.1) against 6.25 ms; 42 threads
+gpu-host: gpu work: 24 frames, 0.8 ms of the GPU's a frame, 3 above copy, 24 reported apart
+gpu-host: the frame hint: a session of iOS's 12 threads
+gpu-host: the frame hint: the session takes 31 of the 58 threads
+gpu-host: the display: 24 frames to the app in 1.02 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 23 frames in 1.04 s took 4.2 ms from swap to picture at the median (longest 33.3) against 6.25 ms; 43 threads
+gpu-host: gpu work: 18 frames, 0.7 ms of the GPU's a frame, 1 above copy, 18 reported apart
+gpu-host: the display: 24 frames to the app in 1.06 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 13 threads
+gpu-host: the frame hint: 25 frames in 1.00 s took 3.7 ms from swap to picture at the median (longest 20.2) against 6.25 ms; 44 threads
+gpu-host: gpu work: 22 frames, 0.9 ms of the GPU's a frame, 1 above copy, 22 reported apart
+gpu-host: the frame hint: a session of iOS's 14 threads
+gpu-host: the frame hint: a session of iOS's 15 threads
+gpu-host: the frame hint: the session takes 31 of the 56 threads
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 25 frames in 1.04 s took 4.1 ms from swap to picture at the median (longest 22.7) against 6.25 ms; 46 threads
+gpu-host: gpu work: 21 frames, 1.3 ms of the GPU's a frame, 0 above copy, 21 reported apart
+m2v-slabs cumulative at 1631131795 ms: hit=826/24537MiB/0.0ms miss=7/81MiB/12.4ms miss-most=5.4ms made=8/912MiB/139.6ms failed=0 freed=3/35MiB/0.0ms | now: slabs=8/912MiB free=609MiB own=4/46MiB own-free=0MiB longest-free=128MiB used-most=505MiB standard=1 calmed=0
+rvg-fuse over 5.0 s: 125 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.0 s: GPU ms of the display 108, of the guests 0, own 205; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 26 frames to the app in 1.02 s (26 presents asked, 26 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 26 frames in 1.03 s took 2.3 ms from swap to picture at the median (longest 6.0) against 6.25 ms; 46 threads
+gpu-host: guest work: 3 samples, 2 above copy, 6092 us mean CPU, 0 errors
+gpu-host: gpu work: 26 frames, 1.1 ms of the GPU's a frame, 4 above copy, 26 reported apart
+gpu-host: the display: 25 frames to the app in 1.03 s (25 presents asked, 25 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.00 s took 1.4 ms from swap to picture at the median (longest 5.6) against 6.25 ms; 46 threads
+gpu-host: gpu work: 24 frames, 1.3 ms of the GPU's a frame, 13 above copy, 24 reported apart
+gpu-host: the frame hint: a session of iOS's 16 threads
+gpu-host: the display: 24 frames to the app in 1.00 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.01 s took 3.6 ms from swap to picture at the median (longest 10.3) against 6.25 ms; 47 threads
+gpu-host: gpu work: 24 frames, 1.6 ms of the GPU's a frame, 8 above copy, 24 reported apart
+gpu-host: the frame hint: a session of iOS's 17 threads
+gpu-host: the frame hint: the session takes 31 of the 55 threads
+gpu-host: the display: 24 frames to the app in 1.00 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 25 frames in 1.03 s took 2.0 ms from swap to picture at the median (longest 5.0) against 6.25 ms; 48 threads
+gpu-host: gpu work: 25 frames, 1.2 ms of the GPU's a frame, 1 above copy, 25 reported apart
+2027-01-01T04:54:56.549926Z reims-vgpu: newDepthStencilStateWithDescriptor:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-depth-denormals): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:56.551083Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-native-fma): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:56.563356Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-half-output-precision): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the display: 24 frames to the app in 1.01 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 1.01 s took 3.6 ms from swap to picture at the median (longest 30.1) against 6.25 ms; 48 threads
+gpu-host: guest work: 5 samples, 5 above copy, 15511 us mean CPU, 0 errors
+gpu-host: gpu work: 24 frames, 1.1 ms of the GPU's a frame, 1 above copy, 24 reported apart
+m2v-slabs cumulative at 1631136822 ms: hit=1078/32856MiB/0.0ms miss=13/83MiB/12.7ms miss-most=5.4ms made=8/912MiB/139.6ms failed=0 freed=3/35MiB/0.0ms | now: slabs=8/912MiB free=677MiB own=10/47MiB own-free=12MiB longest-free=128MiB used-most=393MiB standard=1 calmed=0
+2027-01-01T04:54:57.663159Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-extended-range-blend): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:57.663175Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-extended-range-blend-window): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+2027-01-01T04:54:57.663177Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-extended-range-documented-padding): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+rvg-fuse over 5.1 s: 127 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+2027-01-01T04:54:57.912340Z reims-vgpu: newTextureWithDescriptor:iosurface:plane:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-plane-sample-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+m2v-share over 5.0 s: GPU ms of the display 150, of the guests 2, own 253; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: the session takes 31 of the 71 threads
+gpu-host: the display: 31 frames to the app in 1.02 s (31 presents asked, 30 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: a session of iOS's 18 threads
+2027-01-01T04:54:58.638996Z reims-vgpu: newTextureWithDescriptor:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-compressed-texel-decode): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the frame hint: 32 frames in 1.66 s took 5.0 ms from swap to picture at the median (longest 18.9) against 6.25 ms; 49 threads
+gpu-host: guest work: 15 samples, 11 above copy, 10596 us mean CPU, 0 errors
+gpu-host: gpu work: 31 frames, 1.2 ms of the GPU's a frame, 0 above copy, 31 reported apart
+gpu-host: the display: 5 frames to the app in 1.01 s (5 presents asked, 6 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 6 frames in 1.02 s took 19.2 ms from swap to picture at the median (longest 25.4) against 6.25 ms; 49 threads
+gpu-host: guest work: 1 samples, 0 above copy, 2052 us mean CPU, 0 errors
+gpu-host: the frame hint: the session takes 31 of the 77 threads
+gpu-host: the display: 24 frames to the app in 1.00 s (24 presents asked, 24 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: live refresh 60.0 Hz (16666662 ns)
+gpu-host: the frame hint: 58 frames in 1.14 s took 8.5 ms from swap to picture at the median (longest 15.6) against 12.50 ms; 49 threads
+gpu-host: guest work: 19 samples, 3 above copy, 5186 us mean CPU, 0 errors
+gpu-host: gpu work: 51 frames, 6.8 ms of the GPU's a frame, 19 above copy, 51 reported apart
+gpu-host: the display: 47 frames to the app in 1.00 s (47 presents asked, 47 released, 0 dropped, 0 waits for release, 2 held)
+m2v-slabs cumulative at 1631142214 ms: hit=2836/42020MiB/0.0ms miss=61/132MiB/18.2ms miss-most=5.4ms made=13/1216MiB/541.7ms failed=0 freed=3/35MiB/0.0ms | now: slabs=13/1216MiB free=890MiB own=58/96MiB own-free=73MiB longest-free=128MiB used-most=646MiB standard=1 calmed=0
+rvg-fuse over 5.1 s: 220 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 403 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 17 frames to the app in 1.56 s (17 presents asked, 17 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 91 threads
+gpu-host: the frame hint: 26 frames in 1.70 s took 7.8 ms from swap to picture at the median (longest 26.1) against 12.50 ms; 49 threads
+gpu-host: guest work: 19 samples, 15 above copy, 12585 us mean CPU, 0 errors
+gpu-host: gpu work: 20 frames, 9.0 ms of the GPU's a frame, 12 above copy, 20 reported apart
+m2v-share over 5.9 s: GPU ms of the display 779, of the guests 29, own 139; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-costs over 5.9 s: 23 command buffers sampled, 48.4 ms: [R2007x2853 BGRA8Unorm Load fetched: 21, 20.8 ms] [R2007x2853 BGRA8Unorm Clear fetched: 4, 13.2 ms] [R1024x1088 RGB84442P Clear fetched: 1, 6.8 ms] [R2007x2853 RGBA8Unorm DontCare: 7, 4.0 ms] [R1024x480 RGB84442P Clear: 1, 1.8 ms] [R310x266 BGRA8Unorm Clear: 6, 0.4 ms] [R188x188 BGRA8Unorm DontCare: 6, 0.2 ms] [R4x4 BGRA8Unorm Clear: 6, 0.2 ms]; of all, 2439 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the display: 2 frames to the app in 1.98 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 1.98 s took 4.4 ms from swap to picture at the median (longest 4.4) against 12.50 ms; 49 threads
+gpu-host: the display: 1 frames to the app in 1.00 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.00 s took 4.5 ms from swap to picture at the median (longest 4.5) against 12.50 ms; 49 threads
+gpu-host: the display: 1 frames to the app in 1.05 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.05 s took 4.2 ms from swap to picture at the median (longest 4.2) against 12.50 ms; 49 threads
+m2v-slabs cumulative at 1631148307 ms: hit=2981/42474MiB/0.0ms miss=61/132MiB/18.2ms miss-most=5.4ms made=13/1216MiB/541.7ms failed=0 freed=3/35MiB/0.0ms | now: slabs=13/1216MiB free=914MiB own=58/96MiB own-free=73MiB longest-free=128MiB used-most=400MiB standard=1 calmed=0
+rvg-fuse over 5.1 s: 7 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 24 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.1 s: GPU ms of the display 37, of the guests 0, own 3; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 2 frames to the app in 2.06 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 2.06 s took 5.6 ms from swap to picture at the median (longest 5.6) against 12.50 ms; 49 threads
+gpu-host: the display: 2 frames to the app in 1.94 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 1.94 s took 6.5 ms from swap to picture at the median (longest 6.5) against 12.50 ms; 49 threads
+gpu-host: the display: 2 frames to the app in 2.05 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 2.05 s took 7.1 ms from swap to picture at the median (longest 7.1) against 12.50 ms; 49 threads
+gpu-host: the display: live refresh 120.0 Hz (8333332 ns)
+gpu-host: the frame hint: a session of iOS's 19 threads
+m2v-slabs cumulative at 1631154276 ms: hit=3125/42927MiB/0.0ms miss=61/132MiB/18.2ms miss-most=5.4ms made=13/1216MiB/541.7ms failed=0 freed=60/108MiB/0.0ms | now: slabs=13/1216MiB free=914MiB own=1/23MiB own-free=0MiB longest-free=128MiB used-most=377MiB standard=1 calmed=0
+rvg-fuse over 5.1 s: 6 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 20 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 6.0 s: GPU ms of the display 58, of the guests 0, own 6; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 2 frames to the app in 1.99 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 1.99 s took 12.8 ms from swap to picture at the median (longest 12.8) against 6.25 ms; 50 threads
+gpu-host: the frame hint: the session takes 31 of the 88 threads
+gpu-host: the display: 90 frames to the app in 1.00 s (90 presents asked, 89 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 90 frames in 1.00 s took 2.2 ms from swap to picture at the median (longest 7.1) against 6.25 ms; 50 threads
+gpu-host: guest work: 84 samples, 79 above copy, 6205 us mean CPU, 0 errors
+gpu-host: gpu work: 83 frames, 3.9 ms of the GPU's a frame, 74 above copy, 83 reported apart
+gpu-host: the display: 36 frames to the app in 1.32 s (36 presents asked, 37 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 36 frames in 1.32 s took 1.9 ms from swap to picture at the median (longest 7.4) against 6.25 ms; 50 threads
+gpu-host: guest work: 16 samples, 6 above copy, 2411 us mean CPU, 0 errors
+gpu-host: gpu work: 31 frames, 4.0 ms of the GPU's a frame, 26 above copy, 31 reported apart
+m2v-slabs cumulative at 1631160021 ms: hit=6798/54664MiB/0.0ms miss=61/132MiB/18.2ms miss-most=5.4ms made=16/1600MiB/621.2ms failed=0 freed=60/108MiB/0.0ms | now: slabs=16/1600MiB free=1165MiB own=1/23MiB own-free=0MiB longest-free=128MiB used-most=953MiB standard=1 calmed=0
+rvg-fuse over 5.9 s: 168 command buffers, 22 passes put together, 22 moved ahead, 0 kept for the unknown, 1052 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 6.0 s: 56 command buffers sampled, 27.7 ms: [R2007x2853 BGRA8Unorm Load fetched: 26, 8.2 ms] [R2007x2853 BGRA8Unorm Clear fetched: 7, 7.8 ms] [R4032x3776 BGRA8Unorm Load fetched: 3, 1.3 ms] [R2007x2853 RGBA8Unorm DontCare: 11, 1.3 ms] [R130x182 RGBA16Float Clear: 2, 1.0 ms] [R2007x2853 BGRA8Unorm Load: 12, 0.7 ms, 50% of it] [R106x136 BGRA8Unorm Clear: 6, 0.6 ms] [R2007x2853 BGRA8Unorm Clear: 3, 0.6 ms]; of all, 5850 passes, 5 joined, 0 not though next to one of their target
+2027-01-01T04:55:28.721175Z reims-vgpu: degradation counts: metal2vulkan-degrade-capped-lod-bias 55, metal2vulkan-degrade-compressed-texel-decode 9, metal2vulkan-degrade-depth-denormals 7, metal2vulkan-degrade-device-arithmetic 125, metal2vulkan-degrade-device-color-conversion 4774, metal2vulkan-degrade-device-denormals 312, metal2vulkan-degrade-device-interpolation 242, metal2vulkan-degrade-device-nan-encoding 173, metal2vulkan-degrade-device-pack-conversion 11, metal2vulkan-degrade-device-rounded-resolve 1, metal2vulkan-degrade-device-sampling 160, metal2vulkan-degrade-device-texel-conversion 24, metal2vulkan-degrade-device-transcendentals 30, metal2vulkan-degrade-extended-range-blend 4, metal2vulkan-degrade-extended-range-blend-window 4, metal2vulkan-degrade-extended-range-documented-padding 4, metal2vulkan-degrade-fast-math-rewrites 253, metal2vulkan-degrade-half-output-fast-math-blend 149, metal2vulkan-degrade-half-output-precision 48, metal2vulkan-degrade-half-texel-conversion 136, metal2vulkan-degrade-native-division 199, metal2vulkan-degrade-native-dot 91, metal2vulkan-degrade-native-fma 113, metal2vulkan-degrade-native-half-conversion 277, metal2vulkan-degrade-native-min-max 218, metal2vulkan-degrade-native-mix 108, metal2vulkan-degrade-native-nan-encoding 312, metal2vulkan-degrade-native-transcendentals 142, metal2vulkan-degrade-pixel-sampler-scaling 136, metal2vulkan-degrade-plane-sample-conversion 24, metal2vulkan-degrade-srgb-texel-decode 161, metal2vulkan-degrade-unordered-fetch-within-draw 64, rt-gpu-address-unpinned 18, rt-gpu-address-unpinned-private 18, rt-held-for-room 182, rt-over-copies 68, rt-over-copies-image-memory 68, rt-shape-downloads-refused-no-import 2, rt-shape-downloads-refused-no-pages 7, rt-shape-in-place-refused-no-import 3, rt-shape-in-place-refused-no-pages 15, rt-texture-address-guest-pick 4399
+2027-01-01T04:55:28.721175Z reims-vgpu: counts: destroys-at-rt-address-in-flight-region 1, dispatch-prepass-handed 3, fuse-kept-shared 1499, fuse-moved 22, fuse-passes 22, late-frame-gpu 1, late-frame-guest 123, late-frame-of 512, late-frame-queue 2, no-copy-buffers 11, pipeline-create-replies 312, pipeline-create-replies-over-16ms 3, pipeline-create-reply-max-ns 64294624, pipeline-create-reply-ns 538064928, pipeline-create-waiting-ns 457814368, region-objects-asked 33, rt-attachment-in-place-reads 11325, rt-bytes-copied 84206660, rt-cache-bytes-written 35257, rt-cache-lookup-max-ns 48729600, rt-cache-lookup-ns 583358144, rt-commit-to-scheduled-ns 394385568, rt-commit-to-scheduled-under-33ms 2561, rt-deferred-buffers 38, rt-deferred-buffers-buffer-ns-most 1994432, rt-deferred-buffers-live-most 27, rt-deferred-buffers-made 20, rt-deferred-buffers-made-for-texture 20, rt-deferred-buffers-made-for-texture-ns-most 2013632, rt-deferred-buffers-made-live-most 18, rt-deferred-buffers-made-ns 2921984, rt-deferred-buffers-made-ns-most 2013632, rt-deferred-buffers-released-unmade 11, rt-deferred-buffers-take-ns-most 31680, rt-deferred-buffers-unmade 38, rt-deferred-buffers-unmade-live-most 14, rt-dispatches-direct 26, rt-downloads-cache-view 9, rt-downloads-cache-view-cpu-ns 58756864, rt-downloads-cache-view-kib 123057, rt-fills-cache-view 9, rt-fills-cache-view-cpu-most-ns 4271712, rt-fills-cache-view-cpu-ns 19878336, rt-fills-cache-view-kib 68425, rt-finished-pipeline-ns 801690368, rt-finished-pipelines 413, rt-first-use-unfinished-wait-max-ns 4088512, rt-first-use-unfinished-wait-ns 16353376, rt-first-use-unfinished-waits 8, rt-framebuffers-most 85, rt-host-bytes-most 2138636288, rt-import-settles 1, rt-imports 25, rt-imports-freed 5, rt-imports-freed-kib 14640, rt-imports-held 1, rt-imports-held-bytes-most 4096, rt-imports-held-most 1, rt-imports-kib 49536, rt-imports-live-most 20, rt-imports-most-kib 5616, rt-imports-pointer 25, rt-imports-region 25, rt-imports-region-live-most 20, rt-in-pass-barriers 1454, rt-kernel-entries-most 302, rt-kernel-variants-most 3, rt-kernels-most 17, rt-made-private 18, rt-made-private-live-most 10, rt-made-region 33, rt-made-region-live-most 28, rt-over-copy-batches 29, rt-over-copy-bytes 84206660, rt-over-copy-bytes-image-memory 84206660, rt-over-copy-bytes-private 84206660, rt-passes 8519, rt-passes-apart 150, rt-pipeline-cache-bytes-most 78227001, rt-pipeline-cache-hits 883, rt-pipeline-creation-max-ns 26661888, rt-pipeline-creation-ns 484364896, rt-pipelines-created 883, rt-presents 733, rt-private-pool-bytes-most-at-take 335544320, rt-private-take-bytes-most 148504576, rt-render-content-make-max-ns 64128384, rt-render-content-make-ns 270153984, rt-render-content-makes 285, rt-render-passes-most 71, rt-render-records-read 285, rt-render-translation-ns 154929760, rt-renderings-joined 5, rt-resolves 1, rt-scratch-buffer-max-ns 7072, rt-scratch-buffer-ns 12512, rt-scratch-makes 4, rt-scratch-take-max-ns 3260128, rt-scratch-take-ns 8734496, rt-shape-download-bytes 126004468, rt-shape-downloads 9, rt-shape-moves-shown 1, rt-shape-unplaced-zeros 18, rt-shape-zero-taken 15, rt-shared-flush-ns 50081408, rt-shared-flushed-bytes 1312230400, rt-shared-flushes 2258, rt-shared-invalidate-ns 7866464, rt-shared-invalidated-bytes 342995904, rt-shared-invalidates 44, rt-staging-piece-get-max-ns 133696, rt-staging-piece-get-ns 149824, rt-staging-piece-makes-first 1, rt-staging-piece-makes-first-kib 16384, rt-staging-piece-makes-first-max-ns 125696, rt-staging-piece-makes-first-ns 125696, rt-staging-pieces 21, rt-staging-pieces-spared 20, rt-staging-spares-held-most-kib 65536, rt-staging-spares-made 4, rt-staging-spares-made-kib 65536, rt-staging-spares-made-max-ns 3262528, rt-staging-spares-made-ns 8766080, rt-submissions-during-frees 1, rt-submit-barriers 1871, rt-submit-call-ns-during-frees 3897632, rt-surface-pages-answer-max-ns 11885024, rt-surface-pages-answer-ns 31612640, rt-surface-pages-answers 45, rt-surface-pages-answers-over-100us 38, rt-surface-pages-answers-over-10ms 1, rt-surface-pages-answers-over-1ms 8, rt-surface-pages-answers-over-250us 20, rt-surface-pages-answers-over-2ms 3, rt-surface-pages-answers-over-500us 11, rt-surface-pages-answers-over-5ms 1, rt-textures-copied-over-most 36, rt-textures-most 223, rt-translation-ns 155820576, rt-translations-loaded 389, rt-unsubmitted-ns-most 12742176, rt-ycbcr-float-image-bytes-most 53500800, rt-ycbcr-float-images-most 14, rt-ycbcr-load-draws 12, rt-ycbcr-store-draws 27, surface-images-ahead-dropped 2, surface-images-ahead-made 6, surface-images-ahead-missed 3, surface-images-ahead-used 4, views-let-go-answer-held-most-ns 773952
+m2v-slabs cumulative at 1631170296 ms: hit=6856/54704MiB/0.0ms miss=155/210MiB/22.7ms miss-most=5.4ms made=16/1600MiB/621.2ms failed=0 freed=60/108MiB/0.0ms | now: slabs=16/1600MiB free=1154MiB own=95/101MiB own-free=101MiB longest-free=128MiB used-most=556MiB standard=1 calmed=0
+rvg-fuse over 11.6 s: 20 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 17.7 s: GPU ms of the display 507, of the guests 30, own 63; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: 1 frames in 15.33 s took 20.4 ms from swap to picture at the median (longest 20.4) against 6.25 ms; 50 threads
+gpu-host: the display: 1 frames to the app in 15.33 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 104 threads
+gpu-host: the frame hint: 48 frames in 1.00 s took 2.6 ms from swap to picture at the median (longest 20.1) against 6.25 ms; 50 threads
+gpu-host: gpu work: 36 frames, 5.0 ms of the GPU's a frame, 26 above copy, 36 reported apart
+gpu-host: the display: 49 frames to the app in 1.01 s (49 presents asked, 46 released, 0 dropped, 0 waits for release, 5 held)
+2027-01-01T04:55:34.479370Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-device-vertex-conversion): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the display: 50 frames to the app in 1.01 s (50 presents asked, 52 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 51 frames in 1.02 s took 2.0 ms from swap to picture at the median (longest 7.9) against 6.25 ms; 50 threads
+gpu-host: gpu work: 47 frames, 4.7 ms of the GPU's a frame, 46 above copy, 47 reported apart
+m2v-slabs cumulative at 1631175770 ms: hit=9237/64637MiB/0.0ms miss=221/289MiB/24.4ms miss-most=5.4ms made=19/1760MiB/760.8ms failed=0 freed=155/210MiB/0.0ms | now: slabs=19/1760MiB free=1404MiB own=66/79MiB own-free=79MiB longest-free=128MiB used-most=1244MiB standard=1 calmed=0
+gpu-host: the display: 8 frames to the app in 1.80 s (8 presents asked, 9 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 8 frames in 1.80 s took 2.2 ms from swap to picture at the median (longest 3.9) against 6.25 ms; 50 threads
+gpu-host: gpu work: 7 frames, 4.9 ms of the GPU's a frame, 7 above copy, 7 reported apart
+gpu-host: the frame hint: the session takes 31 of the 111 threads
+gpu-host: the display: live refresh 60.0 Hz (16666662 ns)
+gpu-host: the display: live refresh 120.0 Hz (8333332 ns)
+gpu-host: pipeline refused: client 32536 WidgetRenderer_, render pipeline primitive_color_fragment: status 1
+2027-01-01T04:55:37.182233Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime refused it (the translator refused the feature Format, needing NotImplemented, cause VideoRead, at the color attachment 0, attachment format 542); the first of Translation-Format-VideoRead (rt-refused-translation); vertex 88b0364afbfa19ed.metallib #49 primitive__vertex, fragment 88b0364afbfa19ed.metallib #60 primitive_color_fragment
+rvg-fuse over 5.1 s: 401 command buffers, 12 passes put together, 12 moved ahead, 0 kept for the unknown, 618 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.2 s: GPU ms of the display 734, of the guests 85, own 104; 1 groups held for the display, 3.7 ms in all, longest 3.7 ms
+gpu-host: the display: 35 frames to the app in 1.33 s (35 presents asked, 35 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 35 frames in 1.33 s took 1.7 ms from swap to picture at the median (longest 356.3) against 6.25 ms; 50 threads
+gpu-host: gpu work: 26 frames, 5.6 ms of the GPU's a frame, 21 above copy, 26 reported apart
+m2v-costs over 5.2 s: 36 command buffers sampled, 51.2 ms: [R2007x2853 BGRA8Unorm Load fetched: 23, 24.2 ms] [R2007x2853 BGRA8Unorm Clear fetched: 7, 8.6 ms] [R2007x2853 RGBA8Unorm DontCare: 11, 3.8 ms] [R136x106 BGRA8Unorm Clear: 7, 1.1 ms] [R576x576 RGB84442P Clear fetched: 3, 1.1 ms] [R2624x3328 RGBA16Float Clear: 1, 1.1 ms] [R2007x2853 BGRA8Unorm Load: 12, 0.7 ms, 44% of it] [R720x18 RGBA16Float Load: 12, 0.6 ms]; of all, 3637 passes, 13 joined, 0 not though next to one of their target
+gpu-host: the frame hint: the session takes 31 of the 115 threads
+gpu-host: the display: 67 frames to the app in 1.02 s (67 presents asked, 67 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 67 frames in 1.02 s took 1.4 ms from swap to picture at the median (longest 351.6) against 6.25 ms; 50 threads
+gpu-host: guest work: 12 samples, 1 above copy, 698 us mean CPU, 0 errors
+gpu-host: gpu work: 59 frames, 4.6 ms of the GPU's a frame, 53 above copy, 59 reported apart
+gpu-host: the display: 16 frames to the app in 1.39 s (16 presents asked, 16 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 16 frames in 1.39 s took 2.3 ms from swap to picture at the median (longest 6.5) against 6.25 ms; 50 threads
+gpu-host: gpu work: 12 frames, 5.9 ms of the GPU's a frame, 10 above copy, 12 reported apart
+m2v-slabs cumulative at 1631180874 ms: hit=11534/77251MiB/0.0ms miss=254/789MiB/428.9ms miss-most=247.4ms made=21/2016MiB/868.5ms failed=0 freed=155/210MiB/0.0ms | now: slabs=21/2016MiB free=1398MiB own=99/579MiB own-free=573MiB longest-free=186MiB used-most=1576MiB standard=1 calmed=0
+gpu-host: the display: 29 frames to the app in 1.50 s (29 presents asked, 29 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 29 frames in 1.50 s took 1.8 ms from swap to picture at the median (longest 12.9) against 6.25 ms; 50 threads
+gpu-host: gpu work: 22 frames, 7.1 ms of the GPU's a frame, 19 above copy, 22 reported apart
+gpu-host: the frame hint: the session takes 31 of the 114 threads
+rvg-fuse over 5.0 s: 288 command buffers, 82 passes put together, 82 moved ahead, 0 kept for the unknown, 1011 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the frame hint: 101 frames in 1.00 s took 2.5 ms from swap to picture at the median (longest 7.2) against 6.25 ms; 50 threads
+gpu-host: guest work: 23 samples, 0 above copy, 676 us mean CPU, 0 errors
+gpu-host: gpu work: 97 frames, 5.0 ms of the GPU's a frame, 93 above copy, 97 reported apart
+gpu-host: the display: 101 frames to the app in 1.00 s (101 presents asked, 99 released, 0 dropped, 0 waits for release, 4 held)
+m2v-share over 5.2 s: GPU ms of the display 1130, of the guests 10, own 179; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-costs over 5.6 s: 64 command buffers sampled, 67.3 ms: [R2007x2853 BGRA8Unorm Clear fetched: 9, 23.3 ms] [R2007x2853 BGRA8Unorm Load fetched: 30, 19.6 ms] [R2007x2853 RGBA8Unorm DontCare: 14, 4.6 ms] [R1594x2292 RGBA16Float Clear: 1, 2.2 ms] [R2007x2853 BGRA8Unorm Load: 26, 1.6 ms, 26% of it] [R856x1628 RGBA16Float Clear: 1, 1.4 ms] [R106x136 BGRA8Unorm Clear: 7, 1.1 ms] [R18x738 RGBA16Float Load: 18, 0.9 ms]; of all, 5795 passes, 22 joined, 0 not though next to one of their target
+gpu-host: the display: 19 frames to the app in 3.52 s (19 presents asked, 21 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 19 frames in 3.52 s took 1.8 ms from swap to picture at the median (longest 3.4) against 6.25 ms; 50 threads
+gpu-host: guest work: 3 samples, 1 above copy, 1148 us mean CPU, 0 errors
+gpu-host: gpu work: 14 frames, 5.2 ms of the GPU's a frame, 14 above copy, 14 reported apart
+gpu-host: the frame hint: the session takes 31 of the 111 threads
+m2v-slabs cumulative at 1631185948 ms: hit=15424/92893MiB/0.0ms miss=259/1076MiB/538.8ms miss-most=247.4ms made=23/2272MiB/955.5ms failed=0 freed=156/212MiB/0.0ms | now: slabs=23/2272MiB free=611MiB own=103/864MiB own-free=233MiB longest-free=128MiB used-most=2296MiB standard=1 calmed=0
+gpu-host: the display: no copy of surface 5's present after 1050 ms (1 so far)
+rvg-fuse over 5.9 s: 69 command buffers, 6 passes put together, 6 moved ahead, 0 kept for the unknown, 143 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.6 s: GPU ms of the display 184, of the guests 15, own 24; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 12 frames to the app in 2.36 s (12 presents asked, 12 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 119 threads
+gpu-host: the frame hint: 12 frames in 2.45 s took 3.1 ms from swap to picture at the median (longest 112.2) against 6.25 ms; 50 threads
+gpu-host: gpu work: 6 frames, 5.9 ms of the GPU's a frame, 3 above copy, 6 reported apart
+m2v-slabs cumulative at 1631191024 ms: hit=15640/93419MiB/0.0ms miss=266/2082MiB/2588.5ms miss-most=539.0ms made=26/2544MiB/1469.9ms failed=0 freed=259/988MiB/0.0ms | now: slabs=23/2160MiB free=1600MiB own=10/1477MiB own-free=1477MiB longest-free=186MiB used-most=3658MiB standard=1 calmed=0
+rvg-fuse over 6.2 s: 18 command buffers, 1 passes put together, 1 moved ahead, 0 kept for the unknown, 48 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 6.2 s: GPU ms of the display 45, of the guests 0, own 13; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 6 frames to the app in 6.22 s (6 presents asked, 6 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 6.12 s took 5.6 ms from swap to picture at the median (longest 5.6) against 6.25 ms; 50 threads
+gpu-host: the frame hint: the session takes 31 of the 119 threads
+gpu-host: the frame hint: 99 frames in 1.01 s took 3.6 ms from swap to picture at the median (longest 12.9) against 6.25 ms; 50 threads
+gpu-host: gpu work: 96 frames, 5.2 ms of the GPU's a frame, 68 above copy, 96 reported apart
+gpu-host: the display: 99 frames to the app in 1.01 s (99 presents asked, 99 released, 0 dropped, 0 waits for release, 2 held)
+m2v-slabs cumulative at 1631196206 ms: hit=19737/106794MiB/0.0ms miss=324/2145MiB/2589.8ms miss-most=539.0ms made=28/2800MiB/1517.8ms failed=0 freed=261/1317MiB/0.0ms | now: slabs=25/2416MiB free=1986MiB own=66/1211MiB own-free=1211MiB longest-free=178MiB used-most=1693MiB standard=1 calmed=0
+gpu-host: the display: 10 frames to the app in 1.08 s (10 presents asked, 10 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 10 frames in 1.08 s took 3.3 ms from swap to picture at the median (longest 6.1) against 6.25 ms; 50 threads
+gpu-host: gpu work: 6 frames, 4.6 ms of the GPU's a frame, 4 above copy, 6 reported apart
+gpu-host: the frame hint: the session takes 31 of the 128 threads
+gpu-host: the display: 57 frames to the app in 1.00 s (57 presents asked, 56 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 57 frames in 1.00 s took 34.9 ms from swap to picture at the median (longest 48.0) against 6.25 ms; 50 threads
+gpu-host: guest work: 21 samples, 0 above copy, 1128 us mean CPU, 0 errors
+gpu-host: gpu work: 53 frames, 10.3 ms of the GPU's a frame, 6 above copy, 53 reported apart
+gpu-host: the display: 104 frames to the app in 1.00 s (104 presents asked, 105 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 104 frames in 1.00 s took 4.9 ms from swap to picture at the median (longest 79.4) against 6.25 ms; 50 threads
+gpu-host: gpu work: 104 frames, 6.5 ms of the GPU's a frame, 59 above copy, 104 reported apart
+gpu-host: the frame hint: a session of iOS's 20 threads
+rvg-fuse over 5.1 s: 588 command buffers, 62 passes put together, 133 moved ahead, 0 kept for the unknown, 2849 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.1 s: GPU ms of the display 1911, of the guests 5, own 107; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: 2 frames in 1.00 s took 9.4 ms from swap to picture at the median (longest 9.4) against 6.25 ms; 51 threads
+gpu-host: the display: 2 frames to the app in 1.00 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+m2v-costs over 5.1 s: 97 command buffers sampled, 117.7 ms: [R2007x2853 BGRA8Unorm Load fetched: 165, 53.8 ms, 93% of it] [R2007x2853 BGRA8Unorm Clear fetched: 19, 15.1 ms] [R2007x2853 RGBA8Unorm DontCare: 18, 3.6 ms] [R4x4 BGRA8Unorm Clear: 121, 3.5 ms] [R2007x2853 BGRA8Unorm Load: 10, 2.4 ms] [R2854x1804 RGBA16Float Clear fetched: 1, 2.2 ms] [R2176x3008 BGRA8Unorm Clear: 3, 1.6 ms] [R2048x2880 RGBA16Float Load: 4, 1.4 ms, 75% of it]; of all, 16199 passes, 59 joined, 1 not though next to one of their target
+gpu-host: the frame hint: the session takes 31 of the 134 threads
+gpu-host: the frame hint: 56 frames in 1.00 s took 34.7 ms from swap to picture at the median (longest 55.4) against 6.25 ms; 51 threads
+gpu-host: guest work: 30 samples, 0 above copy, 7155 us mean CPU, 0 errors
+gpu-host: gpu work: 50 frames, 8.9 ms of the GPU's a frame, 7 above copy, 50 reported apart
+gpu-host: the display: 56 frames to the app in 1.00 s (56 presents asked, 54 released, 0 dropped, 0 waits for release, 4 held)
+m2v-slabs cumulative at 1631201207 ms: hit=42764/155579MiB/0.0ms miss=326/2149MiB/2594.9ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=268/2464MiB/0.0ms | now: slabs=37/2608MiB free=1898MiB own=61/69MiB own-free=69MiB longest-free=128MiB used-most=1853MiB standard=1 calmed=0
+gpu-host: the display: 100 frames to the app in 1.00 s (100 presents asked, 100 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: the frame hint: 100 frames in 1.00 s took 9.2 ms from swap to picture at the median (longest 51.0) against 6.25 ms; 51 threads
+gpu-host: guest work: 14 samples, 0 above copy, 2376 us mean CPU, 0 errors
+gpu-host: gpu work: 100 frames, 8.1 ms of the GPU's a frame, 44 above copy, 100 reported apart
+gpu-host: the frame hint: the session takes 31 of the 142 threads
+rvg-fuse over 6.6 s: 521 command buffers, 48 passes put together, 48 moved ahead, 0 kept for the unknown, 2671 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-slabs cumulative at 1631206340 ms: hit=43266/158340MiB/0.0ms miss=388/2213MiB/2600.6ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=326/2527MiB/0.0ms | now: slabs=37/2608MiB free=2123MiB own=65/70MiB own-free=6MiB longest-free=128MiB used-most=721MiB standard=1 calmed=0
+m2v-costs over 9.5 s: 54 command buffers sampled, 94.2 ms: [R2007x2853 BGRA8Unorm Load fetched: 159, 48.8 ms, 96% of it] [R2007x2853 BGRA8Unorm Clear fetched: 9, 10.6 ms] [R302x632 RGBA16Float Clear: 79, 5.2 ms] [R2007x2853 BGRA8Unorm Load: 25, 2.5 ms, 66% of it] [R2007x2853 RGBA8Unorm DontCare: 9, 2.2 ms] [R2048x2880 RGBA16Float Load: 2, 1.6 ms, 98% of it] [R302x630 RGBA16Float Clear: 22, 1.3 ms] [R4x4 BGRA8Unorm Clear: 44, 1.0 ms]; of all, 13719 passes, 13 joined, 0 not though next to one of their target
+m2v-share over 9.6 s: GPU ms of the display 1575, of the guests 23, own 69; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: 32 frames in 7.58 s took 2.0 ms from swap to picture at the median (longest 9.6) against 6.25 ms; 51 threads
+gpu-host: gpu work: 26 frames, 4.9 ms of the GPU's a frame, 22 above copy, 26 reported apart
+gpu-host: the display: 32 frames to the app in 7.58 s (32 presents asked, 34 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 131 threads
+gpu-host: the frame hint: 84 frames in 1.01 s took 30.1 ms from swap to picture at the median (longest 51.2) against 6.25 ms; 51 threads
+gpu-host: gpu work: 80 frames, 8.3 ms of the GPU's a frame, 13 above copy, 80 reported apart
+gpu-host: the display: 84 frames to the app in 1.01 s (84 presents asked, 81 released, 0 dropped, 0 waits for release, 5 held)
+m2v-slabs cumulative at 1631211732 ms: hit=45285/168645MiB/0.0ms miss=391/2220MiB/2600.8ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=329/2533MiB/0.0ms | now: slabs=37/2608MiB free=2080MiB own=65/70MiB own-free=70MiB longest-free=128MiB used-most=1569MiB standard=1 calmed=0
+rvg-fuse over 7.3 s: 274 command buffers, 65 passes put together, 65 moved ahead, 0 kept for the unknown, 1424 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: pipeline refused: client 32536 WidgetRenderer_, render pipeline primitive_color_fragment: status 1
+gpu-host: the display: 18 frames to the app in 3.47 s (18 presents asked, 21 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 18 frames in 3.47 s took 1.8 ms from swap to picture at the median (longest 3.5) against 6.25 ms; 51 threads
+gpu-host: gpu work: 13 frames, 5.1 ms of the GPU's a frame, 13 above copy, 13 reported apart
+gpu-host: the frame hint: the session takes 31 of the 115 threads
+m2v-costs over 5.0 s: 31 command buffers sampled, 51.6 ms: [R2007x2853 BGRA8Unorm Load fetched: 94, 32.4 ms, 98% of it] [R2007x2853 BGRA8Unorm Clear fetched: 2, 5.1 ms] [R2007x2853 RGBA8Unorm DontCare: 9, 2.1 ms] [R654x384 RGBA16Float Clear: 10, 1.8 ms] [R544x512 RGBA16Float Clear: 2, 0.9 ms] [R2007x2853 BGRA8Unorm Clear: 3, 0.7 ms] [R720x18 RGBA16Float Load: 10, 0.4 ms] [R2007x2853 BGRA8Unorm Load: 6, 0.4 ms, 17% of it]; of all, 5875 passes, 89 joined, 0 not though next to one of their target
+m2v-share over 5.0 s: GPU ms of the display 1114, of the guests 11, own 78; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 94 frames to the app in 1.01 s (94 presents asked, 91 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: the frame hint: 94 frames in 1.01 s took 29.5 ms from swap to picture at the median (longest 49.3) against 6.25 ms; 51 threads
+gpu-host: gpu work: 90 frames, 7.3 ms of the GPU's a frame, 14 above copy, 90 reported apart
+m2v-slabs cumulative at 1631217589 ms: hit=47737/180507MiB/0.0ms miss=396/2247MiB/2601.0ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=329/2533MiB/0.0ms | now: slabs=37/2608MiB free=2065MiB own=70/97MiB own-free=91MiB longest-free=128MiB used-most=1505MiB standard=1 calmed=0
+gpu-host: the display: 24 frames to the app in 3.44 s (24 presents asked, 27 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 24 frames in 3.44 s took 2.5 ms from swap to picture at the median (longest 5.2) against 6.25 ms; 51 threads
+gpu-host: gpu work: 19 frames, 4.5 ms of the GPU's a frame, 15 above copy, 19 reported apart
+gpu-host: the frame hint: the session takes 31 of the 112 threads
+rvg-fuse over 5.0 s: 552 command buffers, 135 passes put together, 135 moved ahead, 0 kept for the unknown, 2216 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the frame hint: 96 frames in 1.01 s took 16.7 ms from swap to picture at the median (longest 49.3) against 6.25 ms; 51 threads
+gpu-host: gpu work: 92 frames, 7.4 ms of the GPU's a frame, 28 above copy, 92 reported apart
+gpu-host: the display: 96 frames to the app in 1.01 s (96 presents asked, 93 released, 0 dropped, 0 waits for release, 5 held)
+m2v-costs over 5.0 s: 42 command buffers sampled, 72.0 ms: [R2007x2853 BGRA8Unorm Load fetched: 132, 44.4 ms] [R2007x2853 BGRA8Unorm Clear fetched: 3, 8.7 ms] [R2007x2853 RGBA8Unorm DontCare: 14, 3.7 ms] [R2007x2853 BGRA8Unorm Clear: 4, 1.0 ms] [R2007x2853 BGRA8Unorm Load: 17, 0.9 ms, 12% of it] [R352x1984 RGBA16Float Clear: 2, 0.8 ms] [R18x738 RGBA16Float Load: 14, 0.6 ms] [R720x18 RGBA16Float Load: 16, 0.5 ms]; of all, 7298 passes, 145 joined, 0 not though next to one of their target
+m2v-share over 5.0 s: GPU ms of the display 1234, of the guests 7, own 112; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: pipeline refused: client 32536 WidgetRenderer_, render pipeline primitive_color_fragment: status 1
+gpu-host: the display: 30 frames to the app in 3.41 s (30 presents asked, 33 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 30 frames in 3.41 s took 1.7 ms from swap to picture at the median (longest 5.7) against 6.25 ms; 51 threads
+gpu-host: gpu work: 25 frames, 5.2 ms of the GPU's a frame, 25 above copy, 25 reported apart
+gpu-host: the frame hint: the session takes 31 of the 113 threads
+m2v-slabs cumulative at 1631222589 ms: hit=51964/198661MiB/0.0ms miss=614/2277MiB/2606.6ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=329/2533MiB/0.0ms | now: slabs=37/2608MiB free=1578MiB own=288/128MiB own-free=122MiB longest-free=128MiB used-most=1781MiB standard=1 calmed=0
+rvg-fuse over 5.1 s: 467 command buffers, 92 passes put together, 92 moved ahead, 0 kept for the unknown, 2376 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.1 s: GPU ms of the display 837, of the guests 74, own 74; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 88 frames to the app in 1.79 s (88 presents asked, 88 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 88 frames in 1.79 s took 25.6 ms from swap to picture at the median (longest 52.8) against 6.25 ms; 51 threads
+gpu-host: gpu work: 83 frames, 7.6 ms of the GPU's a frame, 17 above copy, 83 reported apart
+m2v-costs over 5.2 s: 38 command buffers sampled, 57.4 ms: [R2007x2853 BGRA8Unorm Load fetched: 76, 25.4 ms, 97% of it] [R2007x2853 BGRA8Unorm Clear fetched: 5, 17.1 ms] [R2007x2853 RGBA8Unorm DontCare: 8, 2.0 ms] [R131x103 BGRA8Unorm Load fetched: 5, 1.0 ms] [R320x256 BGRA8Unorm Load fetched: 5, 1.0 ms] [R634x312 RGBA16Float Clear: 3, 0.6 ms] [R662x486 RGBA16Float Clear: 6, 0.6 ms] [R576x636 RGBA16Float Clear: 5, 0.5 ms]; of all, 5128 passes, 56 joined, 0 not though next to one of their target
+m2v-slabs cumulative at 1631227863 ms: hit=52990/204261MiB/0.0ms miss=614/2277MiB/2606.6ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=333/2534MiB/0.0ms | now: slabs=37/2608MiB free=2075MiB own=284/126MiB own-free=126MiB longest-free=128MiB used-most=1147MiB standard=1 calmed=0
+reims-vgpu: passes over 60.0 s: 59240 passes, 230 restarts (0 skipped), 14152 in-pass barriers, 107976 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 4 resolves, GPU 9803.6 ms; 479 memory allocations made by those who wait, 2607.3 ms, of them 459 for textures (2067.6 MiB) and 0 for texture blocks (0.0 MiB); 46830 images made, 137.3 ms
+2027-01-01T04:56:28.722849Z reims-vgpu: degradation counts: metal2vulkan-degrade-capped-lod-bias 101, metal2vulkan-degrade-compressed-texel-decode 14, metal2vulkan-degrade-depth-denormals 10, metal2vulkan-degrade-device-arithmetic 213, metal2vulkan-degrade-device-color-conversion 40201, metal2vulkan-degrade-device-denormals 488, metal2vulkan-degrade-device-interpolation 403, metal2vulkan-degrade-device-nan-encoding 282, metal2vulkan-degrade-device-pack-conversion 11, metal2vulkan-degrade-device-rounded-resolve 5, metal2vulkan-degrade-device-sampling 258, metal2vulkan-degrade-device-texel-conversion 24, metal2vulkan-degrade-device-transcendentals 59, metal2vulkan-degrade-device-vertex-conversion 22, metal2vulkan-degrade-extended-range-blend 6, metal2vulkan-degrade-extended-range-blend-window 6, metal2vulkan-degrade-extended-range-documented-padding 6, metal2vulkan-degrade-fast-math-rewrites 415, metal2vulkan-degrade-half-output-fast-math-blend 299, metal2vulkan-degrade-half-output-precision 64, metal2vulkan-degrade-half-texel-conversion 234, metal2vulkan-degrade-native-division 339, metal2vulkan-degrade-native-dot 147, metal2vulkan-degrade-native-fma 147, metal2vulkan-degrade-native-half-conversion 457, metal2vulkan-degrade-native-min-max 365, metal2vulkan-degrade-native-mix 166, metal2vulkan-degrade-native-nan-encoding 494, metal2vulkan-degrade-native-transcendentals 229, metal2vulkan-degrade-pixel-sampler-scaling 220, metal2vulkan-degrade-plane-sample-conversion 79, metal2vulkan-degrade-srgb-texel-decode 261, metal2vulkan-degrade-unordered-fetch-within-draw 116, rt-gpu-address-unpinned 35, rt-gpu-address-unpinned-private 35, rt-held-for-room 2497, rt-over-copies 448, rt-over-copies-image-memory 448, rt-refused-translation 3, rt-shape-downloads-refused-no-import 5, rt-shape-downloads-refused-no-pages 22, rt-shape-in-place-refused-no-import 11, rt-shape-in-place-refused-no-pages 56, rt-texture-address-guest-pick 29949
+2027-01-01T04:56:28.722849Z reims-vgpu: counts: destroys-at-rt-address-in-flight-region 2, dispatch-prepass-handed 4, fuse-kept-shared 14880, fuse-moved 596, fuse-passes 525, late-answer 4, late-answer-max-ns 2003383200, late-frame-gpu 1, late-frame-guest 160, late-frame-of 1792, late-frame-queue 7, late-frame-writers 4, no-copy-buffers 13, pipeline-create-replies 497, pipeline-create-replies-over-16ms 5, pipeline-create-reply-max-ns 84077760, pipeline-create-reply-ns 862021248, pipeline-create-waiting-ns 781328128, region-objects-asked 55, rt-attachment-in-place-reads 119301, rt-bytes-copied 356815940, rt-cache-bytes-written 490424, rt-cache-lookup-max-ns 48729600, rt-cache-lookup-ns 741418624, rt-commit-to-scheduled-33-66ms 105, rt-commit-to-scheduled-ns 8984350240, rt-commit-to-scheduled-under-33ms 9693, rt-deferred-buffers 129, rt-deferred-buffers-buffer-ns-most 1994432, rt-deferred-buffers-live-most 46, rt-deferred-buffers-made 62, rt-deferred-buffers-made-for-texture 62, rt-deferred-buffers-made-for-texture-ns-most 2013632, rt-deferred-buffers-made-live-most 33, rt-deferred-buffers-made-ns 4980128, rt-deferred-buffers-made-ns-most 2013632, rt-deferred-buffers-released-unmade 53, rt-deferred-buffers-take-ns-most 364896, rt-deferred-buffers-unmade 129, rt-deferred-buffers-unmade-live-most 16, rt-dispatches-direct 348, rt-downloads-cache-view 27, rt-downloads-cache-view-cpu-ns 135523008, rt-downloads-cache-view-kib 367622, rt-event-holds-under-33ms 132, rt-fills-cache-view 17, rt-fills-cache-view-cpu-most-ns 5068864, rt-fills-cache-view-cpu-ns 38881664, rt-fills-cache-view-kib 247369, rt-finished-pipeline-ns 1048433696, rt-finished-pipelines 626, rt-first-use-unfinished-wait-max-ns 4088512, rt-first-use-unfinished-wait-ns 27658816, rt-first-use-unfinished-waits 21, rt-fragment-lowering-ns 35749248, rt-fragment-lowerings 20, rt-framebuffers-most 194, rt-host-bytes-most 4695261184, rt-idle-frees-1s-up 1, rt-idle-frees-quiet 1, rt-import-settles 1, rt-imports 45, rt-imports-freed 17, rt-imports-freed-kib 35040, rt-imports-held 1, rt-imports-held-bytes-most 4096, rt-imports-held-most 1, rt-imports-kib 79872, rt-imports-live-most 29, rt-imports-most-kib 5616, rt-imports-pointer 45, rt-imports-region 45, rt-imports-region-live-most 29, rt-in-pass-barriers 15606, rt-kernel-entries-most 439, rt-kernel-variants-most 4, rt-kernels-most 17, rt-made-private 35, rt-made-private-live-most 11, rt-made-region 55, rt-made-region-live-most 39, rt-over-copy-batches 219, rt-over-copy-bytes 356815940, rt-over-copy-bytes-image-memory 356815940, rt-over-copy-bytes-private 356815940, rt-passes 67759, rt-passes-apart 1039, rt-pipeline-cache-bytes-most 78361158, rt-pipeline-cache-hits 1324, rt-pipeline-cache-misses 40, rt-pipeline-creation-max-ns 26661888, rt-pipeline-creation-ns 810212288, rt-pipelines-created 1364, rt-presents 2027, rt-private-pool-bytes-most-at-take 335544320, rt-private-take-bytes-most 173998080, rt-render-content-make-max-ns 64128384, rt-render-content-make-ns 504713472, rt-render-content-makes 425, rt-render-passes-most 82, rt-render-records-read 407, rt-render-translation-ns 284117376, rt-renderings-joined 402, rt-resolves 5, rt-scratch-buffer-max-ns 7072, rt-scratch-buffer-ns 12512, rt-scratch-makes 4, rt-scratch-take-max-ns 3260128, rt-scratch-take-ns 8734496, rt-shape-download-bytes 376425052, rt-shape-downloads 27, rt-shape-moves-shown 1, rt-shape-unplaced-zeros 67, rt-shape-zero-taken 56, rt-shared-flush-ns 152033248, rt-shared-flushed-bytes 4918763712, rt-shared-flushes 8896, rt-shared-invalidate-ns 30650400, rt-shared-invalidated-bytes 1493390656, rt-shared-invalidates 762, rt-staging-piece-get-max-ns 133696, rt-staging-piece-get-ns 188416, rt-staging-piece-makes-first 1, rt-staging-piece-makes-first-kib 16384, rt-staging-piece-makes-first-max-ns 125696, rt-staging-piece-makes-first-ns 125696, rt-staging-pieces 65, rt-staging-pieces-spared 64, rt-staging-spares-held-most-kib 65536, rt-staging-spares-made 4, rt-staging-spares-made-kib 65536, rt-staging-spares-made-max-ns 3262528, rt-staging-spares-made-ns 8766080, rt-submissions-during-frees 3, rt-submit-barriers 6165, rt-submit-call-ns-during-frees 3977056, rt-surface-pages-answer-max-ns 11885024, rt-surface-pages-answer-ns 50747904, rt-surface-pages-answers 151, rt-surface-pages-answers-over-100us 88, rt-surface-pages-answers-over-10ms 1, rt-surface-pages-answers-over-1ms 10, rt-surface-pages-answers-over-250us 40, rt-surface-pages-answers-over-2ms 3, rt-surface-pages-answers-over-500us 17, rt-surface-pages-answers-over-5ms 1, rt-textures-copied-over-most 68, rt-textures-most 573, rt-translation-ns 285008192, rt-translations 23, rt-translations-loaded 562, rt-unsubmitted-command-buffers-most 7, rt-unsubmitted-ns-most 53691616, rt-ycbcr-float-image-bytes-most 118737728, rt-ycbcr-float-images-most 29, rt-ycbcr-load-draws 84, rt-ycbcr-store-draws 217, surface-images-ahead-dropped 12, surface-images-ahead-made 20, surface-images-ahead-missed 14, surface-images-ahead-used 8, views-let-go-answer-held-most-ns 773952
+rvg-fuse over 7.1 s: 10 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 28 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 6.7 s: GPU ms of the display 38, of the guests 0, own 12; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 8 frames to the app in 6.74 s (8 presents asked, 8 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 8 frames in 6.74 s took 2.7 ms from swap to picture at the median (longest 9.7) against 6.25 ms; 51 threads
+gpu-host: gpu work: 4 frames, 4.3 ms of the GPU's a frame, 4 above copy, 4 reported apart
+gpu-host: the frame hint: the session takes 31 of the 116 threads
+gpu-host: the frame hint: 118 frames in 1.01 s took 4.3 ms from swap to picture at the median (longest 46.6) against 6.25 ms; 51 threads
+gpu-host: gpu work: 115 frames, 5.2 ms of the GPU's a frame, 60 above copy, 115 reported apart
+gpu-host: the display: 118 frames to the app in 1.01 s (118 presents asked, 115 released, 0 dropped, 0 waits for release, 5 held)
+m2v-slabs cumulative at 1631233052 ms: hit=60760/218026MiB/0.0ms miss=620/2285MiB/2606.9ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=559/2597MiB/0.0ms | now: slabs=37/2608MiB free=2226MiB own=64/72MiB own-free=72MiB longest-free=128MiB used-most=1142MiB standard=1 calmed=0
+gpu-host: the display: 36 frames to the app in 1.37 s (36 presents asked, 39 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 21 threads
+gpu-host: the frame hint: 36 frames in 1.37 s took 1.5 ms from swap to picture at the median (longest 4.6) against 6.25 ms; 52 threads
+gpu-host: guest work: 2 samples, 2 above copy, 9415 us mean CPU, 0 errors
+gpu-host: gpu work: 33 frames, 2.2 ms of the GPU's a frame, 26 above copy, 33 reported apart
+gpu-host: the frame hint: the session takes 31 of the 118 threads
+gpu-host: the display: 38 frames to the app in 1.00 s (38 presents asked, 37 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 38 frames in 1.00 s took 2.7 ms from swap to picture at the median (longest 13.7) against 6.25 ms; 52 threads
+gpu-host: gpu work: 31 frames, 3.9 ms of the GPU's a frame, 25 above copy, 31 reported apart
+gpu-host: the display: 15 frames to the app in 1.16 s (15 presents asked, 16 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 15 frames in 1.16 s took 4.3 ms from swap to picture at the median (longest 7.4) against 6.25 ms; 52 threads
+gpu-host: gpu work: 14 frames, 4.5 ms of the GPU's a frame, 8 above copy, 14 reported apart
+rvg-fuse over 5.2 s: 577 command buffers, 2 passes put together, 2 moved ahead, 0 kept for the unknown, 1308 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.2 s: GPU ms of the display 948, of the guests 25, own 91; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-costs over 5.3 s: 80 command buffers sampled, 71.0 ms: [R2007x2853 BGRA8Unorm Load fetched: 90, 35.4 ms, 97% of it] [R2007x2853 BGRA8Unorm Clear fetched: 10, 9.6 ms] [R2007x2853 BGRA8Unorm Load: 19, 3.3 ms, 94% of it] [R1024x1472 RGBA16Float Load: 13, 2.1 ms, 99% of it] [R564x234 RGBA16Float Clear: 20, 1.5 ms] [R2007x2853 RGBA8Unorm DontCare: 7, 1.4 ms] [R2853x2007 BGRA8Unorm Clear fetched: 1, 1.2 ms] [R288x416 BGRA8Unorm Clear fetched: 8, 1.1 ms]; of all, 8194 passes, 1 joined, 0 not though next to one of their target
+gpu-host: the frame hint: the session takes 31 of the 122 threads
+gpu-host: the display: 18 frames to the app in 1.00 s (18 presents asked, 17 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 18 frames in 1.00 s took 8.2 ms from swap to picture at the median (longest 65.0) against 6.25 ms; 52 threads
+gpu-host: gpu work: 14 frames, 12.4 ms of the GPU's a frame, 11 above copy, 14 reported apart
+gpu-host: the display: 5 frames to the app in 1.04 s (5 presents asked, 6 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 5 frames in 1.04 s took 3.6 ms from swap to picture at the median (longest 10.9) against 6.25 ms; 52 threads
+gpu-host: gpu work: 4 frames, 12.6 ms of the GPU's a frame, 4 above copy, 4 reported apart
+m2v-slabs cumulative at 1631238214 ms: hit=63315/224847MiB/0.0ms miss=620/2285MiB/2606.9ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=559/2597MiB/0.0ms | now: slabs=37/2608MiB free=2156MiB own=64/72MiB own-free=72MiB longest-free=128MiB used-most=826MiB standard=1 calmed=0
+gpu-host: the display: 2 frames to the app in 1.95 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 1.95 s took 5.3 ms from swap to picture at the median (longest 5.3) against 6.25 ms; 52 threads
+gpu-host: the display: 1 frames to the app in 1.01 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.01 s took 8.8 ms from swap to picture at the median (longest 8.8) against 6.25 ms; 52 threads
+rvg-fuse over 5.3 s: 34 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 215 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.3 s: GPU ms of the display 320, of the guests 0, own 28; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 1.01 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.01 s took 13.1 ms from swap to picture at the median (longest 13.1) against 6.25 ms; 52 threads
+m2v-costs over 5.3 s: 9 command buffers sampled, 27.6 ms: [R2007x2853 BGRA8Unorm Load fetched: 6, 12.1 ms] [R2007x2853 BGRA8Unorm Clear fetched: 3, 11.0 ms] [R2007x2853 RGBA8Unorm DontCare: 1, 1.4 ms] [R4x4 BGRA8Unorm Clear: 24, 0.9 ms] [R224x640 BGRA8Unorm Clear: 1, 0.4 ms] [R474x474 BGRA8Unorm Clear: 3, 0.3 ms] [R62x102 BGRA8Unorm Clear: 3, 0.3 ms] [R166x988 BGRA8Unorm Clear: 3, 0.2 ms]; of all, 835 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the display: 2 frames to the app in 2.00 s (2 presents asked, 2 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 2 frames in 2.00 s took 9.3 ms from swap to picture at the median (longest 9.3) against 6.25 ms; 52 threads
+m2v-slabs cumulative at 1631243243 ms: hit=63495/225288MiB/0.0ms miss=620/2285MiB/2606.9ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=617/2668MiB/0.0ms | now: slabs=37/2608MiB free=2159MiB own=6/1MiB own-free=1MiB longest-free=128MiB used-most=455MiB standard=1 calmed=0
+gpu-host: the frame hint: 1 frames in 1.00 s took 8.6 ms from swap to picture at the median (longest 8.6) against 6.25 ms; 52 threads
+gpu-host: the display: 1 frames to the app in 1.00 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 115 threads
+gpu-host: the display: 53 frames to the app in 1.02 s (53 presents asked, 53 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 53 frames in 1.02 s took 4.0 ms from swap to picture at the median (longest 6.3) against 6.25 ms; 52 threads
+gpu-host: gpu work: 49 frames, 5.4 ms of the GPU's a frame, 47 above copy, 49 reported apart
+gpu-host: the frame hint: a session of iOS's 22 threads
+gpu-host: the frame hint: a session of iOS's 23 threads
+gpu-host: the frame hint: a session of iOS's 24 threads
+gpu-host: the frame hint: a session of iOS's 25 threads
+m2v-share over 5.0 s: GPU ms of the display 712, of the guests 0, own 68; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 122 frames to the app in 1.01 s (122 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 122 frames in 1.01 s took 2.3 ms from swap to picture at the median (longest 6.3) against 6.25 ms; 56 threads
+gpu-host: guest work: 101 samples, 93 above copy, 5582 us mean CPU, 0 errors
+gpu-host: gpu work: 122 frames, 3.2 ms of the GPU's a frame, 94 above copy, 122 reported apart
+m2v-costs over 5.0 s: 83 command buffers sampled, 45.0 ms: [R2007x2853 BGRA8Unorm Load fetched: 62, 23.0 ms] [R2007x2853 BGRA8Unorm Clear fetched: 6, 5.9 ms] [R988x1490 BGRA8Unorm Load fetched: 5, 2.2 ms] [R2007x2853 RGBA8Unorm DontCare: 13, 1.7 ms] [R2007x2853 BGRA8Unorm Load: 14, 1.4 ms, 78% of it] [R4032x3776 BGRA8Unorm Load fetched: 2, 0.9 ms] [R40x56 BGRA8Unorm Clear: 7, 0.6 ms] [R216x1038 BGRA8Unorm Clear fetched: 6, 0.4 ms]; of all, 7921 passes, 2 joined, 0 not though next to one of their target
+gpu-host: the frame hint: a session of iOS's 26 threads
+gpu-host: the frame hint: the session takes 31 of the 123 threads
+rvg-fuse over 5.0 s: 350 command buffers, 2 passes put together, 2 moved ahead, 0 kept for the unknown, 1966 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the frame hint: 93 frames in 1.01 s took 2.4 ms from swap to picture at the median (longest 28.4) against 6.25 ms; 57 threads
+gpu-host: guest work: 82 samples, 11 above copy, 1343 us mean CPU, 0 errors
+gpu-host: gpu work: 89 frames, 4.6 ms of the GPU's a frame, 65 above copy, 89 reported apart
+gpu-host: the display: 93 frames to the app in 1.02 s (93 presents asked, 94 released, 0 dropped, 0 waits for release, 2 held)
+m2v-slabs cumulative at 1631248250 ms: hit=72271/256448MiB/0.0ms miss=620/2285MiB/2606.9ms miss-most=539.0ms made=40/2992MiB/1547.2ms failed=0 freed=623/2669MiB/0.0ms | now: slabs=37/2608MiB free=2021MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=965MiB standard=1 calmed=0
+gpu-host: the display: 96 frames to the app in 1.00 s (96 presents asked, 94 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: the frame hint: 96 frames in 1.00 s took 1.4 ms from swap to picture at the median (longest 16.2) against 6.25 ms; 57 threads
+gpu-host: guest work: 24 samples, 20 above copy, 6095 us mean CPU, 0 errors
+gpu-host: gpu work: 92 frames, 3.1 ms of the GPU's a frame, 76 above copy, 92 reported apart
+gpu-host: the frame hint: the session takes 31 of the 132 threads
+gpu-host: the frame hint: a session of iOS's 27 threads
+gpu-host: the frame hint: 121 frames in 1.01 s took 2.0 ms from swap to picture at the median (longest 8.9) against 6.25 ms; 58 threads
+gpu-host: guest work: 72 samples, 58 above copy, 5380 us mean CPU, 0 errors
+gpu-host: gpu work: 121 frames, 1.6 ms of the GPU's a frame, 25 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 4 held)
+2027-01-01T04:56:50.935586Z reims-vgpu: newRenderPipelineStateWithDescriptor:error:: metal2vulkan-runtime made it with a precision note (metal2vulkan-degrade-extended-range-fetch): its answers there can differ from Metal's on this device; the first of its kind, each make that carries it counted
+gpu-host: the display: 84 frames to the app in 1.02 s (84 presents asked, 85 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 84 frames in 1.02 s took 2.2 ms from swap to picture at the median (longest 104.2) against 6.25 ms; 58 threads
+gpu-host: guest work: 67 samples, 52 above copy, 5517 us mean CPU, 0 errors
+gpu-host: gpu work: 82 frames, 4.4 ms of the GPU's a frame, 70 above copy, 82 reported apart
+gpu-host: the display: live refresh 60.0 Hz (16666662 ns)
+gpu-host: the frame hint: the session takes 31 of the 154 threads
+gpu-host: the CPU placement: the affinity for gpu-client-64 (3) on tid 2673 was refused; the next scan tries it again
+gpu-host: the CPU placement: the affinity for gpu-client-65 (3) on tid 2680 was refused; the next scan tries it again
+gpu-host: the CPU placement: the affinity for gpu-client-66 (3) on tid 2681 was refused; the next scan tries it again
+m2v-share over 5.0 s: GPU ms of the display 2169, of the guests 103, own 298; 12 groups held for the display, 131.9 ms in all, longest 25.9 ms
+m2v-costs over 5.0 s: 100 command buffers sampled, 129.7 ms: [R2007x2853 BGRA8Unorm Load fetched: 66, 39.1 ms] [R2007x2853 BGRA8Unorm Clear fetched: 18, 35.0 ms] [R2716x3114 BGRA8Unorm Clear: 4, 24.0 ms] [R2007x2853 RGBA8Unorm DontCare: 30, 7.5 ms] [R2007x2853 BGRA8Unorm Clear: 7, 7.2 ms] [R106x136 BGRA8Unorm Clear: 28, 2.0 ms] [R122x2854 BGRA8Unorm Clear: 19, 1.6 ms] [R312x392 BGRA8Unorm Clear: 4, 1.4 ms]; of all, 7232 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the display: 65 frames to the app in 1.01 s (65 presents asked, 66 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 65 frames in 1.01 s took 45.6 ms from swap to picture at the median (longest 109.9) against 12.50 ms; 58 threads
+gpu-host: guest work: 42 samples, 0 above copy, 2891 us mean CPU, 0 errors
+gpu-host: gpu work: 63 frames, 13.4 ms of the GPU's a frame, 2 above copy, 63 reported apart
+rvg-fuse over 5.0 s: 537 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 1065 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 65 frames to the app in 1.03 s (65 presents asked, 65 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 65 frames in 1.03 s took 8.5 ms from swap to picture at the median (longest 28.3) against 12.50 ms; 58 threads
+gpu-host: guest work: 20 samples, 3 above copy, 999 us mean CPU, 0 errors
+gpu-host: gpu work: 61 frames, 11.4 ms of the GPU's a frame, 47 above copy, 61 reported apart
+gpu-host: the frame hint: the session takes 31 of the 148 threads
+gpu-host: the frame hint: a session of iOS's 26 threads
+m2v-slabs cumulative at 1631253253 ms: hit=78643/309047MiB/0.0ms miss=681/2350MiB/2608.1ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=623/2669MiB/0.0ms | now: slabs=41/3120MiB free=1479MiB own=61/64MiB own-free=64MiB longest-free=128MiB used-most=2456MiB standard=1 calmed=0
+gpu-host: the frame hint: 62 frames in 1.02 s took 17.8 ms from swap to picture at the median (longest 51.9) against 12.50 ms; 57 threads
+gpu-host: gpu work: 62 frames, 13.3 ms of the GPU's a frame, 20 above copy, 62 reported apart
+gpu-host: the display: 62 frames to the app in 1.02 s (62 presents asked, 61 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 61 frames in 1.03 s took 15.9 ms from swap to picture at the median (longest 54.3) against 12.50 ms; 57 threads
+gpu-host: gpu work: 57 frames, 11.5 ms of the GPU's a frame, 22 above copy, 57 reported apart
+gpu-host: the display: 61 frames to the app in 1.03 s (61 presents asked, 62 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 61 frames to the app in 1.01 s (61 presents asked, 61 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 61 frames in 1.01 s took 6.6 ms from swap to picture at the median (longest 14.8) against 12.50 ms; 57 threads
+gpu-host: guest work: 25 samples, 6 above copy, 4260 us mean CPU, 0 errors
+gpu-host: gpu work: 61 frames, 11.2 ms of the GPU's a frame, 53 above copy, 61 reported apart
+m2v-share over 5.0 s: GPU ms of the display 3759, of the guests 23, own 314; 5 groups held for the display, 13.8 ms in all, longest 4.5 ms
+m2v-costs over 5.1 s: 59 command buffers sampled, 311.3 ms: [R2716x3114 BGRA8Unorm Clear: 26, 129.5 ms] [R2007x2853 BGRA8Unorm Load fetched: 48, 108.9 ms] [R2007x2853 BGRA8Unorm Clear: 26, 33.7 ms] [R312x392 BGRA8Unorm Clear: 28, 15.7 ms] [R2007x2853 RGBA8Unorm DontCare: 16, 8.7 ms] [R42x52 BGRA8Unorm Clear: 28, 3.0 ms] [R1536x1536 RGB10A82PXR10 Load: 1, 2.3 ms] [R106x136 BGRA8Unorm Clear: 26, 1.8 ms]; of all, 6411 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the display: 59 frames to the app in 1.01 s (59 presents asked, 58 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 59 frames in 1.01 s took 33.7 ms from swap to picture at the median (longest 79.1) against 12.50 ms; 57 threads
+gpu-host: guest work: 44 samples, 0 above copy, 1246 us mean CPU, 0 errors
+gpu-host: gpu work: 55 frames, 14.3 ms of the GPU's a frame, 9 above copy, 55 reported apart
+gpu-host: the frame hint: the session takes 31 of the 145 threads
+gpu-host: the frame hint: a session of iOS's 24 threads
+rvg-fuse over 5.0 s: 321 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 907 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 63 frames to the app in 1.00 s (63 presents asked, 64 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 63 frames in 1.00 s took 11.0 ms from swap to picture at the median (longest 48.1) against 12.50 ms; 55 threads
+gpu-host: guest work: 2 samples, 0 above copy, 306 us mean CPU, 0 errors
+gpu-host: gpu work: 63 frames, 11.6 ms of the GPU's a frame, 34 above copy, 63 reported apart
+m2v-slabs cumulative at 1631258268 ms: hit=84795/364695MiB/0.0ms miss=681/2350MiB/2608.1ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=623/2669MiB/0.0ms | now: slabs=41/3120MiB free=1763MiB own=61/64MiB own-free=64MiB longest-free=128MiB used-most=1959MiB standard=1 calmed=0
+gpu-host: the frame hint: 64 frames in 1.01 s took 11.0 ms from swap to picture at the median (longest 29.9) against 12.50 ms; 55 threads
+gpu-host: gpu work: 64 frames, 12.4 ms of the GPU's a frame, 38 above copy, 64 reported apart
+gpu-host: the display: 64 frames to the app in 1.01 s (64 presents asked, 63 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 67 frames in 1.01 s took 10.3 ms from swap to picture at the median (longest 36.9) against 12.50 ms; 55 threads
+gpu-host: guest work: 46 samples, 7 above copy, 3264 us mean CPU, 0 errors
+gpu-host: gpu work: 67 frames, 11.8 ms of the GPU's a frame, 42 above copy, 67 reported apart
+gpu-host: the display: 67 frames to the app in 1.01 s (67 presents asked, 67 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the display: 64 frames to the app in 1.02 s (64 presents asked, 64 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 64 frames in 1.02 s took 10.9 ms from swap to picture at the median (longest 38.9) against 12.50 ms; 55 threads
+gpu-host: guest work: 15 samples, 1 above copy, 1525 us mean CPU, 0 errors
+gpu-host: gpu work: 64 frames, 11.7 ms of the GPU's a frame, 37 above copy, 64 reported apart
+gpu-host: the frame hint: the session takes 31 of the 132 threads
+m2v-share over 5.0 s: GPU ms of the display 3799, of the guests 4, own 398; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-costs over 5.1 s: 73 command buffers sampled, 261.1 ms: [R2007x2853 BGRA8Unorm Load fetched: 67, 98.1 ms] [R2716x3114 BGRA8Unorm Clear: 20, 91.5 ms] [R2007x2853 BGRA8Unorm Clear: 20, 24.5 ms] [R312x392 BGRA8Unorm Clear: 23, 16.1 ms] [R2007x2853 RGBA8Unorm DontCare: 19, 12.0 ms] [R42x52 BGRA8Unorm Clear: 23, 4.0 ms] [R310x266 BGRA8Unorm Clear: 22, 2.8 ms] [R106x136 BGRA8Unorm Clear: 20, 1.7 ms]; of all, 6893 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the display: 67 frames to the app in 1.01 s (67 presents asked, 66 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: the frame hint: 67 frames in 1.01 s took 9.3 ms from swap to picture at the median (longest 32.9) against 12.50 ms; 55 threads
+gpu-host: guest work: 22 samples, 8 above copy, 6841 us mean CPU, 0 errors
+gpu-host: gpu work: 67 frames, 11.7 ms of the GPU's a frame, 51 above copy, 67 reported apart
+rvg-fuse over 5.0 s: 339 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 963 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the frame hint: 66 frames in 1.01 s took 8.4 ms from swap to picture at the median (longest 20.6) against 12.50 ms; 55 threads
+gpu-host: guest work: 37 samples, 3 above copy, 1433 us mean CPU, 0 errors
+gpu-host: the display: 66 frames to the app in 1.01 s (66 presents asked, 66 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 66 frames, 11.6 ms of the GPU's a frame, 54 above copy, 66 reported apart
+gpu-host: the frame hint: the session takes 31 of the 131 threads
+m2v-slabs cumulative at 1631263270 ms: hit=91451/425776MiB/0.0ms miss=681/2350MiB/2608.1ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=684/2734MiB/0.0ms | now: slabs=41/3120MiB free=1430MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=1866MiB standard=1 calmed=0
+gpu-host: the display: 64 frames to the app in 1.00 s (64 presents asked, 65 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 64 frames in 1.00 s took 11.9 ms from swap to picture at the median (longest 51.8) against 12.50 ms; 55 threads
+gpu-host: gpu work: 64 frames, 11.7 ms of the GPU's a frame, 29 above copy, 64 reported apart
+gpu-host: the frame hint: 67 frames in 1.00 s took 8.1 ms from swap to picture at the median (longest 32.2) against 12.50 ms; 55 threads
+gpu-host: gpu work: 67 frames, 11.3 ms of the GPU's a frame, 55 above copy, 67 reported apart
+gpu-host: the display: 67 frames to the app in 1.00 s (67 presents asked, 68 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 62 frames to the app in 1.00 s (62 presents asked, 62 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 62 frames in 1.00 s took 8.5 ms from swap to picture at the median (longest 22.1) against 12.50 ms; 55 threads
+gpu-host: gpu work: 62 frames, 11.7 ms of the GPU's a frame, 45 above copy, 62 reported apart
+m2v-share over 5.0 s: GPU ms of the display 3739, of the guests 13, own 392; 3 groups held for the display, 7.1 ms in all, longest 2.9 ms
+m2v-costs over 5.0 s: 70 command buffers sampled, 287.3 ms: [R2716x3114 BGRA8Unorm Clear: 25, 116.8 ms] [R2007x2853 BGRA8Unorm Load fetched: 61, 95.1 ms] [R2007x2853 BGRA8Unorm Clear: 25, 28.2 ms] [R2007x2853 RGBA8Unorm DontCare: 20, 17.1 ms] [R312x392 BGRA8Unorm Clear: 23, 13.4 ms] [R106x136 BGRA8Unorm Clear: 25, 2.6 ms] [R42x52 BGRA8Unorm Clear: 23, 2.4 ms] [R310x266 BGRA8Unorm Clear: 19, 2.1 ms]; of all, 6851 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the frame hint: 66 frames in 1.02 s took 10.0 ms from swap to picture at the median (longest 27.7) against 12.50 ms; 55 threads
+gpu-host: gpu work: 66 frames, 11.5 ms of the GPU's a frame, 45 above copy, 66 reported apart
+gpu-host: the display: 66 frames to the app in 1.03 s (66 presents asked, 66 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: live refresh 120.0 Hz (8333332 ns)
+gpu-host: the frame hint: a session of iOS's 25 threads
+gpu-host: the frame hint: the session takes 31 of the 138 threads
+rvg-fuse over 5.0 s: 359 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 1033 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 54 frames to the app in 1.01 s (54 presents asked, 54 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 54 frames in 1.02 s took 30.9 ms from swap to picture at the median (longest 170.9) against 6.25 ms; 56 threads
+gpu-host: guest work: 16 samples, 0 above copy, 9528 us mean CPU, 0 errors
+gpu-host: gpu work: 50 frames, 10.2 ms of the GPU's a frame, 16 above copy, 50 reported apart
+m2v-slabs cumulative at 1631268270 ms: hit=98117/480792MiB/0.0ms miss=684/2351MiB/2608.3ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=684/2734MiB/0.0ms | now: slabs=41/3120MiB free=2458MiB own=3/1MiB own-free=0MiB longest-free=128MiB used-most=1977MiB standard=1 calmed=0
+gpu-host: the display: 87 frames to the app in 1.00 s (87 presents asked, 87 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 87 frames in 1.00 s took 1.8 ms from swap to picture at the median (longest 9.8) against 6.25 ms; 56 threads
+gpu-host: guest work: 74 samples, 44 above copy, 6116 us mean CPU, 0 errors
+gpu-host: gpu work: 87 frames, 1.9 ms of the GPU's a frame, 37 above copy, 87 reported apart
+gpu-host: the frame hint: the session takes 31 of the 141 threads
+gpu-host: the display: 34 frames to the app in 1.06 s (34 presents asked, 34 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 34 frames in 1.06 s took 2.2 ms from swap to picture at the median (longest 29.5) against 6.25 ms; 56 threads
+gpu-host: guest work: 28 samples, 18 above copy, 2802 us mean CPU, 0 errors
+gpu-host: gpu work: 27 frames, 7.1 ms of the GPU's a frame, 26 above copy, 27 reported apart
+gpu-host: the display: 10 frames to the app in 1.00 s (10 presents asked, 10 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 10 frames in 1.00 s took 2.2 ms from swap to picture at the median (longest 5.9) against 6.25 ms; 56 threads
+gpu-host: the frame hint: the session takes 31 of the 140 threads
+m2v-share over 5.0 s: GPU ms of the display 1304, of the guests 16, own 215; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: a session of iOS's 26 threads
+gpu-host: the frame hint: a session of iOS's 27 threads
+m2v-costs over 5.0 s: 60 command buffers sampled, 65.9 ms: [R2007x2853 BGRA8Unorm Load fetched: 57, 27.9 ms, 91% of it] [R2007x2853 RGBA8Unorm DontCare: 17, 6.2 ms] [R2007x2853 BGRA8Unorm Clear: 7, 5.4 ms] [R2716x3114 BGRA8Unorm Clear: 1, 4.8 ms] [R2864x3114 BGRA8Unorm Clear: 1, 4.0 ms] [R2007x2853 BGRA8Unorm Load: 6, 3.8 ms] [R2007x2853 BGRA8Unorm Clear fetched: 6, 3.4 ms] [R106x136 BGRA8Unorm Clear: 14, 1.7 ms]; of all, 6117 passes, 0 joined, 0 not though next to one of their target
+gpu-host: the frame hint: 81 frames in 1.00 s took 2.8 ms from swap to picture at the median (longest 45.6) against 6.25 ms; 58 threads
+gpu-host: guest work: 59 samples, 18 above copy, 2863 us mean CPU, 0 errors
+gpu-host: gpu work: 77 frames, 2.6 ms of the GPU's a frame, 38 above copy, 77 reported apart
+gpu-host: the display: 82 frames to the app in 1.01 s (82 presents asked, 81 released, 0 dropped, 0 waits for release, 3 held)
+rvg-fuse over 5.5 s: 559 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 1212 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 34 frames to the app in 1.66 s (34 presents asked, 35 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 25 threads
+gpu-host: the frame hint: 35 frames in 1.67 s took 2.7 ms from swap to picture at the median (longest 8.1) against 6.25 ms; 56 threads
+gpu-host: guest work: 32 samples, 5 above copy, 1402 us mean CPU, 0 errors
+gpu-host: gpu work: 34 frames, 2.3 ms of the GPU's a frame, 13 above copy, 34 reported apart
+m2v-slabs cumulative at 1631273763 ms: hit=101156/495932MiB/0.0ms miss=684/2351MiB/2608.3ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=684/2734MiB/0.0ms | now: slabs=41/3120MiB free=2603MiB own=3/1MiB own-free=1MiB longest-free=128MiB used-most=986MiB standard=1 calmed=0
+reims-vgpu: passes over 60.0 s: 52674 passes, 53 restarts (0 skipped), 9784 in-pass barriers, 76046 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 0 resolves, GPU 18966.0 ms; 87 memory allocations made by those who wait, 24.0 ms, of them 70 for textures (73.6 MiB) and 0 for texture blocks (0.0 MiB); 48374 images made, 174.6 ms
+2027-01-01T04:57:28.723719Z reims-vgpu: degradation counts: metal2vulkan-degrade-capped-lod-bias 171, metal2vulkan-degrade-compressed-texel-decode 21, metal2vulkan-degrade-depth-denormals 19, metal2vulkan-degrade-device-arithmetic 283, metal2vulkan-degrade-device-color-conversion 72739, metal2vulkan-degrade-device-denormals 693, metal2vulkan-degrade-device-interpolation 577, metal2vulkan-degrade-device-nan-encoding 384, metal2vulkan-degrade-device-pack-conversion 49, metal2vulkan-degrade-device-rounded-resolve 5, metal2vulkan-degrade-device-sampling 348, metal2vulkan-degrade-device-texel-conversion 24, metal2vulkan-degrade-device-transcendentals 65, metal2vulkan-degrade-device-vertex-conversion 22, metal2vulkan-degrade-extended-range-blend 62, metal2vulkan-degrade-extended-range-blend-window 57, metal2vulkan-degrade-extended-range-documented-padding 17, metal2vulkan-degrade-extended-range-fetch 8, metal2vulkan-degrade-fast-math-rewrites 605, metal2vulkan-degrade-half-output-fast-math-blend 466, metal2vulkan-degrade-half-output-precision 74, metal2vulkan-degrade-half-texel-conversion 324, metal2vulkan-degrade-native-division 483, metal2vulkan-degrade-native-dot 199, metal2vulkan-degrade-native-fma 177, metal2vulkan-degrade-native-half-conversion 645, metal2vulkan-degrade-native-min-max 528, metal2vulkan-degrade-native-mix 191, metal2vulkan-degrade-native-nan-encoding 699, metal2vulkan-degrade-native-transcendentals 312, metal2vulkan-degrade-pixel-sampler-scaling 302, metal2vulkan-degrade-plane-sample-conversion 112, metal2vulkan-degrade-srgb-texel-decode 351, metal2vulkan-degrade-unordered-fetch-within-draw 161, rt-gpu-address-unpinned 42, rt-gpu-address-unpinned-private 42, rt-held-for-room 4660, rt-over-copies 1346, rt-over-copies-image-memory 1346, rt-refused-translation 3, rt-shape-downloads-refused-no-import 13, rt-shape-downloads-refused-no-pages 42, rt-shape-downloads-refused-two-plane 36, rt-shape-in-place-refused-no-import 14, rt-shape-in-place-refused-no-pages 446, rt-shape-in-place-refused-two-plane 74, rt-shape-moved-in-place-refused-no-import 1, rt-texture-address-guest-pick 56351
+2027-01-01T04:57:28.723719Z reims-vgpu: counts: destroys-at-rt-address-in-flight-region 4, dispatch-prepass-handed 4, fuse-kept-shared 23556, fuse-moved 600, fuse-passes 529, late-answer 5, late-answer-max-ns 2003383200, late-frame-gpu 1, late-frame-guest 261, late-frame-of 4096, late-frame-queue 32, late-frame-writers 19, no-copy-buffers 18, pipeline-create-replies 702, pipeline-create-replies-over-16ms 5, pipeline-create-reply-max-ns 84077760, pipeline-create-reply-ns 1339087552, pipeline-create-waiting-ns 1258099616, region-objects-asked 76, rt-attachment-in-place-reads 195347, rt-bytes-copied 1654832708, rt-cache-bytes-written 30686806, rt-cache-lookup-max-ns 48729600, rt-cache-lookup-ns 1016025344, rt-commit-to-scheduled-33-66ms 127, rt-commit-to-scheduled-ns 11415239968, rt-commit-to-scheduled-under-33ms 19567, rt-deferred-buffers 625, rt-deferred-buffers-buffer-ns-most 1994432, rt-deferred-buffers-live-most 96, rt-deferred-buffers-made 91, rt-deferred-buffers-made-for-texture 91, rt-deferred-buffers-made-for-texture-ns-most 2013632, rt-deferred-buffers-made-live-most 39, rt-deferred-buffers-made-ns 6537344, rt-deferred-buffers-made-ns-most 2013632, rt-deferred-buffers-released-unmade 503, rt-deferred-buffers-take-ns-most 364896, rt-deferred-buffers-unmade 625, rt-deferred-buffers-unmade-live-most 64, rt-dispatches-direct 538, rt-downloads-cache-view 91, rt-downloads-cache-view-cpu-ns 410661472, rt-downloads-cache-view-kib 977903, rt-event-holds-33-66ms 7, rt-event-holds-under-33ms 159, rt-fills-cache-view 451, rt-fills-cache-view-cpu-most-ns 5068864, rt-fills-cache-view-cpu-ns 424650240, rt-fills-cache-view-kib 1564279, rt-finished-pipeline-ns 1851552704, rt-finished-pipelines 903, rt-first-use-unfinished-wait-max-ns 75284640, rt-first-use-unfinished-wait-ns 921656000, rt-first-use-unfinished-waits 87, rt-fragment-lowering-ns 129001184, rt-fragment-lowerings 102, rt-framebuffers-most 194, rt-home-moves 73, rt-host-bytes-most 4695261184, rt-idle-frees-1s-up 3, rt-idle-frees-quiet 3, rt-import-settles 1, rt-imports 62, rt-imports-freed 31, rt-imports-freed-kib 60688, rt-imports-held 1, rt-imports-held-bytes-most 4096, rt-imports-held-most 1, rt-imports-kib 107664, rt-imports-live-most 35, rt-imports-most-kib 5616, rt-imports-pointer 62, rt-imports-region 62, rt-imports-region-live-most 35, rt-in-pass-barriers 25390, rt-kernel-entries-most 666, rt-kernel-makes-dropped 5, rt-kernel-variants-most 4, rt-kernels-most 17, rt-made-private 42, rt-made-private-live-most 11, rt-made-region 76, rt-made-region-live-most 49, rt-over-copy-batches 668, rt-over-copy-bytes 1654832708, rt-over-copy-bytes-image-memory 1654832708, rt-over-copy-bytes-private 1654832708, rt-passes 120433, rt-passes-apart 1355, rt-pipeline-cache-bytes-most 78852819, rt-pipeline-cache-hits 1830, rt-pipeline-cache-misses 190, rt-pipeline-creation-max-ns 75106944, rt-pipeline-creation-ns 2640836416, rt-pipelines-created 2020, rt-presents 4158, rt-private-pool-bytes-most-at-take 402653184, rt-private-take-bytes-most 184221696, rt-render-content-make-max-ns 64128384, rt-render-content-make-ns 1031395744, rt-render-content-makes 657, rt-render-passes-most 115, rt-render-records-read 551, rt-render-translation-ns 542242016, rt-renderings-joined 405, rt-resolves 5, rt-scratch-buffer-max-ns 7072, rt-scratch-buffer-ns 12512, rt-scratch-makes 4, rt-scratch-take-max-ns 3260128, rt-scratch-take-ns 8734496, rt-shape-download-bytes 1001326498, rt-shape-downloads 91, rt-shape-moves-shown 1, rt-shape-unplaced-zeros 534, rt-shape-zero-taken 516, rt-shared-flush-ns 573602080, rt-shared-flushed-bytes 18864790592, rt-shared-flushes 17835, rt-shared-invalidate-ns 90400512, rt-shared-invalidated-bytes 4313011520, rt-shared-invalidates 1210, rt-staging-piece-get-max-ns 133696, rt-staging-piece-get-ns 720672, rt-staging-piece-makes-first 1, rt-staging-piece-makes-first-kib 16384, rt-staging-piece-makes-first-max-ns 125696, rt-staging-piece-makes-first-ns 125696, rt-staging-pieces 579, rt-staging-pieces-spared 578, rt-staging-spares-held-most-kib 65536, rt-staging-spares-made 4, rt-staging-spares-made-kib 65536, rt-staging-spares-made-max-ns 3262528, rt-staging-spares-made-ns 8766080, rt-submissions-during-frees 6, rt-submit-barriers 12880, rt-submit-call-ns-during-frees 4030816, rt-surface-pages-answer-max-ns 11885024, rt-surface-pages-answer-ns 140282304, rt-surface-pages-answers 702, rt-surface-pages-answers-over-100us 445, rt-surface-pages-answers-over-10ms 1, rt-surface-pages-answers-over-1ms 14, rt-surface-pages-answers-over-250us 107, rt-surface-pages-answers-over-2ms 4, rt-surface-pages-answers-over-500us 33, rt-surface-pages-answers-over-5ms 2, rt-textures-copied-over-most 68, rt-textures-most 573, rt-translation-ns 543132832, rt-translations 107, rt-translations-loaded 740, rt-unsubmitted-command-buffers-most 7, rt-unsubmitted-ns-most 84094976, rt-ycbcr-float-image-bytes-most 118737728, rt-ycbcr-float-images-most 29, rt-ycbcr-load-draws 92, rt-ycbcr-store-draws 235, surface-images-ahead-dropped 23, surface-images-ahead-made 254, surface-images-ahead-missed 154, surface-images-ahead-used 231, views-let-go-answer-held-most-ns 2858336
+rvg-fuse over 17.7 s: 5 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 4 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-slabs cumulative at 1631290562 ms: hit=101161/495935MiB/0.0ms miss=693/2357MiB/2608.4ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=687/2735MiB/0.0ms | now: slabs=41/3120MiB free=2660MiB own=9/6MiB own-free=0MiB longest-free=128MiB used-most=465MiB standard=1 calmed=0
+m2v-share over 19.4 s: GPU ms of the display 190, of the guests 12, own 31; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 17.46 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 23 threads
+gpu-host: the frame hint: 1 frames in 17.46 s took 7.8 ms from swap to picture at the median (longest 7.8) against 6.25 ms; 54 threads
+gpu-host: the frame hint: the session takes 31 of the 126 threads
+gpu-host: the frame hint: 101 frames in 1.00 s took 2.5 ms from swap to picture at the median (longest 63.9) against 6.25 ms; 54 threads
+gpu-host: gpu work: 97 frames, 4.6 ms of the GPU's a frame, 57 above copy, 97 reported apart
+gpu-host: the display: 101 frames to the app in 1.00 s (101 presents asked, 98 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: pipeline refused: client 32536 WidgetRenderer_, render pipeline primitive_color_fragment: status 1
+gpu-host: the display: 32 frames to the app in 3.67 s (32 presents asked, 35 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 32 frames in 3.67 s took 1.7 ms from swap to picture at the median (longest 4.2) against 6.25 ms; 54 threads
+gpu-host: guest work: 7 samples, 4 above copy, 3957 us mean CPU, 0 errors
+gpu-host: gpu work: 27 frames, 4.8 ms of the GPU's a frame, 27 above copy, 27 reported apart
+gpu-host: the frame hint: the session takes 31 of the 127 threads
+m2v-slabs cumulative at 1631295564 ms: hit=104561/509099MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=687/2735MiB/0.0ms | now: slabs=41/3120MiB free=1869MiB own=66/96MiB own-free=11MiB longest-free=128MiB used-most=1540MiB standard=1 calmed=0
+m2v-costs over 5.0 s: 38 command buffers sampled, 46.6 ms: [R2007x2853 BGRA8Unorm Load fetched: 38, 22.9 ms] [R2007x2853 BGRA8Unorm Clear fetched: 6, 5.0 ms] [R2007x2853 RGBA8Unorm DontCare: 5, 2.0 ms] [R788x950 RGBA16Float Clear: 1, 1.2 ms] [R2007x2853 BGRA8Unorm Load: 13, 1.1 ms, 21% of it] [R2007x2853 BGRA8Unorm Clear: 2, 0.9 ms] [R2048x2912 RGBA16Float Clear fetched: 3, 0.8 ms] [R1242x2904 RGBA16Float Clear fetched: 1, 0.8 ms]; of all, 5011 passes, 1 joined, 0 not though next to one of their target
+rvg-fuse over 5.0 s: 226 command buffers, 42 passes put together, 42 moved ahead, 0 kept for the unknown, 666 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.0 s: GPU ms of the display 806, of the guests 14, own 143; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 94 frames to the app in 1.08 s (94 presents asked, 94 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 94 frames in 1.08 s took 2.7 ms from swap to picture at the median (longest 50.2) against 6.25 ms; 54 threads
+gpu-host: gpu work: 89 frames, 4.8 ms of the GPU's a frame, 57 above copy, 89 reported apart
+gpu-host: the frame hint: 20 frames in 3.48 s took 3.0 ms from swap to picture at the median (longest 6.3) against 6.25 ms; 54 threads
+gpu-host: guest work: 4 samples, 3 above copy, 4439 us mean CPU, 0 errors
+gpu-host: gpu work: 15 frames, 5.1 ms of the GPU's a frame, 13 above copy, 15 reported apart
+gpu-host: the display: 20 frames to the app in 3.48 s (20 presents asked, 20 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 129 threads
+m2v-slabs cumulative at 1631300564 ms: hit=108518/525607MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=687/2735MiB/0.0ms | now: slabs=41/3120MiB free=2419MiB own=66/96MiB own-free=96MiB longest-free=128MiB used-most=2156MiB standard=1 calmed=0
+rvg-fuse over 5.0 s: 212 command buffers, 72 passes put together, 72 moved ahead, 0 kept for the unknown, 824 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 5.0 s: 43 command buffers sampled, 54.9 ms: [R2007x2853 BGRA8Unorm Load fetched: 33, 14.9 ms] [R2007x2853 BGRA8Unorm Clear fetched: 12, 12.6 ms] [R3456x3520 RGBA16Float Clear fetched: 1, 4.8 ms] [R2007x2853 RGBA8Unorm DontCare: 11, 4.7 ms] [R2007x2853 BGRA8Unorm Load: 18, 1.6 ms, 38% of it] [R3456x3584 RGBA16Float Clear fetched: 1, 1.4 ms] [R2080x2816 RGBA16Float Clear fetched: 6, 1.3 ms] [R106x136 BGRA8Unorm Clear: 11, 1.2 ms]; of all, 4894 passes, 10 joined, 1 not though next to one of their target
+m2v-share over 5.0 s: GPU ms of the display 783, of the guests 6, own 109; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 93 frames to the app in 1.08 s (93 presents asked, 93 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 93 frames in 1.08 s took 2.2 ms from swap to picture at the median (longest 41.8) against 6.25 ms; 54 threads
+gpu-host: gpu work: 88 frames, 4.6 ms of the GPU's a frame, 65 above copy, 88 reported apart
+gpu-host: the display: 20 frames to the app in 3.61 s (20 presents asked, 20 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 20 frames in 3.61 s took 2.1 ms from swap to picture at the median (longest 5.6) against 6.25 ms; 54 threads
+gpu-host: guest work: 9 samples, 6 above copy, 3775 us mean CPU, 0 errors
+gpu-host: gpu work: 15 frames, 5.2 ms of the GPU's a frame, 15 above copy, 15 reported apart
+gpu-host: the frame hint: the session takes 31 of the 122 threads
+m2v-slabs cumulative at 1631305569 ms: hit=111597/539098MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=687/2735MiB/0.0ms | now: slabs=41/3120MiB free=2393MiB own=66/96MiB own-free=96MiB longest-free=128MiB used-most=2289MiB standard=1 calmed=0
+rvg-fuse over 5.1 s: 183 command buffers, 50 passes put together, 50 moved ahead, 0 kept for the unknown, 613 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the display: 94 frames to the app in 1.08 s (94 presents asked, 94 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 94 frames in 1.08 s took 2.3 ms from swap to picture at the median (longest 61.3) against 6.25 ms; 54 threads
+gpu-host: gpu work: 89 frames, 4.9 ms of the GPU's a frame, 64 above copy, 89 reported apart
+m2v-costs over 5.1 s: 38 command buffers sampled, 40.8 ms: [R2007x2853 BGRA8Unorm Load fetched: 26, 16.7 ms] [R2007x2853 BGRA8Unorm Clear fetched: 5, 6.5 ms] [R2007x2853 RGBA8Unorm DontCare: 15, 4.2 ms] [R2007x2853 BGRA8Unorm Load: 10, 1.1 ms, 3% of it] [R96x8 RGBA16Float Clear: 4, 0.8 ms] [R2134x1134 RGBA16Float Clear fetched: 1, 0.7 ms] [R52x154 RGBA16Float Clear: 1, 0.7 ms] [R720x18 RGBA16Float Load: 8, 0.6 ms]; of all, 3680 passes, 5 joined, 0 not though next to one of their target
+m2v-share over 5.1 s: GPU ms of the display 626, of the guests 15, own 80; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-slabs cumulative at 1631310823 ms: hit=111880/540586MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=692/2746MiB/0.0ms | now: slabs=41/3120MiB free=2589MiB own=61/85MiB own-free=85MiB longest-free=128MiB used-most=655MiB standard=1 calmed=0
+m2v-slabs cumulative at 1631319182 ms: hit=111880/540586MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=753/2831MiB/0.0ms | now: slabs=41/3120MiB free=2719MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=0MiB standard=1 calmed=0
+rvg-fuse over 13.5 s: 21 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 62 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 13.4 s: GPU ms of the display 91, of the guests 0, own 30; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 18 frames to the app in 13.48 s (18 presents asked, 18 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 22 threads
+gpu-host: the frame hint: 18 frames in 13.48 s took 1.9 ms from swap to picture at the median (longest 7.4) against 6.25 ms; 53 threads
+gpu-host: guest work: 7 samples, 5 above copy, 4568 us mean CPU, 0 errors
+gpu-host: gpu work: 13 frames, 4.7 ms of the GPU's a frame, 11 above copy, 13 reported apart
+m2v-slabs cumulative at 1631330878 ms: hit=111892/540727MiB/0.0ms miss=750/2447MiB/2609.7ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=761/2959MiB/0.0ms | now: slabs=33/2992MiB free=2548MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=517MiB standard=1 calmed=0
+rvg-fuse over 11.7 s: 2 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 2 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 11.7 s: GPU ms of the display 3, of the guests 0, own 6; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 11.73 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 22 threads
+gpu-host: the frame hint: 1 frames in 11.73 s took 1.9 ms from swap to picture at the median (longest 1.9) against 6.25 ms; 53 threads
+gpu-host: the frame hint: a session of iOS's 23 threads
+gpu-host: the frame hint: the session takes 31 of the 119 threads
+gpu-host: the frame hint: 88 frames in 1.01 s took 1.8 ms from swap to picture at the median (longest 7.3) against 6.25 ms; 54 threads
+gpu-host: guest work: 5 samples, 3 above copy, 4560 us mean CPU, 0 errors
+gpu-host: gpu work: 85 frames, 2.9 ms of the GPU's a frame, 70 above copy, 85 reported apart
+gpu-host: the display: 88 frames to the app in 1.01 s (88 presents asked, 88 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 61 frames to the app in 1.01 s (61 presents asked, 61 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 61 frames in 1.01 s took 1.6 ms from swap to picture at the median (longest 5.8) against 6.25 ms; 54 threads
+gpu-host: guest work: 16 samples, 9 above copy, 3377 us mean CPU, 0 errors
+gpu-host: gpu work: 61 frames, 5.4 ms of the GPU's a frame, 59 above copy, 61 reported apart
+gpu-host: the frame hint: the session takes 31 of the 125 threads
+gpu-host: the display: 91 frames to the app in 1.00 s (91 presents asked, 88 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: the frame hint: 91 frames in 1.00 s took 3.0 ms from swap to picture at the median (longest 54.0) against 6.25 ms; 54 threads
+gpu-host: guest work: 12 samples, 8 above copy, 2835 us mean CPU, 0 errors
+gpu-host: gpu work: 91 frames, 5.8 ms of the GPU's a frame, 74 above copy, 91 reported apart
+gpu-host: the display: 45 frames to the app in 1.27 s (45 presents asked, 48 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 45 frames in 1.27 s took 4.1 ms from swap to picture at the median (longest 10.3) against 6.25 ms; 54 threads
+gpu-host: gpu work: 41 frames, 4.5 ms of the GPU's a frame, 30 above copy, 41 reported apart
+gpu-host: the frame hint: the session takes 31 of the 166 threads
+m2v-slabs cumulative at 1631335880 ms: hit=120289/569089MiB/0.0ms miss=811/2512MiB/2610.9ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=761/2959MiB/0.0ms | now: slabs=33/2992MiB free=1742MiB own=61/64MiB own-free=64MiB longest-free=128MiB used-most=1653MiB standard=1 calmed=0
+rvg-fuse over 5.0 s: 753 command buffers, 66 passes put together, 142 moved ahead, 0 kept for the unknown, 1991 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 5.0 s: GPU ms of the display 1504, of the guests 14, own 240; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+m2v-costs over 5.0 s: 104 command buffers sampled, 90.1 ms: [R2007x2853 BGRA8Unorm Load fetched: 79, 31.3 ms, 89% of it] [R2007x2853 BGRA8Unorm Clear fetched: 15, 22.5 ms] [R2007x2853 RGBA8Unorm DontCare: 20, 7.0 ms] [R2007x2853 BGRA8Unorm Load: 17, 2.6 ms, 94% of it] [R2112x2112 BGRA8Unorm Clear fetched: 2, 1.7 ms] [R1006x1430 RGBA16Float Load: 10, 1.5 ms] [R144x406 BGRA8Unorm Clear fetched: 13, 1.4 ms] [R106x136 BGRA8Unorm Clear: 11, 1.2 ms]; of all, 11471 passes, 61 joined, 0 not though next to one of their target
+gpu-host: the display: 64 frames to the app in 1.00 s (64 presents asked, 61 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: the frame hint: 64 frames in 1.00 s took 6.8 ms from swap to picture at the median (longest 37.0) against 6.25 ms; 54 threads
+gpu-host: guest work: 9 samples, 0 above copy, 274 us mean CPU, 0 errors
+gpu-host: gpu work: 59 frames, 7.2 ms of the GPU's a frame, 27 above copy, 59 reported apart
+gpu-host: the frame hint: 52 frames in 1.00 s took 1.8 ms from swap to picture at the median (longest 4.4) against 6.25 ms; 54 threads
+gpu-host: guest work: 17 samples, 8 above copy, 2848 us mean CPU, 0 errors
+gpu-host: gpu work: 48 frames, 3.5 ms of the GPU's a frame, 42 above copy, 48 reported apart
+gpu-host: the display: 52 frames to the app in 1.00 s (52 presents asked, 54 released, 0 dropped, 0 waits for release, 3 held)
+m2v-slabs cumulative at 1631341068 ms: hit=122084/580701MiB/0.0ms miss=811/2512MiB/2610.9ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=761/2959MiB/0.0ms | now: slabs=33/2992MiB free=2455MiB own=61/64MiB own-free=64MiB longest-free=128MiB used-most=1783MiB standard=1 calmed=0
+rvg-fuse over 5.2 s: 130 command buffers, 28 passes put together, 28 moved ahead, 0 kept for the unknown, 640 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 5.1 s: 28 command buffers sampled, 42.4 ms: [R2007x2853 BGRA8Unorm Clear fetched: 3, 13.1 ms] [R2007x2853 BGRA8Unorm Load fetched: 36, 11.3 ms] [R1846x2896 RGBA16Float Clear fetched: 2, 3.5 ms] [R4032x3776 BGRA8Unorm Load fetched: 3, 2.0 ms] [R2007x2853 BGRA8Unorm Load: 13, 1.3 ms, 39% of it] [R2894x1846 RGBA16Float Clear fetched: 1, 0.9 ms] [R130x182 RGBA16Float Clear: 1, 0.8 ms] [R320x2880 BGRA8Unorm Clear: 12, 0.5 ms]; of all, 2847 passes, 3 joined, 0 not though next to one of their target
+m2v-share over 8.5 s: GPU ms of the display 615, of the guests 13, own 47; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 15 frames to the app in 7.19 s (15 presents asked, 16 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 15 frames in 7.19 s took 2.2 ms from swap to picture at the median (longest 6.0) against 6.25 ms; 54 threads
+gpu-host: guest work: 5 samples, 3 above copy, 3985 us mean CPU, 0 errors
+gpu-host: gpu work: 14 frames, 7.1 ms of the GPU's a frame, 14 above copy, 14 reported apart
+gpu-host: the frame hint: the session takes 31 of the 148 threads
+gpu-host: the display: live refresh 60.0 Hz (16666662 ns)
+reims-vgpu: passes over 60.0 s: 28218 passes, 41 restarts (0 skipped), 6048 in-pass barriers, 32577 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 0 resolves, GPU 5668.5 ms; 138 memory allocations made by those who wait, 35.2 ms, of them 129 for textures (162.7 MiB) and 0 for texture blocks (0.0 MiB); 22136 images made, 72.8 ms
+2027-01-01T04:58:28.725443Z reims-vgpu: degradation counts: metal2vulkan-degrade-capped-lod-bias 191, metal2vulkan-degrade-compressed-texel-decode 28, metal2vulkan-degrade-depth-denormals 19, metal2vulkan-degrade-device-arithmetic 331, metal2vulkan-degrade-device-color-conversion 89584, metal2vulkan-degrade-device-denormals 801, metal2vulkan-degrade-device-interpolation 654, metal2vulkan-degrade-device-nan-encoding 439, metal2vulkan-degrade-device-pack-conversion 50, metal2vulkan-degrade-device-rounded-resolve 5, metal2vulkan-degrade-device-sampling 399, metal2vulkan-degrade-device-texel-conversion 24, metal2vulkan-degrade-device-transcendentals 71, metal2vulkan-degrade-device-vertex-conversion 22, metal2vulkan-degrade-extended-range-blend 67, metal2vulkan-degrade-extended-range-blend-window 62, metal2vulkan-degrade-extended-range-documented-padding 22, metal2vulkan-degrade-extended-range-fetch 8, metal2vulkan-degrade-fast-math-rewrites 670, metal2vulkan-degrade-half-output-fast-math-blend 501, metal2vulkan-degrade-half-output-precision 110, metal2vulkan-degrade-half-texel-conversion 375, metal2vulkan-degrade-native-division 553, metal2vulkan-degrade-native-dot 217, metal2vulkan-degrade-native-fma 255, metal2vulkan-degrade-native-half-conversion 748, metal2vulkan-degrade-native-min-max 607, metal2vulkan-degrade-native-mix 208, metal2vulkan-degrade-native-nan-encoding 807, metal2vulkan-degrade-native-transcendentals 359, metal2vulkan-degrade-pixel-sampler-scaling 344, metal2vulkan-degrade-plane-sample-conversion 146, metal2vulkan-degrade-srgb-texel-decode 402, metal2vulkan-degrade-unordered-fetch-within-draw 193, pass-cut-kept-memoryless 2, rt-gpu-address-unpinned 56, rt-gpu-address-unpinned-private 56, rt-held-for-room 5329, rt-over-copies 1514, rt-over-copies-image-memory 1514, rt-refused-translation 4, rt-shape-downloads-refused-no-import 21, rt-shape-downloads-refused-no-pages 59, rt-shape-downloads-refused-two-plane 45, rt-shape-in-place-refused-no-import 25, rt-shape-in-place-refused-no-pages 488, rt-shape-in-place-refused-two-plane 74, rt-shape-moved-in-place-refused-no-import 1, rt-texture-address-guest-pick 68749
+2027-01-01T04:58:28.725443Z reims-vgpu: counts: destroys-at-rt-address-in-flight-region 6, dispatch-prepass-handed 4, fuse-kept-shared 28540, fuse-moved 934, fuse-passes 787, late-answer 5, late-answer-max-ns 2003383200, late-frame-gpu 1, late-frame-guest 274, late-frame-of 5120, late-frame-queue 34, late-frame-writers 21, no-copy-buffers 18, pipeline-create-replies 811, pipeline-create-replies-over-16ms 5, pipeline-create-reply-max-ns 84077760, pipeline-create-reply-ns 1405581728, pipeline-create-waiting-ns 1321809568, region-objects-asked 85, rt-attachment-in-place-reads 227924, rt-bytes-copied 1774078532, rt-cache-bytes-written 31023305, rt-cache-lookup-max-ns 48729600, rt-cache-lookup-ns 1084151264, rt-commit-to-scheduled-33-66ms 127, rt-commit-to-scheduled-ns 11946495648, rt-commit-to-scheduled-under-33ms 24481, rt-deferred-buffers 704, rt-deferred-buffers-buffer-ns-most 1994432, rt-deferred-buffers-live-most 96, rt-deferred-buffers-made 117, rt-deferred-buffers-made-for-texture 117, rt-deferred-buffers-made-for-texture-ns-most 2013632, rt-deferred-buffers-made-live-most 39, rt-deferred-buffers-made-ns 7772320, rt-deferred-buffers-made-ns-most 2013632, rt-deferred-buffers-released-unmade 572, rt-deferred-buffers-take-ns-most 364896, rt-deferred-buffers-unmade 704, rt-deferred-buffers-unmade-live-most 64, rt-dispatches-direct 1020, rt-downloads-cache-view 125, rt-downloads-cache-view-cpu-ns 517804928, rt-downloads-cache-view-kib 1348894, rt-event-holds-33-66ms 7, rt-event-holds-under-33ms 180, rt-fills-cache-view 462, rt-fills-cache-view-cpu-most-ns 5068864, rt-fills-cache-view-cpu-ns 453780192, rt-fills-cache-view-kib 1778290, rt-finished-pipeline-ns 1951435776, rt-finished-pipelines 932, rt-first-use-unfinished-wait-max-ns 75284640, rt-first-use-unfinished-wait-ns 945990240, rt-first-use-unfinished-waits 99, rt-fragment-lowering-ns 141171744, rt-fragment-lowerings 113, rt-framebuffers-most 194, rt-home-moves 91, rt-host-bytes-most 4695261184, rt-idle-frees-1s-up 3, rt-idle-frees-quiet 3, rt-import-settles 1, rt-imports 71, rt-imports-freed 43, rt-imports-freed-kib 102816, rt-imports-held 1, rt-imports-held-bytes-most 4096, rt-imports-held-most 1, rt-imports-kib 148720, rt-imports-live-most 35, rt-imports-most-kib 22656, rt-imports-pointer 71, rt-imports-region 71, rt-imports-region-live-most 35, rt-in-pass-barriers 31438, rt-kernel-entries-most 686, rt-kernel-makes-dropped 5, rt-kernel-variants-most 4, rt-kernels-most 17, rt-made-private 56, rt-made-private-live-most 11, rt-made-region 85, rt-made-region-live-most 49, rt-over-copy-batches 752, rt-over-copy-bytes 1774078532, rt-over-copy-bytes-image-memory 1774078532, rt-over-copy-bytes-private 1774078532, rt-passes 148651, rt-passes-apart 1892, rt-pipeline-cache-bytes-most 78901391, rt-pipeline-cache-hits 1896, rt-pipeline-cache-misses 206, rt-pipeline-creation-max-ns 75106944, rt-pipeline-creation-ns 2812527520, rt-pipelines-created 2102, rt-presents 5140, rt-private-pool-bytes-most-at-take 402653184, rt-private-take-bytes-most 184221696, rt-render-content-make-max-ns 64128384, rt-render-content-make-ns 1078142176, rt-render-content-makes 678, rt-render-passes-most 117, rt-render-records-read 564, rt-render-translation-ns 570235712, rt-renderings-joined 485, rt-resolves 5, rt-scratch-buffer-max-ns 7072, rt-scratch-buffer-ns 12512, rt-scratch-makes 4, rt-scratch-take-max-ns 3260128, rt-scratch-take-ns 8734496, rt-shape-download-bytes 1381204270, rt-shape-downloads 125, rt-shape-moves-shown 1, rt-shape-unplaced-zeros 587, rt-shape-zero-taken 558, rt-shared-flush-ns 681670848, rt-shared-flushed-bytes 22640625856, rt-shared-flushes 22710, rt-shared-invalidate-ns 121190176, rt-shared-invalidated-bytes 5692151104, rt-shared-invalidates 2105, rt-staging-piece-get-max-ns 133696, rt-staging-piece-get-ns 757088, rt-staging-piece-makes-first 1, rt-staging-piece-makes-first-kib 16384, rt-staging-piece-makes-first-max-ns 125696, rt-staging-piece-makes-first-ns 125696, rt-staging-pieces 648, rt-staging-pieces-spared 647, rt-staging-spares-held-most-kib 65536, rt-staging-spares-made 4, rt-staging-spares-made-kib 65536, rt-staging-spares-made-max-ns 3262528, rt-staging-spares-made-ns 8766080, rt-submissions-during-frees 6, rt-submit-barriers 15951, rt-submit-call-ns-during-frees 4030816, rt-surface-pages-answer-max-ns 11885024, rt-surface-pages-answer-ns 158078432, rt-surface-pages-answers 807, rt-surface-pages-answers-over-100us 493, rt-surface-pages-answers-over-10ms 1, rt-surface-pages-answers-over-1ms 16, rt-surface-pages-answers-over-250us 127, rt-surface-pages-answers-over-2ms 4, rt-surface-pages-answers-over-500us 40, rt-surface-pages-answers-over-5ms 2, rt-textures-copied-over-most 68, rt-textures-most 573, rt-translation-ns 571126528, rt-translations 118, rt-translations-loaded 758, rt-unsubmitted-command-buffers-most 7, rt-unsubmitted-ns-most 84094976, rt-ycbcr-float-image-bytes-most 118737728, rt-ycbcr-float-images-most 29, rt-ycbcr-load-draws 128, rt-ycbcr-store-draws 320, surface-images-ahead-dropped 32, surface-images-ahead-made 270, surface-images-ahead-missed 163, surface-images-ahead-used 238, views-let-go-answer-held-most-ns 2858336
+m2v-slabs cumulative at 1631349246 ms: hit=123018/587388MiB/0.0ms miss=813/2513MiB/2611.0ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=764/2961MiB/0.0ms | now: slabs=33/2992MiB free=2481MiB own=60/64MiB own-free=64MiB longest-free=128MiB used-most=638MiB standard=1 calmed=0
+m2v-slabs cumulative at 1631354412 ms: hit=123018/587388MiB/0.0ms miss=813/2513MiB/2611.0ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=822/3038MiB/0.0ms | now: slabs=32/2976MiB free=2545MiB own=3/3MiB own-free=3MiB longest-free=128MiB used-most=0MiB standard=1 calmed=0
+m2v-slabs cumulative at 1631379178 ms: hit=123018/587388MiB/0.0ms miss=813/2513MiB/2611.0ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=825/3041MiB/0.0ms | now: slabs=32/2976MiB free=2590MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=0MiB standard=1 calmed=0
+rvg-fuse over 38.1 s: 194 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 186 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 34.8 s: GPU ms of the display 437, of the guests 0, own 82; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 93 frames to the app in 34.78 s (93 presents asked, 93 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 93 frames in 34.78 s took 1.1 ms from swap to picture at the median (longest 8.9) against 12.50 ms; 54 threads
+gpu-host: gpu work: 89 frames, 4.7 ms of the GPU's a frame, 89 above copy, 89 reported apart
+reims-vgpu: passes over 60.0 s: 12 passes, 0 restarts (0 skipped), 3 in-pass barriers, 18 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 0 resolves, GPU 16.0 ms; 0 memory allocations made by those who wait, 0.0 ms, of them 0 for textures (0.0 MiB) and 0 for texture blocks (0.0 MiB); 12 images made, 0.1 ms
+m2v-slabs cumulative at 1631408729 ms: hit=123030/587529MiB/0.0ms miss=813/2513MiB/2611.0ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=828/3425MiB/0.0ms | now: slabs=29/2592MiB free=2162MiB own=0/0MiB own-free=0MiB longest-free=128MiB used-most=502MiB standard=1 calmed=1
+gpu-host: the display: live refresh 120.0 Hz (8333332 ns)
+rvg-fuse over 36.4 s: 2 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 2 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-slabs cumulative at 1631415610 ms: hit=123035/587532MiB/0.0ms miss=822/2520MiB/2611.1ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=828/3425MiB/0.0ms | now: slabs=29/2592MiB free=2159MiB own=9/6MiB own-free=0MiB longest-free=128MiB used-most=438MiB standard=1 calmed=1
+m2v-costs over 74.5 s: 19 command buffers sampled, 21.0 ms: [R2007x2853 BGRA8Unorm Clear fetched: 3, 7.8 ms] [R2007x2853 BGRA8Unorm Load fetched: 14, 7.6 ms] [R2007x2853 RGBA8Unorm DontCare: 9, 3.1 ms] [R310x266 BGRA8Unorm Clear: 7, 0.8 ms] [R468x232 BGRA8Unorm Load fetched: 2, 0.4 ms] [R1024x480 RGB84442P Load: 1, 0.4 ms] [R106x136 BGRA8Unorm Clear: 3, 0.3 ms] [R23x15 BGRA8Unorm Load fetched: 1, 0.3 ms]; of all, 692 passes, 0 joined, 0 not though next to one of their target
+m2v-share over 36.5 s: GPU ms of the display 4, of the guests 11, own 6; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 36.56 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 36.56 s took 4.6 ms from swap to picture at the median (longest 4.6) against 6.25 ms; 54 threads
+gpu-host: the frame hint: the session takes 31 of the 119 threads
+gpu-host: the display: 107 frames to the app in 1.00 s (107 presents asked, 105 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: the frame hint: 107 frames in 1.00 s took 2.0 ms from swap to picture at the median (longest 8.4) against 6.25 ms; 54 threads
+gpu-host: guest work: 7 samples, 3 above copy, 1574 us mean CPU, 0 errors
+gpu-host: gpu work: 103 frames, 4.5 ms of the GPU's a frame, 101 above copy, 103 reported apart
+gpu-host: the display: 62 frames to the app in 1.90 s (62 presents asked, 64 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 62 frames in 1.90 s took 1.6 ms from swap to picture at the median (longest 6.8) against 6.25 ms; 54 threads
+gpu-host: guest work: 11 samples, 5 above copy, 1630 us mean CPU, 0 errors
+gpu-host: gpu work: 57 frames, 4.5 ms of the GPU's a frame, 56 above copy, 57 reported apart
+gpu-host: the frame hint: the session takes 31 of the 120 threads
+gpu-host: pipeline refused: client 32536 WidgetRenderer_, render pipeline primitive_color_fragment: status 1
+gpu-host: the frame hint: 20 frames in 1.39 s took 1.8 ms from swap to picture at the median (longest 2.7) against 6.25 ms; 54 threads
+gpu-host: gpu work: 16 frames, 4.8 ms of the GPU's a frame, 16 above copy, 16 reported apart
+gpu-host: the display: 20 frames to the app in 1.39 s (20 presents asked, 20 released, 0 dropped, 0 waits for release, 2 held)
+m2v-slabs cumulative at 1631420610 ms: hit=126927/608171MiB/0.0ms miss=885/3477MiB/2816.5ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=829/3441MiB/0.0ms | now: slabs=28/2576MiB free=2033MiB own=72/963MiB own-free=647MiB longest-free=145MiB used-most=2692MiB standard=1 calmed=1
+rvg-fuse over 5.0 s: 282 command buffers, 57 passes put together, 57 moved ahead, 0 kept for the unknown, 855 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+gpu-host: the frame hint: the session takes 31 of the 121 threads
+m2v-costs over 5.0 s: 50 command buffers sampled, 65.5 ms: [R2007x2853 BGRA8Unorm Load fetched: 38, 30.4 ms] [R2007x2853 BGRA8Unorm Clear fetched: 9, 10.9 ms] [R2007x2853 RGBA8Unorm DontCare: 13, 4.1 ms] [R3072x3072 RGBA16Float Clear: 1, 1.7 ms] [R136x106 BGRA8Unorm Clear: 9, 1.5 ms] [R2304x2944 RGBA16Float Clear fetched: 1, 1.0 ms] [R2007x2853 BGRA8Unorm Clear: 4, 1.0 ms] [R92x68 BGRA8Unorm Clear: 1, 0.8 ms]; of all, 4940 passes, 49 joined, 0 not though next to one of their target
+m2v-share over 5.0 s: GPU ms of the display 1100, of the guests 12, own 196; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 84 frames to the app in 1.67 s (84 presents asked, 84 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 84 frames in 1.67 s took 2.3 ms from swap to picture at the median (longest 200.0) against 6.25 ms; 54 threads
+gpu-host: guest work: 22 samples, 7 above copy, 1583 us mean CPU, 0 errors
+gpu-host: gpu work: 75 frames, 4.3 ms of the GPU's a frame, 66 above copy, 75 reported apart
+gpu-host: the display: 18 frames to the app in 1.51 s (18 presents asked, 18 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: a session of iOS's 22 threads
+gpu-host: the frame hint: 18 frames in 1.51 s took 1.5 ms from swap to picture at the median (longest 7.4) against 6.25 ms; 53 threads
+gpu-host: guest work: 6 samples, 2 above copy, 1780 us mean CPU, 0 errors
+gpu-host: gpu work: 14 frames, 5.5 ms of the GPU's a frame, 12 above copy, 14 reported apart
+gpu-host: the frame hint: the session takes 31 of the 129 threads
+gpu-host: the display: 84 frames to the app in 1.11 s (84 presents asked, 84 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 84 frames in 1.11 s took 2.8 ms from swap to picture at the median (longest 13.6) against 6.25 ms; 53 threads
+gpu-host: guest work: 36 samples, 9 above copy, 1584 us mean CPU, 0 errors
+gpu-host: gpu work: 78 frames, 5.0 ms of the GPU's a frame, 71 above copy, 78 reported apart
+m2v-slabs cumulative at 1631426105 ms: hit=131917/628679MiB/0.0ms miss=885/3477MiB/2816.5ms miss-most=539.0ms made=44/3504MiB/1695.4ms failed=0 freed=832/3713MiB/0.0ms | now: slabs=25/2304MiB free=1817MiB own=72/963MiB own-free=963MiB longest-free=158MiB used-most=1244MiB standard=1 calmed=1
+rvg-fuse over 6.3 s: 296 command buffers, 67 passes put together, 67 moved ahead, 0 kept for the unknown, 1135 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 6.3 s: 64 command buffers sampled, 69.0 ms: [R2007x2853 BGRA8Unorm Load fetched: 57, 32.0 ms, 98% of it] [R2007x2853 BGRA8Unorm Clear fetched: 7, 10.2 ms] [R2007x2853 RGBA8Unorm DontCare: 10, 3.1 ms] [R2007x2853 BGRA8Unorm Clear: 8, 1.9 ms] [R2007x2853 BGRA8Unorm Load: 22, 1.4 ms, 39% of it] [R136x106 BGRA8Unorm Clear: 8, 0.9 ms] [R266x310 BGRA8Unorm Clear: 13, 0.9 ms] [R56x56 BGRA8Unorm Clear: 11, 0.6 ms]; of all, 6082 passes, 9 joined, 0 not though next to one of their target
+m2v-share over 6.3 s: GPU ms of the display 1005, of the guests 22, own 156; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 69 frames to the app in 2.72 s (69 presents asked, 69 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 69 frames in 2.72 s took 1.5 ms from swap to picture at the median (longest 3.5) against 6.25 ms; 53 threads
+gpu-host: guest work: 3 samples, 2 above copy, 2166 us mean CPU, 0 errors
+gpu-host: gpu work: 65 frames, 4.8 ms of the GPU's a frame, 65 above copy, 65 reported apart
+gpu-host: the frame hint: the session takes 31 of the 126 threads
+gpu-host: the display: 13 frames to the app in 1.27 s (13 presents asked, 13 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 13 frames in 1.31 s took 5.1 ms from swap to picture at the median (longest 945.5) against 6.25 ms; 53 threads
+gpu-host: gpu work: 7 frames, 6.5 ms of the GPU's a frame, 4 above copy, 7 reported apart
+m2v-slabs cumulative at 1631432950 ms: hit=132967/634923MiB/0.0ms miss=891/4565MiB/3837.7ms miss-most=539.0ms made=45/3632MiB/1735.2ms failed=0 freed=845/4754MiB/0.0ms | now: slabs=20/1664MiB free=1088MiB own=71/1779MiB own-free=1779MiB longest-free=186MiB used-most=3131MiB standard=1 calmed=1
+rvg-fuse over 8.2 s: 86 command buffers, 18 passes put together, 18 moved ahead, 0 kept for the unknown, 192 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-share over 8.2 s: GPU ms of the display 320, of the guests 10, own 42; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 34 frames to the app in 6.93 s (34 presents asked, 34 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 31 frames in 6.89 s took 3.5 ms from swap to picture at the median (longest 99.2) against 6.25 ms; 53 threads
+gpu-host: gpu work: 25 frames, 6.1 ms of the GPU's a frame, 20 above copy, 25 reported apart
+gpu-host: the frame hint: the session takes 31 of the 129 threads
+gpu-host: the frame hint: 106 frames in 1.00 s took 2.7 ms from swap to picture at the median (longest 13.1) against 6.25 ms; 53 threads
+gpu-host: gpu work: 102 frames, 5.2 ms of the GPU's a frame, 94 above copy, 102 reported apart
+gpu-host: the display: 106 frames to the app in 1.00 s (106 presents asked, 104 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: the display: 38 frames to the app in 1.00 s (38 presents asked, 36 released, 0 dropped, 0 waits for release, 6 held)
+gpu-host: the frame hint: 38 frames in 1.00 s took 6.5 ms from swap to picture at the median (longest 509.0) against 6.25 ms; 53 threads
+gpu-host: gpu work: 30 frames, 5.7 ms of the GPU's a frame, 15 above copy, 30 reported apart
+gpu-host: the frame hint: the session takes 31 of the 131 threads
+m2v-slabs cumulative at 1631437950 ms: hit=137837/655826MiB/0.0ms miss=938/5522MiB/4347.1ms miss-most=539.0ms made=47/3888MiB/1806.3ms failed=0 freed=955/5889MiB/0.0ms | now: slabs=19/1536MiB free=916MiB own=11/1985MiB own-free=1985MiB longest-free=186MiB used-most=3556MiB standard=1 calmed=1
+gpu-host: the display: 60 frames to the app in 1.92 s (60 presents asked, 64 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 60 frames in 1.92 s took 1.8 ms from swap to picture at the median (longest 23.6) against 6.25 ms; 53 threads
+gpu-host: guest work: 14 samples, 4 above copy, 2005 us mean CPU, 0 errors
+gpu-host: gpu work: 55 frames, 4.3 ms of the GPU's a frame, 49 above copy, 55 reported apart
+rvg-fuse over 5.1 s: 291 command buffers, 105 passes put together, 105 moved ahead, 0 kept for the unknown, 1068 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-costs over 5.1 s: 58 command buffers sampled, 79.2 ms: [R2007x2853 BGRA8Unorm Load fetched: 59, 32.4 ms] [R2007x2853 BGRA8Unorm Clear fetched: 7, 11.0 ms] [R2007x2853 RGBA8Unorm DontCare: 7, 2.0 ms] [R3776x4160 RGBA16Float Clear fetched: 1, 1.9 ms] [R2816x2880 RGBA16Float Clear: 1, 1.5 ms] [R2007x2853 BGRA8Unorm Clear: 7, 1.5 ms] [R2007x2853 BGRA8Unorm Load: 29, 1.4 ms, 58% of it] [R736x64 RGBA16Float Clear: 6, 1.2 ms]; of all, 7748 passes, 49 joined, 2 not though next to one of their target
+m2v-slabs cumulative at 1631445398 ms: hit=138494/657073MiB/0.0ms miss=1310/5780MiB/4356.4ms miss-most=539.0ms made=47/3888MiB/1806.3ms failed=0 freed=956/6047MiB/0.0ms | now: slabs=19/1536MiB free=970MiB own=382/2084MiB own-free=2084MiB longest-free=186MiB used-most=871MiB standard=1 calmed=1
+rvg-fuse over 26.5 s: 114 command buffers, 0 passes put together, 0 moved ahead, 0 kept for the unknown, 0 kept for what they share; encoders not known by kind 0, pipeline 0, op 0, object 0
+m2v-slabs cumulative at 1631466711 ms: hit=138497/657073MiB/0.0ms miss=1320/5783MiB/4356.8ms miss-most=539.0ms made=47/3888MiB/1806.3ms failed=0 freed=1338/8132MiB/0.0ms | now: slabs=19/1536MiB free=1060MiB own=10/2MiB own-free=0MiB longest-free=128MiB used-most=478MiB standard=1 calmed=1
+reims-vgpu: passes over 60.0 s: 19923 passes, 0 restarts (0 skipped), 4066 in-pass barriers, 21375 in-place reads, 0 shadow copies (0.0 MiB), 0 plane copies (0.0 MiB), 0 resolves, GPU 4401.3 ms; 511 memory allocations made by those who wait, 1752.8 ms, of them 507 for textures (3269.1 MiB) and 0 for texture blocks (0.0 MiB); 16100 images made, 48.9 ms
+m2v-slabs cumulative at 1631476901 ms: hit=138497/657073MiB/0.0ms miss=1320/5783MiB/4356.8ms miss-most=539.0ms made=47/3888MiB/1806.3ms failed=0 freed=1338/8132MiB/0.0ms | now: slabs=19/1536MiB free=1063MiB own=10/2MiB own-free=2MiB longest-free=128MiB used-most=0MiB standard=1 calmed=1

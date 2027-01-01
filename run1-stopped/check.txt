@@ -1,0 +1,17 @@
+安装的版本 0.0-unknown
+A1 cc 没测
+A1 nc 没测
+A1：显卡平均 1213 MHz，全速占 61%
+B1 cc 没测
+B1 nc 没测
+B1：显卡平均 1159 MHz，全速占 50%
+A2 cc 没测
+A2 nc 没测
+B2 cc 没测
+B2 nc 没测
+C1 cc 没测
+C1 nc 没测
+C2 cc 没测
+C2 nc 没测
+== 转屏
+打包好了（不含截图）：/sdcard/Download/v2.2.4_result.tar.gz

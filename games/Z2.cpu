@@ -1,0 +1,81 @@
+0 合计 548
+1 197.7 20706 ZenlessZoneZero
+1 81.7 21243 libgpuhost.so
+1 74.5 24273 backboardd
+1 32.3 23607 system_server
+1 17.9 29296 com.apple.WebKi
+1 16.1 24633 audiomxd
+1 16.6 10486 ev.idroid.panel
+1 14.1 24245 SpringBoard
+1 11.0 15814 surfaceflinger
+1 6.5 26542 com.apple.WebKi
+1 6.7 24244 runningboardd
+1 5.0 25805 assistivetouchd
+1 4.5 15487 android.hardwar
+1 4.7 1825 vendor.xiaomi.h
+1 4.8 1298 irq/465-xiaomi_tp
+1 3.0 27266 ndroid.systemui
+1 3.5 1769 android.hardwar
+1 2.1 2040 mali-gpuq-kthread
+1 2.3 26564 com.apple.WebKi
+1 2.4 31511 ui.powerinsight
+1 2.8 23435 android.hardwar
+1 1.0 27222 m.android.phone
+1 1.0 8752 sh
+1 1.1 1303 xrs_rx_read_thread
+1 1.1 24294 logd
+1 1.1 269 disp_commit_0
+1 1.2 24240 UserEventAgent
+1 1.4 1049 com.miui.home
+1 1.4 24700 locationd
+1 1.6 23429 audioserver
+1 0.0 10593 calaccessd
+1 0.0 13167 logcat
+1 0.0 1322 servicemanager
+1 0.0 1481 f2fs_ckpt-254:76
+1 0.0 15 ksoftirqd/0
+1 0.0 17092 gamecontrollerd
+1 0.0 18445 maild
+1 0.0 18519 financed
+1 0.0 186 core_ctl
+1 0.0 18601 devicecheckd
+2 89.9 20706/20706 ZenlessZoneZero : ZenlessZoneZero
+2 28.1 20706/20876 ZenlessZoneZero : ZenlessZoneZero
+2 20.4 21243/6172 libgpuhost.so : rvg-lane-0x1900
+2 11.1 20706/20785 ZenlessZoneZero : ZenlessZoneZero
+2 11.2 20706/20784 ZenlessZoneZero : ZenlessZoneZero
+2 11.2 20706/20786 ZenlessZoneZero : ZenlessZoneZero
+2 10.5 24273/25409 backboardd : backboardd
+2 8.3 21243/21371 libgpuhost.so : m2v-submit
+2 8.5 24633/25929 audiomxd : audiomxd
+2 8.7 24245/24245 SpringBoard : SpringBoard
+2 7.2 21243/28360 libgpuhost.so : m2v-standby
+2 7.5 15814/15814 surfaceflinger : surfaceflinger
+2 6.0 24273/24656 backboardd : backboardd
+2 6.2 10486/10486 ev.idroid.panel : ev.idroid.panel
+2 6.5 24273/24833 backboardd : backboardd
+2 5.0 24273/24761 backboardd : backboardd
+2 5.3 20706/20812 ZenlessZoneZero : ZenlessZoneZero
+2 5.4 24273/24831 backboardd : backboardd
+2 5.5 29296/29296 com.apple.WebKi : com.apple.WebKi
+2 5.6 23607/23607 system_server : system_server
+2 5.7 21243/6996 libgpuhost.so : rvg-ring0-3
+2 5.8 20706/20828 ZenlessZoneZero : ZenlessZoneZero
+2 5.8 24273/24499 backboardd : backboardd
+2 5.8 24273/24829 backboardd : backboardd
+2 5.8 24633/25927 audiomxd : audiomxd
+2 4.0 21243/20806 libgpuhost.so : gpu-client-188
+2 4.2 21243/7649 libgpuhost.so : rvg-lane-0x1000
+2 4.3 20706/20827 ZenlessZoneZero : ZenlessZoneZero
+2 4.5 21243/10350 libgpuhost.so : rvg-lane-0x1900
+2 4.5 24273/25390 backboardd : backboardd
+2 4.6 20706/20749 ZenlessZoneZero : ZenlessZoneZero
+2 4.7 25805/26946 assistivetouchd : assistivetouchd
+2 4.8 1298/1298 irq/465-xiaomi_tp : irq/465-xiaomi_tp
+2 4.8 24273/24518 backboardd : backboardd
+2 3.0 20706/20745 ZenlessZoneZero : ZenlessZoneZero
+2 3.0 21243/3954 libgpuhost.so : rvg-ring0-1
+2 3.4 1769/1799 android.hardwar : android.hardwar
+2 3.4 20706/20941 ZenlessZoneZero : ZenlessZoneZero
+2 3.5 23607/24010 system_server : InputDispatcher
+2 3.6 1825/1852 vendor.xiaomi.h : touch-main-loop

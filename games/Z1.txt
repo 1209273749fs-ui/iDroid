@@ -1,0 +1,10 @@
+14:21:33 waiting
+14:21:38 touches 451
+14:21:42 touches 333
+14:21:46 touches 145
+14:21:46 began by taps
+temp 394
+开始 Z1，40 秒，请正常操作，结束前不要停
+14:22:21 42 degrees, stopped
+temp 420
+14:22:23 finished

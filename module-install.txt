@@ -1,0 +1,50 @@
+== install
+  _  __                    _ ____  _   _ 
+ | |/ /___ _ __ _ __   ___| / ___|| | | |
+ | ' // _ \ '__| '_ \ / _ \ \___ \| | | |
+ | . \  __/ |  | | | |  __/ |___) | |_| |
+ |_|\_\___|_|  |_| |_|\___|_|____/ \___/ 
+
+- Module size: 70.34 kB
+- Installing to /data/adb/modules_update/idroid_xring_boost
+- Extracting module files
+- Running module installer
+- Hybrid Mount metainstall
+- Current boot slot: _a
+- Device is system-as-root
+Archive:  /data/local/tmp/idroid-xring-boost-v1.27.zip
+  inflating: module.prop
+************************************************
+ iDroid 玄戒 O3 独享模式 (小米 18 Fold) 
+ by iDroid-XRING 
+************************************************
+*********************
+ Powered by KernelSU 
+*********************
+Archive:  /data/local/tmp/idroid-xring-boost-v1.27.zip
+  inflating: customize.sh
+- Extracting module files
+Archive:  /data/local/tmp/idroid-xring-boost-v1.27.zip
+   creating: bin/
+  inflating: bin/idroid-boostd.sh
+  inflating: action.sh
+  inflating: customize.sh
+  inflating: module.prop
+  inflating: service.sh
+  inflating: uninstall.sh
+=============================================
+  iDroid 玄戒 O3 独享模式 (小米 18 Fold) v1.27
+=============================================
+- 已生成默认白名单: /data/adb/idroid-boost-whitelist.txt
+- 守护进程已免重启立即启动 (PID 15883)！
+- 临时 Root 用户无需重启，现在直接打开 iDroid 即可生效。
+=============================================
+- Done
+- installation partition layout ready
+- Module installed successfully!
+exit 0
+== after
+Fri Jan  1 13:21:46 JST 2027
+[13:21:42] idroid-boostd v1.27 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 4.16 GB)
+pid 15883
+/system/bin/sh /data/adb/idroid-xring-boost/idroid-boostd.sh 
