@@ -269,6 +269,11 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--no-sched-pick")) threads::g_sched_pick = false;
     else if (!strcmp(argv[i], "--home-log")) proc::g_home_log = true;
     else if (!strcmp(argv[i], "--adaptive-phase")) iokit::g_adaptive_phase = true;
+    else if (!strcmp(argv[i], "--planes") && i + 1 < argc) {
+      const char* planes = argv[++i];
+      iokit::g_planes = planes[0] >= '2' && planes[0] <= '4' ? planes[0] - '0' : 1;
+      iokit::g_planes_turn = iokit::g_planes > 1 && planes[1] == 'r';
+    }
     else if (!strcmp(argv[i], "--swaps-pending") && i + 1 < argc) iokit::g_swaps_pending_most = atoi(argv[++i]);
     else if (!strcmp(argv[i], "--no-frame-pace")) iokit::g_frame_pace = false;
     else if (!strcmp(argv[i], "--gpu-record") && i + 1 < argc) gpu_record = argv[++i];

@@ -35,6 +35,12 @@ extern int g_swaps_pending_most;
 // before v2.2.4 (nothing turns then).
 extern bool g_held_upright;
 extern bool g_adaptive_phase;
+// --planes N[r]: an iPhone Duo's framebuffers say they scan out N layers (2 to 4), with "r" layers
+// turned by a quarter too, to learn which apps' pictures Core Animation then hands over as layers of
+// their own, and why not the others (kernel/plane_probe.h). A trial: such a swap is put together by
+// the CPU, and a turned layer is shown unturned.
+extern int g_planes;
+extern bool g_planes_turn;
 // --dynamic-island: the phone's device tree says it has a Dynamic Island (MobileGestalt's
 // DeviceSupportsDynamicIsland is IODeviceTree:/product's island-notch-location being nonzero),
 // so SpringBoard shows its own island in place of the notch.

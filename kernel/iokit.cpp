@@ -68,6 +68,7 @@
 #include "trap.h"
 #include "vm.h"
 #include "wifi.h"
+#include "plane_probe.h"
 
 namespace idroid { extern char g_exe_path[1024]; }
 
@@ -81,6 +82,8 @@ int g_touch_rotate = 0;
 int g_glass_lead_us = -1;
 bool g_frame_pace = true;
 int g_swaps_pending_most = -1;
+int g_planes = 1;
+bool g_planes_turn = false;
 bool g_held_upright = false;
 bool g_adaptive_phase = false;
 bool g_dynamic_island = false;
@@ -1392,6 +1395,16 @@ void sync_display_timing() {
       set_prop(refresh, "displayRefreshStep", make_num(0));
       set_prop(refresh, "displayRefreshStepMachTime", make_num(0));
       set_prop(n.props, "IOMFBDisplayRefresh", std::move(refresh));
+    }
+    if (g_planes > 1 && identity::get().panel2_width) {
+      Value yes, no, layers;
+      yes.t = no.t = Value::kBool;
+      yes.b = true;
+      set_prop(layers, "MaxNumLayers", make_num(static_cast<uint64_t>(g_planes), 32));
+      set_prop(layers, "FullFrameRequired", no);
+      set_prop(n.props, "IOMFBNumLayers", std::move(layers));
+      set_prop(n.props, "IOMFBRGBMultiPlaneSupportKey", yes);
+      if (g_planes_turn) set_prop(n.props, "IOMFBSupportsRotation", yes);
     }
     Value* timings = find_mut(n.props, "TimingElements");
     if (!timings || timings->t != Value::kArray || timings->arr.empty()) continue;
@@ -3177,6 +3190,7 @@ struct SwapLayer {
   std::shared_ptr<void> held;
   bool ycbcr = false;        // the surface is YCbCr the scaler reads: a video's frames
   bool presentable = false;  // valid_picture_layout() held when the layer was pinned
+  bool whole = true;         // it is the whole panel, pixel for pixel (whole_panel)
 };
 struct Swap {
   uint32_t id = 0;
@@ -3417,7 +3431,9 @@ class Composer {
   static bool composes(const Swap& swap) {
     for (const SwapLayer& l : swap.layers)
       if (l.ycbcr) return true;
-    return false;
+    // Told of several planes (--planes), Core Animation gives more than one RGB layer, or one
+    // that is not the whole panel.
+    return g_planes > 1 && (swap.layers.size() > 1 || (swap.layers.size() == 1 && !swap.layers[0].whole));
   }
 
   // The surface to show for `swap`: its own where it is one, 0 where there is nothing to show.
@@ -3429,7 +3445,12 @@ class Composer {
       for (Target& t : targets_) t = {};
     }
     Target& t = targets_[next_];
-    if (!t.id && !make(&t)) return swap.surface;
+    const uint32_t w = panel_width(swap.display), h = panel_height(swap.display);
+    if (t.id && (t.p.width != w || t.p.height != h)) {  // the other panel's
+      iosurface::unhold(t.id);
+      t = {};
+    }
+    if (!t.id && !make(&t, w, h)) return swap.surface;
     next_ = (next_ + 1) % kTargets;
     iosurface::cpu_writes(t.id);
     bool first = true;
@@ -3486,9 +3507,9 @@ class Composer {
     }
   }
 
-  static bool make(Target* t) {
+  static bool make(Target* t, uint32_t width, uint32_t height) {
     iosurface::Props p{};
-    p.width = kPanelWidth, p.height = kPanelHeight;
+    p.width = width, p.height = height;
     p.pixel_format = 0x42475241;  // 'BGRA'
     p.bytes_per_element = 4, p.element_width = 1, p.element_height = 1;
     std::vector<uint64_t> out;
@@ -3892,6 +3913,46 @@ uint64_t swap_event_name(uint32_t port) {
   if (kind == Kobj::kIoSurface) return iosurface::event_name(static_cast<uint32_t>(data));
   if (kind == Kobj::kIoConnect && (data & gpu::kEventPortTag)) return data & ~gpu::kEventPortTag;
   return 0;
+}
+
+// --planes: what the swaps carry, a line every ten seconds, and of the first swaps of each kind
+// their whole state as its non-zero 32-bit words (where it says how a layer is turned or blended is
+// to be learned from it).
+void note_planes(const Swap& swap, const std::string& state) {
+  static std::mutex lock;
+  static uint64_t since = 0;
+  static uint32_t kinds[6] = {};  // none, one whole, one not whole, two, three, four
+  static int told[6] = {};
+  const size_t n = std::min<size_t>(swap.layers.size(), 4);
+  const int kind = n == 0 ? 0 : n == 1 ? (swap.layers[0].whole ? 1 : 2) : static_cast<int>(n) + 1;
+  std::lock_guard<std::mutex> hold(lock);
+  const uint64_t now = frames_now_ms();
+  if (!since) since = now;
+  ++kinds[kind];
+  if (kind != 1 && told[kind] < 400 && (told[kind]++ % 40) == 0) {
+    for (const SwapLayer& l : swap.layers) {
+      iosurface::Props p{};
+      void* base = nullptr;
+      if (iosurface::hold(l.surface, &p, &base)) iosurface::unhold(l.surface);
+      logf("planes: swap %u layer surface %u %llux%llu format %#x from %u,%u %ux%u to %u,%u %ux%u", swap.id, l.surface,
+           (unsigned long long)p.width, (unsigned long long)p.height, p.pixel_format, l.src[0], l.src[1], l.src[2],
+           l.src[3], l.dst[0], l.dst[1], l.dst[2], l.dst[3]);
+    }
+    std::string words;
+    char word[32];
+    for (size_t o = 0; o + 4 <= state.size() && words.size() < 1800; o += 4) {
+      uint32_t v;
+      memcpy(&v, state.data() + o, 4);
+      if (v) words.append(word, static_cast<size_t>(snprintf(word, sizeof word, " %zx:%x", o, v)));
+    }
+    for (size_t o = 0; o < words.size(); o += 600)
+      logf("planes: swap %u state%s", swap.id, words.substr(o, 600).c_str());
+  }
+  if (now - since < 10000) return;
+  logf("planes: %.1f s of swaps: one whole layer %u, one that is not %u, two %u, three %u, four %u, none %u",
+       static_cast<double>(now - since) / 1000, kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[0]);
+  since = now;
+  std::fill(std::begin(kinds), std::end(kinds), 0);
 }
 
 void swap_end(Swap swap) {
@@ -8668,6 +8729,8 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                 layer.held = std::shared_ptr<void>(base, [id](void*) { iosurface::unhold(id); });
                 layer.ycbcr = lp.plane_count != 0 && scaler::knows(lp);
                 layer.presentable = valid_picture_layout(lp);
+                layer.whole = whole_panel(layer.src, layer.dst, static_cast<uint32_t>(lp.width),
+                                          static_cast<uint32_t>(lp.height), panel_width(display), panel_height(display));
               }
               swap.layers.push_back(layer);
             }
@@ -8684,6 +8747,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             }
           }
           if (active_mask & kCursorLayer) update_cursor_layer(inband, ids[2], delta);
+          if (g_planes > 1) note_planes(swap, inband);
           // The normal trace ends during boot. Look for guest outer-panel frames
           // while unfolded, without changing the active display or touch routing.
           if (display == 0 && g_displays && g_displays->shown.load(std::memory_order_acquire) == 1 &&

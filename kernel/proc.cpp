@@ -46,6 +46,7 @@
 #include <cstdio>
 #include <cstring>
 #include <optional>
+#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -64,6 +65,7 @@
 #include "maps_reader.h"
 #include "memobj.h"
 #include "path.h"
+#include "plane_probe.h"
 #include "sandbox.h"
 #include "shm.h"
 #include "signals.h"
@@ -816,6 +818,7 @@ int guest_env(const char* gpath, const char** out) {
   // That one has only the errors of a system program written to stderr. What Home says of its
   // pages' visibility is no error: this has everything written.
   if (widget_program(gpath) && n < kGuestEnvMost - 1) out[n++] = "CFLOG_FORCE_STDERR=1";
+  if (iokit::g_planes > 1 && colour_daemon(gpath) && n < kGuestEnvMost - 1) out[n++] = "CA_PRINT_DETACHING=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2667,7 +2670,9 @@ bool widget_line(const char* text, size_t len) {
   if (s.starts_with("20") && end != s.npos && s[end] == ']') return false;
   if (s.find("writing image data") != s.npos) return false;
   for (const char* word : {"idget", "hrono", "CHUIS", "appearance transition", "oday view", "TodayView", "isibility", "ettled", "ageSlots",
-                           "viewWill", "viewDid", "viewIsAppearing"})
+                           "viewWill", "viewDid", "viewIsAppearing",
+                           // And how iOS takes the phone to be held, and its orientation locks.
+                           "rientation lock", "urface orientation", "device orientation"})
     if (s.find(word) != s.npos) return true;
   return false;
 }
@@ -2761,6 +2766,31 @@ void note_account_errors(const char* text, size_t len) {
     return;
   }
   if (colour_daemon(self().path)) {
+    if (iokit::g_planes > 1) {
+      if (const std::string_view result = detach_result({text, len}); !result.empty()) {
+        static std::mutex lock;
+        static NameCounts counts;
+        static uint64_t since = 0;
+        struct timespec now;
+        clock_gettime(CLOCK_BOOTTIME, &now);
+        const uint64_t s = static_cast<uint64_t>(now.tv_sec);
+        std::lock_guard<std::mutex> hold(lock);
+        if (!since) since = s;
+        counts.add(result);
+        if (s - since >= 10) {
+          char line[900];
+          counts.take(line, sizeof line);
+          logf("planes: what came of handing a picture over, in %llu s: %s",
+               static_cast<unsigned long long>(s - since), line);
+          since = s;
+        }
+        return;
+      }
+      if (std::string_view(text, len).find("etach") != std::string_view::npos && !said_enough(text, len, 3)) {
+        log_line("planes", text, len);
+        return;
+      }
+    }
     // A line that starts with a time and thread differs each time: compare what follows. A bare
     // one is compared whole, or every short line would count as the same.
     const size_t head = len > 60 && text[0] == '2' && text[1] == '0' ? 60 : 0;
