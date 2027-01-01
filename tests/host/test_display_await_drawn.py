@@ -141,10 +141,24 @@ int main(void) {
   for (int i = 0; i < kDrawingTimeouts; ++i) check(took(NULL, never, 0) > 95, "it waits");
   check(took(NULL, never, 0) < 10 && took(NULL, never, 0) < 10, "and waits no more");
   g_drawn_rest_ns = 0;
+  // Three that are apart are not three one after another: the frames between were drawn.
+  for (int i = 0; i < kDrawingTimeouts; ++i) {
+    frame(0, done);
+    check(took(NULL, never, 0) < 10, "a drawn one between");
+    check(took(NULL, never, 0) > 95, "it still waits");
+  }
+  // The rest ends by itself.
+  g_drawn_timeouts = 0, g_drawn_rest_ns = mono_ns() + 30000000;
+  frame(0, never);
+  check(took(NULL, never, 0) < 10, "at rest");
+  usleep(40000);
+  check(took(NULL, done, 0) > 95, "and not for good");
   // A bad descriptor is no wait and no picture drawn.
   check(fence_state(1000, 0) == kFenceFailed && fence_state(-1, 0) == kFenceDone &&
             fence_state(never, 0) == kFencePending && fence_state(done, 0) == kFenceDone, "a fence's states");
   // The host ends.
+  g_drawn_timeouts = 0;
+  frame(0, never);
   ms = took(leave, done, 0);
   check(ms > 20 && ms < 70, "a wait ends with the host");
   atomic_store(&g_await_drawn, 0);

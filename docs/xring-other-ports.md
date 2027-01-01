@@ -14,7 +14,7 @@
 | 我们的显卡活让系统小画面先走（小米侧边条每次上划都重画，整屏等它） | 没有直接证据 | `gpu/patches/metal2vulkan/Android-put-ARM-s-queues-below-the-other-programs.patch` | 外屏 79/81 → 105/107 帧，最长断档 87/75 → 33 毫秒 | `gpu-host.args` 加 `--env` 和 `M2V_QUEUE_PRIORITY=normal`（各占一行） |
 | 临时编译显卡程序的线程从普通优先级提到 −6，仍在画面线程（−8）之后 | 没有直接证据 | `gpu/host/gpu_perf.hpp` `kCompileNice` | 每轮超过 60 毫秒的断档 27～57 → 6～20 次 | 没有运行时开关 |
 
-`await_drawn` 按 Astra 复核改过：只等真正交给安卓的画面；折叠、离开、显卡服务断开时立刻不等；等完已经过时、
+`await_drawn` 按 Astra 复核改过：只等真正交给安卓的画面；画面层没了（离开 iDroid、重建）或显卡服务断开时约 8 毫秒内不再等，只是换个地方挂、层还在的折叠仍照常等；等完已经过时、
 后面又有新的就不交；连续 3 次等满 100 毫秒就停 2 秒不等；出错不算画完。
 日志：每 5 秒一行 `display link: waited for the GPU before …`；每次超过 16 毫秒另有一行，写明哪一张等哪一张、
 几点几毫秒（与 perfetto 同一个时钟）、结果，可以和录像里安卓合成线程的等待逐条对上。
@@ -60,9 +60,9 @@
   它认 G2-Ultra（产品 15.0 和 15.5）；玄戒平板驱动 `freefrank/mali-g2-panvk` 里 NX 的编号是架构 15.8、产品 0，按两边的取位方法对得上。
   **驱动让不让读，真机上才知道**；不让读，工具会说原因，不会写成 0。
   工具 `gpu/perf/counters/gpu-counters.cpp`，随安装包带 `libidroidgpucounters.so`；一条命令 `tools/xring-ksu-module/gpu_where.sh`。
-  着色核心的数是各核相加的，算占比要除以核数。计数是整块显卡的，不分软件。
+  占比用 Arm 给 G2 的公式。漏采样的那一段连时间一起不计；有效时间不到九成会标 `INCOMPLETE`，不能拿来比。计数是整块显卡的，不分软件。
 - **Perfetto `android.surfaceflinger.frametimeline`**：`gpu_where.sh` 一起录。我们的画面层是直接交给安卓的，
-  单层那部分可能没有，但整屏每一帧何时上屏应当有，**要真机确认**。`record_opens.sh` 先不动，免得影响正在跑的测试。
+  单层那部分可能没有，但整屏每一帧何时上屏应当有，**要真机确认**；iOS 自己每一张的上屏时间仍以 `transit`、`OnGlass` 为准。`record_opens.sh` 先不动，免得影响正在跑的测试。
 
 ## 值得以后参考
 

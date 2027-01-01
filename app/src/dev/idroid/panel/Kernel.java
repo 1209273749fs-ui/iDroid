@@ -158,9 +158,18 @@ final class Kernel {
         AndroidFolder.start(c, Device.current(c));
         // Before either way on: an app that Android ended finds its system still running below. Only
         // where it was seen to help; a file display.early gives Android each frame at once, as before.
-        DisplayLink.awaitDrawn(!safe && Device.current(c) == Device.DUO
+        // (A safe boot's mark is that of the system that runs, until another is started.)
+        File safeBoot = new File(home(c), "boot.safe");
+        boolean running = runsWithoutHandle(c);
+        if (!running) {
+            safeBoot.delete();
+            if (safe) {
+                try { safeBoot.createNewFile(); } catch (IOException e) { Log.w(TAG, "no mark of a safe boot", e); }
+            }
+        }
+        DisplayLink.awaitDrawn(!safe && !safeBoot.exists() && Device.current(c) == Device.DUO
                 && !new File(home(c), "display.early").exists());
-        if (runsWithoutHandle(c)) {
+        if (running) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
             if ((current.phone() || current == Device.MAC) && video == null)

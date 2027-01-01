@@ -865,8 +865,8 @@ static enum FenceState fence_state(int fence, int ms) {
   struct pollfd p = {fence, POLLIN, 0};
   int n;
   do n = poll(&p, 1, ms);
-  while (n < 0 && errno == EINTR);
-  if (n == 0) return kFencePending;
+  while (n < 0 && errno == EINTR && !ms);
+  if (n == 0 || (n < 0 && errno == EINTR)) return kFencePending;  // the caller has the time that is left
   return n > 0 && (p.revents & POLLIN) ? kFenceDone : kFenceFailed;
 }
 
@@ -930,12 +930,13 @@ static int await_drawn(int fd, uint32_t seq) {
       LOGI("display link: frame %u waited %.1f ms for the GPU to draw frame %u, until %.1f ms: %s", seq,
            took / 1e6, g_drawing_seq, boot_ns() / 1e6,
            state == kFenceDone ? "drawn" : timeout ? "given up" : "no longer wanted");
-    g_drawn_timeouts = timeout ? g_drawn_timeouts + 1 : 0;
+    if (timeout) ++g_drawn_timeouts;
     if (g_drawn_timeouts >= kDrawingTimeouts) {
       g_drawn_timeouts = 0;
       g_drawn_rest_ns = mono_ns() + kDrawingRestMs * 1000000LL;
     }
   }
+  if (state == kFenceDone) g_drawn_timeouts = 0;
   forget_drawing();
   return waited;
 }
@@ -1532,6 +1533,7 @@ static void serve(int fd) {
     }
   }
   forget_drawing();
+  g_drawn_timeouts = 0, g_drawn_rest_ns = 0;  // the next host's GPU is asked anew
   pthread_mutex_lock(&g_lock);
   pthread_mutex_lock(&g_client_lock);
   g_client = -1;
