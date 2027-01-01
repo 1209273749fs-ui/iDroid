@@ -18,5 +18,4 @@ if [ -s $G ]; then
   done < $G
 fi
 [ $LEFT = 0 ] && rm -f $G  # else it still says what stood there
-R=/data/adb/idroid-ramp.state; [ -s $R ] && { cat $R > /proc/sys/kernel/sched_pelt_multiplier 2>/dev/null; rm -f $R; }
 rm -rf /data/adb/idroid-xring-boost /data/local/tmp/idroid-boost.state /data/adb/idroid-hold.list /data/local/tmp/idroid-hold.log

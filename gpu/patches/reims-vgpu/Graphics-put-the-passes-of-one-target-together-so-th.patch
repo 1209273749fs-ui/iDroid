@@ -27,10 +27,10 @@ Signed-off-by: Claude <noreply@anthropic.com>
  .../src/rt_platform/render_pipeline.rs        |    4 +
  .../src/rt_platform/texture.rs                |   10 +
  .../reims-vgpu/src/graphics/decode/cmdbuf.rs  |  170 ++-
- .../reims-vgpu/src/graphics/decode/early.rs   |  160 ++-
- crates/reims-vgpu/src/graphics/decode/fuse.rs | 1264 +++++++++++++++++
+ .../reims-vgpu/src/graphics/decode/early.rs   |  160 +-
+ crates/reims-vgpu/src/graphics/decode/fuse.rs | 1287 +++++++++++++++++
  crates/reims-vgpu/src/graphics/decode/mod.rs  |    5 +
- 12 files changed, 1670 insertions(+), 11 deletions(-)
+ 12 files changed, 1693 insertions(+), 11 deletions(-)
  create mode 100644 crates/reims-vgpu/src/graphics/decode/fuse.rs
 
 diff --git a/crates/reims-vgpu-vulkan/src/core/platform/resource.rs b/crates/reims-vgpu-vulkan/src/core/platform/resource.rs
@@ -792,10 +792,10 @@ index 1fb30c43bd099458499414980be142064c8d5d68..8f2b578edc2606477032c5bcb7dd862c
      /// queue's given back; and the queue's next buffer is recorded in its turn. A queue records one
 diff --git a/crates/reims-vgpu/src/graphics/decode/fuse.rs b/crates/reims-vgpu/src/graphics/decode/fuse.rs
 new file mode 100644
-index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4cd61eeee
+index 0000000000000000000000000000000000000000..c14a225cea9efe552b86dbd48debcf254efc7ad3
 --- /dev/null
 +++ b/crates/reims-vgpu/src/graphics/decode/fuse.rs
-@@ -0,0 +1,1264 @@
+@@ -0,0 +1,1287 @@
 +//! A command buffer's encoders put in an order in which the render passes of one target follow each
 +//! other, where nothing can tell.
 +//!
@@ -1278,6 +1278,7 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +        sum.moved += fused.moved;
 +        sum.unknown += fused.unknown;
 +        sum.shared += fused.shared;
++        sum.again += fused.again;
 +        let span = now.duration_since(*since);
 +        if span < Duration::from_secs(5) {
 +            return;
@@ -1288,13 +1289,15 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +            UNKNOWN.each_ref().map(|n| n.swap(0, Ordering::Relaxed));
 +        format!(
 +            "rvg-fuse over {:.1} s: {buffers} command buffers, {} passes put together, {} moved \
-+             ahead, {} kept for the unknown, {} kept for what they share; encoders not known by \
++             ahead, {} kept for the unknown, {} kept for what they share, {} of them for memory \
++             used again alone; encoders not known by \
 +             kind {encoder}, pipeline {pipeline}, op {op}, object {object}",
 +            span.as_secs_f64(),
 +            sum.joined,
 +            sum.moved,
 +            sum.unknown,
-+            sum.shared
++            sum.shared,
++            sum.again
 +        )
 +    };
 +    let _unwritten = writeln!(std::io::stderr().lock(), "{line}");
@@ -1350,6 +1353,12 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +}
 +
 +impl Uses {
++    /// Whether `later` reads what this writes. Encoders that meet otherwise only use the same
++    /// memory again, which another picture of the same kind would keep apart.
++    fn feeds(&self, later: &Uses) -> bool {
++        (self.writes.iter()).any(|written| later.reads.iter().any(|used| meets(written, used)))
++    }
++
 +    fn apart(&self, other: &Uses) -> bool {
 +        let clear = |of: &[Memory], from: &[Memory]| {
 +            (of.iter()).all(|written| from.iter().all(|used| !meets(written, used)))
@@ -1569,6 +1578,9 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +    pub(super) moved: u64,
 +    pub(super) unknown: u64,
 +    pub(super) shared: u64,
++    /// Of `shared`: those kept by one that reads nothing of the passes before it, and would go
++    /// ahead of them if it did not write memory they use.
++    pub(super) again: u64,
 +}
 +
 +/// `ops` with its encoders in the order the module's docs say, and what that did; no stream where
@@ -1654,7 +1666,7 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +            .filter(is_encoder)
 +            .collect();
 +        let (mut ahead, mut behind) = (Vec::new(), Vec::<usize>::new());
-+        let (mut unknown, mut stays) = (false, false);
++        let (mut unknown, mut stays, mut again) = (false, false, false);
 +        for &between in order[last + 1..].iter().filter(|of| is_encoder(of)) {
 +            let clear = (run.iter().chain(&behind)).try_fold(true, |clear, &other| {
 +                apart(between, other).map(|apart| clear && apart)
@@ -1668,6 +1680,9 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +                        Ok(false) => {
 +                            stays = true;
 +                            unknown |= other.is_err();
++                            again = !(run.iter().chain(&behind)).any(|&earlier| {
++                                matches!((of(earlier), of(between)), (Some(a), Some(b)) if a.feeds(b))
++                            });
 +                        }
 +                        Err(()) => (stays, unknown) = (true, true),
 +                    }
@@ -1680,7 +1695,10 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +        if stays {
 +            match unknown {
 +                true => fused.unknown += 1,
-+                false => fused.shared += 1,
++                false => {
++                    fused.shared += 1;
++                    fused.again += u64::from(again);
++                }
 +            }
 +            order.push(at);
 +            continue;
@@ -1893,7 +1911,12 @@ index 0000000000000000000000000000000000000000..39fe3a7c66418907c543cdbdebc6b4b4
 +        let blur = [pass(1, &[]), pass(2, &[1]), pass(1, &[2])];
 +        let (order, fused) = run(&blur, None);
 +        assert_eq!(order, [0, 1, 2]);
-+        assert_eq!((fused.joined, fused.shared), (0, 1));
++        assert_eq!((fused.joined, fused.shared, fused.again), (0, 1, 0));
++        // One that reads nothing of the screen, in a picture the screen read before.
++        let reused = [pass(1, &[2]), pass(2, &[]), pass(1, &[2])];
++        let (order, fused) = run(&reused, None);
++        assert_eq!(order, [0, 1, 2]);
++        assert_eq!((fused.joined, fused.shared, fused.again), (0, 1, 1));
 +        // One the later pass reads nothing of goes behind it only where it reads none of it.
 +        let late = [pass(1, &[]), pass(2, &[1]), pass(1, &[])];
 +        assert_eq!(run(&late, None).0, [0, 1, 2]);

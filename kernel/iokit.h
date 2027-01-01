@@ -39,8 +39,8 @@ extern bool g_adaptive_phase;
 // turned by a quarter too, to learn which apps' pictures Core Animation then hands over as layers of
 // their own, and why not the others (kernel/plane_probe.h). A trial: such a swap is put together by
 // the CPU, and a turned layer is shown unturned.
-extern int g_planes;
-extern bool g_planes_turn;
+inline int g_planes = 1;
+inline bool g_planes_turn = false;
 // --dynamic-island: the phone's device tree says it has a Dynamic Island (MobileGestalt's
 // DeviceSupportsDynamicIsland is IODeviceTree:/product's island-notch-location being nonzero),
 // so SpringBoard shows its own island in place of the notch.

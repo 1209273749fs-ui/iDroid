@@ -82,8 +82,6 @@ int g_touch_rotate = 0;
 int g_glass_lead_us = -1;
 bool g_frame_pace = true;
 int g_swaps_pending_most = -1;
-int g_planes = 1;
-bool g_planes_turn = false;
 bool g_held_upright = false;
 bool g_adaptive_phase = false;
 bool g_dynamic_island = false;
@@ -4479,12 +4477,17 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
     phase < 2 ? motion::on_touch() : motion::on_lift();
     static float down_x, down_y;  // as f, by the thread that has the panel's input
     static uint32_t down_ms;
-    static bool from_bottom;
+    static bool from_bottom, edge_told;
     if (phase == 0) {
+      edge_told = false;
       from_bottom = !touchpad && y > 1 - rim_y;
       down_x = x, down_y = y, down_ms = motion::now_ms();
     } else if (phase >= 2 && motion::switches(f.from_edge, motion::now_ms() - down_ms, x - down_x, y - down_y)) {
       motion::on_switch(motion::swiped_home(from_bottom, phase, y - down_y));
+      if (edge_told) motion::tell_edge();
+    } else if (!edge_told && motion::edge_begins(f.from_edge, x - down_x, y - down_y)) {
+      edge_told = true;
+      motion::tell_edge();
     }
     if (phase >= 2) g_touch_lifted_ns.store(now_ns(), std::memory_order_relaxed);
     g_touch_down.store(phase < 2, std::memory_order_relaxed);

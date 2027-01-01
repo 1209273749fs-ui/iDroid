@@ -202,6 +202,7 @@ FLOOR_FIRST=40   # of a touch: with the whole clock. Then with half of it.
 FLOOR_BEHIND=30  # from each word that the display is behind: with the whole clock, in a touch's time
 FLOOR_MOST=500   # without a rest: who goes on for longer is left to Android
 FLOOR_REST=200   # what a rest is
+FLOOR_EDGE=60    # between slides over an edge
 FLOOR_LONG=1000  # and for who plays: has had the 5 s of taps twice within
 FLOOR_PLAY=6000  # this long
 FLOOR_HALF=700000000  # the lowest clock from here up
@@ -279,13 +280,24 @@ half_clock() {
   [ "$half" = "$FLOOR_CORE" ] && half=$FLOOR_HALF
 }
 
-# A word: "b" of a display whose pictures come late, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
+# A word: "b" of a display whose pictures come late, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "e"
+# of a slide in over an edge, as it begins and as it lifts (Control Center, the way home), "h"
 # before the "s" of a swipe home, which ends a game. Until when
 # the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
 # both, an app opened out of a long scroll would have none.
 heed() {
   read_clock
-  if [ "$1" = h ]; then
+  if [ "$1" = e ]; then
+    # Not one of the taps: pulls of Control Center a second or two apart had none after the first 5 s,
+    # nor for the 10 s after, and the GPU then drew glass over the whole screen at 240 to 850 MHz. A
+    # game's slides in over an edge come closer than that, and are let go as ever.
+    [ $((now - edge_last)) -ge "$FLOOR_EDGE" ] && edge_run=$now
+    edge_last=$now
+    [ $((now - edge_run)) -ge "$FLOOR_MOST" ] && return
+    edge_end=$((now + FLOOR_FOR))
+    [ "$edge_end" -gt $((edge_run + FLOOR_MOST)) ] && edge_end=$((edge_run + FLOOR_MOST))
+    [ "$whole_end" -lt "$edge_end" ] && whole_end=$edge_end
+  elif [ "$1" = h ]; then
     tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY
   elif [ "$1" = b ]; then
     # Only while a touch has its half clock, which ends 5 s after its first: this lengthens nothing. A
@@ -366,47 +378,6 @@ heal_floor() {
   [ -n "$put_top" ] || { floor_of gpufreq_top; is_floor "$seen_top" && [ "$floor" -gt "$seen_top" ] && put_top=$floor; }
   put_core=${put_core:-0}; put_top=${put_top:-0}
   lower_floor && log "上次没来得及还原的显卡最低频率，现在已还原到 $((${seen_core:-0} / 1000000))"
-}
-
-# How fast the kernel takes a thread for busy, and so raises its CPU's clock: with a multiplier of 4
-# the 32 ms in which it forgets half of what a thread did become 8. Control Center's first
-# 130 ms were SpringBoard's main thread on a CPU whose clock still climbed. Only while a touch has
-# the GPU's floor, and only where the file asks for it. No clock is set here and none is held:
-# a thread that does little still gets a low one. On paper first, as the floors are.
-PELT="${PELT:-/proc/sys/kernel/sched_pelt_multiplier}"
-FAST_RAMP="${FAST_RAMP:-/data/adb/idroid-fast-ramp}"
-RAMP_STATE="${RAMP_STATE:-/data/adb/idroid-ramp.state}"
-ramp_was=""; ramp_bad=0; ramps=0
-
-quick_ramp() {
-  [ -z "$ramp_was" ] && [ "$ramp_bad" = 0 ] && [ -e "$FAST_RAMP" ] || return
-  is=""; read -r is 2>/dev/null < "$PELT"
-  case "$is" in 1|2) ;; 4) return ;; *) ramp_bad=1; log "【处理器加快提速用不了】这个系统没有 sched_pelt_multiplier（读到“$is”）"; return ;; esac
-  echo "$is" > "$RAMP_STATE" || return
-  ramp_was=$is
-  echo 4 2>/dev/null > "$PELT"
-  is=""; read -r is 2>/dev/null < "$PELT"
-  [ "$is" = 4 ] || { ramp_bad=1; log "【处理器加快提速用不了】写不进去（仍是“$is”）"; slow_ramp; return; }
-  ramps=$((ramps + 1))
-  [ "$ramps" = 1 ] && log "碰屏幕时处理器加快提速：$ramp_was -> 4，松手后还原"
-}
-
-# Puts back what was there, unless the system has written another since. Fails where ours stays.
-slow_ramp() {
-  [ -n "$ramp_was" ] || return 0
-  is=""; read -r is 2>/dev/null < "$PELT"
-  if [ "$is" = 4 ]; then
-    echo "$ramp_was" 2>/dev/null > "$PELT"
-    is=""; read -r is 2>/dev/null < "$PELT"
-    [ "$is" = 4 ] && return 1
-  fi
-  ramp_was=""; rm -f "$RAMP_STATE"
-}
-
-# What a daemon that was killed left.
-heal_ramp() {
-  ramp_was=""; read -r ramp_was 2>/dev/null < "$RAMP_STATE"
-  case "$ramp_was" in 1|2) slow_ramp && log "上次没来得及还原的处理器提速，现在已还原" ;; *) ramp_was="" ;; esac
 }
 
 is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
@@ -537,7 +508,7 @@ settle() {
 switch_floor() {
   trap '' HUP
   PLACED=" "
-  trap 'slow_ramp; lower_floor; end_loans all; exit 0' TERM INT
+  trap 'lower_floor; end_loans all; exit 0' TERM INT
   trap - EXIT
   exec 3<> "$FIFO" || exit 1
   core=2147483647; top=2147483647; times=0; failed=0; told=0; left_at=0
@@ -545,24 +516,23 @@ switch_floor() {
   [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
   aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
-  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0; caught_up=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; edge_last=-$FLOOR_PLAY; edge_run=0; whole_end=0; half_end=0; let_go=0; caught_up=0
   part=""
   half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
   note_floors
   while :; do
     end_loans
-    wait_for=10; [ "$PLACED" = " " ] && [ "$raised" = 0 ] && [ -z "$ramp_was" ] || wait_for=1
+    wait_for=10; [ "$PLACED" = " " ] && [ "$raised" = 0 ] || wait_for=1
     if ! hear $wait_for; then
-      [ -d "/proc/$$" ] || { slow_ramp; end_loans all; exit 0; }  # the daemon was killed: the next one starts its own
-      [ "$FIFO" -ef /proc/self/fd/3 ] || { slow_ramp; end_loans all; exit 0; }  # another pipe stands there now: the daemon looks again
-      slow_ramp
+      [ -d "/proc/$$" ] || { end_loans all; exit 0; }  # the daemon was killed: the next one starts its own
+      [ "$FIFO" -ef /proc/self/fd/3 ] || { end_loans all; exit 0; }  # another pipe stands there now: the daemon looks again
       note_floors
       lower_floor
       settle
       continue
     fi
-    [ -d "/proc/$$" ] || { slow_ramp; end_loans all; exit 0; }
+    [ -d "/proc/$$" ] || { end_loans all; exit 0; }
     asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
     heed "$word"
@@ -571,7 +541,6 @@ switch_floor() {
     note_floors
     top_wanted
     stands=0; held=0; left_at=0
-    quick_ramp
     while :; do
       if [ "$now" -lt "$whole_end" ]; then wants=$FLOOR_CORE; elif [ "$now" -lt "$half_end" ]; then wants=$half; else break; fi
       [ -e "$NO_FLOOR" ] && break
@@ -586,7 +555,6 @@ switch_floor() {
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
-    slow_ramp
     lower_floor && left_at=$now
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
@@ -628,7 +596,6 @@ start_floor() {
   fi
   FIFO_MISSED=0
   heal_floor
-  heal_ramp
   echo "0 0 0 0" > "$FLOOR_COUNT"
   switch_floor &
   FLOOR_PID=$!
@@ -646,7 +613,6 @@ stop_floor() {
   rm -f "${FIFO%.fifo}.touch" "${SWITCH_FIFO%.fifo}.touch" "/proc/1/root${SWITCH_FIFO%.fifo}.touch"
   rm -f "${FIFO%.fifo}.cores" "${SWITCH_FIFO%.fifo}.cores" "/proc/1/root${SWITCH_FIFO%.fifo}.cores"
   heal_floor
-  heal_ramp
 }
 
 # The kernel's multi-generational LRU. What stood there before is kept in a file with the boot it
@@ -1475,7 +1441,6 @@ echo "待机中 (等待打开 iDroid)" > "$STATEFILE"
 allow_forced_apps  # what a daemon that was killed left
 give_gestures
 heal_floor
-heal_ramp
 heal_hold
 find_own
 fast_ios  # what a daemon that was killed left slow

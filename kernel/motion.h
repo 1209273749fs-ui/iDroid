@@ -88,6 +88,15 @@ inline Told tell(const char* word, size_t size) {
 // over it.
 inline void tell_switch(bool home) { home ? tell("h\ns\n", 4) : tell("s\n", 2); }
 
+// A finger that slides in over an edge (Control Center, the notifications, the way home), as it begins
+// and as it lifts. The helper gives these the whole clock however many taps came before. Said after
+// the "s", with which the helper may let go.
+inline void tell_edge() { tell("e\n", 2); }
+constexpr float kEdgeTravel = 0.02f;  // of the screen, inwards: what begins one
+constexpr bool edge_begins(bool from_edge, float dx, float dy) {
+  return from_edge && (dx > kEdgeTravel || dx < -kEdgeTravel || dy > kEdgeTravel || dy < -kEdgeTravel);
+}
+
 // The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on
 // HyperOS 4 the main thread of an app or of SpringBoard keeps CPUs 4-9 whatever this program asks
 // for, while the same call by root holds (V2.0.8_DIAG). They are lent until a moment that the word
