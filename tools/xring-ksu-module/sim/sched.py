@@ -20,4 +20,13 @@ for bad in (b, b+" 10 768 3200000", b+" 1 0 1", b.replace("21000","999")+extra,
     except ValueError:
         continue
     raise AssertionError()
+prefix = a+extra+" 10 2 3 1\n"+b+extra
+r = samples(prefix+" 13 4 3 2")
+assert window(r, 0, 22000)[-1] == dict(minor=3, major=2, io_ticks=0, states=[0, 1, 1, 0])
+for bad in (" 9 2 3 1", " 10 1 3 1", " 10 2 2 1", " 10 2 3 4"):
+    try:
+        samples(prefix+bad)
+    except ValueError:
+        continue
+    raise AssertionError()
 print("sched-PASS")

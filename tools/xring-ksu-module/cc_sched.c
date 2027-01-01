@@ -20,7 +20,7 @@ static U clock_us(void) {
 static int thread_fd(const char *arg, const char *name, const char *file) {
     char path[80], buf[32] = {0};
     if (!*arg || strlen(arg) > 9 || strspn(arg, "0123456789") != strlen(arg)) return -1;
-    snprintf(path, sizeof path, "/proc/%s", arg);
+    snprintf(path, sizeof path, "/proc/%s/task/%s", arg, arg);
     int dir = open(path, O_DIRECTORY | O_RDONLY);
     if (dir < 0) return -1;
     int fd = openat(dir, "comm", O_RDONLY);
@@ -37,14 +37,25 @@ static int read_stats(int fd, U *p) {
            sscanf(buf, "%llu %llu %llu", p, p+1, p+2) == 3;
 }
 
-static int placement(int stat, int status, int *freq, unsigned *cpu, unsigned *mask, unsigned *khz) {
+// SpringBoard leader only. Minor, major, delayacct_blkio_ticks and
+// instantaneous state (1 running/runnable, 2 interruptible, 3 D, 0 other).
+// A zero delay delta may also mean the kernel does not account it.
+struct Faults { U minor, major, ticks; unsigned state; };
+
+static int placement(int stat, int status, int *freq, unsigned *cpu, unsigned *mask, unsigned *khz, struct Faults *faults) {
     char line[4096] = {0}, buf[32] = {0};
     if (pread(stat, line, sizeof line - 1, 0) <= 0) return 0;
     char *end = strrchr(line, ')');
     if (!end) return 0;
     char *save, *field = strtok_r(end + 1, " ", &save);
-    for (int n = 3; field && n < 39; ++n) field = strtok_r(NULL, " ", &save);
-    if (!field || sscanf(field, "%u", cpu) != 1 || *cpu >= 10) return 0;
+    for (int n = 3; n <= 42; ++n, field = strtok_r(NULL, " ", &save)) {
+        if (!field) return 0;
+        if (n == 3) faults->state = *field == 'R' ? 1 : *field == 'S' ? 2 : *field == 'D' ? 3 : 0;
+        if (n == 10 && sscanf(field, "%llu", &faults->minor) != 1) return 0;
+        if (n == 12 && sscanf(field, "%llu", &faults->major) != 1) return 0;
+        if (n == 39 && (sscanf(field, "%u", cpu) != 1 || *cpu >= 10)) return 0;
+        if (n == 42 && sscanf(field, "%llu", &faults->ticks) != 1) return 0;
+    }
     ssize_t len = pread(status, line, sizeof line - 1, 0);
     if (len <= 0) return 0;
     line[len] = 0;
@@ -74,12 +85,14 @@ int main(int argc, char **argv) {
         U now = clock_us();
         if (!now || now < start || now - start >= 15000000) break;
         if (!read_stats(home, v) || !read_stats(back, v+3)) return 4;
-        unsigned cpu, mask, khz;
-        if (!placement(stat, status, freq, &cpu, &mask, &khz)) return 6;
+        unsigned cpu = 0, mask, khz;
+        struct Faults faults = {0};
+        if (!placement(stat, status, freq, &cpu, &mask, &khz, &faults)) return 6;
         U end = clock_us();
         if (end < now) return 5;
-        printf("%llu %llu %llu %llu %llu %llu %llu %llu %u %u %u\n",
-               now, v[0], v[1], v[2], v[3], v[4], v[5], end-now, cpu, mask, khz);
+        printf("%llu %llu %llu %llu %llu %llu %llu %llu %u %u %u %llu %llu %llu %u\n",
+               now, v[0], v[1], v[2], v[3], v[4], v[5], end-now, cpu, mask, khz,
+               faults.minor, faults.major, faults.ticks, faults.state);
         usleep(20000);
     }
     return fflush(stdout) != 0;
