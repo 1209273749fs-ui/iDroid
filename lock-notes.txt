@@ -1,0 +1,2 @@
+15:29 外屏 iOS 控制中心：「竖排方向锁定」图标亮着（锁着），同一时间 files/duo/orientation-lock 是 0，session.log 的 outer-lock 是 before: unlocked、lifted。这之前没有人点过它。
+15:30 点灭后 outer4 字转正。15:35 点亮后（iOS 日志 locked: YES，orientation-lock 变成 1）横过来窗口保持竖着（outer5，15:37 重记，手机当时横着：mProposedRotation=ROTATION_90，窗口 ROTATION_0）。15:37 回安卓桌面再打开 iDroid，锁还亮着，orientation-lock 仍是 1，session.log 没有再解锁。最后点灭，orientation-lock 回到 0。

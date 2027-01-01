@@ -1,0 +1,36 @@
+== m0（plain）30 秒，电池 305 → 323，平均 8.2 W
+m0：5310 张，亮得晚（超过 17 毫秒）0 张，平均 1.8 毫秒，最晚 8；和上一张隔 25～300 毫秒 0 次
+== z0（plain）30 秒，电池 341 → 340，平均 3.6 W
+z0：1022 张，亮得晚（超过 17 毫秒）53 张，平均 5.0 毫秒，最晚 171；和上一张隔 25～300 毫秒 54 次
+== z0（plain）30 秒，电池 345 → 364，平均 11.9 W
+z0：2697 张，亮得晚（超过 17 毫秒）5 张，平均 2.1 毫秒，最晚 28；和上一张隔 25～300 毫秒 48 次
+== home4（four）30 秒，电池 393 → 368，平均 1.6 W
+swaps: whole=30 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== x4（four）30 秒，电池 360 → 355，平均 3.0 W
+swaps: whole=817 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== b4（four）30 秒，电池 356 → 354，平均 5.0 W
+swaps: whole=2889 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4（four）30 秒，电池 348 → 356，平均 8.4 W
+swaps: whole=3605 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== z4（four）30 秒，电池 346 → 372，平均 12.2 W
+swaps: whole=1764 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== home4r（turned）30 秒，电池 388 → 366，平均 1.8 W
+swaps: whole=30 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== x4r（turned）30 秒，电池 363 → 357，平均 3.4 W
+swaps: whole=1755 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== b4r（turned）30 秒，电池 360 → 363，平均 5.8 W
+swaps: whole=2437 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4r（turned）30 秒，电池 353 → 363，平均 8.7 W
+swaps: whole=3605 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== z4r（turned）30 秒，电池 361 → 385，平均 11.8 W
+swaps: whole=1744 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据

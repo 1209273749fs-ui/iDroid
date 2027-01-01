@@ -1,0 +1,88 @@
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 2.4 ms of the GPU's a frame, 104 above copy, 121 reported apart
+gpu-host: gpu work: 121 frames, 2.5 ms of the GPU's a frame, 108 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 120 frames to the app in 1.00 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 120 frames, 3.8 ms of the GPU's a frame, 119 above copy, 120 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 4.1 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 4.1 ms of the GPU's a frame, 119 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 3.9 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 119 frames to the app in 1.00 s (119 presents asked, 118 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 119 frames, 4.0 ms of the GPU's a frame, 119 above copy, 119 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 122 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 119 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.9 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.1 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.2 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.9 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.2 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.2 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 2.4 ms of the GPU's a frame, 102 above copy, 121 reported apart
+gpu-host: the display: 118 frames to the app in 1.01 s (118 presents asked, 118 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 118 frames, 2.1 ms of the GPU's a frame, 84 above copy, 118 reported apart
+gpu-host: gpu work: 120 frames, 2.7 ms of the GPU's a frame, 107 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.00 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 2.7 ms of the GPU's a frame, 108 above copy, 121 reported apart
+gpu-host: gpu work: 121 frames, 2.4 ms of the GPU's a frame, 99 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 119 frames, 3.6 ms of the GPU's a frame, 118 above copy, 119 reported apart
+gpu-host: the display: 120 frames to the app in 1.01 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 120 frames, 4.0 ms of the GPU's a frame, 119 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.01 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 120 frames, 3.8 ms of the GPU's a frame, 119 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.01 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 120 frames, 4.0 ms of the GPU's a frame, 118 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.00 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.0 ms of the GPU's a frame, 119 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.9 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.3 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 120 frames, 3.9 ms of the GPU's a frame, 120 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.00 s (120 presents asked, 119 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 121 frames, 3.9 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 120 frames, 4.2 ms of the GPU's a frame, 120 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.01 s (120 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.1 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 120 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 4.1 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 122 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 119 frames, 3.8 ms of the GPU's a frame, 118 above copy, 119 reported apart
+gpu-host: the display: 120 frames to the app in 1.00 s (120 presents asked, 119 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.6 ms of the GPU's a frame, 119 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.00 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 120 frames, 4.1 ms of the GPU's a frame, 120 above copy, 120 reported apart
+gpu-host: the display: 120 frames to the app in 1.01 s (120 presents asked, 120 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 121 frames, 3.8 ms of the GPU's a frame, 121 above copy, 121 reported apart
+gpu-host: the display: 121 frames to the app in 1.01 s (121 presents asked, 121 released, 0 dropped, 0 waits for release, 3 held)

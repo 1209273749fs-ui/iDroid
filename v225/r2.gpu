@@ -1,0 +1,41 @@
+gpu-host: the display: 1 frames to the app in 1.01 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 72 frames to the app in 1.01 s (72 presents asked, 70 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 68 frames, 10.7 ms of the GPU's a frame, 0 above copy, 68 reported apart
+gpu-host: the display: 84 frames to the app in 2.02 s (84 presents asked, 86 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 82 frames, 4.1 ms of the GPU's a frame, 73 above copy, 82 reported apart
+gpu-host: gpu work: 28 frames, 14.7 ms of the GPU's a frame, 2 above copy, 28 reported apart
+gpu-host: the display: 32 frames to the app in 1.00 s (32 presents asked, 29 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: the display: 30 frames to the app in 1.06 s (30 presents asked, 33 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 29 frames, 5.3 ms of the GPU's a frame, 28 above copy, 29 reported apart
+gpu-host: the display: 76 frames to the app in 1.00 s (76 presents asked, 74 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 72 frames, 10.4 ms of the GPU's a frame, 0 above copy, 72 reported apart
+gpu-host: the display: 83 frames to the app in 1.06 s (83 presents asked, 85 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 81 frames, 3.7 ms of the GPU's a frame, 66 above copy, 81 reported apart
+gpu-host: the display: 67 frames to the app in 1.76 s (67 presents asked, 67 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 63 frames, 9.1 ms of the GPU's a frame, 37 above copy, 63 reported apart
+gpu-host: the display: 89 frames to the app in 1.01 s (89 presents asked, 86 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 86 frames, 9.6 ms of the GPU's a frame, 15 above copy, 86 reported apart
+gpu-host: the display: 68 frames to the app in 1.01 s (68 presents asked, 71 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 64 frames, 4.0 ms of the GPU's a frame, 57 above copy, 64 reported apart
+gpu-host: the display: 59 frames to the app in 1.05 s (59 presents asked, 59 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 58 frames, 10.2 ms of the GPU's a frame, 36 above copy, 58 reported apart
+gpu-host: the display: 29 frames to the app in 1.01 s (29 presents asked, 28 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 25 frames, 11.4 ms of the GPU's a frame, 0 above copy, 25 reported apart
+gpu-host: gpu work: 111 frames, 6.3 ms of the GPU's a frame, 59 above copy, 111 reported apart
+gpu-host: the display: 111 frames to the app in 1.01 s (111 presents asked, 109 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: the display: 40 frames to the app in 1.01 s (40 presents asked, 42 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 36 frames, 12.1 ms of the GPU's a frame, 19 above copy, 36 reported apart
+gpu-host: the display: 46 frames to the app in 1.36 s (46 presents asked, 47 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 44 frames, 6.6 ms of the GPU's a frame, 28 above copy, 44 reported apart
+gpu-host: the display: 93 frames to the app in 1.01 s (93 presents asked, 91 released, 0 dropped, 0 waits for release, 4 held)
+gpu-host: gpu work: 90 frames, 9.1 ms of the GPU's a frame, 20 above copy, 90 reported apart
+gpu-host: the display: 73 frames to the app in 1.00 s (73 presents asked, 74 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: gpu work: 69 frames, 4.0 ms of the GPU's a frame, 64 above copy, 69 reported apart
+gpu-host: the display: 61 frames to the app in 1.66 s (61 presents asked, 62 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 60 frames, 9.8 ms of the GPU's a frame, 24 above copy, 60 reported apart
+gpu-host: the display: 95 frames to the app in 1.01 s (95 presents asked, 92 released, 0 dropped, 0 waits for release, 5 held)
+gpu-host: gpu work: 92 frames, 9.0 ms of the GPU's a frame, 14 above copy, 92 reported apart
+gpu-host: the display: 67 frames to the app in 1.01 s (67 presents asked, 66 released, 0 dropped, 0 waits for release, 6 held)
+gpu-host: gpu work: 63 frames, 4.5 ms of the GPU's a frame, 60 above copy, 63 reported apart
+gpu-host: the display: 62 frames to the app in 1.94 s (62 presents asked, 66 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: gpu work: 60 frames, 9.5 ms of the GPU's a frame, 31 above copy, 60 reported apart
