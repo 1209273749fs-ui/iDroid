@@ -75,9 +75,25 @@ def windows(lines):
         previous = time, point, row
 
 
+def cycles(rows):
+    """Compare three complete open/close input pairs. Exclude all post-close settling samples."""
+    expected = [f"{point}{i}" for i in range(6) for point in ("check", "before", "after")]
+    if [r["interval"] for r in rows] != [a+"-"+b for a,b in zip(expected, expected[1:])]:
+        raise ValueError("incomplete or reordered gesture trace")
+    for i in (0, 6, 12):
+        # before(open) through after(close); exclude next check for all pairs.
+        pair = rows[i+1:i+5]
+        result = {k: sum(r[k] for r in pair) for k in
+                  ("ms", "stall_us", "pgscan_direct", "ios_pswpout", "system_pswpout",
+                   "workingset_refault_file")}
+        result["min_low_mib"] = min(r["low_mib"] for r in pair)
+        result["low_zero_samples"] = sum(r["low_mib"] == 0 for r in pair)
+        yield result
+
+
 if __name__ == "__main__":
     with Path(sys.argv[1]).open(encoding="ascii") as stream:
         rows = list(windows(stream))
     if not rows:
         raise SystemExit("Insufficient samples")
-    print(json.dumps(rows))
+    print(json.dumps(list(cycles(rows)) if sys.argv[2:] == ["cycles"] else rows))

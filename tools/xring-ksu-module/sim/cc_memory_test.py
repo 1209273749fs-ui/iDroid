@@ -4,10 +4,22 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from cc_memory import retention_memory_gate, windows
+from cc_memory import cycles, retention_memory_gate, windows
 
 
 class GateTest(unittest.TestCase):
+    def test_pair_edges(self):
+        points = [p+str(i) for i in range(6) for p in ("check", "before", "after")]
+        rows = [dict(interval=a+"-"+b, ms=i, stall_us=i, pgscan_direct=1, ios_pswpout=1,
+                     system_pswpout=3, workingset_refault_file=4, low_mib=i%2)
+                for i,(a,b) in enumerate(zip(points, points[1:]))]
+        groups = list(cycles(rows))
+        self.assertEqual([g["ms"] for g in groups], [10, 34, 58])
+        self.assertEqual([g["low_zero_samples"] for g in groups], [2,2,2])
+        for bad in (rows[:-1], rows[::-1], rows+rows[:1]):
+            with self.assertRaises(ValueError):
+                list(cycles(bad))
+
     def test_boundaries(self):
         row = dict(MemAvailable=1536*1024, MemFree=256*1024)
         self.assertEqual(retention_memory_gate(row), "unknown")
