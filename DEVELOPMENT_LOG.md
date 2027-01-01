@@ -6818,3 +6818,7 @@ v2.3.3 / v1.32，外屏 1168×1712。使用临时无截图脚本按 95% 宽度�
 ## 5.203　四层转外屏整帧耗时拆分
 
 同一外屏同样十轮虚拟手势，加 --trace-frames，未截图，不作为视觉通过。ccstage 662 张，超过 17 ms 616 张，平均 34.5 ms，最长 132 ms，长间隔 282 次；GPU 窗口送交释放各 560，完整区间 whole 518、其他零。含采集后延时的 ccstage.gpu 中单层 busy 0 ok 1 共 667 条，sync+resize 平均 9.902 ms、中位 8.722、P95 18.852、超过 17 ms 52 次；render+submit 平均 3.453 ms、中位 2.954、P95 7.038、超过 17 ms 零次。二者合计均值 13.356 ms，不能据此排除排队或认为差额都是某个阶段。不同窗口不可直接相减。已 end 还原。下一轮直接在 gpu/host/gpu-host.cpp kCompose 分拆 surface_lock、present_lock_ 等待、resize，重点核实 Vulkan 等待与回读，避免重复同样手势而无新增观测。
+
+## 5.204　v2.3.4 跟踪构建 00939e56
+
+仅 --trace-frames 合成路径新增 plane detail，surfaces 包含 queue、attach、download 三段，另列 present_lock 等待与 setup，单位微秒，不可重复相加。自查锁释放与时钟边界，NDK r29 gpu-host 语法通过，独立手机测试 unconfirmed_swap、surface_retire、present_path 14 项过，未开 sanitizer。模块仍 v1.32。APK 53174308346，测试 53174311008，勿重复触发。下一步验签覆盖安装，v226.sh 临时副本命名 v234.sh，外屏沿用 ../work/ccstage233.sh 手势并替换路径，关截图，确认 end 还原。尚未验证实机性能。
