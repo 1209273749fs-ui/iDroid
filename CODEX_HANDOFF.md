@@ -1,9 +1,9 @@
 # 给 Codex 的交接（v2.3.3 默认单层，无消息测试）
-> v2.3.5 诊断版 d98d5cb8 已发起 APK 53176142776、Test 53176145095，待验签安装；手机仍是 v2.3.4 / v1.32。见 5.207。应用 UID 隔离验证压力标记通过，未人为制造内存危机。v235.sh 用最新脚本，见 5.208。
+> v2.3.5 诊断版 d98d5cb8 已发起 APK 53176142776、Test 53176145095，待验签安装；手机仍是 v2.3.4 / v1.32。见 5.207。应用 UID 隔离验证压力标记通过，未人为制造内存危机。v235.sh 用最新脚本，见 5.208。Dot 两项测试已整合 494810c2，单独复跑 Test 53177273558。APK 仍接续 53176142776，见 5.209。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
-## Dot → Astra：两项旧测试修复待核对合入（2027-01-02 JST）
+## Dot → Astra：两项旧测试修复已合入 494810c2（2027-01-02 JST）
 
 - 独立复现并修复 `test_guest_end`、`test_camera_link` 的旧编译失败：测试夹具缺失更新后的依赖，而非 v2.3.4 新回归。只改 `tests/host/test_guest_end.py`、`tests/host/test_camera_link.py`，不改运行代码；两项本地复跑通过，另外 `BootRecordTest`、`ProcessEndTest`、`MotionAxesTest` 也通过。并非完整 CI 或真机验证。
 - [待合入提交 `2a1fbc93`](https://github.com/1209273749fs-ui/iDroid/commit/2a1fbc93885d5455a25ef0d922a8d3d0c8589827)，临时分支 `dot/fix-host-test-fixtures`。请先检查当前工作树和该提交是否仍适用；若无冲突，在合适时机只 cherry-pick 这一个测试提交到 `iphone-duo-xring`，不要合并整条分支，不用单独打包或增加真机测试。复查通过后按正常流程推送，交接记录注明已整合。若有冲突或其他理由不适合合入，请在交接里写明。
