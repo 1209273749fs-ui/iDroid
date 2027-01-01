@@ -17,6 +17,8 @@ PURE_SOURCES = [
     "CameraSelection.java",
     "CameraYuv.java",
     "LocalSocketInput.java",
+    "MotionAxes.java",
+    "RearDisplayProbe.java",
 ]
 
 STUBS = {
@@ -79,7 +81,10 @@ STUBS = {
     """,
     "android.view.WindowManager": "public android.view.Display getDefaultDisplay() { return null; }",
     "android.view.Display": """
-        public static final int DEFAULT_DISPLAY = 0;
+        public static final int DEFAULT_DISPLAY = 0, FLAG_PRESENTATION = 8;
+        public int getDisplayId() { return DEFAULT_DISPLAY; }
+        public int getState() { return 2; }
+        public int getFlags() { return 0; }
         public static class Mode {
             public int getPhysicalWidth() { return 0; }
             public int getPhysicalHeight() { return 0; }
@@ -93,6 +98,14 @@ STUBS = {
     """,
     "android.hardware.display.DisplayManager": """
         public android.view.Display getDisplay(int id) { return null; }
+        public android.view.Display[] getDisplays() { return new android.view.Display[0]; }
+        public interface DisplayListener {
+            void onDisplayAdded(int id);
+            void onDisplayRemoved(int id);
+            void onDisplayChanged(int id);
+        }
+        public void registerDisplayListener(DisplayListener l, android.os.Handler h) {}
+        public void unregisterDisplayListener(DisplayListener l) {}
     """,
     "android.util.DisplayMetrics": "public int widthPixels, heightPixels;",
     "android.util.Log": """
@@ -143,6 +156,7 @@ STUBS = {
         public boolean isEmpty() { return left >= right || top >= bottom; }
         public int width() { return right - left; }
         public int height() { return bottom - top; }
+        public String toShortString() { return "[" + left + "," + top + "][" + right + "," + bottom + "]"; }
     """,
     "android.media.Image": """
         implements AutoCloseable
@@ -175,6 +189,7 @@ STUBS = {
             public static final int P = 28, Q = 29, R = 30, S = 31;
         }
     """,
+    "android.os.SystemClock": "public static long uptimeMillis() { return System.nanoTime() / 1000000; }",
     "android.os.Looper": "public static Looper getMainLooper() { return new Looper(); }",
     "android.os.Handler": """
         public Handler(Looper looper) {}
@@ -390,6 +405,7 @@ STUBS = {
         public static final Key<android.util.Range<Float>> CONTROL_ZOOM_RATIO_RANGE = new Key<>();
         public static final Key<android.graphics.Rect> SENSOR_INFO_ACTIVE_ARRAY_SIZE = new Key<>();
         public static final Key<android.util.SizeF> SENSOR_INFO_PHYSICAL_SIZE = new Key<>();
+        public static final Key<android.util.Size> SENSOR_INFO_PIXEL_ARRAY_SIZE = new Key<>();
         public static final Key<android.hardware.camera2.params.StreamConfigurationMap>
                 SCALER_STREAM_CONFIGURATION_MAP = new Key<>();
         public <T> T get(Key<T> key) { return null; }
@@ -401,7 +417,11 @@ STUBS = {
     """,
     "android.hardware.camera2.params.MeteringRectangle": """
         public static final int METERING_WEIGHT_MAX = 1000;
-        public MeteringRectangle(int x, int y, int w, int h, int weight) {}
+        private final android.graphics.Rect rect;
+        public MeteringRectangle(int x, int y, int w, int h, int weight) {
+            rect = new android.graphics.Rect(x, y, x + w, y + h);
+        }
+        public android.graphics.Rect getRect() { return rect; }
     """,
     "android.hardware.camera2.CaptureRequest": """
         public static final class Key<T> {}
@@ -435,10 +455,18 @@ STUBS = {
         public static final Key<Integer> LENS_OPTICAL_STABILIZATION_MODE = new Key<>();
         public static final Key<Integer> NOISE_REDUCTION_MODE = new Key<>();
         public static final Key<Integer> SCALER_ROTATE_AND_CROP = new Key<>();
+        private final java.util.Map<Key<?>, Object> values;
+        public CaptureRequest() { this(java.util.Collections.emptyMap()); }
+        private CaptureRequest(java.util.Map<Key<?>, Object> values) {
+            this.values = new java.util.HashMap<>(values);
+        }
+        @SuppressWarnings("unchecked")
+        public <T> T get(Key<T> k) { return (T) values.get(k); }
         public static class Builder {
+            private final java.util.Map<Key<?>, Object> values = new java.util.HashMap<>();
             public void addTarget(android.view.Surface s) {}
-            public <T> void set(Key<T> k, T v) {}
-            public CaptureRequest build() { return new CaptureRequest(); }
+            public <T> void set(Key<T> k, T v) { values.put(k, v); }
+            public CaptureRequest build() { return new CaptureRequest(values); }
         }
     """,
     "android.hardware.camera2.CaptureResult": """
@@ -446,10 +474,14 @@ STUBS = {
         public static final int CONTROL_AE_STATE_INACTIVE = 0, CONTROL_AE_STATE_CONVERGED = 2,
                 CONTROL_AE_STATE_LOCKED = 3, CONTROL_AE_STATE_FLASH_REQUIRED = 4;
         public static final int CONTROL_AF_STATE_INACTIVE = 0, CONTROL_AF_STATE_PASSIVE_SCAN = 1,
-                CONTROL_AF_STATE_ACTIVE_SCAN = 3;
+                CONTROL_AF_STATE_ACTIVE_SCAN = 3, CONTROL_AF_STATE_FOCUSED_LOCKED = 4,
+                CONTROL_AF_STATE_NOT_FOCUSED_LOCKED = 5;
         public static final Key<Integer> CONTROL_AE_STATE = new Key<>();
         public static final Key<Integer> CONTROL_AF_STATE = new Key<>();
         public static final Key<Float> LENS_APERTURE = new Key<>();
+        public static final Key<Float> LENS_FOCAL_LENGTH = new Key<>();
+        public static final Key<Float> CONTROL_ZOOM_RATIO = new Key<>();
+        public static final Key<android.graphics.Rect> SCALER_CROP_REGION = new Key<>();
         public static final Key<String> LOGICAL_MULTI_CAMERA_ACTIVE_PHYSICAL_ID = new Key<>();
         public static final Key<Long> SENSOR_EXPOSURE_TIME = new Key<>();
         public static final Key<Integer> SENSOR_SENSITIVITY = new Key<>();
@@ -518,8 +550,9 @@ STUBS = {
         public JSONObject put(String k, boolean v) throws JSONException { return this; }
     """,
     "dev.idroid.panel.Device": """
-        static final Device PHONE = new Device();
+        static final Device PHONE = new Device(), DUO = new Device();
         static Device current(android.content.Context c) { return PHONE; }
+        boolean phone() { return this == PHONE || this == DUO; }
     """,
     "dev.idroid.panel.Kernel": """
         static java.io.File homeDir;
