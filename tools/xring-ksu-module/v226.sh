@@ -253,7 +253,13 @@ case $1 in
       ko=$(wc -c < "$F/ikernel.log" 2>/dev/null || echo 0)
       go=$(wc -c < "$F/gpu-host.log" 2>/dev/null || echo 0)
     fi
-    if [ "$auto" = 1 ]; then duration=40; fi
+    progress=0
+    if [ "$auto" = 1 ]; then
+      duration=40
+      if [ "$watching" = 1 ] && grep -qx -- '--trace-frames' "$F/gpu-host.args"; then
+        progress=1; cc_offset=$go; cc_last=$A
+      fi
+    fi
     while [ $n -lt $duration ]; do
       if [ "$auto" = 1 ]; then
         if [ "$n" -ge 20 ] && awk -v a="$A" -v b="$(now)" 'BEGIN {exit !(b-a>=30)}'; then break; fi
@@ -271,6 +277,9 @@ case $1 in
       fi
       power "$2" >> $D/$2.power
       if [ "$auto" = 1 ]; then sleep 0.85; else sleep 1; fi
+      if [ "$progress" = 1 ] && [ "$n" -lt 20 ]; then
+        cc_progress "$F/gpu-host.log" "$(now)" >> "$D/$2.guard" || stop "合成无进展或日志异常，先 end 还原"
+      fi
       n=$((n + 1)); t=$(warm)
       [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }
       if [ "$watching" = 1 ] && { plane_error "$F/ikernel.log" "$ko" || plane_error "$F/gpu-host.log" "$go"; }; then

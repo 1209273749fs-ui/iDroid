@@ -30,3 +30,22 @@ cc_sample() {
     return 1
   fi
 }
+
+# Only for traced composition during a gesture sequence. An idle desktop can
+# legitimately have no frames. A submission is not proof of a displayed frame.
+cc_progress() {
+  local path stamp end delivered
+  path=$1
+  stamp=$2
+  end=$(wc -c < "$path") || return 1
+  if [ "$end" -lt "$cc_offset" ]; then echo "STOP trace-reset"; return 1; fi
+  delivered=$(tail -c +$((cc_offset + 1)) "$path" | head -c $((end - cc_offset)) |
+    grep -acE 'plane stages: swap [0-9]+ .* busy 0 ok 1' || :)
+  cc_offset=$end
+  echo "elapsed-clock=$stamp delivered=$delivered"
+  if [ "${delivered:-0}" -gt 0 ]; then cc_last=$stamp; fi
+  if awk -v t="$stamp" -v last="$cc_last" 'BEGIN {exit !(t-last >= 3)}'; then
+    echo "STOP no-composition"
+    return 1
+  fi
+}

@@ -1,4 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
+> 内屏 v2.3.6 有 14.528 秒提交间隔，暂停该组复跑；已还原单层。见 5.217。
 > 已安装 v2.3.6 fb8372c6 / v1.32，内屏对照完成并已还原单层。两轮负载不等，旧功率统计作废。详见 5.216。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
