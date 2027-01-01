@@ -17,18 +17,22 @@ FILES="ikernel.args gpu-host.args"
 # 先备份、核对一致，才改；还原、核对一致，才删备份。
 back() {
   [ -e $K/ok ] || return 0
+  left=
   for x in $FILES; do
-    if [ -e $K/$x.none ]; then rm -f $F/$x; [ ! -e $F/$x ] || return 1
-    else cat $K/$x > $F/$x; cmp -s $K/$x $F/$x || return 1; fi
+    if [ -e $K/$x.none ]; then rm -f $F/$x; [ ! -e $F/$x ] || left="$left $x"
+    else cat $K/$x > $F/$x; cmp -s $K/$x $F/$x || left="$left $x"; fi
   done
-  turned || return 1
+  turned || left="$left 旋转设置"  # 一项不成，别的照样还原
+  [ -z "$left" ] || { echo "【注意】没还原好：$left"; return 1; }
   rm -f $K/ok; rm -rf $K
 }
+# 原来没有的设置（null）是删掉，不是写成 null。
+set_to() { if [ "$2" = null ]; then quiet settings delete system $1; else quiet settings put system $1 "$2"; fi; }
 # 旋转设置：转之前记下，转完还原并核对。
 turned() {
   [ -s $K/turns ] || return 0
-  bad=; while read -r x y; do [ "$y" = null ] || quiet settings put system $x "$y"; done < $K/turns; sleep 1
-  while read -r x y; do [ "$y" = null ] || [ "$(settings get system $x </dev/null)" = "$y" ] || bad="$bad $x"; done < $K/turns
+  bad=; while read -r x y; do set_to $x "$y"; done < $K/turns; sleep 1
+  while read -r x y; do [ "$(settings get system $x </dev/null)" = "$y" ] || bad="$bad $x"; done < $K/turns
   [ -z "$bad" ] && rm -f $K/turns || { echo "【注意】旋转设置没还原好：$bad"; return 1; }
 }
 leave() { trap - EXIT; quiet am force-stop $P; sleep 10; back && { echo "已还原。"; quiet am start -n $P/.MainActivity; } || echo "【停】没有还原干净，备份在 $K。运行 sh cc_stage.sh back"; }
@@ -74,7 +78,8 @@ pulls() {
 # 转 6 次，每次隔 3 秒。
 turns() {
   j=1; while [ $j -le 6 ]; do
-    mark $1-turn$j; quiet settings put system user_rotation $((j % 4)); sleep 3
+    mark $1-turn$j; set_to user_rotation $((j % 4)); sleep 3
+    [ "$(settings get system user_rotation </dev/null)" = $((j % 4)) ] || stop "第 $j 次旋转没写进去"
     [ $1 = look ] && screencap -p $D/turn$j.png; j=$((j + 1))
   done
 }
@@ -82,8 +87,8 @@ if [ $MODE = turns ]; then
   rm -f $GO; echo "【等】现在打开备忘录，再从另一个窗口运行：touch $GO"
   n=0; while [ ! -e $GO ]; do [ $n -lt 300 ] || stop "5 分钟没等到"; sleep 1; n=$((n + 1)); done; rm -f $GO
   for x in $TURNS; do echo "$x $(settings get system $x </dev/null 2>/dev/null)"; done > $K/turns.new
-  [ "$(grep -cE '^[a-z_]+ ([0-9]+|null)$' $K/turns.new)" = 4 ] && mv $K/turns.new $K/turns || stop "读不到旋转设置，什么都没改"
-  quiet settings put system accelerometer_rotation 0; sleep 2
+  [ "$(grep -cE '^[a-z_]+ ([0-9]+|null)$' $K/turns.new)" = 4 ] && sync && mv $K/turns.new $K/turns && sync || stop "读不到旋转设置，什么都没改"
+  set_to accelerometer_rotation 0; sleep 2; [ "$(settings get system accelerometer_rotation </dev/null)" = 0 ] || stop "自动旋转关不掉"
 fi
 echo "第 1 段：谁在跑、谁在等"
 perfetto --txt -c - -o $TR > $D/perfetto.txt 2>&1 <<EOF &
@@ -107,7 +112,7 @@ simpleperf record -a -e cpu-clock -f 1000 --call-graph fp --duration 28 -o $D/cc
 sleep 2; $MODE perf; wait $c; [ -s $D/cc.perf ] && gzip -f $D/cc.perf || echo "第 2 段没录到，原因在 simpleperf.txt"
 echo "第 3 段：不录任何东西，只留计时和截图"; $MODE look; sleep 2
 grep -aE 'frames: |touch: |come late|late frames|rotat|is held as' $F/ikernel.log > $D/frames.log
-grep -aE 'trip at |rt metrics at |card at ' $F/gpu-host.log > $D/trip.log
+grep -aE 'trip at |rt metrics at |card at |rvg-fuse|m2v-costs' $F/gpu-host.log > $D/trip.log
 rm -f $OUT; tar -czf $OUT -C $T --exclude='*.png' ${D#$T/}; leave
 echo "做了 $(grep -c . $D/marks.txt) 次，触摸 $(grep -c 'touch: ' $D/frames.log) 条，计时 $(grep -c 'card at' $D/trip.log) 条"
 [ -s $OUT ] && echo "打包好了（不含截图）：$OUT；截图在 $D" || echo "【注意】没打包成功，原始文件在 $D"

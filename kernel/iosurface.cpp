@@ -1550,13 +1550,24 @@ void reset() {
   process_gone(proc::self_pid());
 }
 
+// What QuartzCore answers about its layers, for --planes. A thread of it may hold the lock while
+// another forks or execs: both begin anew then.
+static std::mutex g_handed_lock;
+static NameCounts g_handed;
+static uint64_t g_handed_since = 0;
+static void reset_handed() {
+  new (&g_handed_lock) std::mutex();
+  g_handed = {};
+  g_handed_since = 0;
+}
+
 void before_fork() {
   g_local_lock.lock();
   g_fork_orphans.reserve(g_fork_orphans.size() + g_local.size());
 }
 
 void after_fork(bool child) {
-  if (child) collect_fork_orphans_locked();
+  if (child) collect_fork_orphans_locked(), reset_handed();
   g_local_lock.unlock();
 }
 
@@ -1565,6 +1576,7 @@ void reset_after_fork() {
   // Fork orphans are collected in after_fork(true) with pre-reserved capacity, and
   // spawn/exec paths drop the address space in reset(); do not touch g_local here.
   new (&g_local_lock) std::mutex();
+  reset_handed();
   g_fails_logged = 0;
   g_fallbacks_logged = 0;
 }
@@ -1912,14 +1924,14 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
     }
     case 43:  // set the detach mode code (id, mask, code): bookkeeping, which --planes counts
       if (iokit::g_planes > 1 && in.size() >= 3) {
-        static std::mutex lock;
-        static NameCounts counts;
-        static uint64_t since = 0;
         Props p{};
         void* base = nullptr;
         const uint32_t id = static_cast<uint32_t>(in[0]);
         if (hold(id, &p, &base)) unhold(id);
-        std::lock_guard<std::mutex> held(lock);
+        const std::unique_lock<std::mutex> held(g_handed_lock, std::try_to_lock);
+        if (!held) return 0;  // a count missed, not a picture held up
+        NameCounts& counts = g_handed;
+        uint64_t& since = g_handed_since;
         const uint64_t now = planes_now_ms();
         if (!since) since = now;
         detach_codes(in[1], in[2], [&](const char* who, unsigned why) {

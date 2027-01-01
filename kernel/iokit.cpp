@@ -4484,8 +4484,9 @@ void touch_from_host(HidService& d, uint32_t finger, uint32_t phase, float x, fl
       down_x = x, down_y = y, down_ms = motion::now_ms();
     } else if (phase >= 2 && motion::switches(f.from_edge, motion::now_ms() - down_ms, x - down_x, y - down_y)) {
       motion::on_switch(motion::swiped_home(from_bottom, phase, y - down_y));
-      if (edge_told) motion::tell_edge();
-    } else if (!edge_told && motion::edge_begins(f.from_edge, x - down_x, y - down_y)) {
+      if (edge_told || (f.from_edge && motion::edge_begins(down_x, down_y, rim_x, rim_y, x - down_x, y - down_y)))
+        motion::tell_edge();
+    } else if (!edge_told && f.from_edge && motion::edge_begins(down_x, down_y, rim_x, rim_y, x - down_x, y - down_y)) {
       edge_told = true;
       motion::tell_edge();
     }

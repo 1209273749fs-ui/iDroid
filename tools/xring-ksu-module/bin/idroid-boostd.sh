@@ -202,7 +202,12 @@ FLOOR_FIRST=40   # of a touch: with the whole clock. Then with half of it.
 FLOOR_BEHIND=30  # from each word that the display is behind: with the whole clock, in a touch's time
 FLOOR_MOST=500   # without a rest: who goes on for longer is left to Android
 FLOOR_REST=200   # what a rest is
-FLOOR_EDGE=60    # between slides over an edge
+FLOOR_EDGE=100   # after a slide in over an edge begins, and after it lifts
+# The whole clock has a purse, whoever asks for it and whatever "h" says: it holds 25 s, pays two for
+# each one that the clock stands whole and gets one for each that it does not (so these are halves of
+# hundredths). Empty, there is none before 10 s without.
+FLOOR_PURSE=5000
+FLOOR_AGAIN=1000
 FLOOR_LONG=1000  # and for who plays: has had the 5 s of taps twice within
 FLOOR_PLAY=6000  # this long
 FLOOR_HALF=700000000  # the lowest clock from here up
@@ -218,9 +223,18 @@ FLOOR_STATE="${FLOOR_STATE:-/data/adb/idroid-floor.state}"
 
 # $1: a clock. Prints its floor, 0 where it cannot be read.
 floor_of() {
-  v=0
+  v=""
   read -r v 2>/dev/null < "$DEVFREQ/$1/min_freq"
   floor=${v:-0}
+  [ -n "$v" ]
+}
+
+# On paper whole or not at all: $seen_core $seen_top, $1: whether raised, $2 $3: what was written.
+BOOT=$(cat "$PROC/sys/kernel/random/boot_id" 2>/dev/null)
+on_paper() {
+  echo "$seen_core $seen_top $1 $2 $3 ${BOOT:--}" 2>/dev/null > "$FLOOR_STATE.new" || return 1
+  line=""; read -r line 2>/dev/null < "$FLOOR_STATE.new"
+  [ "$line" = "$seen_core $seen_top $1 $2 $3 ${BOOT:--}" ] && mv -f "$FLOOR_STATE.new" "$FLOOR_STATE" 2>/dev/null
 }
 
 # $1: a floor read. Fails for one that was never read.  This shell counts in 32 bits.
@@ -249,23 +263,28 @@ hold_floor() {
   [ "$put" = 0 ] && [ "$floor" -ge "$aim" ] && return 0      # the system's own is enough
   [ "$put" != 0 ] && [ "$aimed" = "$aim" ] && return 0       # ours stands, rounded or not
   # On paper before it is done, for the next daemon where this one is killed in between.
-  raised=1; echo "$seen_core $seen_top 1" > "$FLOOR_STATE"
+  # Not on paper, not done.
+  if [ "$1" = core ]; then on_paper 1 "$aim" "$put_top"; else on_paper 1 "$put_core" "$aim"; fi || return 1
+  raised=1
   set_floor "gpufreq_$1" "$aim"
-  was=$floor; floor_of "gpufreq_$1"
+  was=$floor
+  floor_of "gpufreq_$1" || floor=$aim  # it may well stand
   if [ "$floor" = "$was" ]; then return 1; fi
   eval "put_$1=\$floor aimed_$1=\$aim"
-  echo "$seen_core $seen_top 1 $put_core $put_top" > "$FLOOR_STATE"
+  [ "$floor" = "$aim" ] || on_paper 1 "$put_core" "$put_top"  # rounded
+  return 0
 }
 
 # $1: a clock. Puts back what was there, unless the system has written another since.
 give_back() {
   eval "put=\$put_$1 seen=\$seen_$1"
   [ "$put" = 0 ] && return 0
-  floor_of "gpufreq_$1"
+  floor_of "gpufreq_$1" || return 1  # not read: it may be ours still
   if [ "$floor" = "$put" ]; then
     set_floor "gpufreq_$1" "$seen"
-    floor_of "gpufreq_$1"
+    floor_of "gpufreq_$1" || return 1
     [ "$floor" = "$put" ] && [ "$seen" != "$put" ] && return 1
+    gave=1
   fi
   eval "put_$1=0"
 }
@@ -282,37 +301,31 @@ half_clock() {
 
 # A word: "b" of a display whose pictures come late, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "e"
 # of a slide in over an edge, as it begins and as it lifts (Control Center, the way home), "h"
-# before the "s" of a swipe home, which ends a game. Until when
-# the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
-# both, an app opened out of a long scroll would have none.
+# before the "s" of a swipe home, which ends a game. Until when the floor stands whole for each kind
+# (edge_end, tap_end, first_end of a touch, behind_end) and at half (half_end). None ends another's.
 heed() {
   read_clock
+  count_whole
   if [ "$1" = e ]; then
     # Not one of the taps: pulls of Control Center a second or two apart had none after the first 5 s,
-    # nor for the 10 s after, and the GPU then drew glass over the whole screen at 240 to 850 MHz. A
-    # game's slides in over an edge come closer than that, and are let go as ever.
-    [ $((now - edge_last)) -ge "$FLOOR_EDGE" ] && edge_run=$now
-    edge_last=$now
-    [ $((now - edge_run)) -ge "$FLOOR_MOST" ] && return
-    edge_end=$((now + FLOOR_FOR))
-    [ "$edge_end" -gt $((edge_run + FLOOR_MOST)) ] && edge_end=$((edge_run + FLOOR_MOST))
-    [ "$whole_end" -lt "$edge_end" ] && whole_end=$edge_end
+    # nor for the 10 s after, and the GPU then drew glass over the whole screen at 240 to 850 MHz. The
+    # purse alone ends these.
+    edge_end=$((now + FLOOR_EDGE))
   elif [ "$1" = h ]; then
     tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY
   elif [ "$1" = b ]; then
     # Only while a touch has its half clock, which ends 5 s after its first: this lengthens nothing. A
     # game's taps have theirs on purpose.
     [ "$now" -lt "$half_end" ] && [ "$tap_soft" = 0 ] && [ ! -e "$NO_CATCH_UP" ] || return
-    [ "$whole_end" -gt "$now" ] || caught_up=$((caught_up + 1))
+    [ "$whole" = 1 ] || caught_up=$((caught_up + 1))
     behind_end=$((now + FLOOR_BEHIND))
     [ "$behind_end" -gt "$half_end" ] && behind_end=$half_end
-    [ "$whole_end" -lt "$behind_end" ] && whole_end=$behind_end  # an app's that opens may stand longer
   elif [ "$1" = t ]; then
     [ "$tap_rest" = "$FLOOR_LONG" ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && return
     [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now
     fresh=$((now - touch_last)); touch_last=$now
     [ $((now - touch_run)) -ge "$FLOOR_MOST" ] && { half_end=0; return; }
-    [ "$fresh" -ge 60 ] && [ "$whole_end" -lt $((now + FLOOR_FIRST)) ] && whole_end=$((now + FLOOR_FIRST))
+    [ "$fresh" -ge 60 ] && first_end=$((now + FLOOR_FIRST))
     half_end=$((now + FLOOR_FOR))
     [ "$half_end" -gt $((touch_run + FLOOR_MOST)) ] && half_end=$((touch_run + FLOOR_MOST))
   elif [ "$1" = s ]; then
@@ -323,7 +336,7 @@ heed() {
     tap_last=$now
     if [ $((now - tap_run)) -ge "$FLOOR_MOST" ]; then
       [ "$tap_out" = 0 ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && tap_rest=$FLOOR_LONG
-      tap_out=1; tap_spent=$now; let_go=$((let_go + 1)); whole_end=0
+      tap_out=1; tap_spent=$now; let_go=$((let_go + 1)); tap_end=0; first_end=0
       [ "$tap_soft" = 1 ] && half_end=0
       return
     fi
@@ -332,8 +345,34 @@ heed() {
       [ "$half_end" -gt $((tap_run + FLOOR_MOST)) ] && half_end=$((tap_run + FLOOR_MOST))
       return
     fi
-    whole_end=$((now + FLOOR_FOR))
-    [ "$whole_end" -gt $((tap_run + FLOOR_MOST)) ] && whole_end=$((tap_run + FLOOR_MOST))
+    tap_end=$((now + FLOOR_FOR))
+    [ "$tap_end" -gt $((tap_run + FLOOR_MOST)) ] && tap_end=$((tap_run + FLOOR_MOST))
+  fi
+}
+
+# Brings the purse up to `now`. whole: whether the floor has stood whole since the last time.
+count_whole() {
+  if [ "$whole" = 1 ]; then purse=$((purse - 2 * (now - counted_at))); else purse=$((purse + now - counted_at)); fi
+  counted_at=$now
+  [ "$purse" -gt "$FLOOR_PURSE" ] && purse=$FLOOR_PURSE
+  if [ "$purse" -le 0 ]; then
+    [ "$broke" = 1 ] || emptied=$((emptied + 1))
+    purse=0; broke=1
+  elif [ "$purse" -ge "$FLOOR_AGAIN" ]; then
+    broke=0
+  fi
+}
+
+# The floor wanted now, in `wants`. Fails for none.
+wanted() {
+  count_whole
+  whole=0
+  if [ "$broke" = 0 ] && { [ "$now" -lt "$edge_end" ] || [ "$now" -lt "$tap_end" ] || [ "$now" -lt "$first_end" ] || [ "$now" -lt "$behind_end" ]; }; then
+    whole=1; wants=$FLOOR_CORE
+  elif [ "$now" -lt "$half_end" ]; then
+    wants=$half
+  else
+    return 1
   fi
 }
 
@@ -355,29 +394,33 @@ top_wanted() {
 # Fails where a floor could not be put back: it is on paper as raised still, and tried again.
 lower_floor() {
   [ "$raised" = 1 ] || return 0
-  undone=0
+  undone=0; gave=0
   give_back core || undone=1
   give_back top || undone=1
   if [ "$undone" = 1 ]; then
-    echo "$seen_core $seen_top 1 $put_core $put_top" > "$FLOOR_STATE"
+    on_paper 1 "$put_core" "$put_top"
     [ "$told_undone" = 1 ] || log "【显卡最低频率没有还原成】仍是 $((put_core / 1000000))，会接着试"
     told_undone=1
     return 1
   fi
   raised=0; told_undone=0
-  echo "$seen_core $seen_top 0" > "$FLOOR_STATE"
+  on_paper 0 0 0
+  return 0
 }
 
-# What a daemon that was killed left raised. One of v1.23 or older, or one killed as it wrote, does
-# not say what it had written.
+# What a daemon that was killed left raised, since this start of the phone. One older than v1.28
+# that was killed as it wrote does not say what it had written.
 heal_floor() {
-  seen_core=""; seen_top=""; raised=0; put_core=""; put_top=""; told_undone=0; held=0
-  read -r seen_core seen_top raised put_core put_top 2>/dev/null < "$FLOOR_STATE"
+  seen_core=""; seen_top=""; raised=0; put_core=""; put_top=""; of_boot=""; told_undone=0; held=0
+  read -r seen_core seen_top raised put_core put_top of_boot 2>/dev/null < "$FLOOR_STATE"
   [ "$raised" = 1 ] || return
+  case "$of_boot" in ''|-|"$BOOT") ;; *) raised=0; return ;; esac
   [ -n "$put_core" ] || { floor_of gpufreq_core; is_floor "$seen_core" && [ "$floor" -gt "$seen_core" ] && put_core=$floor; }
   [ -n "$put_top" ] || { floor_of gpufreq_top; is_floor "$seen_top" && [ "$floor" -gt "$seen_top" ] && put_top=$floor; }
   put_core=${put_core:-0}; put_top=${put_top:-0}
-  lower_floor && log "上次没来得及还原的显卡最低频率，现在已还原到 $((${seen_core:-0} / 1000000))"
+  lower_floor || return
+  if [ "$gave" = 1 ]; then log "上次没来得及还原的显卡最低频率，现在已还原到 $((${seen_core:-0} / 1000000))"
+  else log "上次没来得及还原的显卡最低频率，已经被系统或别的程序改过，没有动"; fi
 }
 
 is_num() { case "$1" in ''|*[!0-9]*) return 1 ;; esac; }
@@ -516,7 +559,7 @@ switch_floor() {
   [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
   aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
-  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; edge_last=-$FLOOR_PLAY; edge_run=0; whole_end=0; half_end=0; let_go=0; caught_up=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; edge_end=0; tap_end=0; first_end=0; behind_end=0; half_end=0; whole=0; broke=0; purse=$FLOOR_PURSE; emptied=0; read_clock; counted_at=$now; let_go=0; caught_up=0
   part=""
   half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
@@ -536,13 +579,12 @@ switch_floor() {
     asks_cores "$word" && continue
     [ -e "$NO_FLOOR" ] && continue
     heed "$word"
-    [ "$now" -lt "$whole_end" ] || [ "$now" -lt "$half_end" ] || continue
+    wanted || continue
     read -r before 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     note_floors
     top_wanted
     stands=0; held=0; left_at=0
-    while :; do
-      if [ "$now" -lt "$whole_end" ]; then wants=$FLOOR_CORE; elif [ "$now" -lt "$half_end" ]; then wants=$half; else break; fi
+    while wanted; do
       [ -e "$NO_FLOOR" ] && break
       hold_floor core "$wants" || { [ "$stands" = 0 ] && failed=$((failed + 1)); }
       stands=1
@@ -552,14 +594,16 @@ switch_floor() {
       end_loans
       read_clock
     done
+    whole=0
     read -r after 2>/dev/null < "$DEVFREQ/gpufreq_core/cur_freq"
     floor_of gpufreq_core; kept=$floor
     times=$((times + 1))
-    lower_floor && left_at=$now
+    back="还没还原成"
+    lower_floor && { left_at=$now; back="已还原到 $((seen_core / 1000000))"; }
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((seen_core / 1000000))；一直在点、交还给系统 $let_go 次；画面落后、补足频率 $caught_up 次"
+      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），$back；一直在点、交还给系统 $let_go 次；画面落后、补足频率 $caught_up 次；全频用满 25 秒、先歇 $emptied 次"
     fi
   done
 }

@@ -93,8 +93,10 @@ inline void tell_switch(bool home) { home ? tell("h\ns\n", 4) : tell("s\n", 2); 
 // the "s", with which the helper may let go.
 inline void tell_edge() { tell("e\n", 2); }
 constexpr float kEdgeTravel = 0.02f;  // of the screen, inwards: what begins one
-constexpr bool edge_begins(bool from_edge, float dx, float dy) {
-  return from_edge && (dx > kEdgeTravel || dx < -kEdgeTravel || dy > kEdgeTravel || dy < -kEdgeTravel);
+// From (x, y) in the rim, rim_x and rim_y wide: away from that edge, more than along it.
+constexpr bool edge_begins(float x, float y, float rim_x, float rim_y, float dx, float dy) {
+  const float in_x = x < rim_x ? dx : x > 1 - rim_x ? -dx : 0, in_y = y < rim_y ? dy : y > 1 - rim_y ? -dy : 0;
+  return (in_x > kEdgeTravel && in_x >= (dy < 0 ? -dy : dy)) || (in_y > kEdgeTravel && in_y >= (dx < 0 ? -dx : dx));
 }
 
 // The CPUs of a thread of ours, from a helper with root (which puts switch.cores beside the pipe): on

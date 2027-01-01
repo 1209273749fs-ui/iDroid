@@ -818,8 +818,11 @@ bool test_constrained_cap_and_blocking() {
     static_assert(motion::swiped_home(true, 2, -0.3f) && !motion::swiped_home(true, 2, -0.01f) &&
                   !motion::swiped_home(false, 2, -0.3f) && !motion::swiped_home(true, 3, -0.3f) &&
                   !motion::swiped_home(true, 2, 0.3f));
-    static_assert(motion::edge_begins(true, 0, 0.03f) && motion::edge_begins(true, -0.03f, 0) &&
-                  !motion::edge_begins(true, 0.01f, 0.01f) && !motion::edge_begins(false, 0, 0.5f));
+    constexpr float rim = 0.01f;  // in over each edge; not along it, not out again, not from within
+    static_assert(motion::edge_begins(0.9f, 0, rim, rim, 0, 0.03f) && motion::edge_begins(0.5f, 1, rim, rim, 0.01f, -0.1f) &&
+                  motion::edge_begins(0, 0.5f, rim, rim, 0.03f, 0) && motion::edge_begins(1, 0, rim, rim, 0, 0.3f) &&
+                  !motion::edge_begins(0, 0.5f, rim, rim, 0.03f, 0.2f) && !motion::edge_begins(0.5f, 0, rim, rim, 0.3f, 0) &&
+                  !motion::edge_begins(0.5f, 0, rim, rim, 0, 0.01f) && !motion::edge_begins(0.5f, 0.5f, rim, rim, 0, 0.5f));
     close(fd);
     // Of touches only while it asks, and of a finger that goes on moving no more than every 300 ms.
     char asks[64];
