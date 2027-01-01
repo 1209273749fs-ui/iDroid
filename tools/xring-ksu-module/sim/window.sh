@@ -19,7 +19,7 @@ awk 'BEGIN {
 }' > "$tmp/in"
 awk -v segments="$tmp/parts" -f "$awkfile" "$tmp/in" > "$tmp/out"
 grep -q 'frames=22 .*gaps_gt300=2 max_gap_ms=430' "$tmp/out"
-grep -q '^gesture=3 .*down_cross_ms=430 held_peak_ms=315 tail_peak_ms=20 held_frames=2 next_min_ms=410 next_max_ms=430' "$tmp/parts"
+grep -q '^gesture=3 .*down_cross_ms=430 held_peak_ms=315 tail_peak_ms=20 held_frames=2 next_min_ms=410 next_max_ms=430 queued_min_ms=405 queued_max_ms=425' "$tmp/parts"
 grep -q '^gesture=6 .*partial=1 ' "$tmp/parts"
 if sed 's/430+5 315+5/430+500 315+5/' "$tmp/in" | awk -f "$awkfile"; then exit 1; fi
 echo window-PASS

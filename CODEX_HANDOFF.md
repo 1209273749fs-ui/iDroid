@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.12 0dc0e561 / v1.37。events 重开后布局核对未通过，已还原。下轮按5.253核对浅色参考，先events再reserve。
+> 在机 v2.3.12 / v1.37。首轮reserve缺口减少，首开约320ms未改善。已还原。按5.254反序验证，不新增池参数包。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 

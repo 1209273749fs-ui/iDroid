@@ -58,6 +58,9 @@ END {
       # earlier, so this is not a measurement of input-to-photon latency.
       next_min=shown[first]+lower-contact[j]
       next_max=shown[first]+upper-contact[j]
+      # Negative values mean this completion could have been queued before down.
+      queue_min=next_min-delay[first]
+      queue_max=next_max-delay[first]
       for (i=first;i<=last;i++) {
         if (!(i in delay)) exit 1
         ms+=delay[i]
@@ -72,7 +75,7 @@ END {
         }
       }
       size=last-first+1
-      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d down_cross_ms=%s held_peak_ms=%d tail_peak_ms=%d held_frames=%d next_min_ms=%.0f next_max_ms=%.0f\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11),down_gap,held,tail,bound[j+1]-bound[j],next_min,next_max > segments
+      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d down_cross_ms=%s held_peak_ms=%d tail_peak_ms=%d held_frames=%d next_min_ms=%.0f next_max_ms=%.0f queued_min_ms=%.0f queued_max_ms=%.0f\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11),down_gap,held,tail,bound[j+1]-bound[j],next_min,next_max,queue_min,queue_max > segments
     }
     close(segments)
   }
