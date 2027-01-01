@@ -157,8 +157,14 @@ vec2 filtered10(highp usampler2D plane, vec2 p) {
 }
 void main() {
   vec2 q=clamp(uv,bounds.xy,bounds.zw);
-  if(kind==5) {
-    vec4 v=texelFetch(rgb,ivec2(gl_FragCoord.xy),0);
+  if(kind>=5) {
+    vec4 v;
+    if(kind==5) {
+      v=texelFetch(rgb,ivec2(gl_FragCoord.xy),0);
+    } else {
+      vec4 c=texelFetch(rgb,ivec2(q*vec2(textureSize(rgb,0))),0);
+      v=vec4(kind==6 ? c.bgr : (kind==7 ? c.rgb : c.gba),1.0);
+    }
     vec3 a=mix(v.rgb/12.92,pow((v.rgb+0.055)/1.055,vec3(2.4)),greaterThan(v.rgb,vec3(0.04045)));
     vec3 b=clamp(vec3(dot(rows[0],a),dot(rows[1],a),dot(rows[2],a)),0.0,1.0);
     color=vec4(mix(12.92*b,1.055*pow(b,vec3(1.0/2.4))-0.055,greaterThan(b,vec3(0.0031308))),v.a);
@@ -235,7 +241,7 @@ void main() {
     }
   }
 
-  void draw(const Layer& l, const Frame& f, const uint8_t* ram, Cache& cache) {
+  void draw(const Layer& l, const Frame& f, const uint8_t* ram, Cache& cache, bool fuse) {
     bind_layer(l, f, ram, cache);
     const bool yuv = idroid::planes::video(l.format), wide = idroid::planes::ten(l.format);
     const float w = l.y.width, h = l.y.height;
@@ -245,7 +251,8 @@ void main() {
     glUniform4f(loc("bounds"), (s[0]+.5f)/w, (s[1]+.5f)/h, (s[0]+s[2]-.5f)/w, (s[1]+s[3]-.5f)/h);
     glUniform4f(loc("dest"), float(d[0])/f.width, float(d[1])/f.height, float(d[2])/f.width, float(d[3])/f.height);
     glUniform1i(loc("turn"), l.turn);
-    glUniform1i(loc("kind"), wide ? 4 : yuv ? 3 : l.format == 32 ? 2 : l.format == 0x52474241 ? 1 : 0);
+    const int kind = wide ? 4 : yuv ? 3 : l.format == 32 ? 2 : l.format == 0x52474241 ? 1 : 0;
+    glUniform1i(loc("kind"), fuse ? kind + 6 : kind);
     if (yuv) {
       bool hd = l.matrix == 1 || l.matrix == 7 || (!l.matrix && (w >= 1280 || h >= 720));
       glUniform2f(loc("coeff"), l.matrix == 9 ? .2627f : hd ? .2126f : .299f,
@@ -458,7 +465,14 @@ void main() {
       }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
-    const bool grade = color.applied && !is_identity(color);
+    // One unscaled RGB layer over opaque black already has the final
+    // premultiplied RGB. Grade that texel directly, without a full-size FBO.
+    const auto& base = f.layers[0];
+    const bool adjust = color.applied && !is_identity(color);
+    const bool fuse = adjust && f.count == 1 && !idroid::planes::video(base.format) &&
+                      !base.turn && base.src[2] == base.dst[2] && base.src[3] == base.dst[3];
+    const bool grade = adjust && !fuse;
+    if (adjust) glUniform3fv(loc("rows[0]"), 3, color.matrix);
     if (grade) {
       glActiveTexture(GL_TEXTURE4);
       if (!staging_.id) glGenTextures(1, &staging_.id);
@@ -483,14 +497,13 @@ void main() {
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     c.serial = 0;
-    for (unsigned i = 0; i < f.count; ++i) draw(f.layers[i], f, static_cast<const uint8_t*>(ram), c);
+    for (unsigned i = 0; i < f.count; ++i) draw(f.layers[i], f, static_cast<const uint8_t*>(ram), c, fuse);
     if (grade) {
       glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, slot->target, 0);
       glActiveTexture(GL_TEXTURE0);
       glBindTexture(GL_TEXTURE_2D, staging_.id);
       glUniform4f(loc("dest"), 0, 0, 1, 1);
       glUniform1i(loc("kind"), 5);
-      glUniform3fv(loc("rows[0]"), 3, color.matrix);
       glDisable(GL_BLEND);
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
       glEnable(GL_BLEND);

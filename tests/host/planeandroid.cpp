@@ -129,7 +129,27 @@ int main(int argc, char** argv) {
     assert(render());
     for (unsigned i = 0; i < 4; ++i) assert(out.pixels[(i/2)*12+(i%2)*3] == corners[turn][i]);
   }
+  // Swap red and blue over opaque black, including a premultiplied pixel.
+  DisplayColorState swap_rb;
+  swap_rb.applied = true;
+  swap_rb.matrix[0] = swap_rb.matrix[8] = 0;
+  swap_rb.matrix[2] = swap_rb.matrix[6] = 1;
   f.layers[0].turn = 0;
+  f.layers[0].dst[2] = f.layers[0].dst[3] = 2;
+  ram[0] = 0x80000080;
+  ++f.serial;
+  assert(renderer.render(f, ram, sizeof ram, out, &busy, swap_rb) && !busy);
+  assert(out.pixels[0] == 0xff800000 && out.pixels[1] == green &&
+         out.pixels[4] == red && out.pixels[15] == 0xff000000);
+  for (unsigned format : {0x42475241u, 32u}) {
+    f.layers[0].format = format;
+    ram[0] = format == 32 ? 0x00008080 : 0x80800000;
+    ++f.serial;
+    assert(renderer.render(f, ram, sizeof ram, out, &busy, swap_rb) && !busy);
+    assert(out.pixels[0] == 0xff800000 && out.pixels[15] == 0xff000000);
+  }
+  ram[0] = red;
+  f.layers[0].dst[2] = f.layers[0].dst[3] = 4;
   f.layers[0].format = 0x42475241;
   assert(render());
   ram[3] = red;  // the first full frame has already been recycled
