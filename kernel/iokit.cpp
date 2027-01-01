@@ -3204,6 +3204,8 @@ struct SwapLayer {
   bool presentable = false;  // valid_picture_layout() held when the layer was pinned
   bool whole = true;         // it is the whole panel, pixel for pixel (whole_panel)
   uint32_t slot = 0, turn = 0;
+  uint64_t version = 0;
+  uint32_t direct_format = 0;
   planes::Layer wire{};
   bool mapped = false;
   // Only the CPU fallback owns these. Never retain the producer's mutable mapping.
@@ -3452,13 +3454,14 @@ class Composer {
   // to one display and are discarded with the layer; an ordinary full frame needs none.
   static bool snapshots(Swap& swap) {
     uint64_t total = 0;
+    bool complete = true;
     for (auto& l : swap.layers) {
       if (l.snapshot) {
         total += l.snapshot->size();
         if (total > 128u * 1024 * 1024) return false;
         continue;
       }
-      if (!l.held) return false;
+      if (!l.held) { complete = false; continue; }
       iosurface::Props p{};
       void* base;
       if (!iosurface::hold(l.surface, &p, &base)) return false;
@@ -3471,7 +3474,7 @@ class Composer {
       l.layout = std::make_shared<iosurface::Props>(p);
       l.mapped = false;
     }
-    return true;
+    return complete;
   }
 
   static bool composes(const Swap& swap) {
@@ -3765,11 +3768,23 @@ void* show_swaps(void*) {
     const int disp = (swap.display >= 0 && swap.display < kDisplays) ? swap.display : 0;
     std::vector<SwapEvent>& shown = on_glass[disp];
     History& last = history[disp];
-    if (!swap.masked) last = {};
+    if (!swap.masked && !swap.blank) {
+      last = {};
+      // Legacy direct scanout cannot seed a later overlay. Remember what is
+      // missing, without reading the producer's pages after its release.
+      if (g_planes > 1 && swap.surface && swap.layers.size() == 1) {
+        last.layers = swap.layers;
+        last.layers.front().held.reset();
+        last.layers.front().version = swap.queued_ns;
+      }
+    }
     if (swap.masked) {
       uint32_t old = 0, fresh = 0;
       for (auto& l : last.layers) old |= 1u << l.slot;
-      for (auto& l : swap.layers) fresh |= 1u << l.slot;
+      for (auto& l : swap.layers) {
+        fresh |= 1u << l.slot;
+        l.version = swap.queued_ns;
+      }
       const auto active = planes::active(old, swap.change, swap.clear, fresh);
       std::vector<SwapLayer> merged;
       for (unsigned slot : planes::order) {
@@ -3779,7 +3794,20 @@ void* show_swaps(void*) {
       }
       swap.previous = last.serial;
       swap.layers = std::move(merged);
+      // Advance logical state even on producer timeout or lost acknowledgement.
+      // A retained slot must match its own private texture version before use.
+      last.layers = swap.layers;
+      for (auto& l : last.layers) l.held.reset();
+      last.serial = 0;
       swap.surface = swap.layers.empty() ? 0 : swap.layers.front().surface;
+    }
+    if (swap.masked && swap.layers.size() == 1) {
+      const auto& l = swap.layers.front();
+      if (l.direct_format && l.whole && !l.turn && l.held) {
+        static unsigned reports;
+        if (++reports <= 8) logf("planes: direct full format %#x", l.direct_format);
+        swap.masked = false;
+      }
     }
     if (swap.blank) {
       if (g_shared_front) g_shared_front->store(0);
@@ -3796,8 +3824,7 @@ void* show_swaps(void*) {
       continue;
     }
     if (swap.surface) g_display_surface[disp].store(swap.surface, std::memory_order_relaxed);
-    if (!shows(disp)) {
-      last = {};
+    if (!shows(disp) && !swap.masked) {
       for (const SwapEvent& e : swap.waits)
         if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap.id, e);
       if (swap.held) iosurface::unhold(swap.surface);
@@ -3831,12 +3858,14 @@ void* show_swaps(void*) {
     const uint64_t taken_ms = trace_frames ? frames_now_ms() : 0;
     const bool composed = Composer::composes(swap);
     bool copied = false;
+    bool delivered = !composed;
     bool hidden = false;
+    const bool off_panel = !shows(disp);
     // The refresh the swap asks for, and the time its picture is not to be shown before
     // (kernel/frame_pace.h): of a picture the host's display shows, whose times the screen tells.
     const uint64_t period_ns = hostlink::g_refresh_hz > 0 ? 1000000000ull / hostlink::g_refresh_hz : 0;
     uint64_t asked_ns = 0, lead_ns = 0, not_before_ns = 0;
-    if (g_frame_pace && !composed) asked_ns = frame_info_asked_glass(disp, swap.requested, period_ns, &lead_ns);
+    if (g_frame_pace && !off_panel && (!composed || swap.masked)) asked_ns = frame_info_asked_glass(disp, swap.requested, period_ns, &lead_ns);
     // A time far from the swap's own is no refresh its compositor drew it for.
     if (asked_ns + 2 * period_ns < swap.queued_ns || asked_ns > swap.queued_ns + 8 * period_ns + lead_ns) asked_ns = 0;
     uint32_t kept = 0;
@@ -3853,7 +3882,7 @@ void* show_swaps(void*) {
       for (const SwapEvent& e : swap.waits) {
         if (!shown.empty()) {
           if (gpu::event_wait(e.name, e.value, kComposedWaitMs)) continue;
-          retire_front();
+          if (!off_panel) retire_front();
           for (const SwapEvent& s : shown) gpu::event_signal(s.name, s.value);
           shown.clear();
         }
@@ -3879,8 +3908,11 @@ void* show_swaps(void*) {
         frame.previous = swap.previous;
         frame.serial = swap.queued_ns;
         frame.changed = swap.change;
+        frame.cache_only = off_panel || !shows(disp);
+        frame.not_before_ns = not_before_ns;
         bool mapped = true;
         for (const auto& l : swap.layers) {
+          frame.versions[l.slot] = l.version;
           mapped &= l.mapped;
           if (!(swap.change & (1u << l.slot))) retained = true;
           // The host synchronizes changed surfaces before accessing the RAM.
@@ -3894,6 +3926,7 @@ void* show_swaps(void*) {
             // A busy host kept the changed textures but delivered no new frame.
             drawn = false;
           } else {
+            delivered = true;
             retire_front();
             g_front_on_host.store(true);
           }
@@ -3912,23 +3945,28 @@ void* show_swaps(void*) {
       }
       if (!drawn) {
         // Never re-read a producer's released memory to recreate a retained layer.
-        const bool readable = whole && !skip && !hidden && (!swap.masked || Composer::snapshots(swap));
-        const uint32_t composed_surface = readable ? g_composer.shown(swap) : 0;
+        bool readable = whole && !skip && !hidden;
+        if (readable && swap.masked) {
+          readable = Composer::snapshots(swap);
+          last.serial = 0;
+          last.layers = swap.layers;
+          for (auto& l : last.layers) l.held.reset();
+        }
+        const uint32_t composed_surface = readable && !off_panel && shows(disp) ? g_composer.shown(swap) : 0;
         if (composed_surface) {
-          if (swap.masked) {
-            last.serial = 0;
-            last.layers = swap.layers;
-            for (auto& l : last.layers) l.held.reset();
-          }
           present(swap.id, composed_surface);
         } else frame_info_tell(disp, swap.id, 0, 0);
       }
       copied = true;  // none of the swap's own surfaces is read from here on
     } else {
-      last = {};
       // A previous surface still on the glass must be released first.
       copied = present(swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns, &hidden,
                        g_display_hidden.load(std::memory_order_acquire));
+    }
+    if (off_panel && swap.masked) {
+      for (const SwapEvent& e : swap.signals) gpu::event_signal(e.name, e.value);
+      mark_done(swap.seq);
+      continue;
     }
     last_present_ms = frames_now_ms();
     const bool display_hidden = hidden && (composed || !g_front_on_host.load());
@@ -3944,7 +3982,7 @@ void* show_swaps(void*) {
         logf("ikernel: the display's pictures come late: %u times so far", behind_times);
     }
     g_display_hidden.store(display_hidden, std::memory_order_release);
-    if (asked_ns && copied) {
+    if (asked_ns && copied && delivered && !hidden) {
       const uint64_t replied_ns = frames_now_ns();
       uint64_t budget_ns;
       {
@@ -8907,6 +8945,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             swap.clear &= 15;
             // A legacy primary without a mask follows the existing single-surface path.
             swap.masked = swap.change || swap.clear || !ids[1] || ids[2] || ids[3] || ids[4];
+            if (!swap.change && !swap.clear && (ids[2] || ids[3] || ids[4])) swap.change = 15;
           }
           swap.display = display;
           swap.requested = delta ? 0 : stamps[0];
@@ -8957,6 +8996,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                 layer.held = std::shared_ptr<void>(base, [id](void*) { iosurface::unhold(id); });
                 layer.ycbcr = lp.plane_count != 0 && scaler::knows(lp);
                 layer.presentable = valid_picture_layout(lp);
+                if (layer.presentable && !scaler::knows(lp)) layer.direct_format = lp.pixel_format;
                 if (swap.masked && scaler::knows(lp)) {
                   uint64_t off = 0;
                   layer.mapped = iosurface::ram_pixels(id, reinterpret_cast<uint64_t>(base), lp.alloc_size, &off);

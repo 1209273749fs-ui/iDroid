@@ -414,6 +414,7 @@ public class MainActivity extends Activity {
         }
     }
 
+    private long lastBarsRetry;
     private final Runnable reapplyImmersive = () -> {
         if (!hasWindowFocus() || isFinishing() || isInMultiWindowMode()) return;
         if (Build.VERSION.SDK_INT >= 30 && !shouldRehideSystemBarsApi30()) return;
@@ -1211,9 +1212,11 @@ public class MainActivity extends Activity {
                 v.removeCallbacks(reapplyImmersive);
                 // A vendor window can show bars without sending the ViewRoot message.
                 // Recheck IME and focus outside this insets dispatch, before waiting another 50 ms.
-                if (duoBars && panel != null && panel.showsIos() && !isInPictureInPictureMode())
-                    v.post(reapplyImmersive);
-                else v.postDelayed(reapplyImmersive, IMMERSIVE_REHIDE_DELAY_MS);
+                if (duoBars && panel != null && panel.showsIos() && !isInPictureInPictureMode()) {
+                    long now = android.os.SystemClock.uptimeMillis();
+                    v.postDelayed(reapplyImmersive, now - lastBarsRetry < 250 ? IMMERSIVE_REHIDE_DELAY_MS : 0);
+                    lastBarsRetry = now;
+                } else v.postDelayed(reapplyImmersive, IMMERSIVE_REHIDE_DELAY_MS);
             } else {
                 v.removeCallbacks(reapplyImmersive);
             }

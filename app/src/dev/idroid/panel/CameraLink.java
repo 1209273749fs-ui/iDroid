@@ -218,12 +218,20 @@ final class CameraLink implements Closeable {
         }
     };
 
+    private CaptureRequest tracedFocus;
+    private int focusReports;
+
     private final CameraCaptureSession.CaptureCallback previewCallback = new CameraCaptureSession.CaptureCallback() {
         @Override public void onCaptureCompleted(CameraCaptureSession s, CaptureRequest req, TotalCaptureResult result) {
             if (s != session) return;
             Integer af = result.get(CaptureResult.CONTROL_AF_STATE);
             if (af != null) {
                 lastAfState = af;
+                if (req == tracedFocus && (af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED
+                        || af == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)) {
+                    Log.i("iDroidCamera", "metering result " + af + " tap " + focusReports);
+                    tracedFocus = null;
+                }
             }
             Integer ae = result.get(CaptureResult.CONTROL_AE_STATE);
             if (ae != null) {
@@ -969,6 +977,10 @@ final class CameraLink implements Closeable {
             try {
                 triggerFocus(CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);
             } finally {
+                if (tracedFocus != null) {
+                    Log.i("iDroidCamera", "metering timeout tap " + focusReports);
+                    tracedFocus = null;
+                }
                 activeClient.scanning = false;
                 repeatPreview(activeClient, false);
             }
@@ -995,6 +1007,13 @@ final class CameraLink implements Closeable {
             handler.postDelayed(releaseFocus, 3000);
         }
         CaptureRequest preview = request(CameraDevice.TEMPLATE_PREVIEW, reader.getSurface());
+        tracedFocus = null;
+        if (duoLiveFold && focus && focusReports < 80) {
+            android.hardware.camera2.params.MeteringRectangle[] regions = preview.get(CaptureRequest.CONTROL_AF_REGIONS);
+            String area = regions == null || regions.length == 0 ? "none" : regions[0].getRect().toShortString();
+            Log.i("iDroidCamera", "metering region " + area + " scan " + scan + " tap " + (++focusReports));
+            if (scan) tracedFocus = preview;
+        }
         session.setRepeatingRequest(preview, previewCallback, handler);
         if (scan) {
             triggerFocus(CaptureRequest.CONTROL_AF_TRIGGER_CANCEL);

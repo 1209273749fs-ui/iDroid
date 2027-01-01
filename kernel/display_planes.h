@@ -22,7 +22,13 @@ struct Frame {
   uint32_t display, swap, width, height, count, changed;
   uint64_t previous, serial;
   Layer layers[4];
+  uint64_t versions[4]{}, not_before_ns = 0;
+  uint32_t cache_only = 0;
 };
+// A dropped reply does not invalidate pixels. A dropped upload does.
+constexpr bool retained(unsigned active, unsigned slot, uint64_t stored, uint64_t required) {
+  return slot < 4 && (active & (1u << slot)) && required && stored == required;
+}
 constexpr bool ten(uint32_t f) { return f == 0x78343230 || f == 0x78663230; }
 constexpr bool video(uint32_t f) { return ten(f) || f == 0x34323076 || f == 0x34323066; }
 constexpr bool fits(Image p, uint64_t size, unsigned bytes) {

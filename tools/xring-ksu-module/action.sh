@@ -45,6 +45,9 @@ fi
 
 echo ""
 echo "--- 内存与 ZRAM ---"
+if [ -s /dev/idroid-memory-low.blocked ] && [ "$(cat /dev/idroid-memory-low.blocked)" = "$(cat "$PIDFILE" 2>/dev/null)" ]; then
+  echo "动态内存保护已暂停（外部更改或写入失败），直到模块服务重新启动"
+fi
 awk '/^MemTotal:|^MemAvailable:|^Cached:/ {printf "%-14s %6.2f GB\n", $1, $2/1048576}' /proc/meminfo 2>/dev/null
 awk 'NR>1 {printf "ZRAM 已用:     %6.2f GB / %.2f GB\n", $4/1048576, $3/1048576}' /proc/swaps 2>/dev/null
 echo "swappiness:    $(cat /proc/sys/vm/swappiness 2>/dev/null)"

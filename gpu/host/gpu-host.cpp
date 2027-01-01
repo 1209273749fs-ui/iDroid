@@ -872,10 +872,9 @@ class Host {
           if (!planes::valid(f, ram_size_)) break;
           const auto epoch = hide_epoch_.load(std::memory_order_relaxed);
           bool hidden = false;
-          if (!display_out_->showing() && !display_out_->wait_until_showing(std::chrono::milliseconds(kHiddenPresentWaitMs), &hidden)) {
-            if (hidden) { rp.scalars_out = 1; rp.out[0] = gpulink::kPresentHidden; }
-            break;
-          }
+          if (!f.cache_only && !display_out_->showing() &&
+              !display_out_->wait_until_showing(std::chrono::milliseconds(kHiddenPresentWaitMs), &hidden))
+            f.cache_only = 1;
           // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
           const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
           bool ready = true;
@@ -890,20 +889,24 @@ class Host {
             break;
           }
           std::lock_guard<std::mutex> hold(present_lock_);
-          if (epoch != hide_epoch_.load(std::memory_order_relaxed) || !display_out_->showing()) break;
-          display_out_->resize(f.width, f.height);
-          if (display_out_->width() != f.width || display_out_->height() != f.height) break;
-          if (shown_surface_) post_present(0);
+          if (epoch != hide_epoch_.load(std::memory_order_relaxed) || !display_out_->showing())
+            f.cache_only = 1;
+          if (!f.cache_only) {
+            display_out_->resize(f.width, f.height);
+            if (display_out_->width() != f.width || display_out_->height() != f.height) break;
+            if (shown_surface_) post_present(0);
+          }
           // Slot callbacks may outlive the service connection. One renderer per host process.
           static auto* renderer = new PlaneRenderer;
           const uint64_t synced = begin ? record_now_ns() : 0;
           bool busy = false;
-          if (renderer->render(f, ram_base_, ram_size_, *display_out_, &busy)) {
+          const auto color = sync_display_color_locked();
+          if (renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color)) {
             rp.result = kIOReturnSuccess;
-          }
-          if (busy) {
-            rp.scalars_out = 1;
-            rp.out[0] = gpulink::kComposeSkip;
+            rp.scalars_out = 3;
+            rp.out[0] = f.cache_only ? gpulink::kPresentHidden : busy ? gpulink::kComposeSkip : 0;
+            rp.out[1] = f.serial;
+            rp.out[2] = renderer->active(f.display);
           }
           if (begin)
             say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",

@@ -30,12 +30,14 @@ class PlaneRenderer {
   struct Cache {
     uint64_t serial = 0;
     unsigned active = 0;
+    uint64_t versions[4]{};
     Texture tex[4][2]{};
   } panels_[2];
   EGLDisplay display_ = EGL_NO_DISPLAY;
   EGLContext context_ = EGL_NO_CONTEXT;
   GLuint program_ = 0, fbo_ = 0;
   bool failed_ = false;
+  Texture staging_{};
   PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC native_ = nullptr;
   PFNEGLCREATEIMAGEKHRPROC create_ = nullptr;
   PFNEGLDESTROYIMAGEKHRPROC destroy_ = nullptr;
@@ -127,19 +129,35 @@ precision highp usampler2D;
 uniform sampler2D rgb, chroma;
 uniform usampler2D y10, uv10;
 uniform int kind;
+uniform vec3 rows[3];
 uniform vec2 coeff;
 uniform vec4 levels, bounds;
 in highp vec2 uv;
 out vec4 color;
+vec2 filtered10(highp usampler2D plane, vec2 p) {
+  ivec2 maxPos=textureSize(plane,0)-1;
+  vec2 xy=p*vec2(maxPos+1)-0.5;
+  ivec2 lo=clamp(ivec2(floor(xy)),ivec2(0),maxPos);
+  ivec2 hi=clamp(ivec2(floor(xy))+1,ivec2(0),maxPos);
+  vec2 t=fract(xy);
+  vec2 a=mix(vec2(texelFetch(plane,lo,0).rg>>6u),vec2(texelFetch(plane,ivec2(hi.x,lo.y),0).rg>>6u),t.x);
+  vec2 b=mix(vec2(texelFetch(plane,ivec2(lo.x,hi.y),0).rg>>6u),vec2(texelFetch(plane,hi,0).rg>>6u),t.x);
+  return mix(a,b,t.y)/1023.0;
+}
 void main() {
   vec2 q=clamp(uv,bounds.xy,bounds.zw);
-  if(kind<3) {
+  if(kind==5) {
+    vec4 v=texelFetch(rgb,ivec2(gl_FragCoord.xy),0);
+    vec3 a=mix(v.rgb/12.92,pow((v.rgb+0.055)/1.055,vec3(2.4)),greaterThan(v.rgb,vec3(0.04045)));
+    vec3 b=clamp(vec3(dot(rows[0],a),dot(rows[1],a),dot(rows[2],a)),0.0,1.0);
+    color=vec4(mix(12.92*b,1.055*pow(b,vec3(1.0/2.4))-0.055,greaterThan(b,vec3(0.0031308))),v.a);
+  } else if(kind<3) {
     vec4 c=texture(rgb,q);
     color=kind==0 ? c.bgra : (kind==1 ? c : c.gbar);
   } else {
     vec3 a;
     if(kind==4) {
-      a=vec3(uvec3(texture(y10,q).r,texture(uv10,q).rg)>>6u)/1023.0;
+      a=vec3(filtered10(y10,q).r,filtered10(uv10,q));
     } else {
       a=vec3(texture(rgb,q).r,texture(chroma,q).rg);
     }
@@ -229,43 +247,108 @@ void main() {
   }
 
  public:
-  bool render(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy = nullptr) {
+  unsigned active(unsigned display) const { return panels_[display].active; }
+
+  bool render(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy = nullptr,
+              const DisplayColorState& color = {}) {
+    if (failed_) return false;
+    if (attempt(f, ram, size, out, busy, color)) return true;
+    if (!failed_) return false;
+    // The sink still owns in-flight AHBs and fences. Only GL names die with this context.
+    if (context_) eglDestroyContext(display_, context_);
+    context_ = EGL_NO_CONTEXT;
+    for (auto& s : slots_) s.target = 0;
+    for (auto& c : panels_) c = {};
+    program_ = fbo_ = 0;
+    staging_ = {};
+    failed_ = false;
+    return attempt(f, ram, size, out, busy, color);
+  }
+
+ private:
+  static bool is_identity(const DisplayColorState& color) {
+    return !memcmp(color.matrix, DisplayColorState{}.matrix, sizeof color.matrix);
+  }
+
+  bool attempt(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy,
+               const DisplayColorState& color) {
     if (busy) *busy = false;
-    if (failed_ || !ram || !idroid::planes::valid(f, size) || !out.showing()) return false;
+    if (failed_ || !ram || !idroid::planes::valid(f, size) || (!f.cache_only && !out.showing())) return false;
     auto& c = panels_[f.display];
-    unsigned active = 0;
+    unsigned active = 0, missing = 0;
     for (unsigned i = 0; i < f.count; ++i) {
       unsigned bit = 1u << f.layers[i].slot;
-      if (!(f.changed & bit) && (c.serial != f.previous || !(c.active & bit))) return false;
+      unsigned slot = f.layers[i].slot;
+      if (!(f.changed & bit)) {
+        if (!f.versions[slot]) {
+          if (c.serial != f.previous || !(c.active & bit)) return false;
+        } else if (!idroid::planes::retained(c.active, slot, c.versions[slot], f.versions[slot])) {
+          missing |= bit;
+        }
+      }
       active |= bit;
     }
     auto sink = out.ahb_sink();
-    if (!sink.present) return false;
+    if (!f.cache_only && !sink.present) return false;
     if (!context_ && !init()) { failed_ = true; return false; }
-    if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_)) return false;
+    if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_)) { failed_ = true; return false; }
     struct Unbind {
       EGLDisplay d;
       ~Unbind() { eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); }
     } unbind{display_};
     if (!program_ && !link()) { failed_ = true; return false; }
-    Slot* slot = acquire(f, sink, busy);
+    for (unsigned i = 0; i < 4; ++i) {
+      if (!(active & (1u << i))) {
+        for (auto& t : c.tex[i]) {
+          if (t.id) glDeleteTextures(1, &t.id);
+          t = {};
+        }
+      }
+    }
+    const bool hold = missing || f.cache_only;
+    if (hold && busy) *busy = true;
+    // Retire idle outputs of the old panel. Never reclaim an outstanding release fence.
+    if (!hold) {
+      for (auto& s : slots_) {
+        if (!s.buffer || (s.w == f.width && s.h == f.height)) continue;
+        int fd = s.state.load(std::memory_order_acquire);
+        if (fd == -2) continue;
+        if (fd >= 0) {
+          pollfd p{fd, POLLIN, 0};
+          if (poll(&p, 1, 0) <= 0) continue;
+          close(fd);
+        }
+        s.state.store(-1);
+        if (sink.retire_ring) sink.retire_ring(sink.ctx, &s);
+        glDeleteTextures(1, &s.target);
+        s.target = 0;
+        AHardwareBuffer_release(s.buffer);
+        s.buffer = nullptr;
+      }
+    }
+    Slot* slot = hold ? nullptr : acquire(f, sink, busy);
+    auto commit = [&] {
+      c.active = active & ~missing;
+      for (unsigned i = 0; i < 4; ++i) c.versions[i] = f.versions[i];
+      c.serial = f.serial;
+    };
     if (!slot) {
       // All buffers on screen: skip delivery but keep the delta for the next frame.
       // A successful busy reply means the producer can reuse its input pages.
       if (!busy || !*busy) return false;
       c.serial = 0;
       for (unsigned i = 0; i < f.count; ++i)
-        bind_layer(f.layers[i], f, static_cast<const uint8_t*>(ram), c);
+        if (f.changed & (1u << f.layers[i].slot))
+          bind_layer(f.layers[i], f, static_cast<const uint8_t*>(ram), c);
       if (glGetError()) { failed_ = true; return false; }
-      c.active = active;
-      c.serial = f.serial;
+      commit();
       return true;
     }
     // This texture is an EGLImage sibling until the corresponding buffer retires.
     if (!slot->target) {
       const EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
       auto image = create_(display_, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, native_(slot->buffer), attrs);
-      if (!image) return false;
+      if (!image) { failed_ = true; return false; }
       glActiveTexture(GL_TEXTURE4);
       glGenTextures(1, &slot->target);
       glBindTexture(GL_TEXTURE_2D, slot->target);
@@ -274,20 +357,50 @@ void main() {
       if (glGetError()) {
         glDeleteTextures(1, &slot->target);
         slot->target = 0;
+        failed_ = true;
         return false;
       }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo_);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, slot->target, 0);
-    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError()) return false;
+    const bool grade = color.applied && !is_identity(color);
+    if (grade) {
+      glActiveTexture(GL_TEXTURE4);
+      if (!staging_.id) glGenTextures(1, &staging_.id);
+      glBindTexture(GL_TEXTURE_2D, staging_.id);
+      if (staging_.w != f.width || staging_.h != f.height) {
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, f.width, f.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+        staging_.w = f.width;
+        staging_.h = f.height;
+      }
+    } else if (staging_.id) {
+      glDeleteTextures(1, &staging_.id);
+      staging_ = {};
+    }
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D,
+                           grade ? staging_.id : slot->target, 0);
+    if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE || glGetError()) {
+      failed_ = true;
+      return false;
+    }
     glViewport(0, 0, f.width, f.height);
     glClearColor(0, 0, 0, 1);
     glClear(GL_COLOR_BUFFER_BIT);
     c.serial = 0;
     for (unsigned i = 0; i < f.count; ++i) draw(f.layers[i], f, static_cast<const uint8_t*>(ram), c);
+    if (grade) {
+      glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, slot->target, 0);
+      glActiveTexture(GL_TEXTURE0);
+      glBindTexture(GL_TEXTURE_2D, staging_.id);
+      glUniform4f(loc("dest"), 0, 0, 1, 1);
+      glUniform1i(loc("kind"), 5);
+      glUniform3fv(loc("rows[0]"), 3, color.matrix);
+      glDisable(GL_BLEND);
+      glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+      glEnable(GL_BLEND);
+    }
     if (glGetError()) { glFinish(); failed_ = true; return false; }
-    c.active = active;
-    c.serial = f.serial;
+    commit();
     int fence = -1;
     if (sync_ && unsync_ && dup_) {
       EGLSyncKHR s = sync_(display_, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
@@ -299,7 +412,7 @@ void main() {
     }
     if (fence < 0) glFinish();
     slot->state.store(-2);
-    out.note_presented(f.swap);
+    out.note_presented(f.swap, f.not_before_ns, color);
     out.note_drawn(f.swap);
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);

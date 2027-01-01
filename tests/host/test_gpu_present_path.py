@@ -25,6 +25,8 @@ enum media_status_t { AMEDIA_OK };
 struct AImageReader_ImageListener { void* context; void (*onImageAvailable)(void*, AImageReader*); };
 struct AImageReader_BufferRemovedListener { void* context; void (*onBufferRemoved)(void*, AImageReader*, AHardwareBuffer*); };
 inline void AHardwareBuffer_acquire(AHardwareBuffer*) {}
+inline int AHardwareBuffer_lock(AHardwareBuffer*, uint64_t, int, const void*, void**) { return -1; }
+inline int AHardwareBuffer_unlock(AHardwareBuffer*, int*) { return -1; }
 inline void AHardwareBuffer_release(AHardwareBuffer*) {}
 inline void AHardwareBuffer_describe(const AHardwareBuffer*, AHardwareBuffer_Desc*) {}
 inline int AHardwareBuffer_sendHandleToUnixSocket(const AHardwareBuffer*, int) { return 0; }

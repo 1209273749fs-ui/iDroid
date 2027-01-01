@@ -97,6 +97,7 @@ case $1 in
     v=$(dumpsys package $P </dev/null 2>/dev/null | grep -m1 -o 'versionName=.*'); echo "安装包 $v；SHA-256 $(sha256sum "$(pm path $P </dev/null | head -1 | cut -d: -f2)" | cut -d' ' -f1)"
     b=$(grep 'idroid-boostd v' $T/idroid-boost.log | tail -n 1); echo "模块 $b"; expected=v1.28
     [ "$REV" = v2.3.0 ] && expected=v1.29
+    [ "$REV" = v2.3.0 ] && [ -e /data/adb/idroid-no-memory-priority ] && bad="$bad；内存让路开关已停用"
     case "$b" in *"idroid-boostd $expected "*) ;; *) bad="$bad；运行着的模块不是 $expected";; esac
     p=$(cat $T/idroid-boostd.pid 2>/dev/null); [ -n "$p" ] && [ -d /proc/$p ] || bad="$bad；模块没在运行"
     for x in accelerometer_rotation accelerometer_rotation_inner accelerometer_rotation_outer; do [ "$(settings get system $x </dev/null)" = 1 ] || bad="$bad；$x 不是 1"; done
@@ -132,10 +133,10 @@ case $1 in
     trace=$3
     case $2 in
       单层) m=single; w='--home-log is on'; set -- --log frames --planes 1 --home-log;;
-      默认) m=multi; w='says it has 4 layers.*turns them'; set -- --log frames --home-log;;
+      默认) m=single; w='--home-log is on'; set -- --log frames --home-log;;
       普通) m=plain; w='--home-log is on'; set -- --log frames --home-log;;
       4层) m=four; w='says it has 4 layers'; set -- --log frames --planes 4;;
-      4层转) m=turned; w='says it has 4 layers'; set -- --log frames --planes 4r;;
+      4层转) m=turned; w='says it has 4 layers'; [ "$REV" = v2.3.0 ] && w='says it has 4 layers.*turns them'; set -- --log frames --planes 4r;;
       *) stop "open 后面写 普通、4层 或 4层转";;
     esac
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
@@ -150,7 +151,7 @@ case $1 in
     { echo "== $2"
       logcat -v epoch -d -s iDroidCamera:I iDroid:I 2>/dev/null |
         awk -v since="$(cat "$D/$2.start")" '$1+0 >= since+0' |
-        grep -oE 'metering point [a-f0-9]+ of [0-9]+x[0-9]+, turned [0-9]+|bottom swipe: Android cancelled the contact|Cannot update metering|system bars: a swipe|held as [1-4] .was [1-4]., display [0-9x]+ turned [0-3], sensor axes turned [0-3]'
+        grep -oE 'metering point [a-f0-9]+ of [0-9]+x[0-9]+, turned [0-9]+|metering region (none|\[[0-9, -]+\]\[[0-9, -]+\]) scan (true|false) tap [0-9]+|metering (result [0-9]+|timeout) tap [0-9]+|bottom swipe: Android cancelled the contact|Cannot update metering|system bars: a swipe|held as [1-4] .was [1-4]., display [0-9x]+ turned [0-3], sensor axes turned [0-3]'
       echo "以上从记号开始，没有输出不等于没有触摸"
     } | tee -a "$D/events.txt";;
   memory)
@@ -186,10 +187,26 @@ case $1 in
     k=$(lines $F/ikernel.log); g=$(lines $F/gpu-host.log); screencap -p $D/$2.png
     b=$t; A=$(now); : > $D/$2.power; n=0; why=
     while [ $n -lt 30 ]; do power >> $D/$2.power; sleep 1; n=$((n + 1)); t=$(warm); [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }; done
-    E=$(now); front; sleep 11
+    E=$(now); front
+    if [ "$REV" = v2.3.0 ]; then
+      tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
+    fi
+    sleep 11
     tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:' > $D/$2.gpu
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，平均 $(awk '{ t += $1 } END { printf "%.1f", t / NR }' $D/$2.power) W"
-      if [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; else sums $D/$2.planes $A $E; fi; } | tee -a $D/seen.txt;;
+      if [ "$REV" = v2.3.0 ] || [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; fi
+      if [ "$REV" = v2.3.0 ]; then
+        awk '/frames to the app in/ {
+          for (i=2;i<=NF;i++) {
+            if ($i=="frames") sent+=$(i-1)
+            if ($i=="released,") rel+=$(i-1)
+            if ($i=="dropped,") drop+=$(i-1)
+            if ($i=="waits") waits+=$(i-1)
+          }
+          n++
+        } END { if (n) printf "显卡窗口内报告 %d 次，送交 %d，释放 %d，丢弃 %d，等释放 %d 次\n", n,sent,rel,drop,waits; else print "没有显卡交付统计" }' $D/$2.window
+      fi
+      if [ "$(cat $D/mode 2>/dev/null)" != plain ]; then sums $D/$2.planes $A $E; fi; } | tee -a $D/seen.txt;;
   end) [ -e $K/args.ok ] || [ -s $D/holds.txt ] || [ -s $D/seen.txt ] || [ -s $D/events.txt ] || { rmdir $D 2>/dev/null; rm -f $K/run; stop "没有要还原的，也没有新结果；上一次的结果包没有动"; }
     ok=1; keep; w=; [ -e $K/args.ok ] && w=1; args_back || ok=
     cp $F/session.log $D/ 2>/dev/null; cp $T/idroid-boost.log $D/boostd.log 2>/dev/null

@@ -18,6 +18,15 @@ int main() {
   assert(active(3, 1, 0, 1) == 3);
   assert(active(7, 7, 4, 7) == 3);
   assert(order[0] == 0 && order[1] == 2 && order[3] == 1);
+  // Producer timeout: overlay alone cannot complete the new picture.
+  assert(!retained(3, 0, 41, 42));
+  // Lost reply after upload: slot 0 remains usable despite a stale frame serial.
+  assert(retained(3, 0, 42, 42));
+  // Fold: a cache-only update belongs to its own panel. A new host starts empty.
+  assert(!retained(0, 0, 42, 42));
+  assert(!retained(2, 0, 42, 42));
+  assert(retained(2, 1, 43, 43));
+  assert(!retained(3, 1, 0, 0));
   Frame f{};
   f.width = 2007;
   f.height = 2853;

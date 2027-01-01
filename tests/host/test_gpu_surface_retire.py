@@ -49,7 +49,7 @@ PREAMBLE = r"""
 using idroid::QueueWaiters;
 using idroid::SurfaceWrites;
 constexpr int32_t kIOReturnSuccess = 0, kIOReturnAborted = 1, kIOReturnBadArgument = 2,
-                  kIOReturnUnsupported = 3;
+                  kIOReturnUnsupported = 3, kIOReturnTimeout = 4;
 constexpr unsigned RGFX_CONTEXT_OBJ_ID_SHIFT = 40, RGFX_CMD_SURFACE_DOWNLOAD = 1, RGFX_EVT_COMPLETE = 2,
                    RGFX_STATUS_OK = 0, RGFX_STATUS_REFUSED = 1, kRgfxAccelMethodSurfaceRetire = 3,
                    RGFX_CMD_SURFACE_PAGES = 4, RGFX_SURFACE_PAGES_CACHED = 1u << 0,
@@ -72,7 +72,7 @@ uint64_t load64(volatile uint8_t* at) { return __atomic_load_n(reinterpret_cast<
 void say(const char* line, ...) { fputs(line, stderr); fputc(10, stderr); }
 static std::atomic<int> g_gone_fd{-100};
 bool peer_gone(int fd) { return fd >= 0 && fd == g_gone_fd.load(std::memory_order_acquire); }
-constexpr bool g_trace = false, g_verbose = false;
+constexpr bool g_trace = false, g_verbose = false, g_gpu_work_hint = false;
 constexpr uint32_t RGFX_RING_HEADER_SIZE = 64, RGFX_EVT_CB_COMPLETE = 5, RGFX_EVT_CB_SUBMITTED = 6,
                    RGFX_EVT_CB_SCHEDULED = 7, RGFX_CB_OK = 0;
 struct RgfxMsgHeader { uint32_t type, size; uint64_t seqno; };
@@ -92,6 +92,7 @@ struct SurfaceBlock {
   SurfaceWrites::List writes;
 };
 struct Host {
+  struct Work { void ran(uint64_t, uint64_t) {} } gpu_work_;
   std::mutex surface_lock_, lock_;
   std::condition_variable surface_changed_;
   std::map<uint32_t, SurfaceBlock> surfaces_;

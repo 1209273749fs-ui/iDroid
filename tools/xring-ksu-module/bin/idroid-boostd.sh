@@ -1231,6 +1231,7 @@ PRIORITY_WAIT=0
 # the same budget at all three levels, and never raise memory.min or set a cap.
 LOW_FILE=/dev/idroid-memory-low
 LOW_BLOCKED=0
+rm -f "$LOW_FILE.blocked"
 LOW_LAST=0
 
 release_low() {
@@ -1245,7 +1246,7 @@ release_low() {
     IFS= read -r value < "$file" || { left=1; continue; }
     # Another writer's value is never ours to undo.
     [ "$value" = 0 ] && continue
-    if [ "$value" != "$old" ] && [ "$value" != "$next" ]; then LOW_BLOCKED=1; continue; fi
+    if [ "$value" != "$old" ] && [ "$value" != "$next" ]; then LOW_BLOCKED=1; echo "$$" > "$LOW_FILE.blocked"; continue; fi
     echo 0 > "$file" && IFS= read -r value < "$file" && [ "$value" = 0 ] || left=1
   done
   [ "$left" = 0 ] || { log "内存保护还原未完成，将重试"; return 1; }
@@ -1280,12 +1281,12 @@ protect_memory() {
     read -r a b c < "$LOW_FILE" || return
     if [ "$a" != "$number" ] || [ "$c" != "$prev" ]; then release_low; return; fi
   elif [ "$prev" != 0 ]; then
-    LOW_BLOCKED=1
+    LOW_BLOCKED=1; echo "$$" > "$LOW_FILE.blocked"
     return
   fi
   for file in "$OWN/memory.low" "$base/memory.low" "$CGROUP/apps/memory.low"; do
     if [ ! -w "$file" ] || ! IFS= read -r value < "$file" || [ "$value" != "$prev" ]; then
-      LOW_BLOCKED=1
+      LOW_BLOCKED=1; echo "$$" > "$LOW_FILE.blocked"
       release_low
       log "内存保护跳过：已有其他设置或不可写"
       return
@@ -1298,7 +1299,7 @@ protect_memory() {
   for file in "$OWN/memory.low" "$base/memory.low" "$CGROUP/apps/memory.low"; do
     if ! IFS= read -r value < "$file" || [ "$value" != "$prev" ] ||
        ! echo "$target" > "$file" || ! IFS= read -r value < "$file" || [ "$value" != "$target" ]; then
-      LOW_BLOCKED=1
+      LOW_BLOCKED=1; echo "$$" > "$LOW_FILE.blocked"
       release_low
       log "内存保护未生效，已请求还原"
       return
@@ -1314,10 +1315,20 @@ memory_priority() {
   local free_now keep_now installed_now ime_now candidates name_now pid_now adj_now
   local seen_now asked_now row_now
   if [ -e "$NO_PRIORITY" ]; then LOW_SAMPLES=0; return; fi
-  if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
   free_now=$(mem_avail_kb)
   case "$free_now" in ''|*[!0-9]*) LOW_SAMPLES=0; return;; esac
+  # Do not let a long moderate-pressure cooldown delay an emergency.
+  if [ "$free_now" -lt 2097152 ] && [ "$PRIORITY_WAIT" -gt 2 ]; then PRIORITY_WAIT=0; fi
+  if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
   if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; return; fi
+  # A busy 16 GiB phone can sit below 4 GiB with no reclaim stalls.
+  # Require >=1% stall time over 10 seconds unless below the emergency floor.
+  if [ "$free_now" -ge 2097152 ] && ! awk '
+    $1=="some" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {split($2,a,"="); high=(a[2]+0>=1)}
+    END {exit !high}' "$PROC/pressure/memory" 2>/dev/null; then
+    LOW_SAMPLES=0
+    return
+  fi
   LOW_SAMPLES=$((LOW_SAMPLES + 1))
   [ "$LOW_SAMPLES" -ge 2 ] || return
   LOW_SAMPLES=0
@@ -1350,6 +1361,12 @@ memory_priority() {
     asked_now=$((asked_now + 1))
     [ "$asked_now" -lt 4 ] || break
   done
+  if [ "$asked_now" -eq 0 ] && [ "$free_now" -ge 2097152 ]; then
+    EMPTY_SCANS=$((${EMPTY_SCANS:-0} + 1))
+    [ "$EMPTY_SCANS" -lt 2 ] || PRIORITY_WAIT=14
+  else
+    EMPTY_SCANS=0
+  fi
   log "内存让路：请求安卓释放 $asked_now 个缓存应用，可用 $free_now -> $(mem_avail_kb) KiB"
 }
 

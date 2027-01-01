@@ -487,11 +487,6 @@ final class Kernel {
             cmd.add("--images-in-place");
             cmd.add("--cover-borders");
         } else if (device == Device.DUO) {
-            // The one-plane route stays available for comparison and recovery.
-            if (!cpuDisplay && !extra.contains("--planes") && !new File(home, "planes.off").exists()) {
-                cmd.add("--planes");
-                cmd.add("4r");
-            }
             if (new File(home, "refresh.fixed").exists()) cmd.add("--fixed-refresh");
             else if (new File(home, "refresh.half").exists()) cmd.add("--half-refreshes");
             // The compositor draws an image from its own memory, as before (kernel/cache_words.h).

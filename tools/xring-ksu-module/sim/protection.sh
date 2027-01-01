@@ -10,7 +10,7 @@ mkdir -p "$OWN" || exit 1
 LOW_FILE="$w/journal"
 NO_PRIORITY="$w/off"
 NO_OWN="$w/no-group"
-trap 'rm -f "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$OWN" "$base" "$w/apps" "$w"' EXIT
+trap 'rm -f "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$OWN" "$base" "$w/apps" "$w"' EXIT
 sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
 . "$w/unit"
 LOW_LAST=0 LOW_BLOCKED=0
@@ -48,4 +48,5 @@ protect_memory
 LOW_BLOCKED=0
 protect_memory
 [ "$(cat "$base/memory.low")" = 4096 ] && [ "$(cat "$w/apps/memory.low")" = 0 ] || exit 1
+[ "$(cat "$LOW_FILE.blocked")" = "$$" ] || exit 1
 echo 'dynamic protection OK'

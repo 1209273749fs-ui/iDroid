@@ -165,7 +165,8 @@ enum Op : uint32_t {
   // linear RGB when the display backend defers colour to the GPU layer (kDisplayDefersColor).
   // Older hosts return kIOReturnUnsupported. Of no client.
   kDisplayColor = 24,
-  kCompose = 25,  // planes::Frame in shared surface RAM coordinates, copied before reply
+  // planes::Frame. Successful reply: status (0, hidden, skip), serial, valid slot mask.
+  kCompose = 25,
 };
 inline constexpr uint64_t kOpenOneWay = 1u;
 inline constexpr uint64_t kOpenShmRpc = 2u;

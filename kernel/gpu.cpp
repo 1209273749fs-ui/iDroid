@@ -2643,9 +2643,19 @@ bool compose(const planes::Frame& frame, bool* hidden, bool* skip) {
   gpulink::Reply rp{};
   std::vector<uint8_t> bytes;
   if (exchange(g_display_fd, rq, &frame, rp, bytes)) {
-    *skip = rp.scalars_out == 1 && rp.out[0] == gpulink::kComposeSkip;
-    *hidden = rp.scalars_out == 1 && rp.out[0] == gpulink::kPresentHidden;
-    return rp.result == 0;
+    if (rp.result) {
+      *skip = rp.scalars_out != 0;
+      return false;
+    }
+    unsigned expected = 0;
+    for (unsigned i = 0; i < frame.count; ++i) expected |= 1u << frame.layers[i].slot;
+    *hidden = rp.scalars_out == 3 && rp.out[0] == gpulink::kPresentHidden;
+    *skip = true;
+    if (rp.scalars_out != 3 || rp.out[1] != frame.serial || (rp.out[2] & ~uint64_t(expected)) ||
+        (!*hidden && rp.out[0] && rp.out[0] != gpulink::kComposeSkip)) return false;
+    if (rp.out[2] != expected) return false;
+    *skip = *hidden || rp.out[0] == gpulink::kComposeSkip;
+    return true;
   }
   ::close(g_display_fd);
   g_display_fd = -1;

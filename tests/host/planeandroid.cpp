@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include "reims_vgpu.h"
 
+#include "../../gpu/host/swap_images.hpp"
 struct DisplayOut {
   struct Pending {
     RvgAndroidAhbReleaseFn release;
@@ -23,7 +24,8 @@ struct DisplayOut {
   bool defer = false, visible = true, bench = false;
   unsigned count = 0;
   bool showing() const { return visible; }
-  void note_presented(uint32_t) {}
+  DisplayColorState applied;
+  void note_presented(uint32_t, uint64_t, const DisplayColorState& color) { applied = color; }
   void note_drawn(uint32_t) {}
   RvgAndroidAhbSink ahb_sink() {
     RvgAndroidAhbSink s{};
@@ -144,6 +146,8 @@ int main(int argc, char** argv) {
   ram[0] = ram[1] = 0xeb00eb00;
   ram[2] = 0x80008000;
   assert(render() && out.pixels[0] == white);
+  ram[0] = ram[1] = 0xeb001000;
+  assert(render() && (out.pixels[1] & 255) >= 62 && (out.pixels[1] & 255) <= 65);
   f.layers[0] = {{0,2,2,2},{4,1,1,2},{0,0,2,2},{0,0,4,4},0,0,0x34323076,1,1};
   ram[0] = 0x10101010;
   ram[1] = 0x8080;
@@ -164,5 +168,28 @@ int main(int argc, char** argv) {
   assert(render() && !busy && out.pixels[0] == white);
   out.visible = false;
   assert(!render() && !busy);
+  ram[1] = 0x8080;
+  f.cache_only = 1;
+  f.changed = 1;
+  f.versions[0] = 123;
+  assert(render() && busy);
+  out.visible = true;
+  f.cache_only = 0;
+  f.changed = 0;
+  f.previous = 0;
+  f.serial += 5; // Lost reply. A matching private slot survives.
+  assert(render() && !busy && out.pixels[0] == 0xff000000);
+  f.versions[0] = 124; // Update failed before upload.
+  assert(render() && busy && renderer.active(1) == 0);
+  ram[0] = 0xebebebeb;
+  ram[1] = 0x8080;
+  f.changed = 1;
+  DisplayColorState color;
+  color.applied = true;
+  color.matrix[4] = color.matrix[8] = 0;
+  ++f.serial;
+  assert(renderer.render(f, ram, sizeof ram, out, &busy, color) && !busy);
+  assert(out.applied.same_as(color) && out.pixels[0] == red);
+  assert(render() && out.pixels[0] == white && !out.applied.applied);
   printf("Android planes: %u offscreen frames OK\n", out.count);
 }

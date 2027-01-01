@@ -47,7 +47,14 @@ namespace gpulink=idroid::gpulink;
 constexpr int32_t kIOReturnUnsupported=-1,kIOReturnBadArgument=-3;
 #define logf(...) ((void)0)
 bool frame_info_untold(){return false;}
-void frame_info_tell(uint32_t,uint64_t,uint64_t){}
+void frame_info_tell(int,uint32_t,uint64_t,uint64_t){}
+int swap_display_of(uint32_t){return 0;}
+constexpr int kDisplays=2;
+struct Displays{std::atomic<int> shown{0};};
+Displays* g_displays=nullptr;
+namespace identity {struct Device{unsigned panel2_width=0;}; Device get(){return {};}}
+unsigned panel_width(int){return 2007;}
+unsigned panel_height(int){return 2853;}
 constexpr unsigned kSwapWaitMs=100;
 static int32_t answer_status=0;
 static uint64_t answer_value=0,answer_out1=0;
@@ -75,7 +82,7 @@ int32_t display_call(uint32_t op,std::initializer_list<uint64_t> args,uint64_t* 
 bool event_wait(uint64_t,uint64_t,uint32_t){
  ++waits;if(recovery_probe)recovery_probe();return wait_ok;
 }
-bool present_surface(uint32_t surface,bool* copied=nullptr,uint64_t=0,uint64_t=0,uint32_t=0,uint64_t=0,bool* hidden=nullptr,bool=false){
+bool present_surface(uint32_t surface,bool* copied=nullptr,uint64_t=0,uint64_t=0,uint32_t=0,uint64_t=0,uint64_t=0,bool* hidden=nullptr,bool=false){
  if(copied)*copied=false;
  if(hidden)*hidden=false;
  if(surface){++view_posts;return false;}
@@ -85,7 +92,7 @@ bool present_surface(uint32_t surface,bool* copied=nullptr,uint64_t=0,uint64_t=0
 KERNEL_END = r"""
 }
 struct SwapEvent{uint64_t name,value;};
-struct Swap { uint64_t queued_ns=0; std::vector<SwapEvent> waits{{1,2}},signals{{3,4}}; };
+struct Swap { int display=0; uint64_t queued_ns=0; std::vector<SwapEvent> waits{{1,2}},signals{{3,4}}; };
 struct Front{ std::mutex lock; unsigned id=0; hostlink::Picture picture; bool retired=false,missed_scan=false; }g_front;
 std::atomic<bool> g_front_on_host{false};
 std::atomic<uint32_t> shared_front{0};
@@ -138,7 +145,7 @@ int main(){
  for(uint64_t value=1;value<=static_cast<uint64_t>(Result::Released);++value){
   answer_status=0;answer_value=value;answer_out1=0;waits=hides=0;
   bool hidden=true;
-  assert(gpu::swap_surface(7,0,0,1,2,100,3,4,17,123456,&hidden)==static_cast<Result>(value));
+  assert(gpu::swap_surface(7,0,0,1,2,100,3,4,17,123456,0,&hidden)==static_cast<Result>(value));
   assert(!hidden && waits==0 && hides==0);
  }
  // Combined kSwap Panel with kPresentHidden marks hidden while keeping hostlink::changed() for panel clients.
@@ -160,7 +167,7 @@ int main(){
   assert(!hidden && !g_front_on_host.load() && scans==2 && view_posts==0);
  }
  answer_status=kIOReturnUnsupported;answer_value=0;answer_out1=0;waits=hides=0;
- assert(gpu::swap_surface(7,0,0,1,2,100,3,4,17,123456,nullptr)==Result::Separate);
+ assert(gpu::swap_surface(7,0,0,1,2,100,3,4,17,123456,0,nullptr)==Result::Separate);
  assert(waits==0 && hides==0);
  assert(cases==36);
  // A split panel maps its own copy of the front and drops that hold on
@@ -210,7 +217,10 @@ struct PresentStage{
  uint64_t posted(uint64_t n){return n;}
 };
 struct DisplayColorState{};
+bool g_frame_hint=false;
+struct FrameHint{void notify_resume(){}};
 struct Out{
+ void resize(uint32_t,uint32_t){}
  bool visible=true;
  bool keep_hidden=false;
  int64_t last_wait_ms=0;
@@ -228,6 +238,7 @@ struct Out{
 int64_t display_clamp_period_ns(int64_t a,uint64_t){return a;}
 struct RgfxPresentSurfaceWait;
 struct Host{
+ FrameHint frame_hint_;
  Out out;
  Out* display_out_=&out;
  std::mutex present_lock_;
@@ -257,10 +268,10 @@ int main(){
  assert(copied==gpulink::kPresentHidden && h.out.last_wait_ms==kHiddenPresentWaitMs);
  assert(h.present(8,&copied,1,8333333,h.hide_epoch_.load(),17,123456)==kIOReturnUnsupported);
  assert(copied==gpulink::kPresentHidden && h.out.last_wait_ms==kHiddenPresentWaitMs);
- assert(h.present(8,&copied,1,8333333,h.hide_epoch_.load(),17,123456,nullptr,0,nullptr,true)==kIOReturnUnsupported);
+ assert(h.present(8,&copied,1,8333333,h.hide_epoch_.load(),17,123456,nullptr,0,nullptr,0,true)==kIOReturnUnsupported);
  assert(copied==gpulink::kPresentHidden && h.out.last_wait_ms==kHiddenSteadyWaitMs);
  h.out.keep_hidden=false;
- assert(h.present(8,&copied,1,8333333,h.hide_epoch_.load(),17,123456,nullptr,0,nullptr,true)==kIOReturnSuccess);
+ assert(h.present(8,&copied,1,8333333,h.hide_epoch_.load(),17,123456,nullptr,0,nullptr,0,true)==kIOReturnSuccess);
 }
 """
 
@@ -291,6 +302,44 @@ class UnconfirmedSwap(unittest.TestCase):
                 self.assertIn(negative, result.stdout)
             else:
                 self.assertEqual(result.returncode, 0, result.stdout)
+
+    def test_compose_timeout_hidden_and_lost_ack(self):
+        self.run_fixture(r'''
+#include "kernel/display_planes.h"
+#include "kernel/gpu_link.h"
+#include <cassert>
+#include <vector>
+#include <string>
+#include <unistd.h>
+using namespace idroid;
+std::string g_host = "mock";
+int g_display_pid, g_display_fd = -1, mode;
+int dial() { return dup(1); }
+bool exchange(int, gpulink::Request& rq, const void*, gpulink::Reply& rp, std::vector<uint8_t>&) {
+  assert(rq.op == gpulink::kCompose);
+  if (!mode) return false;
+  rp.scalars_out = 3;
+  rp.out[0] = mode == 1 ? gpulink::kPresentHidden : mode == 2 ? gpulink::kComposeSkip : 0;
+  rp.out[1] = mode == 3 ? 8 : 9;
+  rp.out[2] = mode == 4 ? 0 : 1;
+  if (mode == 5) rp.scalars_out = 0;
+  if (mode == 6) { rp.result = 1; rp.scalars_out = 1; rp.out[0] = gpulink::kComposeSkip; }
+  return true;
+}
+''' + function(GPU, 'bool compose(const planes::Frame&') + r'''
+int main() {
+  planes::Frame f{};
+  f.serial = 9;
+  f.count = 1;
+  for (mode = 0; mode <= 7; ++mode) {
+    bool hidden = false, skip = false;
+    assert(compose(f, &hidden, &skip) == (mode == 1 || mode == 2 || mode == 7));
+    assert(hidden == (mode == 1));
+    assert(skip == (mode != 7));
+    if (!mode) assert(g_display_fd == -1);
+  }
+}
+''')
 
     def test_lost_missing_invalid_reply_never_exposes_source(self):
         self.run_fixture(kernel_program(IOKIT))
@@ -328,8 +377,9 @@ class UnconfirmedSwap(unittest.TestCase):
 
     def test_missing_epoch_check_re_shows_the_old_source(self):
         needle = 'epoch != hide_epoch_.load(std::memory_order_relaxed) || '
-        self.assertEqual(HOST.count(needle), 1)
-        mutant = HOST.replace(needle, '((void)epoch, false) || ', 1)
+        method = function(HOST, '  int32_t present(uint32_t surface,')
+        self.assertEqual(method.count(needle), 1)
+        mutant = HOST.replace(method, method.replace(needle, '((void)epoch, false) || ', 1), 1)
         self.run_fixture(host_program(mutant), negative='pre-hide requests must never re-show')
 
 
