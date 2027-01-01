@@ -1599,7 +1599,20 @@ static void clear_assumed_identity();
   snprintf(g_exe_path, 1024, "%s", resolved);
   const unsigned store_id = store_trace::push_service(resolved) ? store_trace::push : store_trace::source(resolved);
   store_trace::current.store(store_id && identity::get().panel2_width ? store_id : 0, std::memory_order_relaxed);
-  if (store_id == store_trace::push && identity::get().panel2_width) logf("ikernel: push service started");
+  if (store_id == store_trace::push && identity::get().panel2_width) {
+    logf("ikernel: push service started");
+    const int saved = errno;
+    FILE* psi = fopen("/proc/pressure/memory", "re");
+    char buf[192];
+    bool readable = false;
+    if (psi) {
+      while (fgets(buf, sizeof buf, psi))
+        if (!strncmp(buf, "full avg10=", 11)) readable = true;
+      fclose(psi);
+    }
+    logf("ikernel: memory PSI readable %d", int(readable));
+    errno = saved;
+  }
   // Opt-in rootless ElleKit / TweakInject injection into SpringBoard, UIKit apps and the
   // daemons tweaks name (load_tweak_daemons). Disabled by default. Both --packages and --tweaks must be enabled; a guest process
   // setting DYLD_INSERT_LIBRARIES itself does not activate managed injection.
@@ -2788,12 +2801,17 @@ void note_account_errors(const char* text, size_t len) {
           shm::Hold h(lock);
           if (pushed.count >= 16) return;
         }
-        const auto detail = store_connection(line);
+        const auto scoped = StoreConnection::push_scope(line, code);
+        auto detail = StoreConnection::classify(scoped, {}, {}, true);
+        if (detail.target == 53) detail = store_connection(scoped);
+        bool full;
         {
           shm::Hold h(lock);
           if (!pushed.take(code, detail)) return;
+          full = pushed.count == 16;
         }
         logf("ikernel: push ipc %u %u %u", code, unsigned(detail.reason), detail.target);
+        if (full) logf("ikernel: push ipc full");
       });
     }
   }

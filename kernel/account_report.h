@@ -36,6 +36,17 @@ struct StoreConnection {
     }
   }
 
+  static std::string_view push_scope(std::string_view line, unsigned code) {
+    const auto pos = line.find(code == 4099 ? "Domain=NSCocoaErrorDomain Code=4099"
+                                            : "Domain=NSCocoaErrorDomain Code=4097");
+    if (pos == line.npos) return {};
+    auto scoped = line.substr(pos);
+    const auto next = scoped.find("Domain=NSCocoaErrorDomain Code=", 1);
+    // A single lookup may name the service before the error domain.
+    if (next == line.npos && line.find("Domain=") == pos) return line;
+    return scoped.substr(0, next);
+  }
+
   static unsigned indexed(std::string_view index, std::string_view token) {
     while (!index.empty()) {
       size_t end = index.find('\n');
@@ -54,7 +65,7 @@ struct StoreConnection {
   }
 
   static StoreConnection classify(std::string_view text, std::string_view aliases = {},
-                                  std::string_view index = {}) {
+                                  std::string_view index = {}, bool push = false) {
     Reason r = invalidated;
     if (text.find("No such process") != text.npos || text.find("lookup with error 3 -") != text.npos)
       r = missing;
@@ -94,6 +105,12 @@ struct StoreConnection {
       if (!rest.starts_with("com.apple.")) continue;
       const auto token = rest.substr(0, rest.find_first_of(" \"'\t\r\n,;:)]}"));
       if (token.size() > 160) continue;
+      if (push) {
+        if (token == "com.apple.aps.CommCenter") return {r, 40101};
+        if (token == "com.apple.aps.CommCenter.webpush") return {r, 40102};
+        if (token == "com.apple.commcenter.xpc") return {r, 40103};
+        if (token == "com.apple.commcenter.coretelephony.xpc") return {r, 40104};
+      }
       auto rows = aliases;
       while (!rows.empty()) {
         const auto end = rows.find('\n');

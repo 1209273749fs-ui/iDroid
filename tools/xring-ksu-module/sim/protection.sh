@@ -58,7 +58,9 @@ psi 68.14; free=1627136; protect_memory; check 0
 psi 2.00; free=5000000; protect_memory; check 0
 psi 1.99; protect_memory; check 6442450944
 psi invalid; protect_memory; check 6442450944
+psi 12.00; protect_memory; check 0
 fg=0; protect_memory; check 0
+psi 3.00; fg=1; protect_memory; check 6442450944
 fg=1; protect_memory; touch "$NO_PRIORITY"; protect_memory; check 0
 rm -f "$NO_PRIORITY"
 # Simulate daemon restart between two writes.

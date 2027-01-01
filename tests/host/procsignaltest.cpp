@@ -16,6 +16,8 @@ static bool g_grant_memstat_entitlement = false;
 static bool g_mac = false;
 
 namespace idroid {
+// No App Store messages are sent in this isolated signal test.
+namespace ipc { uint64_t last_store_delivery(int) { return 0; } }
 namespace identity { bool vision() { return false; } }
 bool guest_signal_is_caught(int) { return false; }
 bool guest_signal_for_host(int dsig) { return dsig != 11; }
