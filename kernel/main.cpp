@@ -252,6 +252,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--half-refreshes")) pace = Pace::kHalf;
     else if (!strcmp(argv[i], "--fixed-refresh")) pace = Pace::kFixed;
     else if (!strcmp(argv[i], "--images-in-place")) images_in_place = true;
+    else if (!strcmp(argv[i], "--held-upright")) iokit::g_held_upright = true;
     else if (!strcmp(argv[i], "--past-last-system")) past_last = true;
     else if (!strcmp(argv[i], "--no-collector")) collector = false;
     else if (!strcmp(argv[i], "--glass-lead") && i + 1 < argc) iokit::g_glass_lead_us = atoi(argv[++i]);

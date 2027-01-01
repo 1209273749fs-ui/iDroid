@@ -1,5 +1,11 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.26 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.27 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.27 changes:
+# - The whole clock again while iDroid says that the display's pictures come late because of the GPU
+#   ("b", v2.2.4), within a touch's own time alone. Since v1.24 a touch has half the clock after
+#   0.4 s: as Control Center is pulled down a picture then took the GPU 8 to 12 ms of the 8.3 there
+#   are, and stood up to 70 ms (v2.2.3); with the whole one throughout 6.5 ms (v2.0.4).
+#   Not with a file /data/adb/idroid-no-catch-up.
 # v1.26 changes:
 # - HyperOS's own gestures of three fingers are off while iOS is in front: a hand that wiped the screen
 #   split it in two (v2.1.3, DEVELOPMENT_LOG 5.164). Sideways (split screen), up (its assistant) and a
@@ -186,12 +192,14 @@ DEVFREQ="${DEVFREQ:-/sys/class/devfreq}"
 NO_FLOOR="${NO_FLOOR:-/data/adb/idroid-no-gpu-floor}"
 TOUCH_TOO="${TOUCH_TOO:-/data/adb/idroid-gpu-touch}"
 NO_CORES="${NO_CORES:-/data/adb/idroid-no-cores}"
+NO_CATCH_UP="${NO_CATCH_UP:-/data/adb/idroid-no-catch-up}"
 PROC="${PROC:-/proc}"
 FLOOR_CORE=1593600000
 FLOOR_TOP=0  # none
 TOP_FILE="${TOP_FILE:-/data/adb/idroid-gpu-top}"
 FLOOR_FOR=150    # hundredths of a second, after an app's opening or closing and after a touch
 FLOOR_FIRST=40   # of a touch: with the whole clock. Then with half of it.
+FLOOR_BEHIND=30  # from each word that the display is behind: with the whole clock, in a touch's time
 FLOOR_MOST=500   # without a rest: who goes on for longer is left to Android
 FLOOR_REST=200   # what a rest is
 FLOOR_LONG=1000  # and for who plays: has had the 5 s of taps twice within
@@ -271,7 +279,7 @@ half_clock() {
   [ "$half" = "$FLOOR_CORE" ] && half=$FLOOR_HALF
 }
 
-# A word: "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
+# A word: "b" of a display whose pictures come late because of the GPU, "t" of a finger that is down, moves or lifts, "s" of a tap or an app that opens or closes, "h"
 # before the "s" of a swipe home, which ends a game. Until when
 # the floor stands whole (whole_end) and at half (half_end). Each kind has its own 5 s: with one for
 # both, an app opened out of a long scroll would have none.
@@ -279,6 +287,13 @@ heed() {
   read_clock
   if [ "$1" = h ]; then
     tap_last=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY
+  elif [ "$1" = b ]; then
+    # Only while a touch has its half clock, which ends 5 s after its first: this lengthens nothing. A
+    # game's taps have theirs on purpose.
+    [ "$now" -lt "$half_end" ] && [ "$tap_soft" = 0 ] && [ ! -e "$NO_CATCH_UP" ] || return
+    [ "$whole_end" -gt "$now" ] || caught_up=$((caught_up + 1))
+    [ "$whole_end" -lt $((now + FLOOR_BEHIND)) ] && whole_end=$((now + FLOOR_BEHIND))
+    [ "$whole_end" -gt "$half_end" ] && whole_end=$half_end
   elif [ "$1" = t ]; then
     [ "$tap_rest" = "$FLOOR_LONG" ] && [ $((now - tap_spent)) -lt "$FLOOR_PLAY" ] && return
     [ $((now - touch_last)) -ge "$FLOOR_REST" ] && touch_run=$now
@@ -488,7 +503,7 @@ switch_floor() {
   [ "$raised" = 1 ] || { put_core=0; put_top=0; seen_core=0; seen_top=0; told_undone=0; }
   aimed_core=0; aimed_top=0; held=0
   placed=0; unplaced=0; cores_told=0
-  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0
+  touch_last=0; touch_run=0; tap_last=0; tap_run=0; tap_rest=$FLOOR_REST; tap_out=0; tap_soft=0; tap_spent=-$FLOOR_PLAY; whole_end=0; half_end=0; let_go=0; caught_up=0
   part=""
   half_clock
   CORES_UID=$(stat -c %u "$FIFO" 2>/dev/null)
@@ -531,7 +546,7 @@ switch_floor() {
     echo "$times $failed $((${before:-0} / 1000000)) $((${after:-0} / 1000000))" > "$FLOOR_COUNT"
     if [ $((SECONDS - told)) -ge 60 ] || [ "$times" = 1 ]; then
       told=$SECONDS
-      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((seen_core / 1000000))；一直在点、交还给系统 $let_go 次"
+      log "抬高显卡最低频率：累计 $times 次，没写成 $failed 次；最近一次 $((${before:-0} / 1000000)) -> $((${after:-0} / 1000000)) MHz（下限保持在 $((kept / 1000000))，被系统改掉后又抬回 $held 次），已还原到 $((seen_core / 1000000))；一直在点、交还给系统 $let_go 次；画面落后、补足频率 $caught_up 次"
     fi
   done
 }
@@ -1416,7 +1431,7 @@ heal_floor
 heal_hold
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.26 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.27 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

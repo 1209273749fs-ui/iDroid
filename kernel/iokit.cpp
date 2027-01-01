@@ -43,6 +43,7 @@
 #include "bluetooth.h"
 #include "carplay_touch.h"
 #include "commpage.h"
+#include "display_backlog.h"
 #include "device_id.h"
 #include "frame_pace.h"
 #include "frame_phase.h"
@@ -80,6 +81,7 @@ int g_touch_rotate = 0;
 int g_glass_lead_us = -1;
 bool g_frame_pace = true;
 int g_swaps_pending_most = -1;
+bool g_held_upright = false;
 bool g_adaptive_phase = false;
 bool g_dynamic_island = false;
 
@@ -3205,9 +3207,13 @@ constexpr size_t kSwapsPending = 2;
 // Three, not two: a picture may be kept three refreshes for its pace (kernel/frame_pace.h), so two
 // would let the compositor give no more than 80 frames a second.
 constexpr size_t kSwapsPendingDuo = 3;
+// But two while the pictures are late because of the GPU (kernel/display_backlog.h): one is drawn and
+// one waits for it, so the GPU never stands idle, and a third only makes each of them later. None is
+// kept for its pace then. (Always two is what v106 had: too few where a picture is merely kept.)
+std::atomic<bool> g_display_behind{false};
 size_t swaps_pending_most() {
   if (g_swaps_pending_most >= 0) return g_swaps_pending_most ? static_cast<size_t>(g_swaps_pending_most) : SIZE_MAX;
-  return identity::get().panel2_width ? kSwapsPendingDuo : kSwapsPending;
+  return identity::get().panel2_width && !g_display_behind.load(std::memory_order_relaxed) ? kSwapsPendingDuo : kSwapsPending;
 }
 // What the compositor stood in SwapEnd for since the last line of note_swap_rhythm.
 std::atomic<uint32_t> g_swap_holds{0}, g_swap_held_us{0};
@@ -3630,6 +3636,8 @@ void* show_swaps(void*) {
   std::vector<SwapEvent> on_glass[kDisplays];  // the signals of the swap on each display's glass
   bool settle = false;
   uint64_t last_present_ms = 0;
+  DisplayBacklog backlog;
+  uint32_t behind_times = 0;
   auto mark_done = [&](uint64_t seq) {
     if (!seq) return;
     {
@@ -3753,6 +3761,17 @@ void* show_swaps(void*) {
     }
     last_present_ms = frames_now_ms();
     const bool display_hidden = hidden && !g_front_on_host.load();
+    // A hidden display takes its time on purpose, and a picture put together here is the CPU's.
+    const bool was_behind = backlog.behind();
+    const bool behind = backlog.shown(swap.queued_ns, frames_now_ns(), not_before_ns,
+                                      display_hidden || composed || !g_front_on_host.load() ? 0 : period_ns);
+    g_display_behind.store(behind, std::memory_order_relaxed);
+    if (behind) {
+      motion::tell_behind();
+      if (!was_behind) ++behind_times;
+      if (!was_behind && (behind_times & (behind_times - 1)) == 0)
+        logf("ikernel: the display's pictures come late because of the GPU: %u times so far", behind_times);
+    }
     g_display_hidden.store(display_hidden, std::memory_order_release);
     if (asked_ns && copied) {
       const uint64_t replied_ns = frames_now_ns();
@@ -5233,6 +5252,21 @@ static void send_device_state(uint64_t time_ns) {
   hid_enqueue(*d, &q, sizeof q);
 }
 
+// Which way up the phone is held, in the device state too: an iPhone Duo's iOS turns its screen by this
+// one (UIKit registers for CoreMotion's device state as its orientation), and while it said portrait
+// for ever, no app turned. Sent where it changes, once the hinge is known; face up and face down keep
+// what it was held like last. Ported from zygame/iDroid_o3 (tiiime, GPL-3.0-or-later).
+static void device_state_from_orientation(uint32_t orientation, uint64_t time_ns) {
+  if (g_held_upright || orientation < 1 || orientation > 4 || orientation == g_state_orientation) return;
+  g_state_orientation = static_cast<uint8_t>(orientation);
+  static int lines = 0;
+  if (lines < 60 && identity::get().panel2_width) {
+    ++lines;
+    logf("hid: the device is held as %u, its hinge's state %u", orientation, g_state_hinge);
+  }
+  if (g_state_hinge) send_device_state(time_ns ? time_ns : now_ns());
+}
+
 static void device_state_from_hinge(double degrees, uint64_t time_ns) {
   // Shut below 30 deg, half-open 30..149 deg, flat from 150 deg on.
   g_state_hinge = degrees >= 150 ? 3 : degrees >= 30 ? 2 : 1;
@@ -6635,6 +6669,7 @@ void input_from_host(const hostlink::Input& in) {
         const bool seed_only = in.z != 0.f;
         if (!synthetic && orient >= 1 && orient <= 6 && g_buttons)
           g_buttons->orientation.store(orient, std::memory_order_release);
+        if (!synthetic) device_state_from_orientation(orient, in.time_ns);
         if (!seed_only) {
           if (HidService* d = hid_service_for(m.page, m.usage))
             orientation_from_host(*d, orient, in.time_ns);

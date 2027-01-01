@@ -116,6 +116,16 @@ inline Told tell_cores(const Lend& w) {
 inline void tell_touch() {
   if (switch_fifo[0] && !access(touch_wanted, F_OK)) tell("t\n", 2);  // a helper that knows no "t" takes it for an "s"
 }
+// The display's pictures come later and later (kernel/display_backlog.h): the clock the helper holds
+// for this touch is too low. Said again while it lasts, no more than once in kBehindMs.
+constexpr uint32_t kBehindMs = 50;
+inline void tell_behind() {
+  static uint32_t last = 0;  // the display's own thread's
+  const uint32_t now = now_ms();
+  if (!switch_fifo[0] || (last && now - last < kBehindMs)) return;
+  last = now ? now : 1;
+  if (!access(touch_wanted, F_OK)) tell("b\n", 2);  // one that knows no "b" passes over it
+}
 // A touch's phase (0 down, 1 moves, 2 lifted, 3 cancelled) or the Home button. Each may start or
 // carry on an animation, a cancelled one too: the Home gesture takes the touch from the app.
 inline void on_touch() {

@@ -62,12 +62,14 @@ final class MotionSensors implements SensorEventListener {
     private final Runnable applyCompassRate = () -> applyCompassMotionRate(micros[COMPASS_MOTION]);
     // Read and written on `handler` only.
     private int cachedPortraitRotation = Surface.ROTATION_0;
+    private final boolean duo;
     private float lastHingeDegrees = Float.NaN;
     private boolean hingeRegistered;
 
     MotionSensors(Context context, PanelLink link) {
         this.context = context;
         this.link = link;
+        duo = Device.current(context) == Device.DUO;
         manager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         sensors[ACCELEROMETER] = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -327,7 +329,10 @@ final class MotionSensors implements SensorEventListener {
      * tablets/foldables where natural landscape is guest LandscapeLeft: ROTATION_270).
      */
     private int readPortraitSensorRotation() {
-        return portraitSensorRotation(currentDisplay(context));
+        Display d = currentDisplay(context);
+        Display.Mode mode = duo && d != null ? d.getMode() : null;
+        if (mode != null) return MotionAxes.duoRotation(mode.getPhysicalWidth(), mode.getPhysicalHeight(), d.getRotation());
+        return portraitSensorRotation(d);
     }
 
     static int portraitSensorRotation(Display display) {
@@ -673,7 +678,15 @@ final class MotionSensors implements SensorEventListener {
         }
         // A rotation reaches us again at layout. Replaying the old face-up/down
         // reading then can cancel the turn before iOS has laid out the app.
+        cachedPortraitRotation = readPortraitSensorRotation();
         if (orient == displayOrientation) return;
+        Display d = currentDisplay(context);
+        Display.Mode mode = d == null ? null : d.getMode();
+        android.util.Log.i("iDroid", "held as " + orient + " (was " + displayOrientation + "), display "
+                + (mode == null ? "?" : mode.getPhysicalWidth() + "x" + mode.getPhysicalHeight())
+                + " turned " + (d == null ? -1 : d.getRotation()) + ", sensor axes turned " + cachedPortraitRotation
+                + ", gravity " + Math.round(lastGravity[0]) + " " + Math.round(lastGravity[1]) + " "
+                + Math.round(lastGravity[2]));
         displayOrientation = orient;
         if (micros[ORIENTATION] != 0 && held != orient) {
             held = orient;
@@ -720,9 +733,11 @@ final class MotionSensors implements SensorEventListener {
         postDelayed(pulseFollowup, 200);
     }
 
+    private final float[] lastGravity = new float[3];  // as Android gives it, for the log; on `handler`
     private final SensorEventListener orientation = new SensorEventListener() {
         @Override
         public void onSensorChanged(SensorEvent e) {
+            System.arraycopy(e.values, 0, lastGravity, 0, 3);
             // Preserve UIDeviceOrientationFaceUp (5) and FaceDown (6) from gravity Z while
             // returning to Android's display-derived orientation (1..4) whenever upright.
             if (micros[ORIENTATION] == 0) return;

@@ -51,6 +51,7 @@ inline std::string text_of(const std::string& at) {
   ssize_t n;
   while ((n = read(fd, part, sizeof part)) > 0 || (n < 0 && errno == EINTR))
     if (n > 0) all.append(part, static_cast<size_t>(n));
+  if (n < 0) all.clear();  // a part of it says nothing
   close(fd);
   return all;
 }
@@ -78,9 +79,10 @@ inline bool numbers_in(const std::string& at, std::vector<std::string>* out) {
 
 inline bool is_gone(const std::string& dir) { return access(dir.c_str(), F_OK) != 0 && errno == ENOENT; }
 
-// Whether a thread has left its last system call for good: it is a zombie or on its way out
-// (PF_EXITING, which do_exit sets). A kill that only waits for it is not enough: it is taken when
-// the call it is in is over, and that may be a write.
+// Whether a thread runs its program no more: it is a zombie or on its way out (PF_EXITING, which
+// do_exit sets). What the kernel does for it then, such as to let go of its files, may go on. A kill
+// that only waits for it is not enough: it is taken when the call it is in is over, and that may
+// be a write.
 inline bool thread_has_ended(const std::string& dir) {
   const std::string stat = text_of(dir + "/stat");
   const size_t paren = stat.rfind(')');
@@ -113,9 +115,10 @@ inline std::vector<int> own_line() {
   return line;
 }
 
-// Whether each of this user's processes that has `file` open has ended so far, and there is one:
-// somebody holds the lock, so where none is seen, what this process may see is not enough to go by.
-// Whatever cannot be read is taken for a holder that runs. (Another user's cannot open the file,
+// Whether each of this user's processes that has `file` open has ended so far, and one was seen to
+// have it: somebody holds the lock, so where none is seen, what this process may see is not enough to
+// go by. One that may have it, as it cannot be looked into and goes by this program's name or by
+// none, has to have ended too but is not the one seen. (Another user's cannot open the file,
 // which is 0600.)
 inline bool holders_have_ended(const std::string& file) {
   std::vector<std::string> procs;
@@ -129,15 +132,26 @@ inline bool holders_have_ended(const std::string& file) {
     // user's is not shown at all to an app.)
     const std::string status = text_of(dir + "/status");
     const size_t uid = status.find("\nUid:");
-    if (uid == std::string::npos) continue;
-    if (strtoul(status.c_str() + uid + 5, nullptr, 10) != getuid()) continue;
+    // The app's own processes may not be looked into (Android starts them as "not dumpable"), and
+    // other programs of this user's. A system's are forks of this program and go by its name:
+    // what a guest's program is called is only the thread's name.
+    const auto may_be_ours = [&] {
+      const std::string name = program_of(dir);
+      return name.empty() || name == program_of("/proc/self");
+    };
+    bool holds = false, unseen = false;
+    if (uid == std::string::npos) {
+      if (is_gone(dir) || !may_be_ours()) continue;
+      unseen = true;
+    } else if (strtoul(status.c_str() + uid + 5, nullptr, 10) != getuid()) {
+      continue;
+    }
     std::vector<std::string> threads;
     if (!numbers_in(dir + "/task", &threads) || threads.empty()) {
       if (is_gone(dir)) continue;
       return false;
     }
     // By each thread: a process whose first one has ended shows no files as its own.
-    bool holds = false, unseen = false;
     for (const std::string& tid : threads) {
       const std::string fd = dir + "/task/" + tid + "/fd";
       std::vector<std::string> fds;
@@ -149,16 +163,8 @@ inline bool holders_have_ended(const std::string& file) {
       }
       if (holds) break;
     }
-    if (!holds && unseen) {
-      // The app's own processes may not be looked into (Android starts them as "not dumpable"), and
-      // other programs of this user's. A system's are forks of this program and go by its name:
-      // what a guest's program is called is only the thread's name.
-      const std::string name = program_of(dir);
-      if (!name.empty() && name != program_of("/proc/self")) continue;
-      holds = true;
-    }
-    if (!holds) continue;
-    any = true;
+    if (holds) any = true;
+    else if (!unseen || !may_be_ours()) continue;
     for (const std::string& tid : threads)
       if (!has_ended(dir + "/task/" + tid)) return false;
   }
@@ -169,18 +175,22 @@ inline int lock_file(const std::string& path, int more = 0) {
   return open(path.c_str(), O_CREAT | O_RDWR | O_CLOEXEC | O_NOFOLLOW | more, 0600);
 }
 
+// What a lock file that cannot be opened or locked means: too few descriptors or too little memory is
+// no property of the place, and no start would go well.
+inline Taken no_lock() { return errno == EMFILE || errno == ENFILE || errno == ENOMEM ? Taken::kFailed : Taken::kNoLock; }
+
 // One try. The turn, a lock held only for the try, keeps another starter from meeting the file
 // while it is being replaced.
 inline Taken attempt(const std::string& path, bool past_ended, int at_least, int* out) {
   const int turn = lock_file(path + ".turn");
-  if (turn < 0) return Taken::kNoLock;
+  if (turn < 0) return no_lock();
   struct Close {
     int fd;
     ~Close() { const int err = errno; if (fd >= 0) close(fd); errno = err; }
   } turn_closes{turn};
-  if (flock(turn, LOCK_EX | LOCK_NB)) return errno == EWOULDBLOCK || errno == EINTR ? Taken::kHeld : Taken::kNoLock;
+  if (flock(turn, LOCK_EX | LOCK_NB)) return errno == EWOULDBLOCK || errno == EINTR ? Taken::kHeld : no_lock();
   const int low = lock_file(path);
-  if (low < 0) return Taken::kNoLock;
+  if (low < 0) return no_lock();
   Close low_closes{low};
   // The descriptor that stays, made before the old file is let go of.
   const auto keep = [&](int from) { return fcntl(from, F_DUPFD_CLOEXEC, at_least); };
@@ -191,7 +201,7 @@ inline Taken attempt(const std::string& path, bool past_ended, int at_least, int
     return Taken::kYes;
   }
   if (errno == EINTR) return Taken::kHeld;
-  if (errno != EWOULDBLOCK) return Taken::kNoLock;
+  if (errno != EWOULDBLOCK) return no_lock();
   const std::string name = link_of("/proc/self/fd/" + std::to_string(low));
   if (!past_ended || name.empty() || !holders_have_ended(name)) return Taken::kHeld;
   const std::string next = path + ".next";

@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 
@@ -99,15 +100,16 @@ int main() {
       char c;
       close(go[1]);
       if (read(go[0], &c, 1)) _exit(1);
-      const char got = take(third.c_str(), 300, 500, true) == Taken::kPast ? 'y' : 'n';
+      const Taken how = take(third.c_str(), 300, 500, true);
+      const char got = how == Taken::kPast ? 'y' : how == Taken::kHeld ? 'n' : '?';
       if (write(one[1], &got, 1) != 1) _exit(1);
       for (;;) pause();
     }
   }
   close(go[0]), close(go[1]);
   char got[2] = {};
-  check(read(one[0], got, 1) == 1 && read(one[0], got + 1, 1) == 1 && (got[0] == 'y') + (got[1] == 'y') == 1,
-        "one of two goes past one that is at its end");
+  check(read(one[0], got, 1) == 1 && read(one[0], got + 1, 1) == 1 && got[0] + got[1] == 'y' + 'n',
+        "one of two goes past one that is at its end, the other is refused");
   kill(runs, SIGKILL);
   waitpid(runs, nullptr, 0);
   check(take(third.c_str(), 0, 500, true) == Taken::kHeld, "whose place another cannot take then");
@@ -157,6 +159,16 @@ int main() {
   check(take(fifth.c_str(), 0, 500, true) == Taken::kHeld, "no way past it");
   kill(hides, SIGKILL);
   waitpid(hides, nullptr, 0);
+  const pid_t poor = fork();
+  if (poor == 0) {
+    const rlimit few = {3, 3};
+    for (int i = 3; i < 1024; ++i) close(i);
+    setrlimit(RLIMIT_NOFILE, &few);
+    _exit(take(other.c_str(), 0, 500, false) == Taken::kFailed ? 0 : 1);
+  }
+  int end = 1;
+  waitpid(poor, &end, 0);
+  check(end == 0, "no descriptor for the lock is no start");
   std::vector<std::string> none;
   check(!numbers_in(std::string(dir) + "/none", &none), "a directory that cannot be read is no empty one");
 

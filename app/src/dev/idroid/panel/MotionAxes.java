@@ -29,6 +29,17 @@ final class MotionAxes {
         return physicalWidth > physicalHeight ? ROTATION_270 : ROTATION_0;
     }
 
+    /**
+     * The same for an iPhone Duo on a foldable. Its unfolded device frame is upright while the
+     * inner panel is wide (PanelView tells iOS portrait then, and landscape left once it is
+     * tall), whichever way Android counts the panel's own rotations.
+     */
+    static int duoRotation(int physicalWidth, int physicalHeight, int rotation) {
+        if (Math.min(physicalWidth, physicalHeight) < 1500) return portraitRotation(physicalWidth, physicalHeight);
+        boolean wide = (physicalWidth > physicalHeight) == ((rotation & 1) == 0);
+        return (wide ? rotation : rotation - 1) & 3;
+    }
+
     /** Screen-frame X component from natural sensor (x, y) at `rotation` (Surface.ROTATION_*). */
     static float remapX(int rotation, float x, float y) {
         switch (rotation) {

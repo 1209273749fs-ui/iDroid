@@ -490,6 +490,25 @@ public final class MotionAxesTest {
         }
     }
 
+    private static void testDuoDisplay() {
+        // The phone stands still as Android counts it, whichever way its inner panel is mounted:
+        // what is up on the panel is up for iOS too while it is wide, and to its left once tall.
+        for (int[] panel : new int[][]{{2007, 2853}, {2853, 2007}}) {
+            for (int rotation = 0; rotation < 4; rotation++) {
+                int w = (rotation & 1) == 0 ? panel[0] : panel[1], h = (rotation & 1) == 0 ? panel[1] : panel[0];
+                int axes = MotionAxes.duoRotation(panel[0], panel[1], rotation);
+                // Gravity reaction straight up on the picture, in the sensor's own frame.
+                float x = rotation == 1 ? G : rotation == 3 ? -G : 0, y = rotation == 0 ? G : rotation == 2 ? -G : 0;
+                float ix = MotionAxes.remapX(axes, x, y), iy = MotionAxes.remapY(axes, x, y);
+                // Landscape left: the device's top points left, so up is along its +x axis.
+                check(w > h ? near(ix, 0) && near(iy, G) : near(ix, G) && near(iy, 0),
+                      "the Duo's inner panel " + panel[0] + "x" + panel[1] + " turned " + rotation);
+            }
+        }
+        check(MotionAxes.duoRotation(1168, 1712, 1) == 0 && MotionAxes.duoRotation(1168, 1712, 0) == 0,
+              "its outer panel keeps the phone's axes");
+    }
+
     private static void testQuaternionRemap() {
         float[] out = new float[10];
         // Device rotated +90° CCW in world space -> q_dev = (cos 45°, 0, 0, +sin 45°).
@@ -764,6 +783,7 @@ public final class MotionAxesTest {
         testUserAcceleration();
         testIdleFlush();
         testTrailingRawCoalesce();
+        testDuoDisplay();
         testFoldingDisplay();
         testQuaternionRemap();
         testEnuToNwuAndCompassHeading();

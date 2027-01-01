@@ -31,6 +31,9 @@ extern int g_glass_lead_us;
 extern bool g_frame_pace;
 // --swaps-pending N: how many swaps may stand unshown as SwapEnd returns (0: any). -1: the model's.
 extern int g_swaps_pending_most;
+// --held-upright: an iPhone Duo's device state says portrait however the phone is held, as it did
+// before v2.2.4 (nothing turns then).
+extern bool g_held_upright;
 extern bool g_adaptive_phase;
 // --dynamic-island: the phone's device tree says it has a Dynamic Island (MobileGestalt's
 // DeviceSupportsDynamicIsland is IODeviceTree:/product's island-notch-location being nonzero),

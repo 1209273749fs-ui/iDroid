@@ -123,6 +123,7 @@ HOST_TESTS="
   gpulocktest
   frametracetest
   framepacetest
+  displaybacklogtest
   hingetest
   swapimagestest
   peerwatchtest
@@ -347,6 +348,7 @@ if [ -x "$CXX" ]; then
   link_test gpulocktest    tests/host/gpulocktest.cpp kernel/gpu.cpp
   link_test frametracetest tests/host/frametracetest.cpp
   link_test framepacetest  tests/host/framepacetest.cpp
+  link_test displaybacklogtest tests/host/displaybacklogtest.cpp
   link_test hingetest      tests/host/hingetest.cpp
   link_test swapimagestest tests/host/swapimagestest.cpp
   link_test peerwatchtest  tests/host/peerwatchtest.cpp
