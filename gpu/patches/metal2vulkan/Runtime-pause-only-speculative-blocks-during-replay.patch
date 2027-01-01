@@ -1,0 +1,36 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: Astra <astra@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 08:21:06 +0900
+Subject: [PATCH] Runtime: pause only speculative blocks during replay
+
+---
+ crates/metal2vulkan-runtime/src/slabs.rs | 16 ++++++++++++++++
+ 1 file changed, 16 insertions(+)
+
+diff --git a/crates/metal2vulkan-runtime/src/slabs.rs b/crates/metal2vulkan-runtime/src/slabs.rs
+index 1eb26cb6e98b00e0f022e346e3961d00313f2f27..bfdcdae89e2cffab1341619d5530f6f9e8c34cd3 100644
+--- a/crates/metal2vulkan-runtime/src/slabs.rs
++++ b/crates/metal2vulkan-runtime/src/slabs.rs
+@@ -825,6 +825,22 @@ impl Slabs {
+         if self.lock().wants(u64::MAX, now).is_none() {
+             return None;
+         }
++        // Test-only: keep the startup pool and all demand allocations intact.
++        // No filesystem access under the pool lock. Expire even on a lost controller.
++        static PAUSE: OnceLock<bool> = OnceLock::new();
++        if *PAUSE.get_or_init(|| {
++            matches!(std::env::var("IDROID_SLABS_PAUSE").as_deref(), Ok("1"))
++        }) && std::path::Path::new("/data/data/dev.idroid.panel/files/duo/cc-maker-pause").is_dir()
++        {
++            static START: OnceLock<std::time::Instant> = OnceLock::new();
++            let start = START.get_or_init(|| {
++                crate::pass_trace::say("m2v-maker paused");
++                std::time::Instant::now()
++            });
++            if start.elapsed().as_secs() < 25 {
++                return None;
++            }
++        }
+         let host = self.host(now);
+         let mut state = self.lock();
+         // Limit speculative growth only. Never reclaim live ranges or deny a real request.
