@@ -65,5 +65,16 @@ free=2000000; memory_priority
 [ "$PRIORITY_WAIT" = 0 ] && [ "$LOW_SAMPLES" = 1 ] || exit 1
 fg=1; memory_priority
 [ "$requests" = ' app.2 app.3 app.4 app.5' ] || exit 1
+requests=""; fg=0; free=2306867; PRIORITY_WAIT=0
+memory_priority; memory_priority
+PRIORITY_WAIT=0; memory_priority; memory_priority
+[ "$PRIORITY_WAIT" = 14 ] && [ "$WAS_URGENT" = 1 ] || exit 1
+fg=1; free=1572864; memory_priority; memory_priority
+[ -n "$requests" ] || { echo "late after 1.5 GiB drop, wait=$PRIORITY_WAIT"; exit 1; }
+requests=""; memory_priority; memory_priority
+[ -z "$requests" ] || exit 1
+free=2306867; PRIORITY_WAIT=14; memory_priority
+free=1800000; memory_priority
+[ "$PRIORITY_WAIT" = 5 ] || exit 1
 rm "$work/pressure/memory"; rmdir "$work/pressure"
 echo "memory priority OK"

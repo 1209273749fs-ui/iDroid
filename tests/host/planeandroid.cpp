@@ -176,16 +176,20 @@ int main(int argc, char** argv) {
   assert(renderer.retry_ms() > 0 && renderer.retry_ms() <= 1000);
   sleep(1);
   assert(render() && !busy && out.pixels[0] == 0xff7f0080);
+  failures = 3;  // Two failed binds and failure to bind the replacement context.
+  assert(!render() && !failures && renderer.retry_notice() == 1);
+  sleep(1);
+  assert(render() && !busy && out.pixels[0] == 0xff7f0080);
   // A fresh host cannot reconstruct a missing overlay. Suppress delivery and alert.
   PlaneRenderer fresh;
   DeliveryWatch watch;
   unsigned alerts = 0;
-  for (unsigned i = 0; i < 300; ++i) {
+  for (unsigned i = 0; i < 1300; ++i) {
     ++f.serial;
     assert(fresh.render(f, ram, sizeof ram, out, &busy) && busy && fresh.active(0) == 1);
     alerts += watch.stalled(true, !busy, 1 + uint64_t(i) * 10000000);
   }
-  assert(alerts == 1);
+  assert(alerts == 3);
   f.changed = 3;
   ram[4] = 0x80000080;
   assert(render() && !busy);

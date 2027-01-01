@@ -904,6 +904,7 @@ class Host {
           const uint64_t synced = begin ? record_now_ns() : 0;
           bool busy = false;
           const auto color = sync_display_color_locked();
+          if (!f.cache_only && g_frame_hint) frame_hint_.notify_resume();
           const bool rendered = renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color);
           if (renderer->resets()) say("planes: GL reset %u, invalidate sample", renderer->resets());
           if (renderer->allocation_failed()) say("planes: output allocation failed, invalidate sample");
@@ -916,7 +917,6 @@ class Host {
             if (!busy && g_frame_hint) {
               const auto period = display_out_->display_period_ns();
               hold.unlock();
-              frame_hint_.notify_resume();
               const auto now = record_now_ns();
               if (period && now > f.serial && now - f.serial < 1000000000ull)
                 frame_hint_.report(now - f.serial, period, true, placement_fd_ >= 0);

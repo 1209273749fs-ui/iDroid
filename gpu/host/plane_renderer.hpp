@@ -39,6 +39,7 @@ class PlaneRenderer {
   EGLConfig config_{};
   bool bind_failed_ = false, lost_ = false, allocation_failed_ = false;
   unsigned resets_ = 0;
+  bool pending_reset_ = false;
   GLuint program_ = 0, fbo_ = 0;
   bool failed_ = false;
   using Clock = std::chrono::steady_clock;
@@ -276,6 +277,10 @@ void main() {
     for (unsigned i = 0; i < 2; ++i) {
       bind_failed_ = lost_ = false;
       if (busy) *busy = false;
+      if (pending_reset_) {
+        reset_gl();
+        if (pending_reset_) break;
+      }
       if (attempt(f, ram, size, out, busy, color)) {
         delay_ = 0;
         return true;
@@ -287,6 +292,7 @@ void main() {
         continue;
       }
       reset_gl();
+      if (pending_reset_) break;
     }
     delay_ = !delay_ ? 1 : delay_ < 16 ? 2 * delay_ : 16;
     notice_ = delay_;
@@ -297,9 +303,10 @@ void main() {
  private:
   void reset_gl() {
     ++resets_;
+    pending_reset_ = false;
     // Preserve only committed input textures. FBOs are context-local, and
     // the sink still owns all in-flight buffers and release fences.
-    if (context_ && program_ && !lost_) {
+    if (context_ && (program_ || panels_[0].active || panels_[1].active) && !lost_) {
       const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
       EGLContext next = eglCreateContext(display_, config_, context_, attrs);
       if (next && eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, next)) {
@@ -318,7 +325,7 @@ void main() {
         }
         for (auto& s : slots_) if (s.target) glDeleteTextures(1, &s.target);
         if (staging_.id) glDeleteTextures(1, &staging_.id);
-        glDeleteProgram(program_);
+        if (program_) glDeleteProgram(program_);
         valid = valid && glGetError() == GL_NO_ERROR;
         eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
         if (valid) {
@@ -330,6 +337,13 @@ void main() {
           failed_ = false;
           return;
         }
+      } else if (eglGetError() != EGL_CONTEXT_LOST) {
+        // The old context was never modified. Rebind it after a transient
+        // bind error, or retry replacement before using partially written state.
+        if (next) eglDestroyContext(display_, next);
+        pending_reset_ = !bind_failed_;
+        failed_ = false;
+        return;
       }
       if (next) eglDestroyContext(display_, next);
     }

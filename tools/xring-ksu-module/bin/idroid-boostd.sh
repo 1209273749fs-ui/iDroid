@@ -1325,6 +1325,14 @@ memory_priority() {
   if [ "$free_now" -lt 2097152 ]; then WAS_URGENT=1
   elif [ "$free_now" -ge 2621440 ]; then WAS_URGENT=0
   fi
+  # A second drop inside the hysteresis band must not inherit a long idle wait.
+  if [ "$free_now" -lt 2097152 ] && [ "$PRIORITY_WAIT" -gt 6 ]; then PRIORITY_WAIT=6; fi
+  if [ "$free_now" -le 1572864 ]; then
+    if [ "${WAS_CRITICAL:-0}" = 0 ]; then PRIORITY_WAIT=0; LOW_SAMPLES=0; fi
+    WAS_CRITICAL=1
+  elif [ "$free_now" -ge 2097152 ]; then
+    WAS_CRITICAL=0
+  fi
   if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
   if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; EMPTY_SCANS=0; return; fi
   # A busy 16 GiB phone can sit below 4 GiB with no reclaim stalls.

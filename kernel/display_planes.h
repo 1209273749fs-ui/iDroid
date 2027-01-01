@@ -41,7 +41,8 @@ struct DeliveryWatch {
       warned = false;
     } else if (!since) {
       since = now;
-    } else if (!warned && now >= since && now - since >= 1000000000ull) {
+    } else if (now >= since && now - since >= (warned ? 5000000000ull : 1000000000ull)) {
+      since = now;
       warned = true;
       return true;
     }
