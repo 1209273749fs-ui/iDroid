@@ -63,3 +63,6 @@ for rate in 1 2; do
   fi
 done
 echo progress-PASS
+cc_timely 100 102.99
+if cc_timely 100 103 || cc_timely 100 99 || cc_timely "" 101; then exit 1; fi
+echo timing-PASS

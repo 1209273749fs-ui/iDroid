@@ -24,7 +24,7 @@ cc_sample() {
   temp=$(cat /sys/class/power_supply/battery/temp 2>/dev/null)
   free=$(awk '$1=="MemFree:" {print $2;exit}' /proc/meminfo)
   psi=$(awk '$1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {split($2,a,"=");print int(a[2]);exit}' /proc/pressure/memory)
-  top=$(dumpsys activity activities 2>/dev/null | grep -c 'topResumedActivity.*dev[.]idroid[.]panel/')
+  top=$(dumpsys -t 2 activity activities 2>/dev/null | grep -c 'topResumedActivity.*dev[.]idroid[.]panel/')
   if [ -n "${cc_record:-}" ]; then
     echo "sample $(cut -d' ' -f1 /proc/uptime) temp=$temp free=$free full=$psi top=$top" >> "$cc_record"
   fi
@@ -63,4 +63,25 @@ cc_route() {
      if (NR>=5 && (a[2]-entered[j]<=4 || b[2]-done[j]<=4)) quiet=1
      entered[j]=a[2]; done[j]=b[2]}
     END {if (quiet) print "STOP low-swap-progress"; exit (quiet || bad || NR != 2*(n+1))}' "$1"
+}
+
+# Bracket Android queries and input injection. Do not run a second controller.
+cc_memory() {
+  local dir
+  dir=$1
+  awk -v point="$2" '
+    FILENAME=="/proc/uptime" {printf "mem %s %s",$1,point}
+    $1=="full" {printf " %s %s",$2,$5}
+    $1=="MemAvailable:" || $1=="MemFree:" {printf " %s%s",$1,$2}
+    $1=="pswpin" || $1=="pswpout" {printf " %s_%s=%s",(FILENAME=="/proc/vmstat" ? "system" : "ios"),$1,$2}
+    FILENAME ~ /memory.stat$/ && $1 ~ /^(pgmajfault|pgscan_direct|workingset_refault_file|anon|inactive_file)$/ {
+      printf " %s=%s",$1,$2
+    }
+    FILENAME ~ /memory.current$/ {printf " current=%s",$1}
+    FILENAME ~ /memory.low$/ {printf " low=%s",$1}
+    END {print ""}
+  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low"
+}
+cc_timely() {
+  awk -v a="$1" -v b="$2" 'BEGIN {exit !(a>0 && b>=a && b-a<3)}'
 }
