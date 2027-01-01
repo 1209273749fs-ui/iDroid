@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.10 ac599c10 / v1.37。v1.38 中途查压力未见收益，已回退，勿重用226。下一步查显存大块首次分配，见5.247。
+> 在机 v2.3.10 / v1.37。v2.3.11 2bb9dd5f 正在构建，APK 53203147378，Test 53203150065。验签覆盖后按5.248跑 events 和 split。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
