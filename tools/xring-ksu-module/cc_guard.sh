@@ -92,3 +92,14 @@ cc_memory() {
 cc_timely() {
   awk -v a="$1" -v b="$2" 'BEGIN {exit !(a>0 && b>=a && b-a<3)}'
 }
+
+# Sample outside gestures. A fresh file shows publication, not consumption.
+cc_marker() {
+  local meta
+  meta=$(run-as dev.idroid.panel stat -c '%f:%u:%s:%Y' files/duo/.xring-pressure 2>/dev/null) || meta=
+  echo "$meta" | awk -F: -v uid="$1" -v now="$(date +%s)" '
+    NF==4 && $1 ~ /^8[0-9a-f][0-9a-f][0-9a-f]$/ && $2==uid && $3=="0" && $4 ~ /^[0-9]+$/ && $4>0 && $4<=now {
+      age=now-$4; print (age<10 ? "fresh" : "expired"); next
+    }
+    {print "unknown"}'
+}

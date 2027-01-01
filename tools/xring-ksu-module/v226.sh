@@ -248,6 +248,7 @@ case $1 in
       cc_uid=$(stat -c %u /data/data/dev.idroid.panel)
       case "$cc_uid" in ""|*[!0-9]*) stop "无法核对应用内存组";; esac
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
+      [ "$REV" != v2.3.8 ] || cc_marker "$cc_uid" > "$D/$2.marker"
       cc_last_input=
       auto=1
     else
@@ -313,6 +314,20 @@ case $1 in
     E=$(now)
     if [ "$auto" = 1 ]; then
       echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
+      if [ "$REV" = v2.3.8 ] && [ -r "$HERE/cc_slabs.awk" ]; then
+        # Bound the last line before processing: the next sample may arrive during analysis.
+        last_gpu=$(lines "$F/gpu-host.log")
+        cc_marker "$cc_uid" >> "$D/$2.marker"
+        if ! awk -v start="$g" -v finish="$last_gpu" '
+          NR>finish {exit}
+          /^m2v-slabs cumulative at / {
+            if (NR<=start) {base=$0; next}
+            if (!sent++) {if (!base) exit; print base}
+            print
+          }' "$F/gpu-host.log" | awk -f "$HERE/cc_slabs.awk" > "$D/$2.slabs"; then
+          echo unavailable > "$D/$2.slabs"
+        fi
+      fi
       if [ "$REV" = v2.3.5 ] || [ "$REV" = v2.3.6 ] || { [ "$REV" = v2.3.7 ] || [ "$REV" = v2.3.8 ]; }; then
         tail -n +$((g + 1)) "$F/gpu-host.log" |
           grep -aoE 'copy_us n=[0-9]+ total=[0-9]+ pages=[0-9]+ writers=[0-9]+ copy=[0-9]+ wait=(-1|[0-9]+) queue=(-1|[0-9]+) transfer=(-1|[0-9]+) staged=[0-9]+ copies=[0-9]+' > "$D/$2.copy"
