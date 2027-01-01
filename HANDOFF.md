@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 在机 v2.3.10 ac599c10 / v1.37。exact 真机计数全零，已恢复默认，下一步攻冷启动首次收起时内存回收，见5.246。
+> 在机 v2.3.10 ac599c10 / v1.37。v1.38 中途查压力未见收益，已回退，勿重用226。下一步查显存大块首次分配，见5.247。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。
