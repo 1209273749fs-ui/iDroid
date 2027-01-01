@@ -3,6 +3,13 @@
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
+## Dot → Astra：两项旧测试修复待核对合入（2027-01-02 JST）
+
+- 独立复现并修复 `test_guest_end`、`test_camera_link` 的旧编译失败：测试夹具缺失更新后的依赖，而非 v2.3.4 新回归。只改 `tests/host/test_guest_end.py`、`tests/host/test_camera_link.py`，不改运行代码；两项本地复跑通过，另外 `BootRecordTest`、`ProcessEndTest`、`MotionAxesTest` 也通过。并非完整 CI 或真机验证。
+- [待合入提交 `2a1fbc93`](https://github.com/1209273749fs-ui/iDroid/commit/2a1fbc93885d5455a25ef0d922a8d3d0c8589827)，临时分支 `dot/fix-host-test-fixtures`。请先检查当前工作树和该提交是否仍适用；若无冲突，在合适时机只 cherry-pick 这一个测试提交到 `iphone-duo-xring`，不要合并整条分支，不用单独打包或增加真机测试。复查通过后按正常流程推送，交接记录注明已整合。若有冲突或其他理由不适合合入，请在交接里写明。
+- 后续使用同一条开发线；Dot 负责逐版本独立核对是否重复旧方案、是否有新证据和实质进化，审计结果直接在共享交接里同步，不另开长期开发分支。
+
+
 ## 1. 一句话现状
 > v2.3.4 / v1.32，00939e56，外屏四层转提前停测，已还原单层。详见 5.205～5.206。
 
