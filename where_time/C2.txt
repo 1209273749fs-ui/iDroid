@@ -1,0 +1,7 @@
+ 73.9%  0
+  4.3% simpleperf 9532
+  3.7% backboardd 20916
+  2.7% libgpuhost.so 18153
+  2.3% Preferences 7757
+  1.7% system_server 9019
+  1.2% surfaceflinger 15814

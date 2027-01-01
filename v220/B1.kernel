@@ -1,0 +1,36 @@
+ikernel: swap rhythm: 160 frames in 5.0 s of motion (colour plain): 1 beat 6, 2 8, 3 32, 4 85, more 29; 0 of them one and a half; longest 44.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 8, 3 22, 4 90, more 32; 0 of them one and a half; longest 52.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 157 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 7, 3 18, 4 113, more 16; 1 of them one and a half; longest 44.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 321 in 5.0 s to backboardd (321 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 154 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 6, 3 39, 4 61, more 45; 0 of them one and a half; longest 48.7 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 336 in 5.0 s to backboardd (336 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 297 in 5.0 s to backboardd (297 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 8, 3 10, 4 118, more 16; 0 of them one and a half; longest 48.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 324 in 5.0 s to backboardd (324 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 293 in 4.0 s to backboardd (293 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 157 frames in 5.0 s of motion (colour plain): 1 beat 4, 2 4, 3 30, 4 91, more 28; 0 of them one and a half; longest 44.5 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 3, 2 8, 3 28, 4 87, more 30; 1 of them one and a half; longest 49.4 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 327 in 5.0 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 442 in 5.0 s to backboardd (442 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 1, 2 9, 3 18, 4 108, more 20; 2 of them one and a half; longest 47.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 336 in 5.0 s to backboardd (336 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 266 in 4.0 s to backboardd (266 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 157 frames in 5.0 s of motion (colour plain): 1 beat 5, 2 6, 3 40, 4 65, more 41; 1 of them one and a half; longest 49.6 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 327 in 4.9 s to backboardd (327 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 14, 3 9, 4 112, more 19; 4 of them one and a half; longest 50.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 330 in 5.0 s to backboardd (330 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 295 in 4.0 s to backboardd (295 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 155 frames in 5.0 s of motion (colour plain): 1 beat 2, 2 6, 3 36, 4 77, more 34; 0 of them one and a half; longest 44.3 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 262) sent 321 in 5.0 s to backboardd (321 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 156 frames in 5.0 s of motion (colour plain): 1 beat 4, 2 8, 3 31, 4 79, more 34; 2 of them one and a half; longest 50.2 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: WidgetRenderer_D (pid 221) sent 433 in 0.6 s to backboardd (433 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 354 in 5.0 s to backboardd (354 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: discover (pid 262) sent 339 in 5.0 s to backboardd (339 0 0 0 by id, 0 elsewhere, 0 not counted)

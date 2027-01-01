@@ -1,0 +1,26 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 6 -o /data/local/tmp/v2.2.3/A2.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 22707
+Event count: 56767500000
+
+Overhead  Command          Shared Object
+67.46%    swapper          [kernel.kallsyms]
+4.38%     unknown          [kernel.kallsyms]
+2.48%     simpleperf       [kernel.kallsyms]
+1.22%     backboardd       unknown
+1.07%     libikernel.so    unknown
+1.05%     backboardd       /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libikernel.so
+1.03%     backboardd       [kernel.kallsyms]
+0.93%     sh               [kernel.kallsyms]
+0.75%     grep             [kernel.kallsyms]
+0.65%     libikernel.so    /data/data/dev.idroid.panel/files/duo/root/private/preboot/Cryptexes/OS/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e_x1.01
+0.60%     awk              [kernel.kallsyms]
+0.59%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.57%     UMMS-AnonReclai  [kernel.kallsyms]
+0.49%     pidof            [kernel.kallsyms]
+0.48%     SensorService    [kernel.kallsyms]
+0.33%     simpleperf       /system/bin/simpleperf
+0.33%     simpleperf       /system/lib64/liblzma.so
+0.32%     cat              [kernel.kallsyms]
+0.30%     BckgrndExec HP   [kernel.kallsyms]

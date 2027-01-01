@@ -1,0 +1,30 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 6 -o /data/local/tmp/v2.2.3/A1.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 24071
+Event count: 60177500000
+
+Overhead  Command          Shared Object
+55.07%    swapper          [kernel.kallsyms]
+6.24%     discover         /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/07CD7835-06EA-4D01-85B6-B659E7A57CF6/discover.app/Frameworks/XYUniCore.framework/XYUniCore
+2.97%     backboardd       unknown
+2.68%     unknown          [kernel.kallsyms]
+2.47%     simpleperf       [kernel.kallsyms]
+1.41%     backboardd       /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libikernel.so
+1.33%     backboardd       [kernel.kallsyms]
+1.33%     discover         /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libikernel.so
+1.03%     rvg-lane-0x1000  /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libreims_vgpu.so
+0.96%     backboardd       /data/data/dev.idroid.panel/files/duo/root/System/Library/Extensions/reims-graphics.bundle/reims-graphics
+0.82%     discover         unknown
+0.72%     discover         [kernel.kallsyms]
+0.60%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.59%     surfaceflinger   /system_ext/lib64/libsurfaceflinger.so
+0.49%     rvg-helper       /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libreims_vgpu.so
+0.47%     libikernel.so    unknown
+0.46%     rvg-ring0-0      /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libreims_vgpu.so
+0.41%     m2v-submit       /vendor/lib64/egl/libGLES_mali.so
+0.41%     rvg-lane-0x1000  /vendor/lib64/egl/libGLES_mali.so
+0.40%     pidof            [kernel.kallsyms]
+0.39%     mali-event-hand  [kernel.kallsyms]
+0.37%     m2v-complete     [kernel.kallsyms]
+0.32%     rvg-helper       /vendor/lib64/egl/libGLES_mali.so

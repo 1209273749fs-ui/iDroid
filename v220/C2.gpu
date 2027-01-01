@@ -1,0 +1,68 @@
+m2v-share over 11.9 s: GPU ms of the display 558, of the guests 13, own 125; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 9.43 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 9.43 s took 2.5 ms from swap to picture at the median (longest 2.5) against 6.25 ms; 49 threads
+gpu-host: the frame hint: the session takes 31 of the 104 threads
+gpu-host: the frame hint: 112 frames in 1.01 s took 1.6 ms from swap to picture at the median (longest 6.7) against 6.25 ms; 49 threads
+gpu-host: gpu work: 109 frames, 3.1 ms of the GPU's a frame, 94 above copy, 109 reported apart
+gpu-host: the display: 112 frames to the app in 1.01 s (112 presents asked, 112 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 86 frames to the app in 1.02 s (86 presents asked, 86 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 86 frames in 1.02 s took 1.9 ms from swap to picture at the median (longest 13.2) against 6.25 ms; 49 threads
+gpu-host: gpu work: 86 frames, 4.5 ms of the GPU's a frame, 81 above copy, 86 reported apart
+gpu-host: the frame hint: 30 frames in 1.02 s took 1.7 ms from swap to picture at the median (longest 3.9) against 6.25 ms; 49 threads
+gpu-host: gpu work: 29 frames, 6.8 ms of the GPU's a frame, 29 above copy, 29 reported apart
+gpu-host: the display: 30 frames to the app in 1.02 s (30 presents asked, 30 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 101 threads
+gpu-host: the frame hint: 103 frames in 1.04 s took 1.3 ms from swap to picture at the median (longest 4.7) against 6.25 ms; 49 threads
+gpu-host: gpu work: 100 frames, 3.1 ms of the GPU's a frame, 96 above copy, 100 reported apart
+gpu-host: the display: 103 frames to the app in 1.04 s (103 presents asked, 103 released, 0 dropped, 0 waits for release, 2 held)
+m2v-share over 5.1 s: GPU ms of the display 1278, of the guests 0, own 186; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 1 frames to the app in 1.04 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.04 s took 5.7 ms from swap to picture at the median (longest 5.7) against 6.25 ms; 49 threads
+gpu-host: the display: 9 frames to the app in 1.01 s (9 presents asked, 9 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 9 frames in 1.01 s took 1.8 ms from swap to picture at the median (longest 6.9) against 6.25 ms; 49 threads
+gpu-host: gpu work: 2 frames, 3.4 ms of the GPU's a frame, 2 above copy, 2 reported apart
+gpu-host: the display: 82 frames to the app in 1.85 s (82 presents asked, 82 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 82 frames in 1.85 s took 1.8 ms from swap to picture at the median (longest 9.2) against 6.25 ms; 49 threads
+gpu-host: gpu work: 81 frames, 3.0 ms of the GPU's a frame, 71 above copy, 81 reported apart
+gpu-host: the display: 5 frames to the app in 1.13 s (5 presents asked, 5 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 5 frames in 1.13 s took 2.5 ms from swap to picture at the median (longest 14.2) against 6.25 ms; 49 threads
+gpu-host: gpu work: 1 frames, 8.4 ms of the GPU's a frame, 1 above copy, 1 reported apart
+m2v-share over 5.9 s: GPU ms of the display 627, of the guests 0, own 94; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 90 frames to the app in 1.92 s (90 presents asked, 90 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 90 frames in 1.92 s took 1.3 ms from swap to picture at the median (longest 10.9) against 6.25 ms; 49 threads
+gpu-host: gpu work: 86 frames, 3.2 ms of the GPU's a frame, 78 above copy, 86 reported apart
+gpu-host: the display: 4 frames to the app in 1.12 s (4 presents asked, 4 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 4 frames in 1.12 s took 2.9 ms from swap to picture at the median (longest 6.8) against 6.25 ms; 49 threads
+gpu-host: the frame hint: the session takes 31 of the 100 threads
+gpu-host: the display: 119 frames to the app in 1.00 s (119 presents asked, 118 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 119 frames in 1.00 s took 1.3 ms from swap to picture at the median (longest 9.4) against 6.25 ms; 49 threads
+gpu-host: gpu work: 116 frames, 3.0 ms of the GPU's a frame, 104 above copy, 116 reported apart
+gpu-host: the display: 89 frames to the app in 1.01 s (89 presents asked, 90 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 89 frames in 1.01 s took 1.9 ms from swap to picture at the median (longest 6.4) against 6.25 ms; 49 threads
+gpu-host: gpu work: 89 frames, 4.1 ms of the GPU's a frame, 77 above copy, 89 reported apart
+gpu-host: the frame hint: the session takes 31 of the 101 threads
+gpu-host: the display: 31 frames to the app in 1.05 s (31 presents asked, 31 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 31 frames in 1.05 s took 1.8 ms from swap to picture at the median (longest 9.3) against 6.25 ms; 49 threads
+gpu-host: gpu work: 30 frames, 7.5 ms of the GPU's a frame, 28 above copy, 30 reported apart
+m2v-share over 5.0 s: GPU ms of the display 1307, of the guests 0, own 220; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the frame hint: the session takes 31 of the 102 threads
+gpu-host: the frame hint: 101 frames in 1.04 s took 1.3 ms from swap to picture at the median (longest 4.8) against 6.25 ms; 49 threads
+gpu-host: gpu work: 98 frames, 3.5 ms of the GPU's a frame, 90 above copy, 98 reported apart
+gpu-host: the display: 101 frames to the app in 1.04 s (101 presents asked, 101 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the display: 1 frames to the app in 1.00 s (1 presents asked, 1 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 1 frames in 1.01 s took 2.1 ms from swap to picture at the median (longest 2.1) against 6.25 ms; 49 threads
+gpu-host: the display: 6 frames to the app in 1.00 s (6 presents asked, 5 released, 0 dropped, 0 waits for release, 3 held)
+gpu-host: the frame hint: 6 frames in 1.00 s took 2.7 ms from swap to picture at the median (longest 4.5) against 6.25 ms; 49 threads
+gpu-host: gpu work: 1 frames, 3.7 ms of the GPU's a frame, 1 above copy, 1 reported apart
+gpu-host: the display: 88 frames to the app in 1.90 s (88 presents asked, 89 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 88 frames in 1.90 s took 1.6 ms from swap to picture at the median (longest 8.9) against 6.25 ms; 49 threads
+gpu-host: gpu work: 85 frames, 3.0 ms of the GPU's a frame, 73 above copy, 85 reported apart
+m2v-share over 5.3 s: GPU ms of the display 348, of the guests 0, own 61; 0 groups held for the display, 0.0 ms in all, longest 0.0 ms
+gpu-host: the display: 4 frames to the app in 1.17 s (4 presents asked, 4 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 4 frames in 1.17 s took 3.5 ms from swap to picture at the median (longest 4.2) against 6.25 ms; 49 threads
+gpu-host: the display: 86 frames to the app in 1.88 s (86 presents asked, 86 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: 86 frames in 1.88 s took 1.7 ms from swap to picture at the median (longest 5.9) against 6.25 ms; 49 threads
+gpu-host: gpu work: 82 frames, 3.2 ms of the GPU's a frame, 78 above copy, 82 reported apart
+gpu-host: the frame hint: 4 frames in 1.12 s took 2.5 ms from swap to picture at the median (longest 4.4) against 6.25 ms; 49 threads
+gpu-host: the display: 4 frames to the app in 1.12 s (4 presents asked, 4 released, 0 dropped, 0 waits for release, 2 held)
+gpu-host: the frame hint: the session takes 31 of the 100 threads

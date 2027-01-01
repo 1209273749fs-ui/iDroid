@@ -1,0 +1,81 @@
+0 合计 178
+1 33.6 20916 backboardd
+1 25.1 18153 libgpuhost.so
+1 21.9 7757 Preferences
+1 20.0 9019 system_server
+1 12.2 19016 ev.idroid.panel
+1 9.4 20890 SpringBoard
+1 8.8 15814 surfaceflinger
+1 5.1 15487 android.hardwar
+1 3.6 1769 android.hardwar
+1 2.0 2040 mali-gpuq-kthread
+1 2.4 12574 ndroid.systemui
+1 1.0 269 disp_commit_0
+1 1.1 20936 logd
+1 1.2 18204 libidroidrelay.
+1 1.2 18394 launchd
+1 1.2 18549 sh
+1 1.3 8241 sh
+1 1.5 720 discover
+1 1.6 1303 xrs_rx_read_thread
+1 0.0 110 kswapd0
+1 0.0 1146 webprivacyd
+1 0.0 1225 com.apple.WebKi
+1 0.0 13184 iptables-restor
+1 0.0 1322 servicemanager
+1 0.0 15 ksoftirqd/0
+1 0.0 15545 sh
+1 0.0 17310 kworker/u40:1-kvfree_rcu_reclaim
+1 0.0 1751 statsd
+1 0.0 1796 vendor.xiaomi.h
+1 0.0 180 halt_drain_rqs
+1 0.0 19440 kworker/u40:3-kvfree_rcu_reclaim
+1 0.0 20066 sh
+1 0.0 20204 sh
+1 0.0 2055 connsyslogger
+1 0.0 20896 powerd
+1 0.0 20900 WirelessRadioMa
+1 0.0 20926 PerfPowerServic
+1 0.0 20928 idroid-daemon
+1 0.0 20930 remindd
+1 0.0 20938 distnoted
+2 18.6 7757/7757 Preferences : Preferences
+2 9.9 20916/21758 backboardd : backboardd
+2 8.8 9019/9673 system_server : SensorService
+2 5.6 19016/18399 ev.idroid.panel : motion-sensors
+2 4.5 15814/15814 surfaceflinger : surfaceflinger
+2 4.6 20890/20890 SpringBoard : SpringBoard
+2 3.6 1769/1799 android.hardwar : android.hardwar
+2 3.7 18153/3606 libgpuhost.so : rvg-lane-0x1000
+2 2.0 18153/21708 libgpuhost.so : gpu-client-3
+2 2.0 2040/2040 mali-gpuq-kthread : mali-gpuq-kthread
+2 2.0 20916/21314 backboardd : backboardd
+2 2.0 20916/21695 backboardd : backboardd
+2 2.1 15487/15897 android.hardwar : commitDSI-0
+2 2.1 18153/18233 libgpuhost.so : mali-event-hand
+2 2.2 12574/12574 ndroid.systemui : ndroid.systemui
+2 2.3 18153/18259 libgpuhost.so : m2v-complete
+2 2.4 15814/15968 surfaceflinger : BckgrndExec HP
+2 2.5 18153/28386 libgpuhost.so : rvg-helper
+2 1.0 15814/15842 surfaceflinger : binder:15814_1
+2 1.0 19016/18112 ev.idroid.panel : Thread-11
+2 1.0 20916/21742 backboardd : backboardd
+2 1.0 269/269 disp_commit_0 : disp_commit_0
+2 1.0 9019/16766 system_server : binder:9019_18
+2 1.1 20916/21717 backboardd : backboardd
+2 1.1 9019/14226 system_server : binder:9019_17
+2 1.2 18204/18204 libidroidrelay. : libidroidrelay.
+2 1.2 18549/18549 sh : sh
+2 1.2 20916/21111 backboardd : backboardd
+2 1.3 15487/16687 android.hardwar : binder:15487_4
+2 1.3 20916/21402 backboardd : backboardd
+2 1.3 20916/21719 backboardd : backboardd
+2 1.3 8241/8241 sh : sh
+2 1.4 18153/18303 libgpuhost.so : reims-vgpu.wind
+2 1.4 20916/21119 backboardd : backboardd
+2 1.5 15487/15942 android.hardwar : binder:15487_2
+2 1.6 1303/1303 xrs_rx_read_thread : xrs_rx_read_thread
+2 1.6 20890/22424 SpringBoard : SpringBoard
+2 1.7 18153/1200 libgpuhost.so : rvg-ring0-2
+2 1.7 18153/18257 libgpuhost.so : m2v-submit
+2 1.7 18153/6993 libgpuhost.so : rvg-ring0-0

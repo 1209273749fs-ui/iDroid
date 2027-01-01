@@ -1,0 +1,25 @@
+Cmdline: /system/bin/simpleperf record -a -e cpu-clock -f 400 -g --duration 6 -o /data/local/tmp/v2.2.3/C1.perf
+Arch: arm64
+Event: cpu-clock (type 1, config 0x0, config1 0x0, config2: 0x0)
+Samples: 22315
+Event count: 55787500000
+
+Overhead  Command          Shared Object
+57.27%    swapper          [kernel.kallsyms]
+7.53%     discover         /data/data/dev.idroid.panel/files/duo/root/private/var/containers/Bundle/Application/07CD7835-06EA-4D01-85B6-B659E7A57CF6/discover.app/Frameworks/XYUniCore.framework/XYUniCore
+5.71%     unknown          [kernel.kallsyms]
+2.65%     simpleperf       [kernel.kallsyms]
+2.51%     UMMS-NormalFile  [kernel.kallsyms]
+1.52%     discover         /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libikernel.so
+1.32%     backboardd       unknown
+1.06%     discover         unknown
+0.86%     discover         [kernel.kallsyms]
+0.65%     backboardd       [kernel.kallsyms]
+0.62%     backboardd       /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libikernel.so
+0.61%     simpleperf       /apex/com.android.runtime/lib64/bionic/libc.so
+0.53%     pidof            [kernel.kallsyms]
+0.42%     unknown          /vendor/lib/modules/16k-mode/xr_compress.ko
+0.35%     rvg-lane-0x1000  /data/app/~~Gp7cuVdiT9ODvc0D4ESV0g==/dev.idroid.panel-r9xIOygcU1lfopusuf8mmQ==/lib/arm64/libreims_vgpu.so
+0.35%     libikernel.so    unknown
+0.34%     sh               [kernel.kallsyms]
+0.30%     DAP (aidl_v4)    /vendor/lib64/soundfx/libswdapaidl.so

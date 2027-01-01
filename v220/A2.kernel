@@ -1,0 +1,12 @@
+ikernel: swap rhythm: 536 frames in 5.0 s of motion (colour plain): 1 beat 501, 2 24, 3 4, 4 2, more 5; 9 of them one and a half; longest 99.0 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: discover (pid 290) sent 192 in 4.7 s to backboardd (186 4 2 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 590 in 5.0 s to backboardd (590 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: Preferences (pid 316) sent 834 in 4.2 s to backboardd (834 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 590 in 5.0 s to backboardd (590 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: Preferences (pid 316) sent 430 in 4.9 s to backboardd (430 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 407 frames in 5.0 s of motion (colour plain): 1 beat 314, 2 60, 3 12, 4 8, more 13; 7 of them one and a half; longest 72.9 ms; 0 stalls over 100 ms, longest 0.0 ms
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 413 in 4.6 s to backboardd (413 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: Preferences (pid 316) sent 788 in 5.0 s to backboardd (787 1 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: SpringBoard (pid 27) sent 531 in 5.0 s to backboardd (531 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: transactions to the compositor: Preferences (pid 316) sent 240 in 4.4 s to backboardd (240 0 0 0 by id, 0 elsewhere, 0 not counted)
+ikernel: swap rhythm: 427 frames in 5.0 s of motion (colour plain): 1 beat 328, 2 71, 3 13, 4 5, more 10; 11 of them one and a half; longest 72.8 ms; 0 stalls over 100 ms, longest 0.0 ms
