@@ -5900,6 +5900,8 @@ Astra 复核 `f5d7b463`，13 条。逐条沿源码核过，成立的全部并进
 
 **已发布（2027-01-01）**：v2.2.5，代码 `59678232`，https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.2.5/iDroid-v2.2.5-59678232.apk ，SHA-256 `2568b5d9c3fa8b5eca881397666a52ac224035e627d4e780cb99cecf083cc05c`，签名仍是 `de6b9aa2…`，模块不变（v1.27）。云端测试：`local`、`guest` 等都通过；`checks` 是 10 个老的过时测试，加 1 个新的（`test_display_refresh_intervals` 把内核函数抠出来编译，缺新变量，出包后已补，和安装包无关）。**真机没跑。**
 
+**看过的外部项目（2027-01-01）**：`942314336/hackios-redmi-k90-ultra-warsaw`（K90 Ultra，骁龙 + Adreno，把真正的 XNU 内核刷进另一个启动槽，60 Hz；声音、视频硬解、录像还没通）。公开的只有文档和脚本，显卡走 Mesa freedreno，玄戒的 Mali 用不上。唯一可对照的一条：他们的发热主因是 `PerfPowerServices`、`ScreenTimeAgent`、`appprotectiond` 空转。查了我们 v2.1.4～v2.2.4 的 `.cpu`（每组占用最高的十几个）：这三个都没出现；日志里后两个是闲下来就退出，`PerfPowerServices` 本来就停了（`launchd.go`）。**我们的热不是这个原因，不用跟着改。**
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
