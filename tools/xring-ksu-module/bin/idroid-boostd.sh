@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.29 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.30 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.30: adjust soft protection for cold file pages and sustained stalls.
 # v1.29: under sustained memory pressure while iOS is in front, ask Android
 # to reclaim a bounded set of cached user apps. idroid-no-memory-priority opts out.
 # v1.28 changes:
@@ -1689,7 +1690,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.29 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.30 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
