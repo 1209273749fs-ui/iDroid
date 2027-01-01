@@ -29,4 +29,12 @@ for bad in (" 9 2 3 1", " 10 1 3 1", " 10 2 2 1", " 10 2 3 4"):
     except ValueError:
         continue
     raise AssertionError()
+vm = prefix.replace("\n"," 200 1 2 3\n")+" 13 4 3 2 100 5 6 "
+assert window(samples(vm+"9"), 0, 22000)[-1] == dict(swap_kib=-100, system_in_anon_file=[4,4,6])
+for bad in ("2", "9 0"):
+    try:
+        window(samples(vm+bad), 0, 22000)
+    except ValueError:
+        continue
+    raise AssertionError()
 print("sched-PASS")

@@ -8,17 +8,17 @@ import sys
 def samples(text):
     rows = []
     for line in text.splitlines():
-        if not re.fullmatch(r"[0-9]+(?: [0-9]+){7}(?:(?: [0-9]+){3}(?:(?: [0-9]+){4})?)?", line):
+        if not re.fullmatch(r"[0-9]+(?: [0-9]+){7}(?:(?: [0-9]+){3}(?:(?: [0-9]+){4}(?: [0-9]+){0,4})?)?", line):
             raise ValueError("unexpected sample")
         row = list(map(int, line.split()))
-        if (rows and len(row) != len(rows[0])) or (len(row)>=11 and
+        if len(row) not in (8, 11, 15, 19) or (rows and len(row) != len(rows[0])) or (len(row)>=11 and
                 (row[8] >= 10 or not 0 < row[9] <= 1023 or row[10] > 5000000)):
             raise ValueError("invalid placement")
         if rows:
             old = rows[-1]
             if row[0] <= old[0]+old[7] or any(row[k] < old[k] for k in range(1, 7)):
                 raise ValueError("clock or counter reset")
-        if len(row) == 15 and (row[14] > 3 or
+        if len(row) >= 15 and (row[14] > 3 or
                 (rows and any(row[k] < rows[-1][k] for k in (11, 12, 13)))):
             raise ValueError("invalid task counters")
         rows.append(row)
@@ -46,9 +46,14 @@ def window(rows, start, stop):
         result.append(dict(samples=len(active), prime=sum(y[8] >= 8 for y in active),
                            masks=sorted({y[9] for y in active}),
                            min_khz=min((y[10] for y in active if y[10]), default=None)))
-    if len(a) == 15:
+    if len(a) >= 15:
         result.append(dict(minor=b[11]-a[11], major=b[12]-a[12], io_ticks=b[13]-a[13],
                            states=[sum(r[14] == k for r in inside) for k in range(4)]))
+    if len(a) == 19:
+        delta = [b[k]-a[k] for k in range(16, 19)]
+        if any(y[k] < x[k] for x, y in zip(inside, inside[1:]) for k in range(16, 19)):
+            raise ValueError("vm counter reset")
+        result.append(dict(swap_kib=b[15]-a[15], system_in_anon_file=delta))
     return result
 
 
