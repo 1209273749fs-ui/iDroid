@@ -36,15 +36,32 @@ struct StoreConnection {
     }
   }
 
-  static std::string_view push_scope(std::string_view line, unsigned code) {
-    const auto pos = line.find(code == 4099 ? "Domain=NSCocoaErrorDomain Code=4099"
-                                            : "Domain=NSCocoaErrorDomain Code=4097");
-    if (pos == line.npos) return {};
-    auto scoped = line.substr(pos);
-    const auto next = scoped.find("Domain=NSCocoaErrorDomain Code=", 1);
-    // A single lookup may name the service before the error domain.
-    if (next == line.npos && line.find("Domain=") == pos) return line;
-    return scoped.substr(0, next);
+  // An outer and nested error can have the same code. Bound work per code,
+  // and don't attribute the inner service or reason to the outer error.
+  template <typename Visit>
+  static void push_lines(std::string_view block, unsigned code, Visit visit) {
+    constexpr std::string_view domain = "Domain=";
+    const std::string_view key = code == 4099 ? "Domain=NSCocoaErrorDomain Code=4099"
+                                              : "Domain=NSCocoaErrorDomain Code=4097";
+    unsigned emitted = 0;
+    while (!block.empty() && emitted < 8) {
+      auto end = block.find('\n');
+      auto line = block.substr(0, end);
+      const auto first = line.find(domain);
+      auto pos = first;
+      while (pos != line.npos && emitted < 8) {
+        const auto next = line.find(domain, pos + domain.size());
+        auto part = line.substr(pos, next - pos);
+        if (part.starts_with(key) && (part.size() == key.size() ||
+            part[key.size()] < '0' || part[key.size()] > '9')) {
+          visit(next == line.npos && pos == first ? line : part);
+          ++emitted;
+        }
+        pos = next;
+      }
+      if (end == block.npos) break;
+      block.remove_prefix(end + 1);
+    }
   }
 
   static unsigned indexed(std::string_view index, std::string_view token) {

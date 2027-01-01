@@ -2797,12 +2797,11 @@ void note_account_errors(const char* text, size_t len) {
   if (store_trace::push_service(self().path)) {
     static PushSamples pushed;
     for (unsigned code : {4097u, 4099u}) {
-      StoreConnection::lines({text, len}, code == 4099, [code](std::string_view line) {
+      StoreConnection::push_lines({text, len}, code, [code](std::string_view scoped) {
         {
           shm::Hold h(lock);
           if (pushed.count >= 16) return;
         }
-        const auto scoped = StoreConnection::push_scope(line, code);
         auto detail = StoreConnection::classify(scoped, {}, {}, true);
         if (detail.target == 53) detail = store_connection(scoped);
         bool full;

@@ -108,10 +108,33 @@ int main() {
   assert(samples.take(4099, {StoreConnection::denied, 17}));
   for (unsigned i = 100; i < 112; ++i) assert(samples.take(4099, {StoreConnection::lookup, i}));
   assert(!samples.take(4099, {StoreConnection::lookup, 112}));
+  auto only_target = [](std::string_view text, unsigned code) {
+    unsigned result = 0;
+    StoreConnection::push_lines(text, code, [&](auto part) {
+      assert(!result);
+      result = StoreConnection::classify(part).target;
+    });
+    return result;
+  };
+  std::string repeated = "Domain=NSCocoaErrorDomain Code=40990 service named com.apple.apsd ";
+  for (int i = 0; i < 6; ++i)
+    repeated += "Domain=NSCocoaErrorDomain Code=4099 service named com.apple.akd "
+                "Domain=NSCocoaErrorDomain Code=4099 service named com.apple.mobileactivationd No such process ";
+  unsigned visits = 0;
+  StoreConnection::push_lines(repeated, 4099, [&](auto part) {
+    auto c = StoreConnection::classify(part);
+    assert(c.target == (visits % 2 ? 17u : 9u));
+    assert(c.reason == (visits % 2 ? StoreConnection::missing : StoreConnection::invalidated));
+    ++visits;
+  });
+  assert(visits == 8);
+  assert(only_target("Domain=NSCocoaErrorDomain Code=40990 service named com.apple.akd", 4099) == 0);
+  assert(only_target("Domain=NSCocoaErrorDomain Code=4099 "
+                     "Domain=Other Code=1 service named com.apple.mobileactivationd", 4099) == 0);
   constexpr auto nested = "Domain=NSCocoaErrorDomain Code=4099 service named com.apple.akd "
                           "Domain=NSCocoaErrorDomain Code=4097 service named com.apple.mobileactivationd";
-  assert(StoreConnection::classify(StoreConnection::push_scope(nested, 4099)).target == 9);
-  assert(StoreConnection::classify(StoreConnection::push_scope(nested, 4097)).target == 17);
+  assert(only_target(nested, 4099) == 9);
+  assert(only_target(nested, 4097) == 17);
   auto push_id = [](const char* line) { return StoreConnection::classify(line, {}, {}, true).target; };
   assert(push_id("service named com.apple.aps.CommCenter") == 40101);
   assert(push_id("service named com.apple.aps.CommCenter.webpush") == 40102);
@@ -119,8 +142,8 @@ int main() {
   assert(StoreConnection::classify("service named com.apple.aps.CommCenter").target == 53);
   assert(push_id("service named com.apple.commcenter.xpc") == 40103);
   assert(push_id("service named com.apple.commcenter.coretelephony.xpc") == 40104);
-  assert(StoreConnection::classify(StoreConnection::push_scope(
-      "service named com.apple.akd Domain=NSCocoaErrorDomain Code=4099", 4099)).target == 9);
+  assert(only_target(
+      "service named com.apple.akd Domain=NSCocoaErrorDomain Code=4099", 4099) == 9);
   Seen seen;
   assert(seen.first(tcp) && !seen.first(tcp) && seen.first(received));
   idroid::proc::AccountSamples report;
