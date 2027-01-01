@@ -1,20 +1,20 @@
-# 给 Codex 的交接（v2.3.2 默认单层，无消息测试）
+# 给 Codex 的交接（v2.3.3 默认单层，无消息测试）
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
 ## 1. 一句话现状
-> v2.3.2 / v1.31 已安装，f0f90eca，无人无消息验收详见开发日志 5.200。默认单层，不要求用户发消息。
+> v2.3.3 / v1.32 已安装，ebb4c836，无人无消息验收详见开发日志 5.201。默认单层，不要求用户发消息。
 
-**发布提交 f0f90eca。** 先看 5.199、5.200。两次覆盖安装，未重启。
+**发布提交 ebb4c836。** 先看 5.199～5.201。三次覆盖安装，未重启。
 
 | 项目 | 现在 |
 |---|---|
-| 上一版 | v2.3.1，58c6c328，模块 v1.30 |
-| 现已安装 | v2.3.2，f0f90eca，安卓 0.0-unknown（2684） |
-| 打包 | 53155552070 成功。[APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.3.2/iDroid-v2.3.2-f0f90eca.apk)，SHA-256 77dd11b1fc8030d18a3ffeb808d394887360ed48e94b9906e547d0daa58526e4，已验签 |
-| 云端测试 | 53155554965 的 local、guest 均通过，checks 仅 test_guest_end 和 test_camera_link 两项旧失败，19 项跳过 |
-| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.31.zip，219，SHA-256 536105b511dbd8a2e1c21ccd9806a8b3c7b07805d1c59bcb30f5e5d866af18ed，已免重启运行 |
-| 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.2 |
+| 上一版 | v2.3.2，f0f90eca，模块 v1.31 |
+| 现已安装 | v2.3.3，ebb4c836，安卓 0.0-unknown（2686） |
+| 打包 | 53171126782 成功。[APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.3.3/iDroid-v2.3.3-ebb4c836.apk)，SHA-256 981010ca16ca91a071fd070295dd7174cc9b3f14de17d91d8237432866804379，已验签 |
+| 云端测试 | 53171580320 的 local、guest 均通过，checks 仅 test_guest_end 和 test_camera_link 两项旧失败，19 项跳过 |
+| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.32.zip，220，SHA-256 9fce0b1824763df5c89d6e65d55502f537675a97111418121fa7af7acd795204，已免重启运行 |
+| 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.3 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。
 
@@ -92,7 +92,7 @@ Windows 真机已核对 v2.2.6 APK 和 v1.28 模块包，SHA-256 均与上表一
 
 ## 5. 接下来按这个顺序
 
-1. 先读 5.199～5.200。使用 /data/local/tmp/kit232/v232.sh push。用户授权自动覆盖、免重启装模块和无人迭代，先自行复核两遍，勿要求发消息，结束留在 iOS，勿改锁屏时限。
+1. 先读 5.199～5.201。使用 /data/local/tmp/kit233/v233.sh push。用户授权自动覆盖、免重启装模块和无人迭代，先自行复核两遍，勿要求发消息，结束留在 iOS，勿改锁屏时限。
 2. 测试参数已还原。后续重测先另存旧结果，确认用户已保存进度。
 3. 重点复测 iOS 原生通知、动态内存保护还原、内屏桌面回转、多层画面和耗时、相机九格、控制中心和游戏上划。
 
