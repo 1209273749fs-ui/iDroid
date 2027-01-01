@@ -59,6 +59,10 @@ STUBS = {
                 try { do Thread.sleep(Math.min(ms, 5)); while (held); } catch (InterruptedException e) { throw new AssertionError(e); }
             }
         }""",
+    "android/os/Process.java": """package android.os;
+        public class Process {
+            public static void killProcess(int pid) { throw new AssertionError("unexpected Android process kill: " + pid); }
+        }""",
     "dev/idroid/panel/Stubs.java": """package dev.idroid.panel;
         import android.content.Context;
         class BackgroundService { static volatile boolean running; static void stop() { running = false; } }
@@ -72,8 +76,23 @@ STUBS = {
         class ExitReport { static void finish() {} }
         class TorchLink { static void turnOff() {} }
         class HomeReady { static volatile boolean marker; static boolean isSince(Context c, long ms) { return marker; } }
-        enum Device { PHONE, WATCH; static Device now = PHONE; static Device current(Context c) { return now; }
-            boolean iphone() { return this == PHONE; } }""",
+        // The reattached launchd identity is simulated by the test driver, not the host's /proc.
+        class ProcessEnd {
+            static boolean ended(java.io.File proc, int pid, long born) {
+                return !Kernel.initialIkernelAlive(pid, born);
+            }
+        }
+        class DisplayLink { static boolean nobodyListens(String host) { return false; } }
+        class SessionLog {
+            static void awaitModule(java.io.File home) {}
+            static boolean forceStopped(Context c) { return false; }
+            static void add(Context c, String event, String detail) {}
+            static String lastExit(Context c) { return ""; }
+            static void owns(java.io.File home) {}
+        }
+        enum Device { PHONE, DUO, WATCH; static Device now = PHONE; static Device current(Context c) { return now; }
+            boolean phone() { return this == PHONE || this == DUO; }
+            boolean iphone() { return phone(); } }""",
 }
 
 KERNEL = r"""package dev.idroid.panel;
@@ -93,7 +112,9 @@ final class Kernel {
     enum State { RUNNING, FAILED }
     static State bootResult = State.RUNNING;
     static final long PHANTOM_SETTLE_MS = 10;
-    static File home(Context c) { return null; }
+    static File testHome;
+    static File home(Context c) { return testHome; }
+    static long versionCode(Context c) { return 1; }
     static final java.util.EnumMap<Device, BootWait.DisplayRecovery> displayRecovery =
             new java.util.EnumMap<>(Device.class);
     static volatile int generation;
@@ -125,7 +146,7 @@ final class Kernel {
     // launchd is 42. A child of its, 43, outlives it and answers the panel.
     static boolean panelAnswers(Context c) { return true; }
     static long[] findInitialIkernelIdentity(Context c) { return launchd ? new long[]{42, 7} : new long[]{43, 8}; }
-    static boolean initialIkernelAlive(int pid, long start) { return pid == 43 || launchd; }
+    static boolean initialIkernelAlive(int pid, long start) { return (pid == 43 && start == 8) || (pid == 42 && start == 7 && launchd); }
 
     __REAL__
 
@@ -216,7 +237,8 @@ final class Kernel {
     }
 
     public static void main(String[] args) throws Exception {
-        File marker = new File(args[0], "ikernel.reboot");
+        testHome = new File(args[0]);
+        File marker = new File(testHome, "ikernel.reboot");
         Runnable nothing = () -> {};
         EndListener activity = new EndListener() {
             @Override public void onEnd(boolean restart) { did.add(restart ? "restarted" : "off"); }
@@ -344,7 +366,7 @@ class GuestEndTest(unittest.TestCase):
                 path.write_text(text, encoding="utf-8")
             subprocess.run(["javac", "--release", "8", "-Xlint:-options", "-encoding", "UTF-8", "-d", str(root / "classes")]
                            + [str(root / "src" / n) for n in files]
-                           + [str(PANEL / n) for n in ("BootStats.java", "BootWait.java")], check=True, timeout=60)
+                           + [str(PANEL / n) for n in ("BootStats.java", "BootWait.java", "BootRecord.java")], check=True, timeout=60)
             subprocess.run(["java", "-cp", str(root / "classes"), "dev.idroid.panel.Kernel", d], check=True, timeout=60)
 
 
