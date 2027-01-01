@@ -6721,3 +6721,7 @@ Android sh 语法及 sim/memory.sh、sim/protection.sh 假进程和假文件测�
 - 手机 Duo 系统 27.2.1 / 24B91034，设备树 DeviceTree.v68ap.im4p。应用容器内 Camera.app 的 Info.plist 与 System/Library/AppPlaceholders/Camera.app 的 56 个字段逐项相同。com.apple.camera 2.0，构建 4178.40.10，链接 CameraUI，框架同构建。UIDeviceFamily 为 1、2，说明面向 iPhone 和 iPad，不能由此判断折叠布局是否生效。没有对不同机型二进制做比较。
 - guest/camera/provider.m 与 CameraZoom.m 读取 D27 路径。tools/fwprep/camera.go 为该路径准备对应机型的副本。手机上 D27 和 V68 的 AVCaptureSession.plist 都为 7261 字节，cmp 一致。原始 V68 后摄 hasAutoFocus 为 true，兼容配置为 false，曾为解决后摄不能启动而同其他 ISP 配置一起修改。安卓 Camera2 仍可对焦。provider 同时处理测光和对焦窗口，不能凭安卓 metering point 倒推出 iOS 发送了 AF。
 - 未发现误装其他机型相机的证据。内屏九格可用，外屏底行无黄框，优先在同一镜头和比例下对比内外屏触点、预览有效区域和控件遮挡，再核对 AE/AF 指令、裁剪和 Camera2 结果。缺少安卓指令不能单独证明 iOS 没收到触摸。未打开相机、改手机配置、改程序或打包。复核代码仍为 8771fa34，c1c57a42 后本次仅档案。
+
+## 5.192　天门提前做前期准备
+
+用户希望尽早独立适配玄戒 O3。按 5.167 的方向，保留可跟上游的运行引擎，独立入口、设备适配和数据迁移提前规划。上游仍 ca32bf59。已查清单中的安装包名、任务归属、内容提供方及模块的固定目标，见 docs/tianmen.md。下一步先离线核对双应用共存，再做模拟数据往返。此轮只更新计划，未选定新包名、改代码、构建或接触手机数据。v2.3.0 仍单独复核。
