@@ -6833,3 +6833,9 @@ APK 53174308346 验签和覆盖哈希通过。脚本在 /data/local/tmp/cctrace2
 
 53174311008 重跑 local、guest 通过，checks 失败。无新 APK。上轮两路脚本有竞态，前台报错不能确定最先停测原因。现在 v226.sh 复制成 v234.sh，同目录放 cc_guard.sh，see cc ccauto 仅外屏竖屏 1168×1712，按顺序模拟十次手势并采样，不截图。首个温度、前台、缺读数或连续两次低空闲高停顿原因保存在 cc.guard，仍由外层 trap end 还原。采样与手势同步，功耗不能直接对照旧异步脚本。手机 shell 验证模拟边界、当前状态只读采样、替身手势二十次和脚本语法通过，未实跑压力场景。
 GPU 端下载入口见 ../work/src230b/reims-vgpu/crates/reims-vgpu/src/graphics/decode/mod.rs 的 timed 和 surface_cache.rs 的 CopySplit。现有慢记录门槛 500 ms，覆盖不了十几毫秒延迟。下一步在受控 trace 下复用已有阶段时间区分排队、传输与 CPU 暂存复制，不打印地址。先查设备端可用的现成计数，保留写入等待和上一层版本约束。没有新路径前勿重复压测。
+
+
+### 5.207 下载耗时拆分
+
+v2.3.5 诊断版 d98d5cb8 已发起 APK 53176142776、Test 53176145095，待验签安装；手机仍是 v2.3.4 / v1.32。见 5.207。
+上游 416b5ad4。scripts/gpu-sources.sh save reims-vgpu 生成补丁，反向应用检查、脚本语法和 diff 检查通过。未测真机提速。旧版停止后不重跑高压组。新包核验后 v226.sh 复制成 v235.sh，配同目录 cc_guard.sh。仅 open 4层转 copy 时附加 --trace-frames --env IDROID_COPY_TIMES=1。先用短段核对 copy_us 是否可见和内存余量，停测条件照旧，外层保证 end。默认单层不启用。每个服务前 8192 次下载每八次取一条，最多 1024 行，覆盖所有下载，不可直接当显示帧。total≈pages+writers+copy；wait 包含 queue，不可相加，transfer 为 GPU 传输，staged 为暂存复制，-1 无时间，不当 0。多次复制时按最后 GPU 结束的记录解释，不能按单帧求和。模块无变化。
