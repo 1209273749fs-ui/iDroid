@@ -1923,7 +1923,7 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
       return 0;
     }
     case 43:  // set the detach mode code (id, mask, code): bookkeeping, which --planes counts
-      if (iokit::g_planes > 1 && in.size() >= 3) {
+      if (iokit::g_planes > 1 && log_on(Log::kFrames) && in.size() >= 3) {
         Props p{};
         void* base = nullptr;
         const uint32_t id = static_cast<uint32_t>(in[0]);

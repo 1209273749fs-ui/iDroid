@@ -2627,6 +2627,33 @@ int32_t display_call(gpulink::Op op, std::initializer_list<uint64_t> in, uint64_
 }
 }  // namespace
 
+bool compose(const planes::Frame& frame, bool* hidden, bool* skip) {
+  if (g_host.empty()) return false;
+  if (g_display_pid != getpid()) {
+    if (g_display_fd >= 0) ::close(g_display_fd);
+    g_display_fd = -1;
+    g_display_pid = getpid();
+  }
+  if (g_display_fd < 0) g_display_fd = dial();
+  if (g_display_fd < 0) return false;
+  gpulink::Request rq{};
+  rq.magic = gpulink::kMagic;
+  rq.op = gpulink::kCompose;
+  rq.struct_in_size = sizeof frame;
+  gpulink::Reply rp{};
+  std::vector<uint8_t> bytes;
+  if (exchange(g_display_fd, rq, &frame, rp, bytes)) {
+    *skip = rp.scalars_out == 1 && rp.out[0] == gpulink::kComposeSkip;
+    *hidden = rp.scalars_out == 1 && rp.out[0] == gpulink::kPresentHidden;
+    return rp.result == 0;
+  }
+  ::close(g_display_fd);
+  g_display_fd = -1;
+  // Delivery is uncertain. Do not start a second present from the same pages.
+  *skip = true;
+  return false;
+}
+
 bool event_wait(uint64_t name, uint64_t value, uint32_t timeout_ms) {
   return display_call(gpulink::kEventWait, {name, value, timeout_ms}) == 0;
 }

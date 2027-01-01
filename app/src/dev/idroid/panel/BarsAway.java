@@ -53,12 +53,15 @@ final class BarsAway {
             }
             int what = show.getInt(null);
             Handler handler = (Handler) queue.get(root);
-            if (handler == null || before.get(handler) != null) return false;
+            if (handler == null) return false;
+            // Some vendor windows already have a callback. Keep it for every message we pass.
+            Handler.Callback previous = (Handler.Callback) before.get(handler);
             before.set(handler, new Handler.Callback() {
                 private boolean told;
 
                 @Override public boolean handleMessage(Message m) {
-                    if (!drops(m.what == what, m.arg1) || !away.getAsBoolean()) return false;
+                    if (!drops(m.what == what, m.arg1) || !away.getAsBoolean())
+                        return previous != null && previous.handleMessage(m);
                     if (!told) Log.i(TAG, "system bars: a swipe over the edge asked for them, and they stay away");
                     told = true;
                     return true;

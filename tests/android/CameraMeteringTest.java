@@ -13,6 +13,14 @@ public final class CameraMeteringTest {
 
     public static void main(String[] args) {
         // onConfigured reuses this same client state after pause/resume.
+        CameraMetering.Point tap = new CameraMetering.Point();
+        tap.update(255, 1920, 1080);
+        tap.startedAt(101);
+        if (!tap.repeating(255, 1920, 1080, 0, 180) || tap.repeating(255, 1920, 1080, 0, 181)
+                || tap.repeating(254, 1920, 1080, 0, 110) || tap.repeating(255, 1920, 1080, 90, 110)
+                || tap.repeating(255, 1440, 1080, 0, 110)) throw new AssertionError("repeat window");
+        tap.update(CameraMetering.CLEAR_POINT, 0, 0);
+        if (tap.repeating(255, 1920, 1080, 0, 110)) throw new AssertionError("clear");
         CameraMetering.Point point = new CameraMetering.Point();
         point.update(196, 1440, 1080);
         if (!point.hasPoint()) throw new AssertionError("real center tap lost");

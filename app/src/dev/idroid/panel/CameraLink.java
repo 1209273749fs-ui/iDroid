@@ -934,6 +934,9 @@ final class CameraLink implements Closeable {
         boolean clear = command == CameraMetering.CLEAR_POINT;
         if (clear || command >= 128) {
             if (!clear && (width == 0 || height == 0)) return;
+            if (duoLiveFold && !clear && client.scanning && activeClient == client && session != null
+                    && activeFlashCaptureMode == 0 && client.point.repeating(command, width, height,
+                            client.rotation, SystemClock.uptimeMillis())) return;
             client.point.update(command, width, height);
             client.point.rotation = client.rotation;
             // Whether a tap of iOS's came at all is what a picture that stays as it was does not say.
@@ -948,6 +951,7 @@ final class CameraLink implements Closeable {
         }
         try {
             repeatPreview(client, command >= 128);
+            if (command >= 128 && client.scanning) client.point.startedAt(SystemClock.uptimeMillis());
         } catch (CameraAccessException | IllegalStateException | IllegalArgumentException e) {
             Log.w("iDroidCamera", "Cannot update metering", e);
         }

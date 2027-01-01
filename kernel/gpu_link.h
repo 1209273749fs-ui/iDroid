@@ -165,6 +165,7 @@ enum Op : uint32_t {
   // linear RGB when the display backend defers colour to the GPU layer (kDisplayDefersColor).
   // Older hosts return kIOReturnUnsupported. Of no client.
   kDisplayColor = 24,
+  kCompose = 25,  // planes::Frame in shared surface RAM coordinates, copied before reply
 };
 inline constexpr uint64_t kOpenOneWay = 1u;
 inline constexpr uint64_t kOpenShmRpc = 2u;
@@ -174,6 +175,8 @@ inline constexpr uint64_t kOpenShmRpcWatch = 4u;
 // kDisplayShowingHidden (distinguishing an intentionally hidden display from fallback
 // or a refused surface). Older kernels ignore out[0] on failure and scalars_out > 1.
 inline constexpr uint64_t kPresentHidden = 2u;
+// Preserve the previous picture instead of switching sinks or sampling unready pages.
+inline constexpr uint64_t kComposeSkip = 3u;
 // Passed in kPresent's optional in[5] when the kernel is pacing SwapEnd while hidden.
 inline constexpr uint64_t kPresentPaceHidden = 1u;
 // Optional bit in kRgfxSelSurfaceBlock in[5] (cacheable): the surface has had no CPU write

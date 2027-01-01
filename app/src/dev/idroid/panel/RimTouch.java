@@ -80,6 +80,12 @@ abstract class RimTouch implements Runnable {
         return true;
     }
 
+    /** Only a held, single bottom-edge finger with enough inward travel may become Home. */
+    boolean finishSwipe(int f, float px, float py) {
+        if (finger != f || edgeY <= y || y - py <= slop || y - py <= Math.abs(px - x)) return false;
+        return move(f, px, py);
+    }
+
     /** Finger f lifts: held, it was a tap where it came down. */
     void up(int f) {
         if (f == finger) release(x, y, true);

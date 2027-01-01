@@ -1201,20 +1201,26 @@ public class MainActivity extends Activity {
     @android.annotation.TargetApi(30)
     private void installImmersiveInsetsListener() {
         View decor = getWindow().getDecorView();
+        final boolean duoBars = Device.current(this) == Device.DUO
+                && !new java.io.File(Kernel.home(this), "bars.swipe").exists();
         decor.setOnApplyWindowInsetsListener((v, insets) -> {
             if (hasWindowFocus() && !isInMultiWindowMode()
                     && (insets.isVisible(WindowInsets.Type.statusBars())
                         || (!keepsNavigationBar() && insets.isVisible(WindowInsets.Type.navigationBars())))
                     && !insets.isVisible(WindowInsets.Type.ime())) {
                 v.removeCallbacks(reapplyImmersive);
-                v.postDelayed(reapplyImmersive, IMMERSIVE_REHIDE_DELAY_MS);
+                // A vendor window can show bars without sending the ViewRoot message.
+                // Recheck IME and focus outside this insets dispatch, before waiting another 50 ms.
+                if (duoBars && panel != null && panel.showsIos() && !isInPictureInPictureMode())
+                    v.post(reapplyImmersive);
+                else v.postDelayed(reapplyImmersive, IMMERSIVE_REHIDE_DELAY_MS);
             } else {
                 v.removeCallbacks(reapplyImmersive);
             }
             return v.onApplyWindowInsets(insets);
         });
         // A file bars.swipe lets a swipe over the edge show them for a moment, as before.
-        if (Device.current(this) == Device.DUO && !new java.io.File(Kernel.home(this), "bars.swipe").exists())
+        if (duoBars)
             decor.post(() -> BarsAway.install(decor, () -> panel != null && panel.showsIos() && hasWindowFocus() && !isInMultiWindowMode()
                     && !isInPictureInPictureMode() && !isFinishing()));
     }

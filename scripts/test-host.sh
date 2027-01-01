@@ -125,6 +125,7 @@ HOST_TESTS="
   framepacetest
   displaybacklogtest
   planeprobetest
+  displayplanestest
   hingetest
   swapimagestest
   peerwatchtest
@@ -351,6 +352,7 @@ if [ -x "$CXX" ]; then
   link_test framepacetest  tests/host/framepacetest.cpp
   link_test displaybacklogtest tests/host/displaybacklogtest.cpp
   link_test planeprobetest tests/host/planeprobetest.cpp
+  link_test displayplanestest tests/host/displayplanestest.cpp
   link_test hingetest      tests/host/hingetest.cpp
   link_test swapimagestest tests/host/swapimagestest.cpp
   link_test peerwatchtest  tests/host/peerwatchtest.cpp

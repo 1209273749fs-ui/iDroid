@@ -34,10 +34,15 @@ final class MotionAxes {
      * inner panel is wide (PanelView tells iOS portrait then, and landscape left once it is
      * tall), whichever way Android counts the panel's own rotations.
      */
+    static boolean innerSideways(int physicalWidth, int physicalHeight, int rotation) {
+        // While folding, the guest may still be scanning the inner buffer on the cover.
+        return Math.min(physicalWidth, physicalHeight) >= 1500
+                && (physicalWidth < physicalHeight) == ((rotation & 1) == 0);
+    }
+
     static int duoRotation(int physicalWidth, int physicalHeight, int rotation) {
         if (Math.min(physicalWidth, physicalHeight) < 1500) return portraitRotation(physicalWidth, physicalHeight);
-        boolean wide = (physicalWidth > physicalHeight) == ((rotation & 1) == 0);
-        return (wide ? rotation : rotation - 1) & 3;
+        return (innerSideways(physicalWidth, physicalHeight, rotation) ? rotation - 1 : rotation) & 3;
     }
 
     /**

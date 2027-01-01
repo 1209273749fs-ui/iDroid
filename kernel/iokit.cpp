@@ -3203,12 +3203,21 @@ struct SwapLayer {
   bool ycbcr = false;        // the surface is YCbCr the scaler reads: a video's frames
   bool presentable = false;  // valid_picture_layout() held when the layer was pinned
   bool whole = true;         // it is the whole panel, pixel for pixel (whole_panel)
+  uint32_t slot = 0, turn = 0;
+  planes::Layer wire{};
+  bool mapped = false;
+  // Only the CPU fallback owns these. Never retain the producer's mutable mapping.
+  std::shared_ptr<std::vector<uint8_t>> snapshot;
+  std::shared_ptr<iosurface::Props> layout;
 };
 struct Swap {
   uint32_t id = 0;
   uint32_t surface = 0;
   int display = 0;
   std::vector<SwapLayer> layers;  // bottom first
+  bool masked = false;
+  uint32_t change = 0, clear = 0;
+  uint64_t previous = 0;
   std::vector<SwapEvent> waits, signals;
   uint64_t queued_ns = 0;  // when SwapEnd gave it, CLOCK_MONOTONIC: the host times the frame from it
   uint64_t requested = 0;  // the presentation time it asks for, a mach continuous time (0: none)
@@ -3439,10 +3448,36 @@ bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool c
 // surface, as before.
 class Composer {
  public:
-  // Whether `swap` is put together here, in a surface of the framebuffer's: one with a
-  // YCbCr layer, a video's frames, which the host cannot show (any other shows the swap's own
-  // surface).
+  // Freeze CPU fallback inputs before producers get their signals. Snapshots belong
+  // to one display and are discarded with the layer; an ordinary full frame needs none.
+  static bool snapshots(Swap& swap) {
+    uint64_t total = 0;
+    for (auto& l : swap.layers) {
+      if (l.snapshot) {
+        total += l.snapshot->size();
+        if (total > 128u * 1024 * 1024) return false;
+        continue;
+      }
+      if (!l.held) return false;
+      iosurface::Props p{};
+      void* base;
+      if (!iosurface::hold(l.surface, &p, &base)) return false;
+      iosurface::unhold(l.surface);  // l.held keeps the mapping
+      if (!scaler::knows(p) || p.alloc_size > 128u * 1024 * 1024 - total) return false;
+      total += p.alloc_size;
+      iosurface::cpu_reads(l.surface);
+      const auto* bytes = static_cast<const uint8_t*>(base);
+      l.snapshot = std::make_shared<std::vector<uint8_t>>(bytes, bytes + p.alloc_size);
+      l.layout = std::make_shared<iosurface::Props>(p);
+      l.mapped = false;
+    }
+    return true;
+  }
+
   static bool composes(const Swap& swap) {
+    // Even a full-sized slot zero may be followed by an overlay-only delta.
+    // A direct present gives the producer its pixels back and cannot seed that delta.
+    if (swap.masked) return true;
     for (const SwapLayer& l : swap.layers)
       if (l.ycbcr) return true;
     // Told of several planes (--planes), Core Animation gives more than one RGB layer, or one
@@ -3474,11 +3509,14 @@ class Composer {
     for (const SwapLayer& l : swap.layers) {
       iosurface::Props lp;
       void* base;
-      if (!iosurface::hold(l.surface, &lp, &base)) continue;
+      if (l.snapshot) {
+        lp = *l.layout;
+        base = l.snapshot->data();
+      } else if (!iosurface::hold(l.surface, &lp, &base)) continue;
       if (!scaler::knows(lp)) {
         ILOG(kMissing, "framebuffer: swap %u layer surface %u of format %#x is not shown", swap.id, l.surface,
              lp.pixel_format);
-        iosurface::unhold(l.surface);
+        if (!l.snapshot) iosurface::unhold(l.surface);
         continue;
       }
       scaler::Rect from{float(l.src[0]), float(l.src[1]), float(l.src[2]), float(l.src[3])};
@@ -3489,14 +3527,15 @@ class Composer {
       if (from.w > 0 && from.h > 0 && to.x < t.p.width && to.y < t.p.height) {
         to.w = std::min<uint32_t>(to.w, uint32_t(t.p.width) - to.x);
         to.h = std::min<uint32_t>(to.h, uint32_t(t.p.height) - to.y);
-        iosurface::cpu_reads(l.surface);
+        if (!l.snapshot) iosurface::cpu_reads(l.surface);
         // The bottom layer lies on black (the target is one of a swap some frames back: what
         // it showed there is gone); those above it over what is below.
         if (first) black_around(t, to);
-        scaler::copy(lp, static_cast<const uint8_t*>(base), from, t.p, t.base, to, 0, !first);
+        constexpr uint32_t transform[] = {0, 7, 3, 4};  // scaler: mirror XY then clockwise = CCW
+        scaler::copy(lp, static_cast<const uint8_t*>(base), from, t.p, t.base, to, transform[l.turn], !first);
         first = false;
       }
-      iosurface::unhold(l.surface);
+      if (!l.snapshot) iosurface::unhold(l.surface);
     }
     if (first) black_around(t, {0, 0, 0, 0});  // no layer shown: all of it black
     return t.id;
@@ -3675,6 +3714,12 @@ void* show_swaps(void*) {
   setpriority(PRIO_PROCESS, 0, -8);
   constexpr uint64_t kHiddenRetryIntervalMs = 100;
   std::vector<SwapEvent> on_glass[kDisplays];  // the signals of the swap on each display's glass
+  // Resolve deltas only in display order. An unchanged layer names a private GL texture,
+  // never pages from an earlier swap (its producer can already be writing them).
+  struct History {
+    std::vector<SwapLayer> layers;
+    uint64_t serial = 0;
+  } history[kDisplays];
   bool settle = false;
   uint64_t last_present_ms = 0;
   DisplayBacklog backlog;
@@ -3712,13 +3757,30 @@ void* show_swaps(void*) {
           !g_front_on_host.load() &&
           last_present_ms != 0 &&
           (frames_now_ms() - last_present_ms) < kHiddenRetryIntervalMs &&
-          !swap.blank && !is_eventless_swap(swap) &&
+          !swap.masked && !swap.blank && !is_eventless_swap(swap) &&
           !g_swaps.empty() && !g_swaps.front().blank && !is_eventless_swap(g_swaps.front()) &&
           g_swaps.front().display == swap.display &&
           swap_replaces_frame(g_swaps.front());
     }
     const int disp = (swap.display >= 0 && swap.display < kDisplays) ? swap.display : 0;
     std::vector<SwapEvent>& shown = on_glass[disp];
+    History& last = history[disp];
+    if (!swap.masked) last = {};
+    if (swap.masked) {
+      uint32_t old = 0, fresh = 0;
+      for (auto& l : last.layers) old |= 1u << l.slot;
+      for (auto& l : swap.layers) fresh |= 1u << l.slot;
+      const auto active = planes::active(old, swap.change, swap.clear, fresh);
+      std::vector<SwapLayer> merged;
+      for (unsigned slot : planes::order) {
+        if (!(active & (1u << slot))) continue;
+        auto& source = (swap.change & (1u << slot)) ? swap.layers : last.layers;
+        for (auto& l : source) if (l.slot == slot) merged.push_back(l);
+      }
+      swap.previous = last.serial;
+      swap.layers = std::move(merged);
+      swap.surface = swap.layers.empty() ? 0 : swap.layers.front().surface;
+    }
     if (swap.blank) {
       if (g_shared_front) g_shared_front->store(0);
       // The GPU's host shows the surface no longer, so the compositor may let go of it
@@ -3735,6 +3797,7 @@ void* show_swaps(void*) {
     }
     if (swap.surface) g_display_surface[disp].store(swap.surface, std::memory_order_relaxed);
     if (!shows(disp)) {
+      last = {};
       for (const SwapEvent& e : swap.waits)
         if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap.id, e);
       if (swap.held) iosurface::unhold(swap.surface);
@@ -3804,20 +3867,72 @@ void* show_swaps(void*) {
       // copy's reading of a surface the GPU draws waits for, may wait for them.)
       for (const SwapEvent& e : shown) gpu::event_signal(e.name, e.value);
       shown.clear();
-      // A composed picture is the CPU's, in a surface of the composer's own the GPU never drew:
-      // the host's display has no texture of it, so it goes by the panel link.
-      const uint32_t composed_surface = whole ? g_composer.shown(swap) : 0;
-      if (composed_surface) present(swap.id, composed_surface);
-      else frame_info_tell(disp, swap.id, 0, 0);
+      // Producer waits have completed. The host copies changed planes into private textures
+      // before replying. Its output buffer remains held until Android returns a release fence.
+      bool drawn = false, retained = false, skip = false;
+      if (whole && swap.masked) {
+        planes::Frame frame{};
+        frame.display = disp;
+        frame.width = panel_width(disp);
+        frame.height = panel_height(disp);
+        frame.swap = swap.id;
+        frame.previous = swap.previous;
+        frame.serial = swap.queued_ns;
+        frame.changed = swap.change;
+        bool mapped = true;
+        for (const auto& l : swap.layers) {
+          mapped &= l.mapped;
+          if (!(swap.change & (1u << l.slot))) retained = true;
+          // The host synchronizes changed surfaces before accessing the RAM.
+          frame.layers[frame.count++] = l.wire;
+        }
+        skip = !(swap.change | swap.clear);
+        const uint64_t start_ns = trace_frames ? frames_now_ns() : 0;
+        drawn = !skip && mapped && gpu::compose(frame, &hidden, &skip);
+        if (drawn) {
+          if (skip) {
+            // A busy host kept the changed textures but delivered no new frame.
+            drawn = false;
+          } else {
+            retire_front();
+            g_front_on_host.store(true);
+          }
+          last.serial = frame.serial;
+          last.layers = swap.layers;
+          for (auto& l : last.layers) l.held.reset();
+        }
+        if (log_on(Log::kFrames)) {
+          static unsigned reports;
+          const auto us = static_cast<unsigned long long>((frames_now_ns() - start_ns) / 1000);
+          if (++reports <= 6 || reports % 120 == 0 || us >= 17000 || skip)
+            logf("planes: panel %d layers %u change %#x clear %#x gpu %d retained %d skip %d mapped %d hidden %d host %llu us",
+                 disp, frame.count, swap.change, swap.clear, int(drawn), int(retained), int(skip),
+                 int(mapped), int(hidden), us);
+        }
+      }
+      if (!drawn) {
+        // Never re-read a producer's released memory to recreate a retained layer.
+        const bool readable = whole && !skip && !hidden && (!swap.masked || Composer::snapshots(swap));
+        const uint32_t composed_surface = readable ? g_composer.shown(swap) : 0;
+        if (composed_surface) {
+          if (swap.masked) {
+            last.serial = 0;
+            last.layers = swap.layers;
+            for (auto& l : last.layers) l.held.reset();
+          }
+          present(swap.id, composed_surface);
+        } else frame_info_tell(disp, swap.id, 0, 0);
+      }
       copied = true;  // none of the swap's own surfaces is read from here on
     } else {
+      last = {};
       // A previous surface still on the glass must be released first.
       copied = present(swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns, &hidden,
                        g_display_hidden.load(std::memory_order_acquire));
     }
     last_present_ms = frames_now_ms();
-    const bool display_hidden = hidden && !g_front_on_host.load();
-    // A hidden display takes its time on purpose, and a picture put together here is the CPU's.
+    const bool display_hidden = hidden && (composed || !g_front_on_host.load());
+    // Hidden frames and locally composed frames have a different timing path.
     const bool was_behind = backlog.behind();
     const bool behind = backlog.shown(swap.queued_ns, frames_now_ns(), not_before_ns,
                                       display_hidden || composed || !g_front_on_host.load() ? 0 : period_ns);
@@ -3965,6 +4080,11 @@ void note_planes(const Swap& swap, const std::string& state) {
   const uint64_t now = planes_now_ms();
   if (!since) since = now;
   ++kinds[kind];
+  if (kind == 1 && (!told[kind] || now - told[kind] >= 10000)) {
+    told[kind] = now;
+    logf("planes: whole slot %u change %#x clear %#x turn %u masked %d", swap.layers[0].slot,
+         swap.change, swap.clear, swap.layers[0].turn, int(swap.masked));
+  }
   if (kind != 1 && tellings < 600 && (!told[kind] || now - told[kind] >= 10000)) {
     told[kind] = now;
     ++tellings;
@@ -4003,7 +4123,7 @@ void swap_end(Swap swap) {
     // GPU host is active and this process is not excluded (--gpu-not) so frames
     // take the zero-copy AHardwareBuffer display link, SwapEnd stays asynchronous,
     // frame_hint gets queued_ns, and swaps_blank() works.
-    if (swap.waits.empty() && swap.signals.empty() && (!gpu::present() || gpu::kept_from_here())) {
+    if (!swap.masked && swap.waits.empty() && swap.signals.empty() && (!gpu::present() || gpu::kept_from_here())) {
       hold.unlock();
       if (uint32_t shown = g_composer.shown(swap)) present(swap.id, shown);
       return;
@@ -4032,7 +4152,7 @@ void swap_end(Swap swap) {
     g_swaps_pid = getpid();
   }
   bool presentable_surface = false;
-  if (swap.surface) {
+  if (swap.surface && !swap.masked) {
     const auto held_layer = std::find_if(swap.layers.begin(), swap.layers.end(),
                                          [&](const SwapLayer& l) { return l.surface == swap.surface && l.held; });
     if (held_layer != swap.layers.end()) {
@@ -4061,9 +4181,9 @@ void swap_end(Swap swap) {
   // waits cannot overtake an earlier swap that was about to release previous signals,
   // and only displace a queued frame with a valid presentable replacement.
   std::vector<Swap> dropped;
-  if (is_eventless_swap(swap)) {
+  if (!swap.masked && is_eventless_swap(swap)) {
     const bool replaces_frame = swap_replaces_frame(swap);
-    while (!g_swaps.empty() && is_eventless_swap(g_swaps.back()) &&
+    while (!g_swaps.empty() && !g_swaps.back().masked && is_eventless_swap(g_swaps.back()) &&
            (replaces_frame || (!g_swaps.back().surface && !Composer::composes(g_swaps.back())))) {
       dropped.push_back(std::move(g_swaps.back()));
       g_swaps.pop_back();
@@ -4072,7 +4192,8 @@ void swap_end(Swap swap) {
   const uint64_t seq = ++g_swap_enqueued;
   swap.seq = seq;
   const bool wait_hidden = !swap.blank && g_display_hidden.load(std::memory_order_acquire);
-  const bool wait_shown = !swap.blank && !is_eventless_swap(swap) && g_front_on_host.load();
+  // Masked swaps can depend on every earlier update, even without an event.
+  const bool wait_shown = !swap.blank && (swap.masked || (!is_eventless_swap(swap) && g_front_on_host.load()));
   g_swaps.push_back(std::move(swap));
   hold.unlock();
   g_swaps_changed.notify_all();
@@ -5144,6 +5265,15 @@ LatestCompassMotion* g_latest_compass_motion;
 // rotation rate, so one that was told a while ago must not stay. False: no such hinge.
 bool motion_hinge(uint64_t now, float* degrees, float* rate);
 
+template <typename Event>
+void update_hinge(Event& e, uint64_t now) {
+  float degrees, rate;
+  if (motion_hinge(now, &degrees, &rate)) {
+    e.report.hinge_deg = degrees;
+    e.report.hinge_rate = rate;
+  }
+}
+
 void device_motion_from_host(int node, const float* m, uint64_t time_ns) {
   static uint64_t floor;  // its queue's, and the FastPath clients': one service reports device motion
   HidDeviceMotionEvent e{};
@@ -5159,7 +5289,7 @@ void device_motion_from_host(int node, const float* m, uint64_t time_ns) {
   memcpy(e.report.attitude, m, 16);
   memcpy(e.report.rotation_rate, m + 4, 12);
   memcpy(e.report.user_acceleration, m + 7, 12);
-  motion_hinge(now_ns(), &e.report.hinge_deg, &e.report.hinge_rate);
+  update_hinge(e, now_ns());
   if (g_latest_motion) {
     const uint64_t recv_ns = now_ns();
     shm::Hold hold(g_latest_motion->lock);
@@ -5281,7 +5411,7 @@ void compass_motion_from_host(int node_04, int node_08, const float* m, uint32_t
   e.report.mag_bias_var[1] = 1.0f;
   e.report.mag_bias_var[2] = 1.0f;
   e.report.hinge_deg = -1.0f;
-  motion_hinge(now_ns(), &e.report.hinge_deg, &e.report.hinge_rate);
+  update_hinge(e, now_ns());
   if (g_latest_compass_motion) {
     const uint64_t recv_ns = now_ns();
     shm::Hold hold(g_latest_compass_motion->lock);
@@ -5409,7 +5539,8 @@ static void device_state_from_orientation(uint32_t orientation, uint64_t time_ns
   static int lines = 0;
   if (orientation != last && lines < 60 && identity::get().panel2_width) {
     ++lines;
-    logf("hid: the device is held as %u", orientation);
+    logf("hid: the device is held as %u at %llu ms", orientation,
+         static_cast<unsigned long long>((time_ns ? time_ns : now_ns()) / 1000000));
   }
   last = orientation;
   tell_device_state(0, static_cast<uint8_t>(orientation), time_ns ? time_ns : now_ns(), false);
@@ -8506,7 +8637,9 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             shm::Hold hold(slot->lock);
             const uint64_t now = now_ns();
             if (slot->time_ns && now >= slot->time_ns && now - slot->time_ns < max_age_ns) {
-              memcpy(cn.fast_path + 1, &slot->event, sizeof slot->event);
+              auto ev = slot->event;
+              update_hinge(ev, now);
+              memcpy(cn.fast_path + 1, &ev, sizeof ev);
               __atomic_store_n(cn.fast_path, static_cast<uint32_t>(sizeof slot->event),
                                __ATOMIC_RELEASE);
             } else {
@@ -8522,6 +8655,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
               if (g_latest_compass_motion->time_ns && now >= g_latest_compass_motion->time_ns &&
                   now - g_latest_compass_motion->time_ns < max_age_ns) {
                 HidCompassMotionEvent ev = g_latest_compass_motion->event;
+                update_hinge(ev, now);
                 ev.h.sender = g_nodes[cn.node].id;
                 ev.usage = static_cast<uint16_t>(m->usage);
                 memcpy(cn.fast_path + 1, &ev, sizeof ev);
@@ -8766,9 +8900,17 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
           const bool cursor_only = active_mask == kCursorLayer;
           Swap swap;
           swap.id = ids[0];
+          if (g_planes > 1 && !mac && identity::get().panel2_width && inband.size() >= 0x154 + delta) {
+            memcpy(&swap.change, inband.data() + 0x14c + delta, 4);
+            memcpy(&swap.clear, inband.data() + 0x150 + delta, 4);
+            swap.change &= 15;
+            swap.clear &= 15;
+            // A legacy primary without a mask follows the existing single-surface path.
+            swap.masked = swap.change || swap.clear || !ids[1] || ids[2] || ids[3] || ids[4];
+          }
           swap.display = display;
           swap.requested = delta ? 0 : stamps[0];
-          for (int l = 1; !cursor_only && l <= 4 && !swap.surface; ++l) {
+          for (int l = 1; !swap.masked && !cursor_only && l <= 4 && !swap.surface; ++l) {
             if (!ids[l]) continue;
             if (mac && l == 2) continue;
             if (l > 1) {
@@ -8793,9 +8935,21 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             for (int l = 0; l < 4; ++l) {
               if (!ids[l + 1]) continue;
               if (mac && l == 1) continue;
-              SwapLayer layer{ids[l + 1], {}, {}, nullptr, false};
+              SwapLayer layer{};
+              layer.surface = ids[l + 1];
               memcpy(layer.src, inband.data() + 0xac + delta + 0x10 * l, 16);
               memcpy(layer.dst, inband.data() + 0x10c + delta + 0x10 * l, 16);
+              layer.slot = static_cast<uint32_t>(l);
+              if (swap.masked) {
+                if (!(swap.change & (1u << l)) || (swap.clear & (1u << l))) continue;
+                if (!layer.src[2] || !layer.src[3] || !layer.dst[2] || !layer.dst[3]) continue;
+                // A quarter turn in the Duo game and video captures has word 1 at 0x15c.
+                if (g_planes_turn && inband.size() >= 0x16c + delta) {
+                  uint32_t turns;
+                  memcpy(&turns, inband.data() + 0x15c + delta + 4 * l, 4);
+                  layer.turn = turns & 3u;
+                }
+              }
               iosurface::Props lp;
               void* base;
               const uint32_t id = layer.surface;
@@ -8803,11 +8957,34 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
                 layer.held = std::shared_ptr<void>(base, [id](void*) { iosurface::unhold(id); });
                 layer.ycbcr = lp.plane_count != 0 && scaler::knows(lp);
                 layer.presentable = valid_picture_layout(lp);
+                if (swap.masked && scaler::knows(lp)) {
+                  uint64_t off = 0;
+                  layer.mapped = iosurface::ram_pixels(id, reinterpret_cast<uint64_t>(base), lp.alloc_size, &off);
+                  auto& p = layer.wire;
+                  p.surface = layer.surface;
+                  p.slot = layer.slot;
+                  p.turn = layer.turn;
+                  p.format = lp.pixel_format;
+                  p.matrix = lp.matrix;
+                  memcpy(p.src, layer.src, sizeof p.src);
+                  memcpy(p.dst, layer.dst, sizeof p.dst);
+                  if (lp.plane_count) {
+                    // The backing plane can include padding beyond the logical picture.
+                    // scaler::knows checked only the visible rows within this allocation.
+                    p.y = {off + lp.planes[0].offset, uint32_t(lp.width), uint32_t(lp.height),
+                           uint32_t(lp.planes[0].bytes_per_row)};
+                    p.uv = {off + lp.planes[1].offset, uint32_t((lp.width + 1) / 2), uint32_t((lp.height + 1) / 2),
+                            uint32_t(lp.planes[1].bytes_per_row)};
+                  } else {
+                    p.y = {off + lp.offset, uint32_t(lp.width), uint32_t(lp.height), uint32_t(lp.bytes_per_row)};
+                  }
+                }
                 layer.whole = whole_panel(layer.src, layer.dst, static_cast<uint32_t>(lp.width),
                                           static_cast<uint32_t>(lp.height), panel_width(display), panel_height(display));
               }
               swap.layers.push_back(layer);
             }
+          if (swap.masked && !swap.layers.empty()) swap.surface = swap.layers.front().surface;
           if (inband.size() >= 0x2d0 + delta) {
             for (int slot = 0; slot < 5; ++slot) {
               uint32_t ports[2];
@@ -8821,7 +8998,7 @@ bool serve(Kobj kind, const Request& rq, ReplySpec& out) {
             }
           }
           if (active_mask & kCursorLayer) update_cursor_layer(inband, ids[2], delta);
-          if (g_planes > 1) note_planes(swap, inband);
+          if (g_planes > 1 && log_on(Log::kFrames)) note_planes(swap, inband);
           // The normal trace ends during boot. Look for guest outer-panel frames
           // while unfolded, without changing the active display or touch routing.
           if (display == 0 && g_displays && g_displays->shown.load(std::memory_order_acquire) == 1 &&

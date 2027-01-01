@@ -188,6 +188,8 @@ static bool (*g_present_hidden_hook)(uint32_t surface, bool* copied, bool* hidde
 static gpulink::SwapResult (*g_swap_surface_hook)(uint32_t surface, bool* hidden) = nullptr;
 
 namespace gpu {
+bool compose(const planes::Frame&, bool*, bool*) { return false; }
+
 bool available = false, excluded = false, hosted = false;
 uint32_t test_vendor_id = 0, test_device_id = 0;
 static std::vector<Shown> shown_swaps;  // what the host's screen has shown, told once
@@ -381,6 +383,7 @@ static uint8_t g_fake_desktop_bgra[64 * 64 * 4];
 static uint8_t g_fake_desktop_xr10[64 * 64 * 5];
 
 namespace iosurface {
+bool ram_pixels(uint32_t, uint64_t, uint64_t, uint64_t*) { return false; }
 uint64_t event_name(uint32_t id) { return id == 18 ? 8 : 0; }
 static int desktop_refs = 0;
 static bool fail_next_desktop_hold = false;

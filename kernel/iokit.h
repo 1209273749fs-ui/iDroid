@@ -36,9 +36,8 @@ extern int g_swaps_pending_most;
 extern bool g_held_upright;
 extern bool g_adaptive_phase;
 // --planes N[r]: an iPhone Duo's framebuffers say they scan out N layers (2 to 4), with "r" layers
-// turned by a quarter too, to learn which apps' pictures Core Animation then hands over as layers of
-// their own, and why not the others (kernel/plane_probe.h). A trial: such a swap is put together by
-// the CPU, and a turned layer is shown unturned.
+// turned by quarter turns too. Masked updates are resolved in display order and composed
+// by the host or the CPU fallback. --log frames enables the probes (kernel/plane_probe.h).
 inline int g_planes = 1;
 inline bool g_planes_turn = false;
 // --dynamic-island: the phone's device tree says it has a Dynamic Island (MobileGestalt's

@@ -1003,6 +1003,17 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // 1398x2034 outer frame, or when portrait orientation lock is enabled, keep the
             // sideways-scanned inner buffer upright (q = 3) and never report landscape (iosQ = 1).
             boolean sideways = !portraitLocked && width < height && Math.min(width, height) >= 1500;
+            // Display rotation can arrive before both configuration and layout. In a
+            // full-screen window the old view bounds must not turn SpringBoard back.
+            if (!portraitLocked && getContext() instanceof MainActivity) {
+                MainActivity activity = (MainActivity) getContext();
+                Display display = getDisplay();
+                Display.Mode mode = display == null ? null : display.getMode();
+                if (mode != null && !activity.isInMultiWindowMode() && !activity.isInPictureInPictureMode()
+                        && mode.getPhysicalWidth() > 0 && mode.getPhysicalHeight() > 0)
+                    sideways = MotionAxes.innerSideways(mode.getPhysicalWidth(), mode.getPhysicalHeight(),
+                            display.getRotation());
+            }
             q = sideways ? 0 : 3;
             iosQ = sideways ? 1 : 0;
         } else {
@@ -2370,7 +2381,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             // edge of the panel that is this screen's own (the panel made larger) is a rim.
             boolean bottomRim = zoomButton == null || screen.bottom >= getHeight() - band;
             boolean topRim = zoomButton == null || screen.top <= band;
-            if (bottomRim && py >= screen.bottom - band) return screen.bottom;
+            if (bottomRim && py >= screen.bottom - (duo ? band * 1.25f : band)) return screen.bottom;
             if (topRim && py <= screen.top + band) return screen.top;
             return py;
         }
@@ -3194,6 +3205,18 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (e.getActionMasked() == MotionEvent.ACTION_DOWN) requestUnbufferedDispatch(e);
         if (mac && handleMouseEvent(e, getWidth(), getHeight(), false)) return true;
         if (mac && e.getActionMasked() == MotionEvent.ACTION_DOWN) mouseHasLast = false;
+        if (duo && showsIos()) {
+            int action = e.getActionMasked();
+            if (action == MotionEvent.ACTION_DOWN) {
+                bottomContact = e.getY() >= getHeight() - getResources().getDisplayMetrics().density * 32;
+                if (bottomContact && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+            } else if (bottomContact && (action == MotionEvent.ACTION_CANCEL || action == MotionEvent.ACTION_UP)) {
+                bottomContact = false;
+                if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(false);
+                if (action == MotionEvent.ACTION_CANCEL && ++bottomCancels <= 12)
+                    android.util.Log.i("iDroid", "bottom swipe: Android cancelled the contact");
+            }
+        }
         noteEdge(e);  // before the pose: the edge is this screen's, not the turned panel's
         android.graphics.Matrix back = null;
         if (hasPoseSource && canPose()) {  // the GPU's layer lies flat, whatever the pose was when it came
@@ -3301,6 +3324,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         if (captured) updateMouseCapture();
         else mice.reset();
     }
+
+    private boolean bottomContact;
+    private int bottomCancels;
 
     private boolean touch(MotionEvent e) {
         if (link == null) return false;
@@ -3496,6 +3522,9 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                         if (canceled) {
                             if (!rim.cancel(f)) send(timeOf(e), f, PanelLink.CANCEL, e.getX(i), e.getY(i));
                         } else {
+                            // A quick flick may arrive as down and up with no intermediate move.
+                            if (duo && rim.finishSwipe(f, e.getX(i), e.getY(i)))
+                                send(timeOf(e), f, PanelLink.MOVE, e.getX(i), e.getY(i));
                             rim.up(f);  // a held finger's touch-down first: a tap where it was
                             send(timeOf(e), f, PanelLink.UP, e.getX(i), e.getY(i));
                         }

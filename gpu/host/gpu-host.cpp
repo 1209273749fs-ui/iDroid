@@ -107,6 +107,7 @@
 #include "control_wait.hpp"
 #include "display_events.hpp"
 #include "display_out.hpp"
+#include "plane_renderer.hpp"
 #include "frame_hint.hpp"
 #include "frame_trace.hpp"
 #include "gpu_perf.hpp"
@@ -861,6 +862,53 @@ class Host {
           if (frame) frame->finish(static_cast<uint64_t>(result));
           if (g_verbose && result == gpulink::SwapResult::Released)
             swaps.note(start, ready, copied_at, end);
+          break;
+        }
+        case gpulink::kCompose: {
+          rp.result = kIOReturnUnsupported;
+          if (rq.struct_in_size != sizeof(planes::Frame) || !display_out_ || !ram_base_) break;
+          planes::Frame f;
+          memcpy(&f, packet.data() + sizeof rq, sizeof f);
+          if (!planes::valid(f, ram_size_)) break;
+          const auto epoch = hide_epoch_.load(std::memory_order_relaxed);
+          bool hidden = false;
+          if (!display_out_->showing() && !display_out_->wait_until_showing(std::chrono::milliseconds(kHiddenPresentWaitMs), &hidden)) {
+            if (hidden) { rp.scalars_out = 1; rp.out[0] = gpulink::kPresentHidden; }
+            break;
+          }
+          // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
+          const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
+          bool ready = true;
+          for (unsigned i = 0; i < f.count && ready; ++i) {
+            const auto& layer = f.layers[i];
+            if (f.changed & (1u << layer.slot))
+              ready = surface_lock(fd, layer.surface, true, true) == kIOReturnSuccess;
+          }
+          if (!ready) {
+            rp.scalars_out = 1;
+            rp.out[0] = gpulink::kComposeSkip;
+            break;
+          }
+          std::lock_guard<std::mutex> hold(present_lock_);
+          if (epoch != hide_epoch_.load(std::memory_order_relaxed) || !display_out_->showing()) break;
+          display_out_->resize(f.width, f.height);
+          if (display_out_->width() != f.width || display_out_->height() != f.height) break;
+          if (shown_surface_) post_present(0);
+          // Slot callbacks may outlive the service connection. One renderer per host process.
+          static auto* renderer = new PlaneRenderer;
+          const uint64_t synced = begin ? record_now_ns() : 0;
+          bool busy = false;
+          if (renderer->render(f, ram_base_, ram_size_, *display_out_, &busy)) {
+            rp.result = kIOReturnSuccess;
+          }
+          if (busy) {
+            rp.scalars_out = 1;
+            rp.out[0] = gpulink::kComposeSkip;
+          }
+          if (begin)
+            say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",
+                f.swap, f.count, (unsigned long long)((synced - begin) / 1000),
+                (unsigned long long)((record_now_ns() - synced) / 1000), int(busy), int(!rp.result));
           break;
         }
         case gpulink::kPresent: {
@@ -4576,7 +4624,7 @@ class Host {
   // of it): the command buffers that write the surface are waited for, the device's copy is
   // written to the pages where one of them wrote it since, and a lock to write moves the
   // surface's CPU generation, which has the device read the pages again at their next use.
-  int32_t surface_lock(int fd, uint32_t surface, bool read_only) {
+  int32_t surface_lock(int fd, uint32_t surface, bool read_only, bool strict = false) {
     std::unique_lock<std::mutex> hold(surface_lock_);
     // Record every CPU write lock before checking whether a block exists (or waiting on one):
     // a write lock on an existing clean block can outlive block eviction, and a delayed
@@ -4633,6 +4681,7 @@ class Host {
           if (++surface_waits_out_ <= 8)
             say("surface %u: a CPU lock goes on with a command buffer that writes it not complete after 5 s",
                 surface);
+          if (strict) result = kIOReturnTimeout;
           break;
         }
         queue_waiters_.wait_until(queues, pending->first, pending->second, std::min(deadline, next_qcheck));
@@ -4673,8 +4722,11 @@ class Host {
       download.block_offset = offset;
       std::vector<uint8_t> reply;
       result = post(bytes_of(download), RGFX_EVT_COMPLETE, &reply, nullptr, [&] { return peer_gone(fd); });
-      if (result == kIOReturnSuccess && status_of(reply) != RGFX_STATUS_OK && ++surface_downloads_refused_ <= 8)
-        say("surface %u: the device's copy was not written to its pages (status %u)", surface, status_of(reply));
+      if (result == kIOReturnSuccess && status_of(reply) != RGFX_STATUS_OK) {
+        if (++surface_downloads_refused_ <= 8)
+          say("surface %u: the device's copy was not written to its pages (status %u)", surface, status_of(reply));
+        if (strict) result = kIOReturnUnsupported;
+      }
     }
     hold.lock();
     if (attach_refused && ++surfaces_refused_ <= 8)

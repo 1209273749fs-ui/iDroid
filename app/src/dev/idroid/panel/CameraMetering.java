@@ -9,9 +9,19 @@ final class CameraMetering {
     // Lives with the socket client across Camera2 session restarts.
     static final class Point {
         int command, cropWidth, cropHeight;
+        private long started = -1;
+
+        // One iOS tap can send both windows and AutoFocusNow, all for the very same crop.
+        boolean repeating(int value, int width, int height, int degrees, long now) {
+            return started >= 0 && now >= started && now - started < 80 && command == value
+                    && cropWidth == width && cropHeight == height && rotation == degrees;
+        }
+
+        void startedAt(long now) { started = now; }
         int rotation;  // how the picture that was tapped was turned
 
         void update(int value, int width, int height) {
+            started = -1;
             command = value == CLEAR_POINT ? 0 : value;
             cropWidth = width;
             cropHeight = height;

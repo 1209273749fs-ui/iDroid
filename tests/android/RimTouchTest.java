@@ -40,6 +40,17 @@ public final class RimTouchTest extends RimTouch {
     }
 
     private void test() {
+        begin(0, 501, 360, 938, 1000, 24, true);
+        if (!finishSwipe(0, 365, 691)) throw new AssertionError("a bottom flick needs no MOVE");
+        expect("d0@501:360,1000 ", false);
+        up(0);
+        begin(0, 502, 360, 938, 1000, 24, true);
+        if (finishSwipe(0, 420, 936)) throw new AssertionError("horizontal scroll");
+        lift(0);
+        expect("d0@502:360,938 u0 ", false);
+        begin(0, 503, 360, 938, 1000, 24, true);
+        if (!cancel(0) || finishSwipe(0, 360, 500)) throw new AssertionError("cancelled");
+        expect("", false);
         // Away from the rims: down at once, every sample sent.
         begin(0, 1, 500, 1500, 1500, 24, true);
         expect("d0@1:500,1500 ", false);

@@ -80,6 +80,7 @@ EXPECTED_HOST_ORDER = [
     "framepacetest",
     "displaybacklogtest",
     "planeprobetest",
+    "displayplanestest",
     "hingetest",
     "swapimagestest",
     "peerwatchtest",

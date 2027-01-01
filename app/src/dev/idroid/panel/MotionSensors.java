@@ -63,7 +63,11 @@ final class MotionSensors implements SensorEventListener {
     // Read and written on `handler` only.
     private int cachedPortraitRotation = Surface.ROTATION_0;
     private int lastSeen;  // the panel and whether it was turned by a quarter, as displayTurned saw them last
-    private final Runnable turnLate = () -> cachedPortraitRotation = readPortraitSensorRotation();
+    private boolean waitingForLayout;
+    private final Runnable turnLate = () -> {
+        waitingForLayout = false;
+        cachedPortraitRotation = readPortraitSensorRotation();
+    };
     private final boolean duo;
     // files/duo/motion.log, for a test: once a second what iOS is given, its own gravity among it.
     private final boolean told;
@@ -117,8 +121,12 @@ final class MotionSensors implements SensorEventListener {
         Display.Mode mode = d == null ? null : d.getMode();
         // Its width tells one panel from the other.
         int seen = mode == null ? 0 : mode.getPhysicalWidth() << 1 | (d.getRotation() & 1);
+        // A refresh-rate notification can repeat a display callback before layout.
+        // Do not let it bypass the pending picture/axes handoff.
+        if (duo && seen == lastSeen && waitingForLayout) return;
         handler.removeCallbacks(turnLate);
-        if (duo && seen != lastSeen) handler.postDelayed(turnLate, 500);
+        waitingForLayout = duo && seen != lastSeen;
+        if (waitingForLayout) handler.postDelayed(turnLate, 500);
         else cachedPortraitRotation = readPortraitSensorRotation();
         lastSeen = seen;
     }
@@ -287,7 +295,10 @@ final class MotionSensors implements SensorEventListener {
 
     /** Refresh cached portrait sensor rotation (e.g. when the activity moves between displays). */
     void refreshDisplayRotation() {
-        post(() -> cachedPortraitRotation = readPortraitSensorRotation());
+        post(() -> {
+            if (duo) displayTurned();
+            else cachedPortraitRotation = readPortraitSensorRotation();
+        });
     }
 
     /** All off: the link is gone (a new one says again what it wants). */
@@ -707,8 +718,17 @@ final class MotionSensors implements SensorEventListener {
         }
         // A rotation reaches us again at layout. Replaying the old face-up/down
         // reading then can cancel the turn before iOS has laid out the app.
+        if (duo && waitingForLayout) {
+            handler.removeCallbacks(turnLate);
+            waitingForLayout = false;
+        }
         cachedPortraitRotation = readPortraitSensorRotation();
         if (orient == displayOrientation) return;
+        if (duo) {
+            // A real turn supersedes the delayed second half of a boot pulse.
+            handler.removeCallbacks(pulseFollowup);
+            if (orient == 1) pendingResync = false;
+        }
         Display d = currentDisplay(context);
         Display.Mode mode = d == null ? null : d.getMode();
         android.util.Log.i("iDroid", "held as " + orient + " (was " + displayOrientation + "), display "

@@ -18,8 +18,12 @@
 #include <vector>
 
 #include "gpu_link.h"
+#include "display_planes.h"
 
 namespace idroid::gpu {
+// True if the host copied the changed planes. With skip, the host did not deliver
+// an output buffer and the caller must not resubmit the picture on another path.
+bool compose(const planes::Frame& frame, bool* hidden, bool* skip);
 
 // The class of the accelerator's registry entry Metal matches.
 inline constexpr char kServiceClass[] = "IOAcceleratorES";

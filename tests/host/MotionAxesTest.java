@@ -496,6 +496,8 @@ public final class MotionAxesTest {
         for (int[] panel : new int[][]{{2007, 2853}, {2853, 2007}}) {
             for (int rotation = 0; rotation < 4; rotation++) {
                 int w = (rotation & 1) == 0 ? panel[0] : panel[1], h = (rotation & 1) == 0 ? panel[1] : panel[0];
+                check(MotionAxes.innerSideways(panel[0], panel[1], rotation) == (w < h),
+                      "Duo full-screen turn independent of stale layout " + rotation);
                 int axes = MotionAxes.duoRotation(panel[0], panel[1], rotation);
                 // Gravity reaction straight up on the picture, in the sensor's own frame.
                 float x = rotation == 1 ? G : rotation == 3 ? -G : 0, y = rotation == 0 ? G : rotation == 2 ? -G : 0;
@@ -505,6 +507,7 @@ public final class MotionAxesTest {
                       "the Duo's inner panel " + panel[0] + "x" + panel[1] + " turned " + rotation);
             }
         }
+        check(!MotionAxes.innerSideways(1168, 1712, 0), "cover with a stale inner frame");
         check(MotionAxes.duoRotation(1168, 1712, 1) == 0 && MotionAxes.duoRotation(1168, 1712, 0) == 0,
               "its outer panel keeps the phone's axes");
     }
