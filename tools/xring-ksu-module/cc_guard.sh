@@ -112,6 +112,16 @@ cc_home_seen() {
 
 # Read only the current gesture window. Deduplicate repeated visibility
 # reports; a down/up pair must open then close the actual control center.
+cc_settle() {
+  # The first close took up to 1.151 s after input returned in the reference runs.
+  # Both short trials use the same cadence. No retry or extra gesture on a miss.
+  if [ "$1" = v2.3.8 ] && [ "$2" = innercc ] && [ "$3" = short ] && [ $(($4 % 2)) = 1 ]; then
+    sleep 1.25
+  else
+    sleep 0.85
+  fi
+}
+
 cc_visibility() {
   awk -v expected="$1" '
     /^touch path:/ {contacts++; next}
@@ -121,10 +131,13 @@ cc_visibility() {
       if (state!=shown) {
         if (contacts < 2*changes+1) bad=1
         shown=state; changes++
+        if ($4 ~ /^[0-9]+[.][0-9]+$/) changed_at=$4; else changed_at="unknown"
       }
     }
     END {
       printf "visibility gestures=%d contacts=%d changes=%d open=%d\n",expected,contacts,changes,shown
+      if (changes==expected && !bad && contacts==2*expected)
+        print "transition",expected,changed_at
       exit (bad || contacts!=2*expected || changes!=expected || shown!=expected%2)
     }'
 }

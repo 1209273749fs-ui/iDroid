@@ -305,12 +305,13 @@ case $1 in
         fi
       fi
       power "$2" >> $D/$2.power
-      if [ "$auto" = 1 ]; then sleep 0.85; else sleep 1; fi
+      if [ "$auto" = 1 ]; then cc_settle "$REV" "$2" "${4:-}" "$n"; else sleep 1; fi
       if [ "$auto" = 1 ] && { [ "$REV" = v2.3.7 ] || [ "$REV" = v2.3.8 ]; } && [ "$n" -lt 20 ]; then
         tail -n +$((k + 1)) "$F/ikernel.log" |
           grep -aoE 'touch path: ms=[0-9]+ panel=[01] active=[01] phase=[023] edge=[01] hid=[01] entered=[0-9]+ queued=[0-9]+ taken=[0-9]+ done=[0-9]+' > "$D/$2.path"
         cc_route "$D/$2.path" "$2" "$n" >> "$D/$2.guard" || stop "手势入队、屏幕或画面进度异常，先 end 还原"
         if [ "$REV" = v2.3.8 ] && [ "$2" = innercc ]; then
+          echo "observed $n $(now)" >> "$cc_record"
           tail -n +$((k + 1)) "$F/ikernel.log" | cc_visibility "$((n + 1))" >> "$cc_record" ||
             stop "控制中心开合未确认，先 end 还原"
         fi

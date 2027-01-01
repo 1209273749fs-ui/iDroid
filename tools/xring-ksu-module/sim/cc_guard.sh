@@ -82,3 +82,11 @@ if cc_visibility 2 < "$trace"; then exit 1; fi
 echo "$close" >> "$trace"
 cc_visibility 2 < "$trace"
 echo visibility-PASS
+
+sleep() { echo "$1"; }
+[ "$(cc_settle v2.3.8 innercc short 1)" = 1.25 ]
+[ "$(cc_settle v2.3.8 innercc short 0)" = 0.85 ]
+[ "$(cc_settle v2.3.8 innercc long 1)" = 0.85 ]
+[ "$(cc_settle v2.3.7 innercc short 1)" = 0.85 ]
+[ "$(cc_settle v2.3.8 cc short 1)" = 0.85 ]
+echo cadence-PASS
