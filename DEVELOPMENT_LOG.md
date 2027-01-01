@@ -5916,6 +5916,349 @@ Astra 复核 `f5d7b463`，13 条。逐条沿源码核过，成立的全部并进
 - v2.0.8 的旧采样里，显卡服务没有哪个线程在那段时间连续忙几十毫秒；SpringBoard 主线程有约 0.7 秒几乎占满。那份没记触摸时刻，只能参考。
 - **所以加录一份**：新脚本 `cc_stage.sh`，把显卡服务自带的逐步计时打开（`REIMS_VGPU_LOG=…trip=debug`，不用重新出包），同时录系统调度和程序采样。**为什么这样测**：计时能说出每一笔在哪一步等，调度能说出那一刻谁在跑，两样对上才能定下改哪里。在电脑上用假手机试过正常、参数没生效、中途打断、和 `v225.sh` 撞车四种情况，参数都还原了；真机尚未运行。
 
+### 5.182 v2.2.5 真机测试（电脑上的 Claude 经无线 adb 操作，2027-01-01）
+
+按 `V2.2.5_TASKS.md` 第 1～15 步做，第 1～14 步用 `v225.sh`，第 15 步用 `cc_stage.sh`。**全程戴散热背夹，没插充电线，屏幕亮度 85。** 安装包 SHA-256 与任务单一致（`2568b5d9…cc05c`），模块 `idroid-boostd` 在运行（上一轮正式装的 v1.27，这次没有重新核对版本号）。没有清数据、卸载、重启手机、动账号、关温控。原始数据在 `test-data-v2.2.5` 分支，截图和录屏只在用户电脑上。
+
+**先看结论**
+
+1. **外屏不跟着转的原因找到了：iOS 外屏的“竖排方向锁定”一直亮着，新版没有真正解开它，记录却写着 `unlocked`、`lifted`。** 手动点灭以后，外屏立刻跟着转、字也转正。
+2. 内屏转屏：安卓那一遍动画没有了，画面只动一回，但**仍然卡、仍露黑角**。
+3. 外屏两头的细黑线没有了。测距仪取景正拿、倒拿、合上都是正的。
+4. **水平仪：往后仰被当成左右歪，真的左右歪反而显示 0 度。** 四个姿势的数据在下面。
+5. 控制中心：打开“降低透明度”后数字和手感都好一些，但**用户不要灰背景**，要的是原生背景下也流畅。
+6. **新发现：顶部黑边**，手指碰到屏幕最上沿或最下沿才闪，录屏录到了。
+7. **多层显示探测：“4层”“4层转”共 10 项，全部是 `whole`，`part`、`two`、`three`、`four` 都是 0。** 用户说游戏画面正常。
+8. 第 15 步的结果见“四”。
+
+**测试脚本要改的地方（仓库没动，请云端改）**
+
+- `v225.sh` 第 56 行 `size()` 和 `cc_stage.sh` 第 50 行，取的是 `dumpsys window displays` 里第一个 `cur=`。这台手机把 `mDisplayId=1`（没在用的那块屏）排在前面，所以展开时读到 1168x1712，`pull` 打出“【停】要展开手机”。用户同意后，只在手机上的副本里给这两行加了 `sed -n '/mDisplayId=0 /,$p' |`，n1、n2、r1、r2 和第 15 步都是用改过的副本跑的。
+- 因为同样的原因，`turns.txt` 和 `holds.txt` 里的“窗口”大小是另一块屏的，**不能用**。
+
+**一、转屏、外屏、相机、水平仪（第 4～8 步）**
+
+- **第 4 步** 备忘录自动换四个方向（`turn notes`）：停稳后四张截图都是正的、铺满。录屏里，转的时候内容先横躺约半秒，然后 iOS 开始转，转到一半停住约一秒，四角露黑（录屏本身会拖慢一点）。
+- **第 5 步** 用户真转内屏四个方向，原话：“还是露黑角，而且卡顿，画面倒是只动了一回。散热背夹戴着”。
+- **第 6 步** 外屏备忘录：
+  - `outer1`（竖）正常。`outer2`（左横）、`outer3`（右横）：安卓转了，iOS 的字还躺着，画面铺满，没有细黑线。用户：“画面也没有跟着转”。
+  - **`holds.txt` 里“iOS 外屏的旋转锁”那一行：outer1、outer2、outer3 都是 0（没锁）。** 但同一时间从外屏拉出 iOS 控制中心，“竖排方向锁定”是亮着的。这之前没有人点过它。`session.log`：15:22:46、15:23:15 `outer-lock before: unlocked`，15:23:22 `outer-lock lifted`。
+  - 点灭它（iOS 日志 `Disabling global orientation lock for user`）再横过来，`outer4`：字转正、铺满。用户：“哦！转了，而且文字显示正常，动画体感比内屏顺滑”。
+  - 再点亮（iOS 日志 `SB orientation locked: YES`，`files/duo/orientation-lock` 变成 1），横过来 `outer5`：窗口保持竖着，旋转锁那行是 1，符合预期。第一次做时锁没点亮，那次作废，以 15:37 这次为准。
+  - 回安卓桌面再打开 iDroid：锁还亮着，文件仍是 1，没有被再次解开，符合预期。最后点灭，文件回到 0。
+  - 之后两次重开 iDroid（16:16、16:29），`session.log` 也都是 `before: unlocked`、`lifted`，那两次没有去看外屏图标，**没测**。
+- **第 7 步** 相机：
+  - 测距仪正拿（充电口朝下，`cam1`，ROTATION_270）、倒拿（充电口朝上，`cam2`，ROTATION_90）、合上用外屏（`cam3`），截图里取景内容都是正的。用户：“倒过来屏幕也是正的，但是旋转动画卡顿”。
+  - 用户提出：“相机应该是自适应的吧？我意思是，就算不开旋转，手机换方向了相机里的内容应该是会跟着的才对。” 关着自动旋转时会怎样**没测**。
+  - 对焦用的是 iOS 相机，用户：“正的，会变清楚，但是有新问题。取景框我开了九宫格……外屏的时候，最下面的3格点了没反应，也就是点了不对焦。内屏倒是9格都有反应。” 日志里没有找到对焦的记录。
+  - 用户：“总感觉内屏的相机的样式不是Iphone Duo的，就像是普通iphone一样而已”。截图：手机横宽着拿时，取景是竖向的一块放在中间，两边是黑的，“照片、人像、视频”几个字横躺着。
+- **第 8 步** 水平仪（测距仪里的，内屏展开）。角度由安卓加速度计算出：
+
+| 姿势 | 加速度 x, y, z | 左右歪 | 往后仰 | iOS 显示 |
+|---|---|---|---|---|
+| `level1` 平放 | 0.07, 0.38, 9.78 | 平放 | 平放 | 0°，绿色，但分界线竖着、数字横躺 |
+| `level2` 竖直立着 | -9.83, 0.26, 0.20 | 约 0° | 约 0° | 0°，绿色 |
+| `level2` 第一次（没立直，已重做） | 9.73, -0.02, 1.47 | 约 0° | 约 9° | 8° |
+| `level3` 往右歪 | -8.81, -4.31, 0.10 | **约 26°** | 约 0° | **0°，绿色** |
+| `level4` 往后仰 | -8.40, 0.06, 4.98 | 约 0° | **约 31°** | **30°** |
+
+  “送进 iOS 的”（每个姿势第一行）：`level1` attitude -0.007 -0.010 -0.976 0.217, up 0.02 0.02 1.00；`level2` 0.109 -0.701 -0.697 0.107, up -0.00 1.00 -0.01；`level3` -0.293 0.646 0.705 0.020, up -0.44 0.90 -0.01；`level4` 0.009 -0.497 -0.866 0.063, up 0.05 0.86 0.51。四个都是 turn 3。推断（没查代码）：`up` 这一行和实际姿势对得上，问题在往后的坐标轴。
+- 开着测距仪或水平仪时手机热得快：15:47 电池 39.7 度，15:51 到 46.6 度；放凉到 40.6 度后再开，15:55 又到 46.5 度。两次都停下放凉后才继续。
+
+**二、控制中心和普通模式的基准（第 9～11 步）**
+
+| 各拉 6 次 | 张数 | 亮得晚 | 平均 | 最晚 | 隔 25～300 毫秒 | 显卡平均 | 全速 |
+|---|---|---|---|---|---|---|---|
+| n1 普通 | 1253 | 568 | 22.8 毫秒 | 121 | 88 次 | 1142 MHz | 33% |
+| n2 普通 | 1260 | 626 | 23.8 毫秒 | 131 | 79 次 | 1111 MHz | 30% |
+| r1 降低透明度 | 1307 | 561 | 21.2 毫秒 | 116 | 56 次 | 803 MHz | 0% |
+| r2 降低透明度 | 1339 | 551 | 20.0 毫秒 | 107 | 64 次 | 779 MHz | 0% |
+
+- `pulls.txt` 里 r1、r2 各有两条。**前一条（1154 张、1176 张）作废**：开关没点上，其实还是普通透明度。上表是 16:01 确认打开后重做的。截图确认拉出来的都是控制中心。
+- “降低透明度”原来是关着的，16:05 已关回去，截图确认。
+- 用户自己拉的感受：“黑色背景确实是I感顺一点，但是我不想这样，**我就是想要原生背景下的同时保持高流畅度**。”
+- **顶部黑边（任务单以外，用户发现）**。原话：“拉下来和回弹上去的瞬间，屏幕上方会闪出一条黑边”；“我从屏幕边缘往下拉的话会出来，但是点击右上角灵动岛那部分让控制中心下来的话，是不会出来的”。录屏 4 次逐帧看：从最上沿（y=2）拉下来 2 次都有，从 y=110 拉下来 2 次都没有；从最下沿往上划收起 4 次都有。每次 3 帧（120 帧录屏），是横贯全宽、到大约 y=115 的半透明暗带，收起时屏幕底部同时有一条白色横条。推断（没查代码）：像安卓的状态栏和手势条被边缘手势叫出来又收回去。
+- `see m0`、`see z0` 见“三”的表。第一次 `z0`（平均 3.6 W）是自动触发认错了，游戏还没进去，**作废**，以第二次为准。
+
+**三、多层显示（第 11～13 步）**
+
+`opened.txt`：“4层”是 `says it has 4 layers, needs no whole frame, and turns none`，“4层转”是 `… and turns them`，`disp0`、`dispsec` 都有。
+
+| 画面 | 普通 | 4层 | 4层转 |
+|---|---|---|---|
+| 桌面 | 没测（任务单没要求） | `home4` 1.6 W，whole=30 | `home4r` 1.8 W，whole=30 |
+| 音游 | `m0` 8.2 W，约 120 帧，亮得晚 0 张 | `m4` 8.4 W，whole=3605，约 120 帧 | `m4r` 8.7 W，whole=3605，约 120 帧 |
+| 绝区零 | `z0` 11.9 W，约 60 帧，亮得晚 5 张 | `z4` 12.2 W，whole=1764，约 60 帧 | `z4r` 11.8 W，whole=1744，约 59 帧 |
+| 小红书视频 | 没测（任务单没要求） | `x4` 3.0 W，whole=817，约 25 帧 | `x4r` 3.4 W，whole=1755，约 60 帧 |
+| 哔哩哔哩全屏 | 没测（任务单没要求） | `b4` 5.0 W，whole=2889，约 96 帧 | `b4r` 5.8 W，whole=2437，约 94 帧 |
+
+- **所有项目的 `part`、`two`、`three`、`four`、`none` 都是 0，`handing over` 都是“没有数据”。** 两个模式从启动到结束的全部 `planes:` 行加起来：“4层” whole=42308、none=3，“4层转” whole=42317、none=3，其余全是 0。
+- 两个模式的小红书和哔哩哔哩用的**不是同一个视频**，不能互相比功率和帧数。`z4` 开头一两秒还在读条。
+- 用户原话：`m4` “画面正常，流畅度也没啥变化吧，反正也是越来越烫的”；`z4`、`m4r`、`z4r` 都是“正常”。桌面和视频由电脑上的 Claude 看截图，画面完整，没看到变形或缺块；是否闪，截图看不出来，**没测**。
+- 第 14 步 `end`：“已还原。” `ikernel.args` 回到 `--panel-port 27042`，三个自动旋转仍是 1，iOS 桌面正常。
+
+**四、控制中心卡在哪（第 15 步，`cc_stage.sh`）**
+
+- 开始前电池 38.4 度，展开平放，跑的时候没人碰屏幕。约 2 分半跑完。脚本最后打出：“已还原。”“拉了 21 次，触摸 56 条，计时 475 条”“打包好了”。`simpleperf` 取样 249968 次、丢 0 次；`perfetto` 写出 18.6 MB。
+- 用的是改过第 50 行的手机副本（原因见上面“测试脚本要改的地方”）。
+- 截图：`cc1`～`cc5` 都是控制中心，`nc6`、`nc7` 都是通知中心。跑完 `ikernel.args` 是 `--panel-port 27042`，备份目录已清掉，iOS 桌面正常。
+- **卡在哪一步没有分析，不下结论。** 原始文件 `cc_stage_result.tar.gz` 在 `test-data-v2.2.5` 分支。
+
+**五、没测的**
+
+- 关着自动旋转时相机取景方向；哔哩哔哩、小红书在普通模式下的对照；“4层”下画面是否有一闪一闪；重开 iDroid 后外屏锁的图标是不是又亮了。
+
+**六、`check.txt` 全文**
+
+其中作废的：第一条 `z0`（3.6 W），前一组 `r1`、`r2`，第一条 `level2`（没立直），第一条 `outer5`（锁没点亮）。“窗口”大小都不能用。
+
+```text
+好了：plain（28 秒出桌面）
+planes: disp0 says it has 4 layers, needs no whole frame, and turns none
+planes: dispsec says it has 4 layers, needs no whole frame, and turns none
+好了：four（29 秒出桌面）
+planes: disp0 says it has 4 layers, needs no whole frame, and turns them
+planes: dispsec says it has 4 layers, needs no whole frame, and turns them
+好了：turned（28 秒出桌面）
+n1：1253 张，亮得晚（超过 17 毫秒）568 张，平均 22.8 毫秒，最晚 121；和上一张隔 25～300 毫秒 88 次
+n1：显卡平均 1142 MHz，全速占 33%
+n2：1260 张，亮得晚（超过 17 毫秒）626 张，平均 23.8 毫秒，最晚 131；和上一张隔 25～300 毫秒 79 次
+n2：显卡平均 1111 MHz，全速占 30%
+r1：1154 张，亮得晚（超过 17 毫秒）596 张，平均 27.2 毫秒，最晚 163；和上一张隔 25～300 毫秒 106 次
+r1：显卡平均 1091 MHz，全速占 16%
+r2：1176 张，亮得晚（超过 17 毫秒）627 张，平均 26.2 毫秒，最晚 114；和上一张隔 25～300 毫秒 99 次
+r2：显卡平均 1065 MHz，全速占 8%
+r1：1307 张，亮得晚（超过 17 毫秒）561 张，平均 21.2 毫秒，最晚 116；和上一张隔 25～300 毫秒 56 次
+r1：显卡平均 803 MHz，全速占 0%
+r2：1339 张，亮得晚（超过 17 毫秒）551 张，平均 20.0 毫秒，最晚 107；和上一张隔 25～300 毫秒 64 次
+r2：显卡平均 779 MHz，全速占 0%
+notes 方向 0 窗口 1168x1712
+notes 方向 1 窗口 1168x1712
+notes 方向 2 窗口 1168x1712
+notes 方向 3 窗口 1168x1712
+== outer1 15:27:09 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2142267.001 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142273.281 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2142373.811 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142373.991 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+== outer2 15:27:15 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 3
+ikernel: widgets SpringBoard: 2142273.281 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2142373.811 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142373.991 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2142383.500 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+== outer3 15:29:03 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 4
+ikernel: widgets SpringBoard: 2142373.811 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142373.991 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2142383.500 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142492.382 CMMagicPose surface orientation changed: cover Po -> Lr, inner Po -> Lr
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+== outer4 15:30:28 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 3
+ikernel: widgets SpringBoard: 2142551.171 Disabling global orientation lock for user
+ikernel: widgets SpringBoard: 2142551.171 SB orientation locked: NO; user lock: NO; orientation: unknown (0)
+ikernel: widgets SpringBoard: 2142551.184 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2142577.177 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+== outer5 15:33:42 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 3
+ikernel: widgets SpringBoard: 2142551.184 SB orientation lock change handler fired! is locked: NO; performed update: YES
+ikernel: widgets SpringBoard: 2142577.177 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2142759.342 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2142770.612 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+== outer5 15:37:19 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：1
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+== cam1 15:39:45 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143002.889 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143040.938 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143041.332 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143041.486 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.181 -0.666 -0.697 0.196, up 0.01 1.00 0.05, hinge 167
+送进 iOS 的：turn 3, attitude 0.173 -0.665 -0.702 0.188, up 0.01 1.00 0.06, hinge 167
+送进 iOS 的：turn 3, attitude 0.173 -0.662 -0.703 0.194, up 0.01 1.00 0.06, hinge 167
+== cam2 15:40:13 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143041.332 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143041.486 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143161.640 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143162.040 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 1, attitude 0.168 -0.700 -0.675 0.162, up 0.00 1.00 -0.04, hinge 175
+送进 iOS 的：turn 1, attitude 0.179 -0.713 -0.658 0.162, up -0.01 1.00 -0.08, hinge 176
+送进 iOS 的：turn 1, attitude 0.180 -0.710 -0.661 0.161, up -0.01 1.00 -0.07, hinge 176
+== cam3 15:42:34 窗口 1672x2364
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_0
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143297.613 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143297.932 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143301.632 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143302.351 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 0, attitude 0.133 -0.673 -0.712 0.150, up 0.01 1.00 0.06, hinge 1
+送进 iOS 的：turn 0, attitude 0.133 -0.674 -0.711 0.151, up 0.01 1.00 0.06, hinge 1
+送进 iOS 的：turn 0, attitude 0.129 -0.671 -0.714 0.151, up 0.02 1.00 0.07, hinge 1
+== level2 15:48:35 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_90
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143392.747 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143393.299 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143497.118 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143503.216 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 1, attitude 0.124 -0.640 -0.744 0.147, up 0.00 0.99 0.15, hinge 178
+送进 iOS 的：turn 1, attitude 0.124 -0.640 -0.744 0.147, up 0.00 0.99 0.15, hinge 178
+送进 iOS 的：turn 1, attitude 0.124 -0.640 -0.744 0.147, up 0.00 0.99 0.15, hinge 178
+== level4 15:49:25 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143392.747 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143393.299 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143497.118 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143503.216 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.009 -0.497 -0.866 0.063, up 0.05 0.86 0.51, hinge 179
+送进 iOS 的：turn 3, attitude 0.010 -0.497 -0.865 0.063, up 0.05 0.86 0.51, hinge 179
+送进 iOS 的：turn 3, attitude 0.012 -0.495 -0.866 0.064, up 0.04 0.86 0.51, hinge 179
+== level1 15:49:46 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143392.747 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143393.299 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143497.118 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143503.216 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 3, attitude -0.007 -0.010 -0.976 0.217, up 0.02 0.02 1.00, hinge 179
+送进 iOS 的：turn 3, attitude -0.006 -0.011 -0.976 0.217, up 0.02 0.02 1.00, hinge 179
+送进 iOS 的：turn 3, attitude -0.006 -0.008 -0.976 0.216, up 0.02 0.01 1.00, hinge 179
+== level2 15:54:02 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143497.118 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143503.216 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143782.407 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143783.364 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 3, attitude 0.109 -0.701 -0.697 0.107, up -0.00 1.00 -0.01, hinge 176
+送进 iOS 的：turn 3, attitude 0.110 -0.701 -0.696 0.106, up -0.00 1.00 -0.01, hinge 176
+送进 iOS 的：turn 3, attitude 0.112 -0.702 -0.696 0.102, up -0.01 1.00 -0.01, hinge 176
+== level3 15:54:39 窗口 1168x1712
+自动旋转（当前 内屏 外屏）：1 1 1
+iOS 外屏的旋转锁（1 是锁着）：0
+mCurrentRotation=ROTATION_270
+hid: the device is held as 1
+ikernel: widgets SpringBoard: 2143497.118 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143503.216 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+ikernel: widgets SpringBoard: 2143782.407 CMMagicPose surface orientation changed: cover Po -> Ll, inner Po -> Ll
+ikernel: widgets SpringBoard: 2143783.364 CMMagicPose surface orientation changed: cover Ll -> Po, inner Ll -> Po
+2027-01-01T15:22:46	outer-lock	before: unlocked
+2027-01-01T15:23:15	outer-lock	before: unlocked
+2027-01-01T15:23:22	outer-lock	lifted
+送进 iOS 的：turn 3, attitude -0.293 0.646 0.705 0.020, up -0.44 0.90 -0.01, hinge 177
+送进 iOS 的：turn 3, attitude -0.323 0.628 0.706 0.062, up -0.53 0.85 0.00, hinge 177
+送进 iOS 的：turn 3, attitude -0.336 0.623 0.702 0.080, up -0.57 0.82 -0.00, hinge 177
+== m0（plain）30 秒，电池 305 → 323，平均 8.2 W
+m0：5310 张，亮得晚（超过 17 毫秒）0 张，平均 1.8 毫秒，最晚 8；和上一张隔 25～300 毫秒 0 次
+== z0（plain）30 秒，电池 341 → 340，平均 3.6 W
+z0：1022 张，亮得晚（超过 17 毫秒）53 张，平均 5.0 毫秒，最晚 171；和上一张隔 25～300 毫秒 54 次
+== z0（plain）30 秒，电池 345 → 364，平均 11.9 W
+z0：2697 张，亮得晚（超过 17 毫秒）5 张，平均 2.1 毫秒，最晚 28；和上一张隔 25～300 毫秒 48 次
+== home4（four）30 秒，电池 393 → 368，平均 1.6 W
+swaps: whole=30 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== x4（four）30 秒，电池 360 → 355，平均 3.0 W
+swaps: whole=817 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== b4（four）30 秒，电池 356 → 354，平均 5.0 W
+swaps: whole=2889 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4（four）30 秒，电池 348 → 356，平均 8.4 W
+swaps: whole=3605 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== z4（four）30 秒，电池 346 → 372，平均 12.2 W
+swaps: whole=1764 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== home4r（turned）30 秒，电池 388 → 366，平均 1.8 W
+swaps: whole=30 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== x4r（turned）30 秒，电池 363 → 357，平均 3.4 W
+swaps: whole=1755 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== b4r（turned）30 秒，电池 360 → 363，平均 5.8 W
+swaps: whole=2437 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== m4r（turned）30 秒，电池 353 → 363，平均 8.7 W
+swaps: whole=3605 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+== z4r（turned）30 秒，电池 361 → 385，平均 11.8 W
+swaps: whole=1744 | part=0 | two=0 | three=0 | four=0 | none=0
+handing over: 没有数据
+```
+
 ## 6. 下一阶段真实瓶颈（以真机实测为准）
 
 1. **P0（v20 主攻：干掉双平面 `b3a8` 的 `63.3 GiB` CPU 拷贝 + 同步移植 V68 `QuartzCore` P3 色域位）**：
