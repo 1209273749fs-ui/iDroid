@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.31 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.32 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.32: publish short-lived pressure hint as app UID.
 # v1.31: restart stall sampling on each foreground entry.
 # v1.30: adjust soft protection for cold file pages and sustained stalls.
 # v1.29: under sustained memory pressure while iOS is in front, ask Android
@@ -1278,7 +1279,12 @@ protect_memory() {
     split($2,a,"="); print (a[2]+0>=10 ? 2 : a[2]+0>=2 ? 1 : 0); exit
   }' "$PROC/pressure/memory" 2>/dev/null)
   case "$stall" in
-    2) LOW_STALLED=1; LOW_MISSING=0;;
+    2) LOW_STALLED=1; LOW_MISSING=0
+       # Never open an app-controlled path as root. A lost update expires
+       # after ten seconds. No polling process and no writes while healthy.
+       if [ "$PROC" = /proc ]; then
+         /system/bin/run-as dev.idroid.panel /system/bin/touch files/duo/.xring-pressure 2>/dev/null || :
+       fi;;
     1) LOW_MISSING=0;;
     0) LOW_STALLED=0; LOW_MISSING=0;;
     *) if [ "${LOW_STALLED:-0}" = 1 ]; then
@@ -1692,7 +1698,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.31 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.32 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

@@ -7,7 +7,7 @@ LOGFILE="/data/local/tmp/idroid-boost.log"
 THERMALLOG="/data/local/tmp/idroid-thermal.log"
 STATEFILE="/data/local/tmp/idroid-boost.state"
 
-echo "=== iDroid 玄戒 O3 独享模式 v1.31 状态面板 ==="
+echo "=== iDroid 玄戒 O3 独享模式 v1.32 状态面板 ==="
 
 RUNNING=0
 if [ -f "$PIDFILE" ]; then

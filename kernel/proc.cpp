@@ -1611,6 +1611,7 @@ static void clear_assumed_identity();
       fclose(psi);
     }
     logf("ikernel: memory PSI readable %d", int(readable));
+    logf("ikernel: memory pressure marker %d", int(duo_stall_marker(path::root(), std::time(nullptr))));
     errno = saved;
   }
   // Opt-in rootless ElleKit / TweakInject injection into SpringBoard, UIKit apps and the
@@ -3644,7 +3645,7 @@ void shed_under_pressure() {
     auto min_age = duo_lru_age(sp.min_suspended_ns, duo_headroom && !hidden_since,
                                      helper, severe, raw_available, free_kb,
                                      swap_total_kb, swap_free_kb);
-    if (min_age > sp.min_suspended_ns && duo_memory_stalled()) min_age = sp.min_suspended_ns;
+    if (min_age > sp.min_suspended_ns && duo_memory_stalled(path::root())) min_age = sp.min_suspended_ns;
     for (int i = 0; i < excess && swap_killed < sp.swap_budget; ++i) {
       if (now < list[i].stamp_ns || (now - list[i].stamp_ns) < min_age) {
         break;  // sorted oldest-first: remaining candidates are even younger

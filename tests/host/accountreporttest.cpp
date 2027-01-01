@@ -3,10 +3,29 @@
 #include "../../kernel/store_trace.h"
 #include "../../kernel/duo_retention.h"
 #include <cassert>
+#include <cstdlib>
+#include <string>
 #include <cstdio>
 
 int main() {
   using idroid::proc::duo_lru_age;
+#ifndef _WIN32
+  using idroid::proc::duo_stall_marker;
+  char tmp[] = "./stall-XXXXXX";
+  assert(mkdtemp(tmp));
+  const auto marker = std::string(tmp) + "/.xring-pressure";
+  const auto root = std::string(tmp) + "/root";
+  assert(!mkdir(root.c_str(), 0700));
+  assert(!duo_stall_marker(root.c_str(), time(nullptr)));
+  auto* flag = fopen(marker.c_str(), "w");
+  assert(flag && !fclose(flag));
+  struct stat info{};
+  assert(!stat(marker.c_str(), &info));
+  assert(duo_stall_marker(root.c_str(), info.st_mtime + 9));
+  assert(!duo_stall_marker(root.c_str(), info.st_mtime + 10));
+  assert(!duo_stall_marker(root.c_str(), info.st_mtime - 1));
+  assert(!unlink(marker.c_str()) && !rmdir(root.c_str()) && !rmdir(tmp));
+#endif
   using idroid::proc::duo_full_stall;
   assert(!duo_full_stall("some avg10=80.00") && !duo_full_stall("full avg10=9.99"));
   assert(duo_full_stall("full avg10=10.00") && duo_full_stall("full avg10=68.14"));
