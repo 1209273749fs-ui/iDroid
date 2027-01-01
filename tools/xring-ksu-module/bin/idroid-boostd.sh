@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.33 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.34 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.34: limit short bursts to a 2 GiB soft budget before full release.
 # v1.33: react to a short full PSI burst before avg10 catches up.
 # v1.32: publish short-lived pressure hint as app UID.
 # v1.31: restart stall sampling on each foreground entry.
@@ -1286,12 +1287,19 @@ protect_memory() {
       for (i=3;i<=NF;i++) if ($i ~ /^total=[0-9]+$/) total=substr($i,7)
       dt=t-last; us=total-old
       if (old!="" && total!="" && last!="" && dt>=1 && dt<=6 &&
-          us>=dt*150000 && us<=dt*1010000) level=2
+          level!=2 && us>=dt*150000 && us<=dt*1010000) level=3
       print level,total; exit
     }' "$PROC/pressure/memory" 2>/dev/null)
   stall=${1:-}; LOW_TOTAL=${2:-}; LOW_TIME=$stamp
   case "$stall" in
-    2) LOW_STALLED=1; LOW_MISSING=0
+    2|3) # State 1 releases all protection; 2 caps only. Never upgrade
+         # a released group during another burst before full avg10 < 2.
+       if [ "$stall" = 2 ] || [ "${LOW_STALLED:-0}" = 1 ]; then
+         LOW_STALLED=1
+       else
+         LOW_STALLED=2
+       fi
+       LOW_MISSING=0
        # Never open an app-controlled path as root. A lost update expires
        # after ten seconds. No polling process and no writes while healthy.
        if [ "$PROC" = /proc ]; then
@@ -1299,7 +1307,7 @@ protect_memory() {
        fi;;
     1) LOW_MISSING=0;;
     0) LOW_STALLED=0; LOW_MISSING=0;;
-    *) if [ "${LOW_STALLED:-0}" = 1 ]; then
+    *) if [ "${LOW_STALLED:-0}" != 0 ]; then
          LOW_MISSING=$((${LOW_MISSING:-0} + 1))
          if [ "$LOW_MISSING" -ge 3 ]; then LOW_STALLED=0; LOW_MISSING=0; fi
        fi;;
@@ -1313,9 +1321,9 @@ protect_memory() {
   if [ "$avail" -lt 4194304 ] && [ -r "$OWN/memory.stat" ]; then
     cold=$(awk '$1=="inactive_file" && $2 ~ /^[0-9]+$/ {print $2; exit}' "$OWN/memory.stat" 2>/dev/null)
   fi
-  target=$(awk -v n="$current" -v free="$avail" -v cold="$cold" 'BEGIN {
+  target=$(awk -v n="$current" -v free="$avail" -v cold="$cold" -v state="${LOW_STALLED:-0}" 'BEGIN {
     if (free < 1048576) exit
-    cap = free < 2097152 ? 32 : 96
+    cap = (state==2 || free < 2097152) ? 32 : 96
     if (cold+0 > n) cold = n
     if (cold+0 > 0)
       n -= cold * (free <= 2097152 ? 1 : (4194304 - free) / 2097152)
@@ -1710,7 +1718,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.33 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.34 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

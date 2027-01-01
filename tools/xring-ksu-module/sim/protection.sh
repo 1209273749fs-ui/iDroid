@@ -51,19 +51,33 @@ free=5000000; protect_memory; check 6442450944
 psi() { echo "full avg10=$1 avg60=1.00" > "$w/pressure/memory"; }
 burst() {
   echo "$1 0" > "$w/uptime"
-  echo "full avg10=0.17 avg60=0.00 avg300=0.00 total=$2" > "$w/pressure/memory"
+  echo "full avg10=${4:-0.17} avg60=0.00 avg300=0.00 total=$2" > "$w/pressure/memory"
   protect_memory; check "$3"
 }
 burst 100 5000000000 6442450944
 burst 102 5000299999 6442450944
-burst 104 5000599999 0
+burst 104 5000599999 2147483648
 burst 106 5000600000 6442450944
-burst 109.18 5001830534 0
+burst 109.18 5001830534 2147483648
 burst 111 100 6442450944
 burst 119 3000000 6442450944
 burst 121 8000000 6442450944
 fg=0; protect_memory; check 0; fg=1
 burst 123 8500000 6442450944
+burst 125 9000000 2147483648 7.01
+burst 127 9000001 2147483648 2.00
+burst 129 9500000 0 10.00
+burst 131 9900000 0 3.00
+burst 133 9900001 6442450944 1.99
+burst 135 10400000 2147483648
+psi invalid; protect_memory; check 2147483648
+protect_memory; check 2147483648
+protect_memory; check 6442450944
+free=999999
+burst 137 10500000 0
+burst 139 11000000 0
+free=5000000
+fg=0; protect_memory; check 0; fg=1
 psi 9.99; protect_memory; check 6442450944
 psi 10.00; protect_memory; check 0
 psi invalid; protect_memory; check 0
