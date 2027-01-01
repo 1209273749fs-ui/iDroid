@@ -22,7 +22,7 @@ turn_back() {
 restore() { args_back; turn_back; if [ -e $D/no.was ]; then : > $NO; else rm -f "$NO"; fi; }
 fail() { say "【停】$*"; finish; exit 1; }
 front() { dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$P/" || fail "iDroid 不在屏幕最前面"; }
-size() { set -- $(dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' '); W=${1:-0}; H=${2:-0}; [ $W -gt 0 ] && [ $H -gt 0 ] || fail "读不到屏幕大小"; }
+size() { set -- $(dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' '); W=${1:-0}; H=${2:-0}; [ $W -gt 0 ] && [ $H -gt 0 ] || fail "读不到屏幕大小"; }
 # 按给的参数重新打开 iDroid，等后台忙完
 boot() {
   say "重新打开 iDroid（$*），约 2 分半"

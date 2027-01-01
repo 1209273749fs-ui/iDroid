@@ -583,7 +583,10 @@ static void send_metering(struct StreamState *state, CFStringRef key, id value) 
       if (![value[field] isKindOfClass:[NSNumber class]]) return;
     double x = [value[@"hStart"] doubleValue], y = [value[@"vStart"] doubleValue];
     double w = [value[@"width"] doubleValue], h = [value[@"height"] doubleValue];
-    if (!(x >= 0 && y >= 0 && w > 0 && h > 0 && x + w <= 1000 && y + h <= 1000)) return;
+    // A tap near an edge may be told as a window that reaches over it: what is inside counts.
+    double right = fmin(x + w, 1000), bottom = fmin(y + h, 1000);
+    x = fmax(x, 0), y = fmax(y, 0), w = right - x, h = bottom - y;
+    if (!(w > 0 && h > 0)) return;
     double u = (x + w / 2) / 1000, v = (y + h / 2) / 1000;
     command = 128 + lround(u * 15) * 8 + lround(v * 7);
     *point = command;

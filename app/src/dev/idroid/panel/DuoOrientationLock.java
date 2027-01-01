@@ -22,12 +22,17 @@ import java.nio.file.Files;
  * by its Home Screen's stamp, which a new app process finds too: iOS keeps that lock over a
  * restart, and while it holds, the window turns with the phone and its picture does not. Set in iOS
  * after that it stays, and `locked` is told, so that the window stays upright on that panel.
+ *
+ * iOS's word alone is not enough for that. A SpringBoard that has just started can answer
+ * "unlocked" with the lock on (v2.2.5: Control Center showed it lit, and the picture stayed), and
+ * idroid-installd passes on no command that the answer makes needless. So the lock is set first,
+ * until iOS says that it is, and lifted then: what it says after that is so.
  */
 final class DuoOrientationLock {
     private static final String TAG = "iDroid";
     private static final String FILE_NAME = "orientation-lock";  // OrientationLockSync's
     private static final String LIFTED_NAME = "orientation-lock.lifted";  // the stamp it was lifted for
-    private static final int TRIES = 3;
+    private static final int TRIES = 6;  // commands, of both kinds
     private static final long ANSWER_MS = 7000;  // idroid-installd gives its helper five seconds
     private static final long REPORT_MS = 1000;
 
@@ -41,6 +46,7 @@ final class DuoOrientationLock {
     private long stamp;   // the system the fields below are of
     private int waited, tries;
     private long sentAt;  // 0: no command is on its way
+    private boolean locks;  // the last command was to lock
     private boolean locked;
 
     /** `changed` is told on the main thread. All methods are the main thread's too. */
@@ -52,7 +58,10 @@ final class DuoOrientationLock {
     }
 
     /** Whether iOS holds the outer panel's picture as it is. */
-    boolean locked() { return locked; }
+    boolean locked() { return locked && !ours(); }
+
+    /** Whether a lock that iOS tells of may be the one set here. */
+    private boolean ours() { return tries > 0 && !read(lifted).equals(Long.toString(stamp)); }
 
     @SuppressWarnings("deprecation")  // FileObserver(File, int) requires API 29
     void start() {
@@ -101,26 +110,36 @@ final class DuoOrientationLock {
             sentAt = 0;
         }
         if (stamp == 0 || read(lifted).equals(Long.toString(stamp))) return;
+        boolean lock = true;
         if (sentAt != 0) {
             boolean answered = said.lastModified() >= sentAt;
             sentAt = 0;
-            boolean done = answered && read(said).equals("0");
-            tell(answered ? done ? "lifted" : "still locked" : "no answer");
+            String now = answered ? read(said) : "";
+            boolean done = !locks && now.equals("0");
             if (done || tries >= TRIES) {
+                tell(done ? "lifted" : !answered ? "no answer" : locks ? "would not lock" : "still locked");
                 write(Long.toString(stamp));
+                changed.run();
+                // Given up between the two, the lock must not be left on.
+                if (!done && now.equals("1")) Installer.setOrientationLocked(app, Device.DUO, false);
                 return;
             }
+            lock = !now.equals("1");  // unlocked only from a lock that iOS has told of
         }
-        if (Settings.System.getInt(app.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 0) return;
+        if (Settings.System.getInt(app.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) == 0
+                && tries == 0) return;
         // What it was before is worth knowing: idroid-installd says it as the Home Screen comes.
         boolean fresh = said.lastModified() >= stamp;
         if (!fresh && waited++ < 6) {
             again(REPORT_MS);
             return;
         }
+        String before = !fresh ? "not told" : read(said).equals("1") ? "locked" : "unlocked";
+        if (tries == 0 && fresh && before.equals("locked")) lock = false;  // that answer is no guess
         long at = System.currentTimeMillis() - 20;  // a file's time is the last tick's
-        if (!Installer.setOrientationLocked(app, Device.DUO, false)) return;  // no iOS takes it: as it comes
-        if (tries++ == 0) tell("before: " + (!fresh ? "not told" : read(said).equals("1") ? "locked" : "unlocked"));
+        if (!Installer.setOrientationLocked(app, Device.DUO, lock)) return;  // no iOS takes it: as it comes
+        if (tries++ == 0) tell("before: " + before);
+        locks = lock;
         sentAt = at;
         main.postDelayed(next, ANSWER_MS);
     }
@@ -131,6 +150,10 @@ final class DuoOrientationLock {
     }
 
     private void guestSaid() {
+        if (sentAt != 0) {  // the answer: what follows it need not wait its whole time
+            main.removeCallbacks(next);
+            main.postDelayed(next, 200);
+        }
         String now = read(said);
         if (!now.equals("0") && !now.equals("1")) return;  // nothing yet, or half of it
         if (now.equals("1") == locked) return;

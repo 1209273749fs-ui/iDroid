@@ -37,6 +37,7 @@
 #include "gpu.h"
 #include "cache_words.h"
 #include "heartbeat.h"
+#include "iokit.h"
 #include "isa_compat.h"
 #include "log.h"
 #include "memobj.h"
@@ -1316,6 +1317,9 @@ void map_shared_cache(const char* guest_dir) {
     logf("ikernel: display counts in whole refreshes after all, %d a second", hostlink::g_refresh_hz);
   }
   if (g_copy_images_once) set_cache_words(kCopyImagesOnce, "the compositor copies an image once");
+  if (iokit::g_planes_turn && identity::get().panel2_width &&
+      cache_words_known(identity::get().machine, identity::get().os_build))
+    set_cache_words(kTurnPlainLayers, "a layer may be turned whatever its format");
   if (g_border_of_its_own_screen)
     set_cache_words(kBorderOfItsOwnScreen, "an app opens with the border of the screen it is on");
   std::vector<vm::Range> tsd_text;

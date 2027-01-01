@@ -65,7 +65,6 @@
 #include "maps_reader.h"
 #include "memobj.h"
 #include "path.h"
-#include "plane_probe.h"
 #include "sandbox.h"
 #include "shm.h"
 #include "signals.h"
@@ -818,7 +817,6 @@ int guest_env(const char* gpath, const char** out) {
   // That one has only the errors of a system program written to stderr. What Home says of its
   // pages' visibility is no error: this has everything written.
   if (widget_program(gpath) && n < kGuestEnvMost - 1) out[n++] = "CFLOG_FORCE_STDERR=1";
-  if (iokit::g_planes > 1 && colour_daemon(gpath) && n < kGuestEnvMost - 1) out[n++] = "CA_PRINT_DETACHING=1";
   // Leave explicit developer overrides alone, including those used for tracing.
   if (identity::phone() && panel::motion_client(gpath)) {
     for (int i = 0; i < n; ++i)
@@ -2766,29 +2764,6 @@ void note_account_errors(const char* text, size_t len) {
     return;
   }
   if (colour_daemon(self().path)) {
-    if (iokit::g_planes > 1) {
-      if (const std::string_view result = detach_result({text, len}); !result.empty()) {
-        static std::mutex lock;
-        static NameCounts counts;
-        static uint64_t since = 0;
-        std::lock_guard<std::mutex> hold(lock);
-        const uint64_t now = planes_now_ms();
-        if (!since) since = now;
-        counts.add(result);
-        if (now - since >= kPlanesEveryMs) {
-          char line[900];
-          counts.take(line, sizeof line);
-          logf("planes: from %.1f to %.1f, handing over: %s", static_cast<double>(since) / 1000,
-               static_cast<double>(now) / 1000, line);
-          since = now;
-        }
-        return;
-      }
-      if (std::string_view(text, len).find("etach") != std::string_view::npos && !said_enough(text, len, 3)) {
-        log_line("planes", text, len);
-        return;
-      }
-    }
     // A line that starts with a time and thread differs each time: compare what follows. A bare
     // one is compared whole, or every short line would count as the same.
     const size_t head = len > 60 && text[0] == '2' && text[1] == '0' ? 60 : 0;

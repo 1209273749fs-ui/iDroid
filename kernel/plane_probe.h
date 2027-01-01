@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // What --planes learns. Core Animation's server says of each picture it would hand to the display
-// as a layer of its own ("detach") whether it did, and if not, why, by a name. The names are
+// as a layer of its own ("detach") whether it did, and if not, why, by numbers it leaves with the
+// picture's surface. They are
 // counted here, for a line every two seconds; so are the swaps, by what they carry. Each line says
 // from when to when it counted, in the seconds of /proc/uptime, so a test takes its own alone.
 #pragma once
@@ -21,18 +22,15 @@ inline uint64_t planes_now_ms() {
   return static_cast<uint64_t>(now.tv_sec) * 1000 + static_cast<uint64_t>(now.tv_nsec) / 1000000;
 }
 
-// The result's name in such a message, empty where `line` is none.
-inline std::string_view detach_result(std::string_view line) {
-  for (std::string_view head : {std::string_view("detach result: "), std::string_view("detach surface code: "),
-                                std::string_view("detach fail: reason=")}) {
-    const size_t at = line.find(head);
-    if (at == line.npos) continue;
-    std::string_view name = line.substr(at + head.size());
-    name = name.substr(0, std::min(name.find_first_of("\r\n\""), name.size()));
-    while (!name.empty() && name.back() == ' ') name.remove_suffix(1);
-    return name;
-  }
-  return {};
+// What IOSurface.framework's IOSurfaceSetDetachModeCode(surface, mask, code) says of a picture, one
+// field each for who decides in turn: the renderer (bits 0-15), the window server (16-31) and the
+// display (32-47). 0 is yes, anything else the number of a reason; the names of the numbers are
+// three tables in QuartzCore. Calls `each` with the name of each field the call sets, and its number.
+template <class Each>
+void detach_codes(uint64_t mask, uint64_t code, Each each) {
+  constexpr const char* kWho[] = {"drawn", "server", "display"};
+  for (int i = 0; i < 3; ++i)
+    if ((mask >> (16 * i) & 0xFFFF) == 0xFFFF) each(kWho[i], static_cast<unsigned>(code >> (16 * i) & 0xFFFF));
 }
 
 // Counts of a few names. Not thread safe: its owner holds a lock.

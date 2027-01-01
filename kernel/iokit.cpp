@@ -1406,6 +1406,17 @@ void sync_display_timing() {
       set_prop(n.props, "IOMFBNumLayers", std::move(layers));
       set_prop(n.props, "IOMFBRGBMultiPlaneSupportKey", yes);
       if (g_planes_turn) set_prop(n.props, "IOMFBSupportsRotation", yes);
+      // Without this dictionary QuartzCore takes the display for one that reads pictures of
+      // 1920x1200 pixels (AppleDisplay::update_display_limits), and refuses each layer wider or
+      // with more: every picture that fills the inner display. What is said here fits both panels,
+      // either way round.
+      Value src;
+      src.t = Value::kDict;
+      set_prop(src, "MaxSrcBufferWidth", make_num(16384, 32));
+      set_prop(src, "MaxSrcBufferHeight", make_num(16384, 32));
+      set_prop(src, "MaxSrcRectWidth", make_num(4096, 32));
+      set_prop(src, "MaxSrcRectTotal", make_num(4096ull * 4096, 32));
+      set_prop(n.props, "IOMFBMaxSrcPixels", std::move(src));
       logf("planes: %s says it has %d layers, needs no whole frame, and turns %s", n.name.c_str(), g_planes,
            g_planes_turn ? "them" : "none");
     }
@@ -5032,7 +5043,7 @@ struct DeviceMotionReport {
   uint8_t version, status_low, status_high, reserved[9];
   float attitude[4];  // quaternion x, y, z, w
   float rotation_rate[3], user_acceleration[3];
-  uint8_t trailer[8];
+  float hinge_deg, hinge_rate;  // iPhone Duo's, in degrees and degrees a second
 };
 static_assert(sizeof(DeviceMotionReport) == 60);
 
@@ -5064,8 +5075,8 @@ struct CompassMotionReport {
   float heading_accuracy_deg;  // +0x48..0x4B: heading accuracy in degrees (-1 if invalid)
   float mag_bias[3];           // +0x4C..0x57: hard-iron bias (uT; mag_raw - mag_bias = calibrated)
   float mag_bias_var[3];       // +0x58..0x63: bias estimate variance
-  float mount_angle_deg;       // +0x64..0x67: -1.0f = default unrotated mount
-  uint32_t trailer;            // +0x68..0x6B: 0
+  float hinge_deg;             // +0x64..0x67: iPhone Duo's hinge; -1.0f: none
+  float hinge_rate;            // +0x68..0x6B: degrees/s
 } __attribute__((packed));
 static_assert(sizeof(CompassMotionReport) == 108);
 static_assert(offsetof(CompassMotionReport, version) == 0x00);
@@ -5081,8 +5092,8 @@ static_assert(offsetof(CompassMotionReport, heading_deg) == 0x44);
 static_assert(offsetof(CompassMotionReport, heading_accuracy_deg) == 0x48);
 static_assert(offsetof(CompassMotionReport, mag_bias) == 0x4C);
 static_assert(offsetof(CompassMotionReport, mag_bias_var) == 0x58);
-static_assert(offsetof(CompassMotionReport, mount_angle_deg) == 0x64);
-static_assert(offsetof(CompassMotionReport, trailer) == 0x68);
+static_assert(offsetof(CompassMotionReport, hinge_deg) == 0x64);
+static_assert(offsetof(CompassMotionReport, hinge_rate) == 0x68);
 
 struct HidCompassMotionEvent {
   HidEventHeader h;
@@ -5122,6 +5133,13 @@ LatestLight* g_latest_light;
 LatestMotion* g_latest_motion;
 LatestCompassMotion* g_latest_compass_motion;
 
+// iPhone Duo's hinge as its motion reports carry it. CoreMotion turns the attitude into the frame
+// of the display that an app measures by (CMMotionManager.deviceMotionBody; the Measure app's
+// level) with it: that of the inner display by 90 degrees less half the hinge's angle, about the
+// hinge. An angle of 0 with the phone open is a quarter turn too much. The rate is added to the
+// rotation rate, so one that was told a while ago must not stay. False: no such hinge.
+bool motion_hinge(uint64_t now, float* degrees, float* rate);
+
 void device_motion_from_host(int node, const float* m, uint64_t time_ns) {
   static uint64_t floor;  // its queue's, and the FastPath clients': one service reports device motion
   HidDeviceMotionEvent e{};
@@ -5137,6 +5155,7 @@ void device_motion_from_host(int node, const float* m, uint64_t time_ns) {
   memcpy(e.report.attitude, m, 16);
   memcpy(e.report.rotation_rate, m + 4, 12);
   memcpy(e.report.user_acceleration, m + 7, 12);
+  motion_hinge(now_ns(), &e.report.hinge_deg, &e.report.hinge_rate);
   if (g_latest_motion) {
     const uint64_t recv_ns = now_ns();
     shm::Hold hold(g_latest_motion->lock);
@@ -5257,8 +5276,8 @@ void compass_motion_from_host(int node_04, int node_08, const float* m, uint32_t
   e.report.mag_bias_var[0] = 1.0f;
   e.report.mag_bias_var[1] = 1.0f;
   e.report.mag_bias_var[2] = 1.0f;
-  e.report.mount_angle_deg = -1.0f;
-  e.report.trailer = 0;
+  e.report.hinge_deg = -1.0f;
+  motion_hinge(now_ns(), &e.report.hinge_deg, &e.report.hinge_rate);
   if (g_latest_compass_motion) {
     const uint64_t recv_ns = now_ns();
     shm::Hold hold(g_latest_compass_motion->lock);
@@ -5289,6 +5308,7 @@ static_assert(sizeof(HidHingeAngleEventData) == 48);
 struct LatestHinge {
   shm::Lock lock;
   bool have;
+  uint64_t told_ns;  // CLOCK_MONOTONIC
   struct {
     HidEventHeader h;
     HidHingeAngleEventData e;
@@ -5303,6 +5323,17 @@ struct LatestHinge {
   } __attribute__((packed)) q;
 };
 LatestHinge* g_latest_hinge;
+
+bool motion_hinge(uint64_t now, float* degrees, float* rate) {
+  if (!identity::get().panel2_width || !g_latest_hinge) return false;
+  shm::Hold hold(g_latest_hinge->lock);
+  if (!g_latest_hinge->have) return false;
+  *degrees = static_cast<float>(g_latest_hinge->q.e.angle);
+  // The host speaks as the angle changes; a turn is measured over Hinge::kSpan.
+  const bool turning = now - g_latest_hinge->told_ns < 2 * Hinge::kSpan;
+  *rate = turning ? static_cast<float>(g_latest_hinge->q.e.velocity) : 0;
+  return true;
+}
 
 struct DeviceStateEvent {
   HidEventHeader h;
@@ -5427,6 +5458,7 @@ static void hinge_from_host(HidService& d, double host_degrees, uint64_t time_ns
     shm::Hold hold(g_latest_hinge->lock);
     if (if_none && g_latest_hinge->have) return;  // the host's came meanwhile
     g_latest_hinge->q = q;
+    g_latest_hinge->told_ns = now_ns();
     g_latest_hinge->have = true;
   }
   hid_enqueue(d, &q, sizeof q);

@@ -83,6 +83,11 @@ void test_border() {
   check((w[3].now & 0xFFF8FC1F) == 0x6F00F402 && imm == 0x20, "fmov v2.2d, #8.0");
 }
 
+void test_turned_layers() {
+  for (const idroid::CacheWord& w : idroid::kTurnPlainLayers)
+    check((w.was & 0xFF00001F) == 0x54000000 && w.now == 0xD503201F && !(w.addr & 3), "a b.eq becomes nop");
+}
+
 void test_refresh_rate_conversion() {
   check(display_refresh_period_ns(120.0f) == 8333333, "120 Hz converts to 8333333 ns");
   check(display_refresh_period_ns(90.0f) == 11111111, "90 Hz converts to 11111111 ns");
@@ -862,6 +867,7 @@ int main() {
   test_pace();
   test_images_once();
   test_border();
+  test_turned_layers();
   test_refresh_rate_conversion();
   test_refresh_rate_selection();
   test_display_switch_transitions();

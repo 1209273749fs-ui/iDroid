@@ -48,6 +48,15 @@ inline constexpr CacheWord kBorderOfItsOwnScreen[] = {
     {0x224F6E714, 0x3DC00102, 0x6F01F402},
 };
 
+// CA::WindowServer::AppleInternalDisplay::display_supports_rotation_p: a display that says it turns
+// layers (IOMFBSupportsRotation) turns only those of a compressed format. Surfaces here are all
+// rows of pixels, so every layer a quarter turn from the panel's own way, which is how the inner
+// display shows an upright app, would be refused. Who puts the layers together here reads either:
+// the branch for an uncompressed one (b.eq) is left out (nop).
+inline constexpr CacheWord kTurnPlainLayers[] = {
+    {0x1843C9500, 0x54000140, 0xD503201F},
+};
+
 inline bool cache_words_known(const char* machine, const char* build) {
   return machine && build && !strcmp(machine, "iPhone19,4") && !strcmp(build, kCacheWordsBuild);
 }

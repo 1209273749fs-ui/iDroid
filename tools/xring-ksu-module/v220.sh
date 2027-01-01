@@ -84,7 +84,7 @@ say() {
 }
 # 每次滑完停 2.6 秒，让画面真正停住；手指 300 毫秒，好看出第一次移动和第一张画面隔多久
 touches() {
-  front; set -- $(dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' ')
+  front; set -- $(dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' ')
   [ "${1:-0}" -gt 0 ] && [ "${2:-0}" -gt 0 ] || { echo "【停】读不到屏幕大小"; exit 1; }
   X=$(($1 / 2)); LOW=$(($2 * 70 / 100)); HIGH=$(($2 * 40 / 100)); wc -l < $F/ikernel.log > $D/T.from
   echo "自动滑 16 次，约 1 分钟，不要碰屏幕"

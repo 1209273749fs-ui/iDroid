@@ -936,6 +936,9 @@ final class CameraLink implements Closeable {
             if (!clear && (width == 0 || height == 0)) return;
             client.point.update(command, width, height);
             client.point.rotation = client.rotation;
+            // Whether a tap of iOS's came at all is what a picture that stays as it was does not say.
+            Log.i("iDroidCamera", "metering point " + Integer.toHexString(command) + " of " + width + "x" + height
+                    + ", turned " + client.rotation);
         } else client.bias = command;
         if (activeClient != client || session == null || activeFlashCaptureMode != 0) return;
         if (clear && client.scanning) {

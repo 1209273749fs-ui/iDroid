@@ -13,13 +13,19 @@ static void check(bool ok, const char* what) {
 
 int main() {
   using namespace idroid;
-  check(detach_result("2027-01-01 x backboardd[30:1] [Server] Surface ID:0x12 format:BGRA detach result: Too small\n") ==
-            "Too small",
-        "a result is its name alone");
-  check(detach_result("Failed to detach surface code: a b ") == "a b", "the spaces after it go");
-  check(detach_result("ClearUI detach fail: reason=c blocker=\"d\"") == "c blocker=", "up to the quoted blocker");
-  check(detach_result("entering flipbook, disallowing detaching").empty(), "another message has none");
-  check(detach_result("detach result: ").empty(), "nor has an empty one");
+  const auto codes = [](uint64_t mask, uint64_t code) {
+    static char said[200];
+    size_t n = 0;
+    said[0] = 0;
+    detach_codes(mask, code, [&](const char* who, unsigned why) {
+      n += static_cast<size_t>(snprintf(said + n, sizeof said - n, "%s %u;", who, why));
+    });
+    return said;
+  };
+  check(!strcmp(codes(0xFFFF00000000, 20ull << 32), "display 20;"), "the display's reason alone");
+  check(!strcmp(codes(0xFFFF0000, 0), "server 0;"), "the server's yes");
+  check(!strcmp(codes(0xFFFFFFFF, 7 << 16 | 4), "drawn 4;server 7;"), "two at once");
+  check(!strcmp(codes(0xFF, 1), ""), "a part of a field says nothing");
 
   NameCounts counts;
   char line[200];

@@ -5603,8 +5603,11 @@ auto test_compass_motion = []() {
     memcpy(&status, ev + 58, 2);
     float score = 0.0f;
     memcpy(&score, ev + 68, 4);
+    float hinge[2] = {};
+    memcpy(hinge, ev + 56 + 0x64, sizeof hinge);
     const bool ok = sender == want_sender && usage == want_usage && version == 2 &&
-                    level == want_level && status == want_status && std::abs(score - want_score) < 1e-4f;
+                    level == want_level && status == want_status && std::abs(score - want_score) < 1e-4f &&
+                    hinge[0] == -1.0f && hinge[1] == 0.0f;  // none but on an iPhone Duo
     if (!ok)
       printf("  compass mismatch: sender=%llu usage=%#x ver=%u lvl=%d status=%#x score=%.2f\n",
              static_cast<unsigned long long>(sender), usage, version, level, status, score);

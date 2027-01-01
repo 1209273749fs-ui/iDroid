@@ -53,7 +53,7 @@ turn_back() {
   rm -f $K/turn.was
 }
 front() { dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$P/" || stop "iDroid 不在屏幕最前面"; }
-size() { set -- $(dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' '); W=${1:-0}; H=${2:-0}; [ $W -gt 0 ] && [ $H -gt 0 ] || stop "读不到屏幕大小"; }
+size() { set -- $(dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' '); W=${1:-0}; H=${2:-0}; [ $W -gt 0 ] && [ $H -gt 0 ] || stop "读不到屏幕大小"; }
 name() { case $1 in ''|*[!a-z0-9]*) stop "名字只用小写字母和数字，比如 notes";; esac; }
 lines() { wc -l < "$1" 2>/dev/null || echo 0; }
 # 重新打开会盖掉上一次的日志：先另存。
@@ -105,7 +105,7 @@ case $1 in
     { echo "== $2 $(date +%H:%M:%S) 窗口 ${W}x$H"
       echo "自动旋转（当前 内屏 外屏）：$(settings get system accelerometer_rotation </dev/null) $(settings get system accelerometer_rotation_inner </dev/null) $(settings get system accelerometer_rotation_outer </dev/null)"
       echo "iOS 外屏的旋转锁（1 是锁着）：$(cat $F/orientation-lock 2>/dev/null || echo 没有这个文件)"
-      dumpsys window displays 2>/dev/null | grep -m1 -o 'mCurrentRotation=[A-Z_0-9]*'
+      dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'mCurrentRotation=[A-Z_0-9]*'
       dumpsys sensorservice 2>/dev/null | grep -A 12 -iE 'accelerometer.*: last' | tail -n 1
       grep -a 'is held as' $F/ikernel.log | tail -n 1
       grep -aiE 'surface orientation|orientation lock' $F/ikernel.log | tail -n 4

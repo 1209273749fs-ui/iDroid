@@ -24,10 +24,12 @@
 
 #include "gpu.h"
 #include "gpu_link.h"
+#include "iokit.h"
 #include "ipc.h"
 #include "log.h"
 #include "memobj.h"
 #include "path.h"
+#include "plane_probe.h"
 #include "proc.h"
 #include "shm.h"
 #include "trap.h"
@@ -1908,10 +1910,37 @@ int32_t method(uint32_t selector, const std::vector<uint64_t>& in, const std::st
       std::fill(out.begin(), out.end(), 0);
       return 0;
     }
+    case 43:  // set the detach mode code (id, mask, code): bookkeeping, which --planes counts
+      if (iokit::g_planes > 1 && in.size() >= 3) {
+        static std::mutex lock;
+        static NameCounts counts;
+        static uint64_t since = 0;
+        Props p{};
+        void* base = nullptr;
+        const uint32_t id = static_cast<uint32_t>(in[0]);
+        if (hold(id, &p, &base)) unhold(id);
+        std::lock_guard<std::mutex> held(lock);
+        const uint64_t now = planes_now_ms();
+        if (!since) since = now;
+        detach_codes(in[1], in[2], [&](const char* who, unsigned why) {
+          char name[56];
+          snprintf(name, sizeof name, "%s %u %llux%llu", who, why, static_cast<unsigned long long>(p.width),
+                   static_cast<unsigned long long>(p.height));
+          counts.add(name);
+        });
+        if (now - since >= kPlanesEveryMs) {
+          char line[900];
+          counts.take(line, sizeof line);
+          logf("planes: from %.1f to %.1f, handing over: %s", static_cast<double>(since) / 1000,
+               static_cast<double>(now) / 1000, line);
+          since = now;
+        }
+      }
+      return 0;
     // Properties and bookkeeping the kernel only stores: purgeable state, ownership,
     // timestamps, accelerator binding, notifications.
     case 5: case 12: case 17: case 18: case 19: case 20: case 21: case 22: case 24:
-    case 31: case 33: case 43: case 44: case 50: case 52: case 54:
+    case 31: case 33: case 44: case 50: case 52: case 54:
       return 0;
     default:
       ILOG(kMissing, "IOSurface: unsupported selector %u (in=%zu struct_in=%zu)", selector, in.size(), struct_in.size());

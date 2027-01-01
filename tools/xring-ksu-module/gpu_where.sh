@@ -15,7 +15,7 @@ trap clean EXIT; trap 'echo "【停】被中断了，已清理"; exit 1' HUP INT
 stop() { echo "【停】$*"; exit 1; }
 quiet() { "$@" </dev/null >/dev/null 2>&1; }
 front() { dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$P/"; }
-size() { dumpsys window displays 2>/dev/null | grep -m1 -o 'cur=[0-9]*x[0-9]*'; }
+size() { dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'cur=[0-9]*x[0-9]*'; }
 A=$(pm path $P </dev/null 2>/dev/null | head -1); A=${A#package:}; C=${A%/*}/lib/arm64/libidroidgpucounters.so
 [ -x "$C" ] || stop "这个版本的 iDroid 里没有计数工具，要 v2.2.5 之后的版本"
 front || stop "iDroid 不在屏幕最前面"

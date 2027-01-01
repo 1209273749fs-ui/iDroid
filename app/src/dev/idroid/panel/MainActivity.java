@@ -1213,6 +1213,10 @@ public class MainActivity extends Activity {
             }
             return v.onApplyWindowInsets(insets);
         });
+        // A file bars.swipe lets a swipe over the edge show them for a moment, as before.
+        if (Device.current(this) == Device.DUO && !new java.io.File(Kernel.home(this), "bars.swipe").exists())
+            decor.post(() -> BarsAway.install(decor, () -> hasWindowFocus() && !isInMultiWindowMode()
+                    && !isInPictureInPictureMode() && !isFinishing()));
     }
 
     @android.annotation.TargetApi(30)
