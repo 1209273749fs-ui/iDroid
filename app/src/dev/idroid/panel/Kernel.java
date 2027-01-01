@@ -478,6 +478,8 @@ final class Kernel {
             // The compositor draws an image from its own memory, as before (kernel/cache_words.h).
             if (new File(home, "images.inplace").exists()) cmd.add("--images-in-place");
         }
+        // A file display.early gives Android each frame at once, as before (display.c, await_drawn).
+        DisplayLink.awaitDrawn(!new File(home, "display.early").exists());
         // What is left of the last system still holds the kernel's own lock on the Data volume
         // (kernel/one_system.h), but runs none of its code any more; ikernel sees for itself.
         if (harmless) cmd.add("--past-last-system");

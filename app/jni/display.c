@@ -842,6 +842,60 @@ static int peek_next_frame(int fd, uint32_t* timed_seq, int64_t* timed_ns) {
   return 0;
 }
 
+// Listener only: the fence of the frame last given to SurfaceFlinger (-1: none is awaited), whether
+// to wait for it at all, and what the waits came to since they were last told.
+enum { kDrawingMaxMs = 100 };
+static int g_drawing = -1;
+static atomic_int g_await_drawn = 1;
+static int g_drawn_waits, g_drawn_long, g_undrawn_kept;
+static int64_t g_drawn_ns, g_drawn_most_ns, g_drawn_told_ns;
+
+// Whether the GPU is done with the picture `fence` is of (-1: it was, as it came).
+static int drawn(int fence) {
+  struct pollfd p = {fence, POLLIN, 0};
+  return fence < 0 || poll(&p, 1, 0) != 0;
+}
+
+// Waits until the GPU has drawn the frame last given to SurfaceFlinger, so that it holds one at
+// most that is not drawn yet. SurfaceFlinger takes a frame before its fence signals ("latch
+// unsignaled"), always the newest it was given, and some composers (Xiaomi's XRing) then wait for
+// that fence inside the present, on SurfaceFlinger's own thread. With the GPU a few frames behind,
+// the newest is ready only a few frames later: the frames finished meanwhile are replaced unseen,
+// and the screen stands still although there was something to show. Traced on a Xiaomi 18 Fold as
+// Control Center is pulled down: SurfaceFlinger stood in the composer for more than 16 ms 114 times
+// in 20 s, 84 ms at most, until the GPU driver's completion worker let it go.
+// The cause, and this way, were found by hugo (jaredwang/iDroid, PORTING-LOG.md 20).
+static void await_drawn(void) {
+  if (g_drawing < 0) return;
+  if (!drawn(g_drawing)) {
+    const int64_t from = mono_ns(), until = from + kDrawingMaxMs * 1000000LL;
+    struct pollfd p = {g_drawing, POLLIN, 0};
+    for (;;) {
+      const int64_t left = until - mono_ns();
+      if (left <= 0 || poll(&p, 1, (int)((left + 999999) / 1000000)) >= 0 || errno != EINTR) break;
+    }
+    const int64_t took = mono_ns() - from;
+    ++g_drawn_waits, g_drawn_ns += took;
+    if (took > 16000000) ++g_drawn_long;
+    if (took > g_drawn_most_ns) g_drawn_most_ns = took;
+  }
+  close(g_drawing);
+  g_drawing = -1;
+}
+
+// What await_drawn came to, at most every five seconds.
+static void tell_drawn_waits(int64_t now) {
+  if (now - g_drawn_told_ns < 5000000000LL) return;
+  if (g_drawn_waits || g_undrawn_kept)
+    LOGI("display link: waited for the GPU before %d frames, %lld ms in all, %lld at most, %d over 16; "
+         "%d not drawn yet were kept",
+         g_drawn_waits, (long long)(g_drawn_ns / 1000000), (long long)(g_drawn_most_ns / 1000000),
+         g_drawn_long, g_undrawn_kept);
+  g_drawn_waits = g_drawn_long = g_undrawn_kept = 0;
+  g_drawn_ns = g_drawn_most_ns = 0;
+  g_drawn_told_ns = now;
+}
+
 // Listener only. Neither the UI nor the release callbacks need to wait for a commit.
 static int superseded(int fd) {
   pthread_mutex_lock(&g_pace);
@@ -1351,6 +1405,16 @@ static void serve(int fd) {
                      ? display_should_skip_late_frame(not_before_ns, t0,
                                                       peek_next_frame(fd, &timed_seq, &timed_ns))
                      : superseded(fd);
+      if (atomic_load_explicit(&g_await_drawn, memory_order_relaxed)) {
+        // One the GPU is still drawing is no backlog, whatever is queued behind it: those are
+        // drawn after it, so it is the next there is to show.
+        if (skip && !drawn(fence)) skip = 0, ++g_undrawn_kept;
+        if (!skip) {
+          await_drawn();
+          g_drawing = fence >= 0 ? fcntl(fence, F_DUPFD_CLOEXEC, 0) : -1;
+        }
+        tell_drawn_waits(t0);
+      }
       t0 = mono_ns();
       pthread_mutex_lock(&g_lock);
       struct Buffer* b = NULL;
@@ -1404,6 +1468,8 @@ static void serve(int fd) {
       break;
     }
   }
+  if (g_drawing >= 0) close(g_drawing);
+  g_drawing = -1;
   pthread_mutex_lock(&g_lock);
   pthread_mutex_lock(&g_client_lock);
   g_client = -1;
@@ -1691,6 +1757,12 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_onPress(JNIEnv* env, jc
   (void)env;
   (void)cls;
   if (g_on_commit) press(period_ns);
+}
+
+JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setAwaitDrawn(JNIEnv* env, jclass cls,
+                                                                      jboolean on) {
+  (void)env, (void)cls;
+  atomic_store_explicit(&g_await_drawn, on ? 1 : 0, memory_order_relaxed);
 }
 
 JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setPacing(JNIEnv* env, jclass cls, jlong period_ns,

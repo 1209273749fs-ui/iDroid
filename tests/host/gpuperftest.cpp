@@ -409,7 +409,7 @@ void test_late_frame_workers() {
   check(fake.scans == 2 && fake.nices.size() == 4 && fake.pins.size() == 3 &&
             fake.nices[1] == std::make_pair(102, -8) && fake.nices[2] == std::make_pair(103, -8) &&
             fake.nices[3] == std::make_pair(104, GpuPerf::kCompileNice),
-        "late ring and lane workers get render priority, the compiler gets background priority unpinned");
+        "late ring and lane workers get render priority, the compiler gets its own unpinned");
 
   fake.threads[1] = {105, "rvg-ring0-0"};
   requests = 0;
@@ -1310,7 +1310,7 @@ void test_compile_thread_deprioritized() {
   Fake fake;
   g = &fake;
   // Two-prime-core SoC (e.g. SM8750: 6x 3.53 GHz + 2x 4.47 GHz): no P-core pinning, frame
-  // threads still get nice -8, and compile workers stay at kCompileNice (0) without pinning.
+  // threads still get nice -8, and compile workers get kCompileNice without pinning.
   fake.policies = {{3532800, {0, 1, 2, 3, 4, 5}}, {4473600, {6, 7}}};
   fake.allowed = {0, 1, 2, 3, 4, 5, 6, 7};
   fake.threads = {{201, "m2v-submit"}, {202, "rvg-compile-0"}, {203, "rvg-compile-5"},
@@ -1321,13 +1321,14 @@ void test_compile_thread_deprioritized() {
   fake.now = std::chrono::steady_clock::time_point(std::chrono::seconds(30));
   perf.apply_placement();
   check(fake.pins.empty(), "neither frame nor compile threads are pinned on 2-prime SoC");
-  check(GpuPerf::kCompileNice == 0, "on-demand compile workers stay at normal nice 0");
+  check(GpuPerf::kCompileNice > -8 && GpuPerf::kCompileNice < -4,
+        "on-demand compile workers go between the frame threads and the guest's UI threads");
   check(fake.nices == std::vector<std::pair<int32_t, int>>({
                           {201, -8},
                           {202, GpuPerf::kCompileNice},
                           {203, GpuPerf::kCompileNice},
                       }),
-        "rvg-compile-* get normal priority (0), frame threads get nice -8, ambiguous reims-vgpu.grap and age timers stay untouched");
+        "rvg-compile-* get kCompileNice, frame threads get nice -8, ambiguous reims-vgpu.grap and age timers stay untouched");
   // Next scan does not re-apply nice to unchanged compile threads, and a worker initially seen as
   // ambiguous reims-vgpu.grap gets render priority once renamed to rvg-lane-0.
   fake.threads[3].comm = "rvg-lane-0";

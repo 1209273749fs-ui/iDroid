@@ -1192,6 +1192,20 @@ var duoCodePatches = []codePatch{
 	{addr: 0x18E8E1728,
 		expect: []uint32{0xDAC1A7FE, 0xA9BD57F6, 0xA9014FF4, 0xA9027BFD, 0x910083FD, 0xAA0003F3, 0xB028C068, 0xF9431D08},
 		words:  []uint32{0x528C6628, 0x72AC2EC8, 0x528C6629, 0x72AD0EC9, 0x6B08001F, 0x7A491004, 0x1A9F17E0, 0xD65F03C0}},
+	// SpringBoard -[SBSwitcherGenieAttributes meshContainerOutset] (V68AP / 24B91034): an app opens
+	// and closes in a layer with a mesh, all of which Core Animation draws off screen several times a
+	// frame, with a border of 392x588 points about it: 4029x3771 pixels on the inner display of
+	// 2853x2007. The border is the cover display's, and the inner one's is none, but the test for the
+	// cover display takes the main screen's size, worked out once as SpringBoard starts, which here
+	// is the cover display's. Take the size of the window that opens (d8 and d9, which fills its
+	// container by now), its short side first: fminnm d0, d8, d9; fmaxnm d1, d8, d9; nop.
+	// Found, and the two patches written, by hugo (jaredwang/iDroid, PORTING-LOG.md, islands-8).
+	{addr: 0x224F6E69C, sum: "601c8199bbe15d920d3105f05a7063bd2bc93f084e790ebe300368ebe1693a97",
+		words: []uint32{0x1E697900, 0x1E696901, 0xD503201F}},
+	// The same: with no border at all the app's slanted sides are jagged. 8x8 points keep a clear
+	// edge about it to blend with: fmov v2.2d, #8.0.
+	{addr: 0x224F6E714, sum: "ee1b8ba0a6df5636f53a129fc9230f246fb5f2d573c56d93a0e394ffc6068876",
+		words: []uint32{0x6F01F402}},
 }
 
 // visionOS 27.2.1 (24N124, N301AP). Display compatibility and simulated input
@@ -2041,7 +2055,7 @@ var syncCache = func(dir string) error {
 const (
 	watchCachePatchVersion = "2\n"        // 1: the empty face gallery; 2: appsRestoreFile
 	phoneCachePatchVersion = "phone-15\n" // 1: display gamut; 2: display query retry budget (also iPad); 3: ChronoServices PNG icons; 4: snapshots' gamut; 5: also iPad; 6: SpringBoard snapshot; 7: App Library search; 8: Clock and Calendar bases; 9: skip cameracaptured ISP shader prewarm; 10: AirPlay real-time PTP clock on host time; 11: HEVC streams past the rate control that needs Apple's encoder; 12: apps fill a screen of a size no iPhone has; 13: missing poster staging URL; 14: Vision subject masks on CPU; 15: H.264 export frame rate hint
-	duoCachePatchVersion   = "duo-21\n"   // 21: apps are told of the H.264 and HEVC decoder; 20: H.264 pictures no longer turn green; 19: GSSCred starts although logging has begun; 18: a page settles without standing still short of its end; 17: Home keeps the App Library's icons and two screens of pages; 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
+	duoCachePatchVersion   = "duo-22\n"   // 22: an app opens on the inner display without a border of three times its size; 21: apps are told of the H.264 and HEVC decoder; 20: H.264 pictures no longer turn green; 19: GSSCred starts although logging has begun; 18: a page settles without standing still short of its end; 17: Home keeps the App Library's icons and two screens of pages; 16: widgets stay as their page scrolls out of sight; 15: Home derives its pages' visibility after each layout; 14: display query retry budget; 13: Home has the pages now on the screen appear as their number changes; 12: Home keeps the icons of pages up to a screen away; 11: CoreBrightness light sensor and True Tone stay on with the outer display off; 10: AppleArchive writes extracted files uncompressed; 9: CoreBrightness factor always 1; 8: AADeviceManager without audioaccessoryd; 1: WidgetRenderer 9x + CSSC islands on hosts without FEAT_CSSC; 2: CMCapture iDr.mediacapture shared-cache bypass; 3: PhotosFormats PFFigEncodeCVPixelBuffer* hvc1->jpeg; 4: QuartzCore CADisplay P3 gamut bit 3 for 8-bit BGRA framebuffer; 5: QuartzCore surgical BGRA selector (0x1842D85B4/0x1842D809C) + PosterBoard/PhotosFormats UTTypeHEIC->UTTypePNG; 6: CMCapture FigCapturePreloadShaders PrewarmThreadSafeSBPs NOP (0x1B074E658); 7: the gamut bit in the shared-memory display info that Duo apps read (0x1844FEC48) + standard-gamut _FBSSnapshot
 )
 
 func refreshCachePatches(root string) error {

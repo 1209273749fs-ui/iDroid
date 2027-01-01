@@ -187,6 +187,16 @@ final class DisplayLink {
         setPacing(period, 1_250_000_000L, false);
     }
 
+    /**
+     * Whether a frame is given to Android only once the GPU has drawn the one before it
+     * (display.c, await_drawn). On unless a file display.early lies beside the root.
+     */
+    static void awaitDrawn(boolean on) {
+        if (LOADED) setAwaitDrawn(on);
+    }
+
+    private static native void setAwaitDrawn(boolean on);
+
     private static native void setPacing(long periodNanos, long durationNanos, boolean drag);
 
     private static native void setSurface(Surface surface, SurfaceControl parent, boolean companion);

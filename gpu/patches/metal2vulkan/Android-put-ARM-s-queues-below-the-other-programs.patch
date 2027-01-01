@@ -1,0 +1,150 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: hugo <jaredwangcoode@gmail.com>
+Date: Fri, 1 Jan 2027 07:32:07 +0000
+Subject: [PATCH] Android: put ARM's queues below the other programs'
+
+On a Xiaomi 18 Fold (Mali-G2-Ultra-NX MC16, r56p0) HyperOS draws its sidebar
+handle again on every swipe up. At one priority that small picture waits
+behind several frames of iOS's transition, and the display's composer, which
+waits for it, holds the whole screen for 75-100 ms.
+
+Ask for queues of low global priority where the driver is ARM's on Android,
+and make the device without it where the driver refuses.
+M2V_QUEUE_PRIORITY=normal leaves the queues as they were.
+
+Measured by the author on that phone, swiping up from Settings on the outer
+screen, 8 times a run, median: 79 and 81 fps before, 105 and 107 after;
+longest gap 87 and 75 ms before, 33 and 33 after.
+
+From jaredwang/iDroid (GPL-3.0), gpu/patches/metal2vulkan/
+Android-put-ARM-s-queues-below-the-other-programs.patch, carried over to this
+series; the line that says what the device got is added.
+
+Upstream-Status: Pending
+Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
+Signed-off-by: hugo <jaredwangcoode@gmail.com>
+Signed-off-by: Claude <noreply@anthropic.com>
+---
+ crates/metal2vulkan-runtime/src/device.rs | 74 +++++++++++++++++++++--
+ 1 file changed, 70 insertions(+), 4 deletions(-)
+
+diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
+index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbdec1c95376 100644
+--- a/crates/metal2vulkan-runtime/src/device.rs
++++ b/crates/metal2vulkan-runtime/src/device.rs
+@@ -873,7 +873,7 @@ impl Device {
+         let queue_count =
+             chosen_queue_count(cfg!(target_os = "android"), panvk, queue_family.queue_count);
+         let priorities = [1.0_f32; 2];
+-        let queue_info = vk::DeviceQueueCreateInfo::default()
++        let mut queue_info = vk::DeviceQueueCreateInfo::default()
+             .queue_family_index(family)
+             .queue_priorities(&priorities[..queue_count as usize]);
+         // SAFETY: as for the floor check.
+@@ -944,6 +944,19 @@ impl Device {
+         {
+             pointers.push(ash::ext::image_compression_control::NAME.as_ptr());
+         }
++        // Below the other programs' queues where that helps the screen (`lowered_queues`).
++        // SAFETY: as for the floor check.
++        let lowered = unsafe { lowered_queues(vk_instance, raw, &queried.extensions) };
++        let mut low = vk::DeviceQueueGlobalPriorityCreateInfoKHR::default()
++            .global_priority(vk::QueueGlobalPriorityKHR::LOW);
++        let plain = queue_info;
++        let plain_extensions = pointers.len();
++        if let Some(name) = lowered {
++            if !extensions.iter().any(|own| own.as_c_str() == name) {
++                pointers.push(name.as_ptr());
++            }
++            queue_info = queue_info.push_next(&mut low);
++        }
+         let mut info = vk::DeviceCreateInfo::default()
+             .queue_create_infos(std::slice::from_ref(&queue_info))
+             .enabled_extension_names(&pointers)
+@@ -953,8 +966,24 @@ impl Device {
+         // SAFETY: `info` and everything it points to live through the call; the floor checked
+         // that the device offers every feature and extension of its own it enables, and
+         // `extension::choose` that it offers each of the consumer's and its features.
+-        let device = unsafe { vk_instance.create_device(raw, &info, None) }
+-            .map_err(Error::vulkan("vkCreateDevice"))?;
++        let mut made = unsafe { vk_instance.create_device(raw, &info, None) };
++        let low_priority = lowered.is_some() && made.is_ok();
++        if lowered.is_some() && !low_priority {
++            // The priority is a wish: a driver that refuses it is asked again without.
++            info.p_queue_create_infos = &plain;
++            info.enabled_extension_count = plain_extensions as u32;
++            // SAFETY: as above; the extension left out is the priority's, last in `pointers`.
++            made = unsafe { vk_instance.create_device(raw, &info, None) };
++        }
++        let device = made.map_err(Error::vulkan("vkCreateDevice"))?;
++        if let Some(name) = lowered {
++            // Said once a device, as what a comparison is told apart by.
++            eprintln!(
++                "metal2vulkan: device: {}: queues below the other programs': {}",
++                name.to_string_lossy(),
++                if low_priority { "yes" } else { "refused" }
++            );
++        }
+         // The layouts its commands name, and the queues it was made with, gets and submits on,
+         // where a test records them (`tests::layouts`).
+         // SAFETY: the device was made from `vk_instance` with `info` just now, and nothing has
+@@ -1303,7 +1332,7 @@ impl Device {
+         );
+         if crate::render::spirv_dump_dir().is_some() {
+             eprintln!(
+-                "metal2vulkan: device: driver_id={} driver_version=0x{:08x} feedback_loop={} render_pass_inputs={} tile_image_color_read={} raster_order={} adreno_two_subpasses={} driver_bugs={} ({:?})",
++                "metal2vulkan: device: driver_id={} driver_version=0x{:08x} feedback_loop={} render_pass_inputs={} tile_image_color_read={} raster_order={} adreno_two_subpasses={} low_priority={} driver_bugs={} ({:?})",
+                 driver_id,
+                 driver_version,
+                 capabilities.feedback_loop,
+@@ -1311,6 +1340,7 @@ impl Device {
+                 capabilities.tile_image_color_read,
+                 capabilities.raster_order,
+                 capabilities.driver_bugs.contains(&DriverBug::InputAttachmentReads),
++                low_priority,
+                 capabilities.driver_bugs.len(),
+                 capabilities.driver_bugs
+             );
+@@ -2495,6 +2525,42 @@ unsafe fn description(
+         .map_err(Error::translation)
+ }
+ 
++/// The extension to ask for queues of low global priority with, where the device should have them:
++/// on Android, with ARM's driver. An iPhone's transitions keep that GPU busy for several frames
++/// ahead, and at one priority the small overlay another program draws over the screen (HyperOS's
++/// sidebar handle, on every swipe up) is done only after them. The display's composer waits for
++/// it with the whole screen, 75-100 ms. Below the others, such a picture is drawn at once.
++///
++/// `M2V_QUEUE_PRIORITY=normal` in the environment leaves the queues as they were.
++///
++/// # Safety
++///
++/// `raw` is a physical device of `instance`, and offers Vulkan 1.2.
++unsafe fn lowered_queues(
++    instance: &ash::Instance,
++    raw: vk::PhysicalDevice,
++    listed: &[CString],
++) -> Option<&'static std::ffi::CStr> {
++    if !cfg!(target_os = "android")
++        || std::env::var_os("M2V_QUEUE_PRIORITY").is_some_and(|value| value == "normal")
++    {
++        return None;
++    }
++    let mut driver = vk::PhysicalDeviceDriverProperties::default();
++    let mut properties = vk::PhysicalDeviceProperties2::default().push_next(&mut driver);
++    // SAFETY: the caller's.
++    unsafe { instance.get_physical_device_properties2(raw, &mut properties) };
++    if driver.driver_id != vk::DriverId::ARM_PROPRIETARY {
++        return None;
++    }
++    [
++        ash::khr::global_priority::NAME,
++        ash::ext::global_priority::NAME,
++    ]
++    .into_iter()
++    .find(|name| listed.iter().any(|own| own.as_c_str() == *name))
++}
++
+ /// The features device creation enables: the floor's of `capabilities`, and each of `asked` the
+ /// device reports, which are returned too.
+ ///

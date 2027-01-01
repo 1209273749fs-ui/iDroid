@@ -129,3 +129,4 @@ Runtime-give-empty-slabs-back-slowly-in-a-calm.patch
 Runtime-take-sample-positions-where-only-their-momen.patch
 Runtime-give-a-compute-pipeline-s-feedback-a-place-f.patch
 Runtime-clamp-maxFragmentDualSrcAttachments-to-1-on-.patch
+Android-put-ARM-s-queues-below-the-other-programs.patch
