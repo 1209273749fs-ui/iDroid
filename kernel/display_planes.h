@@ -9,6 +9,29 @@ constexpr unsigned order[] = {0, 2, 3, 1};
 constexpr uint32_t active(uint32_t previous, uint32_t change, uint32_t clear, uint32_t visible) {
   return ((previous & ~change) | (change & visible)) & ~clear & 15;
 }
+// Logical history advances independently of transport and producer wait success.
+template<class Layers>
+void merge(Layers& history, Layers& updates, unsigned change, unsigned clear, uint64_t version) {
+  unsigned old = 0, fresh = 0;
+  for (const auto& l : history) old |= 1u << l.slot;
+  for (auto& l : updates) {
+    fresh |= 1u << l.slot;
+    l.version = version;
+  }
+  const unsigned visible = active(old, change, clear, fresh);
+  Layers merged;
+  for (unsigned slot : order) {
+    if (!(visible & (1u << slot))) continue;
+    const auto& src = (change & (1u << slot)) ? updates : history;
+    for (const auto& l : src) if (l.slot == slot) merged.push_back(l);
+  }
+  history = merged;
+  for (auto& l : history) l.held.reset();
+  updates.swap(merged);
+}
+constexpr bool cache_only(bool requested, uint64_t start, uint64_t now, bool showing) {
+  return requested || start != now || !showing;
+}
 struct Image {
   uint64_t at;
   uint32_t width, height, stride;
@@ -23,8 +46,30 @@ struct Frame {
   uint64_t previous, serial;
   Layer layers[4];
   uint64_t versions[4]{}, not_before_ns = 0;
-  uint32_t cache_only = 0;
+  uint32_t cache_only = 0, pace_hidden = 0;
 };
+// A CPU fallback copy and the original producer mapping have separate lifetimes.
+// A retained snapshot must be uploaded once even when its slot has no new update.
+template<class Input, class Restore>
+bool append(Frame& f, const Input& l, Restore restore) {
+  f.versions[l.slot] = l.version;
+  auto& wire = f.layers[f.count++];
+  wire = l.wire;
+  if (!l.snapshot) return l.mapped;
+  if (!wire.surface || !restore(wire)) return false;
+  f.changed |= 1u << l.slot;
+  return true;
+}
+// Keep successful uploads even when a sibling could not be synchronized.
+inline void omit_failed(Frame& f, unsigned failed) {
+  if (!failed) return;
+  unsigned n = 0;
+  for (unsigned i = 0; i < f.count; ++i)
+    if (!(failed & (1u << f.layers[i].slot))) f.layers[n++] = f.layers[i];
+  f.count = n;
+  f.changed &= ~failed;
+  f.cache_only = 1;
+}
 // A dropped reply does not invalidate pixels. A dropped upload does.
 constexpr bool retained(unsigned active, unsigned slot, uint64_t stored, uint64_t required) {
   return slot < 4 && (active & (1u << slot)) && required && stored == required;

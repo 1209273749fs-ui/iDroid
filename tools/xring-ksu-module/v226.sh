@@ -133,7 +133,7 @@ case $1 in
     trace=$3
     case $2 in
       单层) m=single; w='--home-log is on'; set -- --log frames --planes 1 --home-log;;
-      默认) m=single; w='--home-log is on'; set -- --log frames --home-log;;
+      默认) m=default; w='--home-log is on'; set -- --log frames --home-log;;
       普通) m=plain; w='--home-log is on'; set -- --log frames --home-log;;
       4层) m=four; w='says it has 4 layers'; set -- --log frames --planes 4;;
       4层转) m=turned; w='says it has 4 layers'; [ "$REV" = v2.3.0 ] && w='says it has 4 layers.*turns them'; set -- --log frames --planes 4r;;
@@ -143,7 +143,7 @@ case $1 in
     [ "$REV" = v2.3.0 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
     put motion.log; start $m
     grep -aqE -e "$w" $F/ikernel.log || stop "参数没生效（日志里没有“$w”），不用往下测"
-    if [ "$m" = single ] && grep -aq 'says it has [234] layers' $F/ikernel.log; then stop "单层没生效，先 end"; fi
+    if { [ "$m" = single ] || [ "$m" = default ]; } && grep -aq 'says it has [234] layers' $F/ikernel.log; then stop "单层没生效，先 end"; fi
     grep -aE 'says it has' $F/ikernel.log | tee -a $D/opened.txt; echo "好了：$m（$n 秒出桌面）" | tee -a $D/opened.txt;;
   mark) name "$2"; front; date +%s.%N > "$D/$2.start";;
   events) name "$2"; front
@@ -151,7 +151,7 @@ case $1 in
     { echo "== $2"
       logcat -v epoch -d -s iDroidCamera:I iDroid:I 2>/dev/null |
         awk -v since="$(cat "$D/$2.start")" '$1+0 >= since+0' |
-        grep -oE 'metering point [a-f0-9]+ of [0-9]+x[0-9]+, turned [0-9]+|metering region (none|\[[0-9, -]+\]\[[0-9, -]+\]) scan (true|false) tap [0-9]+|metering (result [0-9]+|timeout) tap [0-9]+|bottom swipe: Android cancelled the contact|Cannot update metering|system bars: a swipe|held as [1-4] .was [1-4]., display [0-9x]+ turned [0-3], sensor axes turned [0-3]'
+        grep -oE 'metering point [a-f0-9]+ of [0-9]+x[0-9]+, turned [0-9]+|metering trace limit reached|metering region (none|\[[0-9, -]+\]\[[0-9, -]+\]) scan (true|false) tap [0-9]+|metering (result [0-9]+|timeout) tap [0-9]+|bottom swipe: Android cancelled the contact|Cannot update metering|system bars: a swipe|held as [1-4] .was [1-4]., display [0-9x]+ turned [0-3], sensor axes turned [0-3]'
       echo "以上从记号开始，没有输出不等于没有触摸"
     } | tee -a "$D/events.txt";;
   memory)
@@ -192,8 +192,9 @@ case $1 in
       tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
     fi
     sleep 11
-    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:' > $D/$2.gpu
+    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|planes: GL retry' > $D/$2.gpu
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，平均 $(awk '{ t += $1 } END { printf "%.1f", t / NR }' $D/$2.power) W"
+      if grep -aq 'planes: GL retry' "$D/$2.gpu"; then echo "本组无效：显卡连续出错，停止四层转并还原"; fi
       if [ "$REV" = v2.3.0 ] || [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; fi
       if [ "$REV" = v2.3.0 ]; then
         awk '/frames to the app in/ {

@@ -1318,9 +1318,13 @@ memory_priority() {
   free_now=$(mem_avail_kb)
   case "$free_now" in ''|*[!0-9]*) LOW_SAMPLES=0; return;; esac
   # Do not let a long moderate-pressure cooldown delay an emergency.
-  if [ "$free_now" -lt 2097152 ] && [ "$PRIORITY_WAIT" -gt 2 ]; then PRIORITY_WAIT=0; fi
+  if [ "$free_now" -lt 2097152 ] && [ "${WAS_URGENT:-0}" = 0 ]; then
+    PRIORITY_WAIT=0
+    EMPTY_SCANS=0
+  fi
+  if [ "$free_now" -lt 2097152 ]; then WAS_URGENT=1; else WAS_URGENT=0; fi
   if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
-  if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; return; fi
+  if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; EMPTY_SCANS=0; return; fi
   # A busy 16 GiB phone can sit below 4 GiB with no reclaim stalls.
   # Require >=1% stall time over 10 seconds unless below the emergency floor.
   if [ "$free_now" -ge 2097152 ] && ! awk '
@@ -1361,9 +1365,11 @@ memory_priority() {
     asked_now=$((asked_now + 1))
     [ "$asked_now" -lt 4 ] || break
   done
-  if [ "$asked_now" -eq 0 ] && [ "$free_now" -ge 2097152 ]; then
+  if [ "$asked_now" -eq 0 ]; then
     EMPTY_SCANS=$((${EMPTY_SCANS:-0} + 1))
-    [ "$EMPTY_SCANS" -lt 2 ] || PRIORITY_WAIT=14
+    if [ "$EMPTY_SCANS" -ge 2 ]; then
+      if [ "$free_now" -lt 2097152 ]; then PRIORITY_WAIT=6; else PRIORITY_WAIT=14; fi
+    fi
   else
     EMPTY_SCANS=0
   fi

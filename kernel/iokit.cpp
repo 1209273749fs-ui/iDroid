@@ -3452,6 +3452,32 @@ class Composer {
  public:
   // Freeze CPU fallback inputs before producers get their signals. Snapshots belong
   // to one display and are discarded with the layer; an ordinary full frame needs none.
+  // The producer no longer owns this copy. Stage it in a private shared
+  // IOSurface for one RPC only. Never resubmit the producer's old address.
+  static bool restore(const SwapLayer& l, planes::Layer& wire, std::shared_ptr<void>& hold) {
+    auto p = *l.layout;
+    std::vector<uint64_t> out;
+    std::vector<uint8_t> reply;
+    if (iosurface::method(0, {}, std::string(), &p, out, reply) || reply.size() < 0x1c) return false;
+    uint32_t id;
+    memcpy(&id, reply.data() + 0x18, 4);
+    void* base = nullptr;
+    iosurface::Props actual{};
+    bool ok = iosurface::hold(id, &actual, &base);
+    iosurface::unhold(id);
+    if (!ok) return false;
+    hold = std::shared_ptr<void>(base, [id](void*) { iosurface::unhold(id); });
+    uint64_t off;
+    if (actual.alloc_size < l.snapshot->size() ||
+        !iosurface::ram_pixels(id, reinterpret_cast<uint64_t>(base), l.snapshot->size(), &off)) return false;
+    iosurface::cpu_writes(id);
+    memcpy(base, l.snapshot->data(), l.snapshot->size());
+    wire.surface = id;
+    wire.y.at = off + (p.plane_count ? p.planes[0].offset : p.offset);
+    if (p.plane_count) wire.uv.at = off + p.planes[1].offset;
+    return true;
+  }
+
   static bool snapshots(Swap& swap) {
     uint64_t total = 0;
     bool complete = true;
@@ -3472,7 +3498,6 @@ class Composer {
       const auto* bytes = static_cast<const uint8_t*>(base);
       l.snapshot = std::make_shared<std::vector<uint8_t>>(bytes, bytes + p.alloc_size);
       l.layout = std::make_shared<iosurface::Props>(p);
-      l.mapped = false;
     }
     return complete;
   }
@@ -3779,25 +3804,8 @@ void* show_swaps(void*) {
       }
     }
     if (swap.masked) {
-      uint32_t old = 0, fresh = 0;
-      for (auto& l : last.layers) old |= 1u << l.slot;
-      for (auto& l : swap.layers) {
-        fresh |= 1u << l.slot;
-        l.version = swap.queued_ns;
-      }
-      const auto active = planes::active(old, swap.change, swap.clear, fresh);
-      std::vector<SwapLayer> merged;
-      for (unsigned slot : planes::order) {
-        if (!(active & (1u << slot))) continue;
-        auto& source = (swap.change & (1u << slot)) ? swap.layers : last.layers;
-        for (auto& l : source) if (l.slot == slot) merged.push_back(l);
-      }
       swap.previous = last.serial;
-      swap.layers = std::move(merged);
-      // Advance logical state even on producer timeout or lost acknowledgement.
-      // A retained slot must match its own private texture version before use.
-      last.layers = swap.layers;
-      for (auto& l : last.layers) l.held.reset();
+      planes::merge(last.layers, swap.layers, swap.change, swap.clear, swap.queued_ns);
       last.serial = 0;
       swap.surface = swap.layers.empty() ? 0 : swap.layers.front().surface;
     }
@@ -3910,13 +3918,14 @@ void* show_swaps(void*) {
         frame.changed = swap.change;
         frame.cache_only = off_panel || !shows(disp);
         frame.not_before_ns = not_before_ns;
+        frame.pace_hidden = g_display_hidden.load(std::memory_order_acquire);
+        std::shared_ptr<void> staging[4];
         bool mapped = true;
         for (const auto& l : swap.layers) {
-          frame.versions[l.slot] = l.version;
-          mapped &= l.mapped;
           if (!(swap.change & (1u << l.slot))) retained = true;
-          // The host synchronizes changed surfaces before accessing the RAM.
-          frame.layers[frame.count++] = l.wire;
+          mapped &= planes::append(frame, l, [&](planes::Layer& wire) {
+            return Composer::restore(l, wire, staging[l.slot]);
+          });
         }
         skip = !(swap.change | swap.clear);
         const uint64_t start_ns = trace_frames ? frames_now_ns() : 0;
@@ -3931,8 +3940,13 @@ void* show_swaps(void*) {
             g_front_on_host.store(true);
           }
           last.serial = frame.serial;
-          last.layers = swap.layers;
-          for (auto& l : last.layers) l.held.reset();
+          for (auto& l : last.layers) {
+            if (l.snapshot) {
+              l.mapped = true;  // retained by version, never sampled from the old wire address
+              l.snapshot.reset();
+              l.layout.reset();
+            }
+          }
         }
         if (log_on(Log::kFrames)) {
           static unsigned reports;
@@ -3970,10 +3984,10 @@ void* show_swaps(void*) {
     }
     last_present_ms = frames_now_ms();
     const bool display_hidden = hidden && (composed || !g_front_on_host.load());
-    // Hidden frames and locally composed frames have a different timing path.
+    // Only a visible GPU delivery contributes to host display backlog.
     const bool was_behind = backlog.behind();
     const bool behind = backlog.shown(swap.queued_ns, frames_now_ns(), not_before_ns,
-                                      display_hidden || composed || !g_front_on_host.load() ? 0 : period_ns);
+                                      display_hidden || !delivered || !g_front_on_host.load() ? 0 : period_ns);
     g_display_behind.store(behind, std::memory_order_relaxed);
     if (behind) {
       motion::tell_behind();
@@ -4229,6 +4243,9 @@ void swap_end(Swap swap) {
   }
   const uint64_t seq = ++g_swap_enqueued;
   swap.seq = seq;
+  // Back-pressure only the inactive panel producer. Never sleep in the
+  // shared display worker or skip a final static layer during a fold.
+  const int inactive = swap.masked && !swap.blank && !shows(swap.display) ? swap.display : -1;
   const bool wait_hidden = !swap.blank && g_display_hidden.load(std::memory_order_acquire);
   // Masked swaps can depend on every earlier update, even without an event.
   const bool wait_shown = !swap.blank && (swap.masked || (!is_eventless_swap(swap) && g_front_on_host.load()));
@@ -4236,7 +4253,12 @@ void swap_end(Swap swap) {
   hold.unlock();
   g_swaps_changed.notify_all();
   release_swaps(dropped);
-  if (wait_hidden) {
+  if (inactive >= 0) {
+    hold.lock();
+    g_swaps_changed.wait_for(hold, std::chrono::milliseconds(100), [&] {
+      return shows(inactive) || (!g_swaps.empty() && g_swaps.back().blank);
+    });
+  } else if (wait_hidden) {
     // While the Android app explicitly has no visible surface, pace SwapEnd to
     // show_swaps's hidden cadence so an active animation does not keep rendering
     // at 30-120 FPS into a hidden display. Wakes immediately when the surface

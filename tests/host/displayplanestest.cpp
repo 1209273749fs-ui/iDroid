@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../../kernel/display_planes.h"
 #include <cassert>
+#include <memory>
+#include <vector>
 #include <cstdio>
 
 int main() {
@@ -27,6 +29,34 @@ int main() {
   assert(!retained(2, 0, 42, 42));
   assert(retained(2, 1, 43, 43));
   assert(!retained(3, 1, 0, 0));
+  struct LayerState {
+    unsigned slot;
+    uint64_t version;
+    std::shared_ptr<int> held;
+  };
+  std::vector<LayerState> history, updates;
+  auto apply = [&](unsigned mask, uint64_t version) {
+    updates.clear();
+    for (unsigned i = 0; i < 2; ++i)
+      if (mask & (1u << i)) updates.push_back({i, 0, std::make_shared<int>(1)});
+    merge(history, updates, mask, 0, version);
+    assert(history.size() == 2 && !history[0].held && !history[1].held);
+  };
+  apply(3, 1);
+  apply(1, 2); // CPU fallback or lost upload
+  assert(history[0].version == 2 && history[1].version == 1);
+  apply(2, 3);
+  assert(updates[0].version == 2 && !updates[0].held && updates[1].version == 3);
+  apply(1, 4);
+  assert(updates[0].version == 4 && updates[1].version == 3);
+  assert(cache_only(false, 7, 8, true) && cache_only(true, 8, 8, true));
+  assert(cache_only(false, 8, 8, false) && !cache_only(false, 8, 8, true));
+  Frame partial{};
+  partial.count = 2;
+  partial.changed = 3;
+  partial.layers[1].slot = 1;
+  omit_failed(partial, 1);
+  assert(partial.cache_only && partial.count == 1 && partial.changed == 2 && partial.layers[0].slot == 1);
   Frame f{};
   f.width = 2007;
   f.height = 2853;

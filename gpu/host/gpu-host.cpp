@@ -873,24 +873,27 @@ class Host {
           const auto epoch = hide_epoch_.load(std::memory_order_relaxed);
           bool hidden = false;
           if (!f.cache_only && !display_out_->showing() &&
-              !display_out_->wait_until_showing(std::chrono::milliseconds(kHiddenPresentWaitMs), &hidden))
+              !display_out_->wait_until_showing(std::chrono::milliseconds(f.pace_hidden ? kHiddenSteadyWaitMs : kHiddenPresentWaitMs), &hidden))
             f.cache_only = 1;
           // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
           const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
-          bool ready = true;
-          for (unsigned i = 0; i < f.count && ready; ++i) {
+          unsigned failed = 0;
+          for (unsigned i = 0; i < f.count; ++i) {
             const auto& layer = f.layers[i];
-            if (f.changed & (1u << layer.slot))
-              ready = surface_lock(fd, layer.surface, true, true) == kIOReturnSuccess;
-          }
-          if (!ready) {
-            rp.scalars_out = 1;
-            rp.out[0] = gpulink::kComposeSkip;
-            break;
+            if ((f.changed & (1u << layer.slot)) &&
+                surface_lock(fd, layer.surface, true, true) != kIOReturnSuccess)
+              failed |= 1u << layer.slot;
           }
           std::lock_guard<std::mutex> hold(present_lock_);
-          if (epoch != hide_epoch_.load(std::memory_order_relaxed) || !display_out_->showing())
-            f.cache_only = 1;
+          f.cache_only = planes::cache_only(f.cache_only, epoch, hide_epoch_.load(std::memory_order_relaxed),
+                                             display_out_->showing());
+          const bool invisible = f.cache_only;
+          planes::omit_failed(f, failed);
+          if (failed) {
+            rp.scalars_out = 1;
+            rp.out[0] = gpulink::kComposeSkip;
+            if (!f.count) break;
+          }
           if (!f.cache_only) {
             display_out_->resize(f.width, f.height);
             if (display_out_->width() != f.width || display_out_->height() != f.height) break;
@@ -904,9 +907,17 @@ class Host {
           if (renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color)) {
             rp.result = kIOReturnSuccess;
             rp.scalars_out = 3;
-            rp.out[0] = f.cache_only ? gpulink::kPresentHidden : busy ? gpulink::kComposeSkip : 0;
+            rp.out[0] = invisible ? gpulink::kPresentHidden : busy ? gpulink::kComposeSkip : 0;
             rp.out[1] = f.serial;
             rp.out[2] = renderer->active(f.display);
+            if (!busy && g_frame_hint) {
+              const auto period = display_out_->display_period_ns();
+              const auto now = record_now_ns();
+              if (period && now > f.serial && now - f.serial < 1000000000ull)
+                frame_hint_.report(now - f.serial, period, true, placement_fd_ >= 0);
+            }
+          } else if (renderer->retry_notice()) {
+            say("planes: GL retry in %u seconds, invalidate sample", renderer->retry_notice());
           }
           if (begin)
             say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",

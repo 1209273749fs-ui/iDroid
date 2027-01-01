@@ -8,6 +8,7 @@
 #include <poll.h>
 #include <unistd.h>
 #include <atomic>
+#include <chrono>
 #include <cstring>
 #include "display_planes.h"
 
@@ -37,6 +38,9 @@ class PlaneRenderer {
   EGLContext context_ = EGL_NO_CONTEXT;
   GLuint program_ = 0, fbo_ = 0;
   bool failed_ = false;
+  using Clock = std::chrono::steady_clock;
+  Clock::time_point retry_at_{};
+  unsigned delay_ = 0, notice_ = 0;
   Texture staging_{};
   PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC native_ = nullptr;
   PFNEGLCREATEIMAGEKHRPROC create_ = nullptr;
@@ -247,13 +251,30 @@ void main() {
   }
 
  public:
+  unsigned retry_notice() const { return notice_; }
   unsigned active(unsigned display) const { return panels_[display].active; }
 
   bool render(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy = nullptr,
               const DisplayColorState& color = {}) {
-    if (failed_) return false;
-    if (attempt(f, ram, size, out, busy, color)) return true;
-    if (!failed_) return false;
+    notice_ = 0;
+    if (busy) *busy = false;
+    if (Clock::now() < retry_at_) return false;
+    for (unsigned i = 0; i < 2; ++i) {
+      if (attempt(f, ram, size, out, busy, color)) {
+        delay_ = 0;
+        return true;
+      }
+      if (!failed_) return false;
+      reset_gl();
+    }
+    delay_ = !delay_ ? 1 : delay_ < 16 ? 2 * delay_ : 16;
+    notice_ = delay_;
+    retry_at_ = Clock::now() + std::chrono::seconds(delay_);
+    return false;
+  }
+
+ private:
+  void reset_gl() {
     // The sink still owns in-flight AHBs and fences. Only GL names die with this context.
     if (context_) eglDestroyContext(display_, context_);
     context_ = EGL_NO_CONTEXT;
@@ -262,10 +283,8 @@ void main() {
     program_ = fbo_ = 0;
     staging_ = {};
     failed_ = false;
-    return attempt(f, ram, size, out, busy, color);
   }
 
- private:
   static bool is_identity(const DisplayColorState& color) {
     return !memcmp(color.matrix, DisplayColorState{}.matrix, sizeof color.matrix);
   }

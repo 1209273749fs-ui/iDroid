@@ -219,6 +219,7 @@ final class CameraLink implements Closeable {
     };
 
     private CaptureRequest tracedFocus;
+    private long focusStartFrame = Long.MAX_VALUE;
     private int focusReports;
 
     private final CameraCaptureSession.CaptureCallback previewCallback = new CameraCaptureSession.CaptureCallback() {
@@ -227,7 +228,8 @@ final class CameraLink implements Closeable {
             Integer af = result.get(CaptureResult.CONTROL_AF_STATE);
             if (af != null) {
                 lastAfState = af;
-                if (req == tracedFocus && (af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED
+                if (req == tracedFocus && result.getFrameNumber() > focusStartFrame
+                        && (af == CaptureResult.CONTROL_AF_STATE_FOCUSED_LOCKED
                         || af == CaptureResult.CONTROL_AF_STATE_NOT_FOCUSED_LOCKED)) {
                     Log.i("iDroidCamera", "metering result " + af + " tap " + focusReports);
                     tracedFocus = null;
@@ -992,7 +994,17 @@ final class CameraLink implements Closeable {
     private void triggerFocus(int action) throws CameraAccessException {
         CaptureRequest.Builder builder = requestBuilder(CameraDevice.TEMPLATE_PREVIEW, reader.getSurface());
         builder.set(CaptureRequest.CONTROL_AF_TRIGGER, action);
-        session.capture(builder.build(), null, handler);
+        final CaptureRequest target = tracedFocus;
+        CameraCaptureSession.CaptureCallback callback = null;
+        if (action == CaptureRequest.CONTROL_AF_TRIGGER_START && target != null) {
+            callback = new CameraCaptureSession.CaptureCallback() {
+                @Override public void onCaptureStarted(CameraCaptureSession s, CaptureRequest request,
+                                                       long timestamp, long frameNumber) {
+                    if (s == session && tracedFocus == target) focusStartFrame = frameNumber;
+                }
+            };
+        }
+        session.capture(builder.build(), callback, handler);
     }
 
     private void repeatPreview(Client client, boolean focus) throws CameraAccessException {
@@ -1012,6 +1024,8 @@ final class CameraLink implements Closeable {
             android.hardware.camera2.params.MeteringRectangle[] regions = preview.get(CaptureRequest.CONTROL_AF_REGIONS);
             String area = regions == null || regions.length == 0 ? "none" : regions[0].getRect().toShortString();
             Log.i("iDroidCamera", "metering region " + area + " scan " + scan + " tap " + (++focusReports));
+            if (focusReports == 80) Log.i("iDroidCamera", "metering trace limit reached");
+            focusStartFrame = Long.MAX_VALUE;
             if (scan) tracedFocus = preview;
         }
         session.setRepeatingRequest(preview, previewCallback, handler);
@@ -1989,6 +2003,7 @@ final class CameraLink implements Closeable {
 
     private void releaseCamera() {
         generation++;
+        tracedFocus = null;
         handler.removeCallbacks(releaseFocus);
         deferredFocusRelease = false;
         if (activeClient != null) activeClient.scanning = false;

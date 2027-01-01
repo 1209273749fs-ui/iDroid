@@ -65,7 +65,18 @@ struct DisplayOut {
     return s;
   }
 };
+#include <EGL/egl.h>
+static unsigned failures;
+static EGLBoolean make_current(EGLDisplay d, EGLSurface draw, EGLSurface read, EGLContext context) {
+  if (context && failures) {
+    --failures;
+    return EGL_FALSE;
+  }
+  return eglMakeCurrent(d, draw, read, context);
+}
+#define eglMakeCurrent make_current
 #include "../../gpu/host/plane_renderer.hpp"
+#undef eglMakeCurrent
 
 int main(int argc, char** argv) {
   using namespace idroid::planes;
@@ -130,9 +141,33 @@ int main(int argc, char** argv) {
   f.changed = 3;
   assert(render());
   assert(out.pixels[0] == 0xff7f0080 && out.pixels[15] == white);
+  // Bottom update fell back to CPU. On the overlay-only RPC the producer
+  // address contains old pixels, the private staging copy contains blue.
+  struct Saved {
+    unsigned slot;
+    uint64_t version;
+    Layer wire;
+    bool mapped, snapshot;
+  };
+  Frame replay = f;
+  replay.count = 0;
+  replay.changed = 2;
+  replay.serial++;
+  ram[8] = ram[9] = ram[10] = ram[11] = red; // BGRA bytes
+  assert(append(replay, Saved{0, 101, f.layers[0], false, true}, [](Layer& l) {
+    l.y.at = 32;
+    l.surface = 10;
+    return true;
+  }));
+  assert(append(replay, Saved{1, 102, f.layers[1], true, false}, [](Layer&) { return false; }));
+  assert(replay.changed == 3 && renderer.render(replay, ram, sizeof ram, out, &busy));
+  assert(!busy && out.pixels[15] == blue);
+  f.serial = replay.serial;
+  f.versions[1] = 102;
   ram[4] = white;  // recycled producer, not the stored overlay
   f.changed = 1;
   assert(render() && out.pixels[0] == 0xff7f0080);
+  f.versions[1] = 0;
   f.layers[3] = f.layers[1];
   f.layers[1] = {{20,1,1,4},{},{0,0,1,1},{0,0,4,4},2,0,0x52474241,0,3};
   f.layers[2] = {{24,1,1,4},{},{0,0,1,1},{0,0,2,4},3,0,0x52474241,0,4};
@@ -191,5 +226,10 @@ int main(int argc, char** argv) {
   assert(renderer.render(f, ram, sizeof ram, out, &busy, color) && !busy);
   assert(out.applied.same_as(color) && out.pixels[0] == red);
   assert(render() && out.pixels[0] == white && !out.applied.applied);
+  failures = 2;
+  assert(!render() && !failures && renderer.retry_notice() == 1);
+  assert(!render() && !renderer.retry_notice());
+  sleep(1);
+  assert(render() && !busy && out.pixels[0] == white);
   printf("Android planes: %u offscreen frames OK\n", out.count);
 }
