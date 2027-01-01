@@ -24,6 +24,10 @@ case "${1:-}" in ""|*[!0-9a-f]*) exit 1;; esac
 [ "${#1}" = 64 ] || exit 1
 ready=$(sh v235.sh ready) || { echo preflight-failed; exit 1; }
 case "$ready" in *"SHA-256 $1"*) ;; *) echo wrong-apk; exit 1;; esac
+# cur= on the inactive display can also match. Match the default display only.
+size=$(dumpsys window displays | awk '/mDisplayId=[0-9]+ / {active=($0 ~ /mDisplayId=0 /)}
+  active && match($0, /cur=[0-9]+x[0-9]+/) {print substr($0,RSTART+4,RLENGTH-4); exit}')
+[ "$size" = 1168x1712 ] || { echo wrong-display; exit 1; }
 cc_sample
 sleep 1
 cc_sample
@@ -33,7 +37,8 @@ for i in 1 2 3; do
   cc_sample
   sleep 1
 done
-grep -aq 'copy_us n=[0-9]' "$f/gpu-host.log" || { echo no-copy-samples; exit 1; }
+samples=$(grep -ac 'copy_us n=[0-9]' "$f/gpu-host.log" || :)
+[ "${samples:-0}" -ge 2 ] || { echo insufficient-copy-samples; exit 1; }
 if grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)' "$f/ikernel.log" "$f/gpu-host.log"; then
   echo startup-plane-error
   exit 1

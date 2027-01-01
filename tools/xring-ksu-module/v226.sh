@@ -155,7 +155,15 @@ case $1 in
     esac
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
-    [ "$REV" = v2.3.5 ] && [ "$trace" = copy ] && put gpu-host.args --trace-frames --env IDROID_COPY_TIMES=1 --env REIMS_VGPU_LOG=reims_vgpu::graphics::decode=warn
+    if [ "$REV" = v2.3.5 ] && [ "$trace" = copy ]; then
+      # Reims demotes repeated warnings at the same call site to debug.
+      target=reims_vgpu::graphics::decode
+      filter=$target=debug
+      for sub in cmdbuf prepass surface_cache surface_order surface_pages work views_let_go worker; do
+        filter=$filter,$target::${sub}=warn
+      done
+      put gpu-host.args --trace-frames --env IDROID_COPY_TIMES=1 --env "REIMS_VGPU_LOG=$filter"
+    fi
     put motion.log; start $m
     grep -aqE -e "$w" $F/ikernel.log || stop "参数没生效（日志里没有“$w”），不用往下测"
     if { [ "$m" = single ] || [ "$m" = default ]; } && grep -aq 'says it has [234] layers' $F/ikernel.log; then stop "单层没生效，先 end"; fi
