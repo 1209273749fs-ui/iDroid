@@ -6715,3 +6715,9 @@ Android sh 语法及 sim/memory.sh、sim/protection.sh 假进程和假文件测�
 - NDK r29 内核和 gpu-host 语法、Java 临时资源编译及四组 JVM 测试通过。Windows 65536 组掩码及新增逻辑通过。手机独立 iokittest 756 项通过。NDK 临时运行器三组 GPU 测试 13 项通过（无 sanitizer）。模块两组假环境与六个脚本语法通过。真实 AHB 和测试替身各 24 帧通过。两层更新离屏 P50 5.39 / 5.01 ms，P95 9.45 / 8.34 ms，只更新一层 P50 2.34 / 2.72 ms，P95 4.19 / 5.23 ms，每组 40 次。没有真实系统交付和下载，不当作帧率。
 - Termux 补测。以应用 UID 使用现有 Clang 21、Python 和临时 NDK 图形头，未安装软件。ASan、UBSan 下掩码及两种离屏各 24 帧通过。LeakSanitizer 运行时退出，重跑关闭泄漏检查。Android Python 临时启用 Linux 用例，隔离套接字，12 项通过，回收测试 ThreadSanitizer 自检失败。仅临时副本改 ASan、UBSan 后该项通过，不能代替线程检查。已清理手机测试目录。本机没有 Linux Mesa，Termux 两套均用手机 GLES，云端需复跑真实 Linux Mesa 和 TSan。
 - 下一步只读复核增量，用户明确同意后再打包。测试单补暂停视频仅操作控件、相机每点间隔 4 秒、故障组停测及还原。控制中心、外屏相机、iOS 推送、方向、手势、发热仍待整机验证。
+
+## 5.191　手机现有 v2.2.6 相机身份只读核对
+
+- 手机 Duo 系统 27.2.1 / 24B91034，设备树 DeviceTree.v68ap.im4p。应用容器内 Camera.app 的 Info.plist 与 System/Library/AppPlaceholders/Camera.app 的 56 个字段逐项相同。com.apple.camera 2.0，构建 4178.40.10，链接 CameraUI，框架同构建。UIDeviceFamily 为 1、2，说明面向 iPhone 和 iPad，不能由此判断折叠布局是否生效。没有对不同机型二进制做比较。
+- guest/camera/provider.m 与 CameraZoom.m 读取 D27 路径。tools/fwprep/camera.go 为该路径准备对应机型的副本。手机上 D27 和 V68 的 AVCaptureSession.plist 都为 7261 字节，cmp 一致。原始 V68 后摄 hasAutoFocus 为 true，兼容配置为 false，曾为解决后摄不能启动而同其他 ISP 配置一起修改。安卓 Camera2 仍可对焦。provider 同时处理测光和对焦窗口，不能凭安卓 metering point 倒推出 iOS 发送了 AF。
+- 未发现误装其他机型相机的证据。内屏九格可用，外屏底行无黄框，优先在同一镜头和比例下对比内外屏触点、预览有效区域和控件遮挡，再核对 AE/AF 指令、裁剪和 Camera2 结果。缺少安卓指令不能单独证明 iOS 没收到触摸。未打开相机、改手机配置、改程序或打包。复核代码仍为 8771fa34，c1c57a42 后本次仅档案。
