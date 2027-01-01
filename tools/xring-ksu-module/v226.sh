@@ -286,13 +286,13 @@ case $1 in
     while [ $n -lt $duration ]; do
       if [ "$auto" = 1 ]; then
         if [ "$n" -ge 20 ] && awk -v a="$A" -v b="$(now)" 'BEGIN {exit !(b-a>=30)}'; then break; fi
-        cc_memory "$cc_group" "check$n" >> "$cc_record" || stop "内存统计不可读"
+        cc_memory "$cc_group" "check$n" >> "$cc_record" || stop "内存检查停测 $cc_reason，先 end 还原"
         cc_sample >> "$D/$2.guard" || stop "停测 $cc_reason，先 end 还原"
         if [ "$n" -lt 20 ]; then
           size
           [ "$W:$H" = "$geometry" ] || stop "屏幕尺寸改变"
           front
-          cc_memory "$cc_group" "before$n" >> "$cc_record" || stop "内存统计不可读"
+          cc_memory "$cc_group" "before$n" >> "$cc_record" || stop "内存检查停测 $cc_reason，先 end 还原"
           cc_input=$(now)
           if [ -n "$cc_last_input" ] && ! cc_timely "$cc_last_input" "$cc_input"; then
             echo "STOP input-gap" >> "$cc_record"
@@ -304,7 +304,7 @@ case $1 in
           else
             input swipe $((W/2)) $((H-4)) $((W/2)) $((H/2)) 180 || stop "上划失败"
           fi
-          cc_memory "$cc_group" "after$n" >> "$cc_record" || stop "内存统计不可读"
+          cc_memory "$cc_group" "after$n" >> "$cc_record" || stop "内存检查停测 $cc_reason，先 end 还原"
         fi
       fi
       power "$2" >> $D/$2.power

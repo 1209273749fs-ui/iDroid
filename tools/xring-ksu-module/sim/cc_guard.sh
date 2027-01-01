@@ -90,3 +90,20 @@ sleep() { echo "$1"; }
 [ "$(cc_settle v2.3.7 innercc short 1)" = 0.85 ]
 [ "$(cc_settle v2.3.8 cc short 1)" = 0.85 ]
 echo cadence-PASS
+
+cc_reason=; cc_bad=0; cc_previous_pressure=0
+cc_pressure_sample 42
+if cc_check 279 32088 18 1; then exit 1; fi
+[ "$cc_reason" = pressure ]
+cc_reason=; cc_bad=0; cc_previous_pressure=0
+cc_check 279 32088 18 1
+if cc_pressure_sample 42; then exit 1; fi
+cc_reason=; cc_bad=0; cc_previous_pressure=0
+cc_pressure_sample 42
+cc_pressure_sample 0
+cc_pressure_sample 42
+if cc_pressure_sample 42; then exit 1; fi
+cc_reason=
+if cc_pressure_sample 2; then exit 1; fi
+[ "$cc_reason" = missing ]
+echo interleaved-pressure-PASS

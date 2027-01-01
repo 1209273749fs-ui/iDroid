@@ -4,6 +4,19 @@
 # process, never in a subshell. First failure persists through restoration.
 cc_bad=0
 cc_reason=
+cc_previous_pressure=0
+# The pre/post-input memory samples also count. Preserve the independent
+# periodic check in cc_check so extra measurements cannot mask a stop.
+cc_pressure_sample() {
+  [ -z "$cc_reason" ] || return 1
+  case "$1" in
+    0) cc_previous_pressure=0;;
+    42) [ "$cc_previous_pressure" = 0 ] || cc_reason=pressure
+        cc_previous_pressure=1;;
+    *) cc_reason=missing;;
+  esac
+  [ -z "$cc_reason" ]
+}
 cc_check() {
   [ -z "$cc_reason" ] || return 1
   case "$1:$2:$3:$4" in
@@ -12,9 +25,10 @@ cc_check() {
       if [ "$1" -ge 440 ]; then cc_reason=temperature
       elif [ "$4" != 1 ]; then cc_reason=foreground
       elif [ "$2" -lt 65536 ] && [ "$3" -ge 10 ]; then
+        cc_pressure_sample 42 || return 1
         cc_bad=$((cc_bad+1))
         if [ "$cc_bad" -ge 2 ]; then cc_reason=pressure; fi
-      else cc_bad=0
+      else cc_bad=0; cc_pressure_sample 0 || return 1
       fi;;
   esac
   [ -z "$cc_reason" ]
@@ -69,11 +83,15 @@ cc_route() {
 cc_memory() {
   local dir
   dir=$1
-  local parent
+  local parent status
+  status=0
   parent=${dir%/*}
   awk -v parent="$parent/memory.stat" -v point="$2" '
     FILENAME=="/proc/uptime" {printf "mem %s %s",$1,point}
-    $1=="full" {printf " %s %s",$2,$5}
+    $1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
+      full=substr($2,7)+0; have_full=1; printf " %s %s",$2,$5
+    }
+    $1=="MemFree:" && $2 ~ /^[0-9]+$/ {free=$2+0; have_free=1}
     $1 ~ /^(MemTotal|MemAvailable|MemFree|SwapTotal|SwapFree):$/ {printf " %s%s",$1,$2}
     FILENAME==parent {
       if ($1 ~ /^(anon|file|pgmajfault|pgscan_direct|pswpin|pswpout)$/) printf " uid_%s=%s",$1,$2
@@ -86,8 +104,16 @@ cc_memory() {
     }
     FILENAME ~ /memory.current$/ {printf " %scurrent=%s",(FILENAME ~ /\/ios\// ? "" : "uid_"),$1}
     FILENAME ~ /memory.low$/ {printf " low=%s",$1}
-    END {printf " ios_procs=%d\n",n}
-  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$parent/memory.stat" "$parent/memory.current" "$dir/cgroup.procs" "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low"
+    END {
+      printf " ios_procs=%d\n",n
+      if (!have_free || !have_full) exit 2
+      if (free<65536 && full>=10) exit 42
+    }
+  ' /proc/uptime /proc/pressure/memory /proc/meminfo /proc/vmstat "$parent/memory.stat" "$parent/memory.current" "$dir/cgroup.procs" "$dir/memory.stat" "$dir/memory.current" "$dir/memory.low" || status=$?
+  if ! cc_pressure_sample "$status"; then
+    echo "STOP $cc_reason point=$2"
+    return 1
+  fi
 }
 cc_timely() {
   awk -v a="$1" -v b="$2" 'BEGIN {exit !(a>0 && b>=a && b-a<3)}'
