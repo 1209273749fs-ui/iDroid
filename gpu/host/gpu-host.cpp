@@ -884,7 +884,7 @@ class Host {
                 surface_lock(fd, layer.surface, true, true) != kIOReturnSuccess)
               failed |= 1u << layer.slot;
           }
-          std::lock_guard<std::mutex> hold(present_lock_);
+          std::unique_lock<std::mutex> hold(present_lock_);
           f.cache_only = planes::cache_only(f.cache_only, epoch, hide_epoch_.load(std::memory_order_relaxed),
                                              display_out_->showing());
           const bool invisible = f.cache_only;
@@ -904,7 +904,10 @@ class Host {
           const uint64_t synced = begin ? record_now_ns() : 0;
           bool busy = false;
           const auto color = sync_display_color_locked();
-          if (renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color)) {
+          const bool rendered = renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color);
+          if (renderer->resets()) say("planes: GL reset %u, invalidate sample", renderer->resets());
+          if (renderer->allocation_failed()) say("planes: output allocation failed, invalidate sample");
+          if (rendered) {
             rp.result = kIOReturnSuccess;
             rp.scalars_out = 3;
             rp.out[0] = invisible ? gpulink::kPresentHidden : busy ? gpulink::kComposeSkip : 0;
@@ -912,12 +915,21 @@ class Host {
             rp.out[2] = renderer->active(f.display);
             if (!busy && g_frame_hint) {
               const auto period = display_out_->display_period_ns();
+              hold.unlock();
+              frame_hint_.notify_resume();
               const auto now = record_now_ns();
               if (period && now > f.serial && now - f.serial < 1000000000ull)
                 frame_hint_.report(now - f.serial, period, true, placement_fd_ >= 0);
             }
-          } else if (renderer->retry_notice()) {
-            say("planes: GL retry in %u seconds, invalidate sample", renderer->retry_notice());
+          } else {
+            if (renderer->retry_notice())
+              say("planes: GL retry in %u seconds, invalidate sample", renderer->retry_notice());
+            const unsigned ms = renderer->retry_ms();
+            if (ms && !failed && !invisible) {
+              rp.scalars_out = 2;
+              rp.out[0] = gpulink::kComposeCooling;
+              rp.out[1] = ms;
+            }
           }
           if (begin)
             say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",

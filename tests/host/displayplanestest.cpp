@@ -51,6 +51,15 @@ int main() {
   assert(updates[0].version == 4 && updates[1].version == 3);
   assert(cache_only(false, 7, 8, true) && cache_only(true, 8, 8, true));
   assert(cache_only(false, 8, 8, false) && !cache_only(false, 8, 8, true));
+  DeliveryWatch watch;
+  assert(!watch.stalled(true, false, 1));
+  assert(!watch.stalled(true, false, 1000000000));
+  assert(watch.stalled(true, false, 1000000001));
+  assert(!watch.stalled(true, false, 2000000001));
+  assert(!watch.stalled(true, true, 2000000002));
+  assert(!watch.stalled(true, false, 2000000003));
+  assert(!watch.stalled(false, false, 4000000000));
+  assert(!watch.stalled(true, false, 5000000000));
   Frame partial{};
   partial.count = 2;
   partial.changed = 3;

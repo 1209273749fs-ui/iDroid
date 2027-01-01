@@ -53,6 +53,13 @@ put() { # 文件 一行一个参数…：原来的内容后面加上这些
 front() { dumpsys window 2>/dev/null | grep mCurrentFocus | grep -q "$P/" || stop "iDroid 不在屏幕最前面"; }
 size() { set -- $(dumpsys window displays 2>/dev/null | sed -n '/mDisplayId=0 /,$p' | grep -m1 -o 'cur=[0-9]*x[0-9]*' | tr -c '0-9\n' ' '); W=${1:-0}; H=${2:-0}; [ $W -gt 0 ] && [ $H -gt 0 ] || stop "读不到屏幕大小"; }
 name() { case $1 in ''|*[!a-z0-9]*) stop "名字只用小写字母和数字，比如 notes";; esac; }
+# Watch only new records. Include a partial final line again on the next poll.
+plane_error() {
+  local file="$1" offset="$2" length
+  length=$(wc -c < "$file" 2>/dev/null) || return 1
+  [ "$length" -ge "$offset" ] || offset=0
+  tail -c +$((offset + 1)) "$file" 2>/dev/null | grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)'
+}
 lines() { wc -l < "$1" 2>/dev/null || echo 0; }
 # 重新打开会盖掉上一次的日志：先另存。
 keep() { cp $F/ikernel.log $D/ikernel.$(cat $D/mode 2>/dev/null || echo first).log 2>/dev/null; cp $F/gpu-host.log $D/gpu-host.$(cat $D/mode 2>/dev/null || echo first).log 2>/dev/null; }
@@ -186,15 +193,29 @@ case $1 in
   see) name "$2"; front; t=$(warm); [ "${t:-0}" -lt 440 ] || stop "电池 $t（44 度以上），放凉再测"
     k=$(lines $F/ikernel.log); g=$(lines $F/gpu-host.log); screencap -p $D/$2.png
     b=$t; A=$(now); : > $D/$2.power; n=0; why=
-    while [ $n -lt 30 ]; do power >> $D/$2.power; sleep 1; n=$((n + 1)); t=$(warm); [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }; done
+    duration=30; invalid=0; watching=0
+    if [ "$REV" = v2.3.0 ] && [ "$(cat "$D/mode" 2>/dev/null)" = turned ]; then
+      watching=1
+      [ "$2" != static4 ] || duration=60
+      ko=$(wc -c < "$F/ikernel.log" 2>/dev/null || echo 0)
+      go=$(wc -c < "$F/gpu-host.log" 2>/dev/null || echo 0)
+    fi
+    while [ $n -lt $duration ]; do
+      power >> $D/$2.power; sleep 1; n=$((n + 1)); t=$(warm)
+      [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }
+      if [ "$watching" = 1 ] && { plane_error "$F/ikernel.log" "$ko" || plane_error "$F/gpu-host.log" "$go"; }; then
+        invalid=1; why="，多层交付异常提前停"; break
+      fi
+    done
     E=$(now); front
     if [ "$REV" = v2.3.0 ]; then
       tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
     fi
-    sleep 11
-    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|planes: GL retry' > $D/$2.gpu
+    [ -n "$why" ] || sleep 11
+    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|planes: GL (retry|reset)|planes: output allocation failed' > $D/$2.gpu
+    if [ "$watching" = 1 ] && grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)' "$D/$2.gpu" "$D/$2.planes"; then invalid=1; fi
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，平均 $(awk '{ t += $1 } END { printf "%.1f", t / NR }' $D/$2.power) W"
-      if grep -aq 'planes: GL retry' "$D/$2.gpu"; then echo "本组无效：显卡连续出错，停止四层转并还原"; fi
+      if [ "$invalid" = 1 ]; then echo "本组无效：显卡重建、分配失败或持续未交付，停止四层转并执行 end"; fi
       if [ "$REV" = v2.3.0 ] || [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; fi
       if [ "$REV" = v2.3.0 ]; then
         awk '/frames to the app in/ {
@@ -207,7 +228,8 @@ case $1 in
           n++
         } END { if (n) printf "显卡窗口内报告 %d 次，送交 %d，释放 %d，丢弃 %d，等释放 %d 次\n", n,sent,rel,drop,waits; else print "没有显卡交付统计" }' $D/$2.window
       fi
-      if [ "$(cat $D/mode 2>/dev/null)" != plain ]; then sums $D/$2.planes $A $E; fi; } | tee -a $D/seen.txt;;
+      if [ "$(cat $D/mode 2>/dev/null)" != plain ]; then sums $D/$2.planes $A $E; fi; } | tee -a $D/seen.txt
+    [ "$invalid" = 0 ] && [ -z "$why" ] || stop "停止本组，请执行 end 还原";;
   end) [ -e $K/args.ok ] || [ -s $D/holds.txt ] || [ -s $D/seen.txt ] || [ -s $D/events.txt ] || { rmdir $D 2>/dev/null; rm -f $K/run; stop "没有要还原的，也没有新结果；上一次的结果包没有动"; }
     ok=1; keep; w=; [ -e $K/args.ok ] && w=1; args_back || ok=
     cp $F/session.log $D/ 2>/dev/null; cp $T/idroid-boost.log $D/boostd.log 2>/dev/null

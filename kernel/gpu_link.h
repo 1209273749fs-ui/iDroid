@@ -178,6 +178,8 @@ inline constexpr uint64_t kOpenShmRpcWatch = 4u;
 inline constexpr uint64_t kPresentHidden = 2u;
 // Preserve the previous picture instead of switching sinks or sampling unready pages.
 inline constexpr uint64_t kComposeSkip = 3u;
+// Failure with two scalars: safe CPU fallback and remaining host cooldown in ms.
+inline constexpr uint64_t kComposeCooling = 4u;
 // Passed in kPresent's optional in[5] when the kernel is pacing SwapEnd while hidden.
 inline constexpr uint64_t kPresentPaceHidden = 1u;
 // Optional bit in kRgfxSelSurfaceBlock in[5] (cacheable): the surface has had no CPU write

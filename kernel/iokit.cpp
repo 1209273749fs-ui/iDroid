@@ -3747,7 +3747,9 @@ void* show_swaps(void*) {
   struct History {
     std::vector<SwapLayer> layers;
     uint64_t serial = 0;
+    planes::DeliveryWatch watch;
   } history[kDisplays];
+  uint64_t cooling_until_ns = 0;  // renderer is shared by both panels
   bool settle = false;
   uint64_t last_present_ms = 0;
   DisplayBacklog backlog;
@@ -3920,8 +3922,10 @@ void* show_swaps(void*) {
         frame.not_before_ns = not_before_ns;
         frame.pace_hidden = g_display_hidden.load(std::memory_order_acquire);
         std::shared_ptr<void> staging[4];
-        bool mapped = true;
+        const bool cooling = frames_now_ns() < cooling_until_ns;
+        bool mapped = !cooling;
         for (const auto& l : swap.layers) {
+          if (cooling) break;
           if (!(swap.change & (1u << l.slot))) retained = true;
           mapped &= planes::append(frame, l, [&](planes::Layer& wire) {
             return Composer::restore(l, wire, staging[l.slot]);
@@ -3929,7 +3933,9 @@ void* show_swaps(void*) {
         }
         skip = !(swap.change | swap.clear);
         const uint64_t start_ns = trace_frames ? frames_now_ns() : 0;
-        drawn = !skip && mapped && gpu::compose(frame, &hidden, &skip);
+        unsigned cooling_ms = 0;
+        drawn = !skip && mapped && gpu::compose(frame, &hidden, &skip, &cooling_ms);
+        if (cooling_ms) cooling_until_ns = frames_now_ns() + uint64_t(cooling_ms) * 1000000;
         if (drawn) {
           if (skip) {
             // A busy host kept the changed textures but delivered no new frame.
@@ -3971,6 +3977,9 @@ void* show_swaps(void*) {
           present(swap.id, composed_surface);
         } else frame_info_tell(disp, swap.id, 0, 0);
       }
+      if (swap.masked && last.watch.stalled(!hidden && !off_panel && shows(disp) &&
+                                           (swap.change || swap.clear), delivered, frames_now_ns()))
+        logf("planes: delivery stalled panel %d for 1s, invalidate sample", disp);
       copied = true;  // none of the swap's own surfaces is read from here on
     } else {
       // A previous surface still on the glass must be released first.

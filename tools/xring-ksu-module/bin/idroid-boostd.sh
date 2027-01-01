@@ -1322,7 +1322,9 @@ memory_priority() {
     PRIORITY_WAIT=0
     EMPTY_SCANS=0
   fi
-  if [ "$free_now" -lt 2097152 ]; then WAS_URGENT=1; else WAS_URGENT=0; fi
+  if [ "$free_now" -lt 2097152 ]; then WAS_URGENT=1
+  elif [ "$free_now" -ge 2621440 ]; then WAS_URGENT=0
+  fi
   if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
   if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; EMPTY_SCANS=0; return; fi
   # A busy 16 GiB phone can sit below 4 GiB with no reclaim stalls.

@@ -32,6 +32,22 @@ void merge(Layers& history, Layers& updates, unsigned change, unsigned clear, ui
 constexpr bool cache_only(bool requested, uint64_t start, uint64_t now, bool showing) {
   return requested || start != now || !showing;
 }
+struct DeliveryWatch {
+  uint64_t since = 0;
+  bool warned = false;
+  bool stalled(bool visible_update, bool submitted, uint64_t now) {
+    if (!visible_update || submitted) {
+      since = 0;
+      warned = false;
+    } else if (!since) {
+      since = now;
+    } else if (!warned && now >= since && now - since >= 1000000000ull) {
+      warned = true;
+      return true;
+    }
+    return false;
+  }
+};
 struct Image {
   uint64_t at;
   uint32_t width, height, stride;

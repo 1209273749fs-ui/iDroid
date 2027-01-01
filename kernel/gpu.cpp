@@ -2627,7 +2627,8 @@ int32_t display_call(gpulink::Op op, std::initializer_list<uint64_t> in, uint64_
 }
 }  // namespace
 
-bool compose(const planes::Frame& frame, bool* hidden, bool* skip) {
+bool compose(const planes::Frame& frame, bool* hidden, bool* skip, unsigned* cooling_ms) {
+  *cooling_ms = 0;
   if (g_host.empty()) return false;
   if (g_display_pid != getpid()) {
     if (g_display_fd >= 0) ::close(g_display_fd);
@@ -2645,6 +2646,10 @@ bool compose(const planes::Frame& frame, bool* hidden, bool* skip) {
   if (exchange(g_display_fd, rq, &frame, rp, bytes)) {
     if (rp.result) {
       *skip = rp.scalars_out != 0;
+      if (rp.scalars_out == 2 && rp.out[0] == gpulink::kComposeCooling && rp.out[1] && rp.out[1] <= 16000) {
+        *cooling_ms = unsigned(rp.out[1]);
+        *skip = false;
+      }
       return false;
     }
     unsigned expected = 0;

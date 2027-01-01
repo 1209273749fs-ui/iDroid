@@ -57,7 +57,13 @@ fg=0; free=1000000; memory_priority; memory_priority
 [ "$PRIORITY_WAIT" = 2 ] || exit 1
 PRIORITY_WAIT=0; memory_priority; memory_priority
 [ "$PRIORITY_WAIT" = 6 ] || exit 1
-fg=1; PRIORITY_WAIT=0; memory_priority; memory_priority
+free=2100000; memory_priority
+free=2000000; memory_priority
+[ "$PRIORITY_WAIT" = 4 ] || exit 1
+free=2621440; memory_priority
+free=2000000; memory_priority
+[ "$PRIORITY_WAIT" = 0 ] && [ "$LOW_SAMPLES" = 1 ] || exit 1
+fg=1; memory_priority
 [ "$requests" = ' app.2 app.3 app.4 app.5' ] || exit 1
 rm "$work/pressure/memory"; rmdir "$work/pressure"
 echo "memory priority OK"

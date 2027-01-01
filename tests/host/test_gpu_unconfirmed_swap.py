@@ -303,6 +303,81 @@ class UnconfirmedSwap(unittest.TestCase):
             else:
                 self.assertEqual(result.returncode, 0, result.stdout)
 
+    def test_restore_uses_private_surface_for_both_planes(self):
+        self.run_fixture(r'''
+#include "kernel/display_planes.h"
+#include <cassert>
+#include <cstring>
+#include <memory>
+#include <string>
+#include <vector>
+using namespace idroid;
+namespace iosurface {
+struct Props {
+  struct Plane { uint64_t offset; } planes[2]{};
+  uint64_t offset = 0, alloc_size = 0;
+  unsigned plane_count = 0;
+};
+uint8_t storage[48];
+int refs;
+bool allow = true;
+int method(int, int, std::string, Props*, std::vector<uint64_t>&, std::vector<uint8_t>& reply) {
+  assert(!refs);
+  ++refs;
+  uint32_t id = 73;
+  reply.resize(28);
+  memcpy(reply.data()+24, &id, 4);
+  return 0;
+}
+bool hold(uint32_t id, Props* p, void** base) {
+  assert(id == 73);
+  ++refs;
+  p->alloc_size = sizeof storage;
+  *base = storage;
+  return true;
+}
+void unhold(uint32_t id) { assert(id == 73 && refs > 0); --refs; }
+bool ram_pixels(uint32_t id, uint64_t base, uint64_t n, uint64_t* at) {
+  assert(id == 73 && base == reinterpret_cast<uint64_t>(storage) && n == sizeof storage);
+  *at = 4096;
+  return allow;
+}
+void cpu_writes(uint32_t id) { assert(id == 73); }
+}
+struct SwapLayer {
+  std::shared_ptr<iosurface::Props> layout;
+  std::shared_ptr<std::vector<uint8_t>> snapshot;
+};
+''' + function(IOKIT, '  static bool restore(const SwapLayer&') + r'''
+int main() {
+  SwapLayer l{std::make_shared<iosurface::Props>(),
+              std::make_shared<std::vector<uint8_t>>(48, 97)};
+  l.layout->offset = 3;
+  l.layout->planes[0].offset = 4;
+  l.layout->planes[1].offset = 32;
+  for (unsigned n : {0u, 2u}) {
+    l.layout->plane_count = n;
+    planes::Layer wire{};
+    wire.surface = 11;
+    wire.y.at = 777;
+    wire.uv.at = 900;
+    std::shared_ptr<void> hold;
+    assert(restore(l, wire, hold));
+    assert(iosurface::refs == 1 && hold.get() == iosurface::storage);
+    assert(wire.surface == 73 && wire.y.at == (n ? 4100u : 4099u));
+    if (n) assert(wire.uv.at == 4128);
+    assert(!memcmp(hold.get(), l.snapshot->data(), 48));
+  }
+  assert(!iosurface::refs);
+  iosurface::allow = false;
+  planes::Layer wire{};
+  std::shared_ptr<void> hold;
+  assert(!restore(l, wire, hold));
+  hold.reset();
+  assert(!iosurface::refs);
+}
+''')
+
     def test_compose_timeout_hidden_and_lost_ack(self):
         self.run_fixture(r'''
 #include "kernel/display_planes.h"
@@ -323,6 +398,12 @@ bool exchange(int, gpulink::Request& rq, const void*, gpulink::Reply& rp, std::v
   rp.out[1] = mode == 3 ? 8 : 9;
   rp.out[2] = mode == 4 ? 0 : 1;
   if (mode == 5) rp.scalars_out = 0;
+  if (mode >= 8) {
+    rp.result = 1;
+    rp.scalars_out = 2;
+    rp.out[0] = gpulink::kComposeCooling;
+    rp.out[1] = mode == 8 ? 16000 : 16001;
+  }
   if (mode == 6) { rp.result = 1; rp.scalars_out = 1; rp.out[0] = gpulink::kComposeSkip; }
   return true;
 }
@@ -331,11 +412,13 @@ int main() {
   planes::Frame f{};
   f.serial = 9;
   f.count = 1;
-  for (mode = 0; mode <= 7; ++mode) {
+  for (mode = 0; mode <= 9; ++mode) {
+    unsigned cooling = 0;
     bool hidden = false, skip = false;
-    assert(compose(f, &hidden, &skip) == (mode == 1 || mode == 2 || mode == 7));
+    assert(compose(f, &hidden, &skip, &cooling) == (mode == 1 || mode == 2 || mode == 7));
     assert(hidden == (mode == 1));
-    assert(skip == (mode != 7));
+    assert(skip == (mode != 7 && mode != 8));
+    assert(cooling == (mode == 8 ? 16000u : 0u));
     if (!mode) assert(g_display_fd == -1);
   }
 }

@@ -36,6 +36,9 @@ class PlaneRenderer {
   } panels_[2];
   EGLDisplay display_ = EGL_NO_DISPLAY;
   EGLContext context_ = EGL_NO_CONTEXT;
+  EGLConfig config_{};
+  bool bind_failed_ = false, lost_ = false, allocation_failed_ = false;
+  unsigned resets_ = 0;
   GLuint program_ = 0, fbo_ = 0;
   bool failed_ = false;
   using Clock = std::chrono::steady_clock;
@@ -81,7 +84,10 @@ class PlaneRenderer {
         desc.layers = 1;
         desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
         desc.usage = sink.usage;
-        if (AHardwareBuffer_allocate(&desc, &s.buffer) != 0) return nullptr;
+        if (AHardwareBuffer_allocate(&desc, &s.buffer) != 0) {
+          allocation_failed_ = true;
+          return nullptr;
+        }
         s.w = f.width;
         s.h = f.height;
       }
@@ -94,7 +100,7 @@ class PlaneRenderer {
   bool init() {
     display_ = eglGetDisplay(EGL_DEFAULT_DISPLAY);
     if (!eglInitialize(display_, nullptr, nullptr)) return false;
-    EGLConfig config;
+    EGLConfig& config = config_;
     EGLint n = 0;
     const EGLint attrs[] = {EGL_RENDERABLE_TYPE, EGL_OPENGL_ES3_BIT_KHR, EGL_SURFACE_TYPE,
                             EGL_PBUFFER_BIT, EGL_NONE};
@@ -251,20 +257,35 @@ void main() {
   }
 
  public:
+  unsigned resets() const { return resets_; }
+  bool allocation_failed() const { return allocation_failed_; }
+  unsigned retry_ms() const {
+    const auto now = Clock::now();
+    if (retry_at_ <= now) return 0;
+    return unsigned(std::chrono::ceil<std::chrono::milliseconds>(retry_at_ - now).count());
+  }
   unsigned retry_notice() const { return notice_; }
   unsigned active(unsigned display) const { return panels_[display].active; }
 
   bool render(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy = nullptr,
               const DisplayColorState& color = {}) {
-    notice_ = 0;
+    notice_ = resets_ = 0;
+    allocation_failed_ = false;
     if (busy) *busy = false;
     if (Clock::now() < retry_at_) return false;
     for (unsigned i = 0; i < 2; ++i) {
+      bind_failed_ = lost_ = false;
+      if (busy) *busy = false;
       if (attempt(f, ram, size, out, busy, color)) {
         delay_ = 0;
         return true;
       }
       if (!failed_) return false;
+      // A failed bind touched no textures. Retry without throwing away a static overlay.
+      if (!i && bind_failed_ && !lost_) {
+        failed_ = false;
+        continue;
+      }
       reset_gl();
     }
     delay_ = !delay_ ? 1 : delay_ < 16 ? 2 * delay_ : 16;
@@ -275,7 +296,43 @@ void main() {
 
  private:
   void reset_gl() {
-    // The sink still owns in-flight AHBs and fences. Only GL names die with this context.
+    ++resets_;
+    // Preserve only committed input textures. FBOs are context-local, and
+    // the sink still owns all in-flight buffers and release fences.
+    if (context_ && program_ && !lost_) {
+      const EGLint attrs[] = {EGL_CONTEXT_CLIENT_VERSION, 3, EGL_NONE};
+      EGLContext next = eglCreateContext(display_, config_, context_, attrs);
+      if (next && eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, next)) {
+        bool valid = true;
+        for (auto& cache : panels_) {
+          for (unsigned slot = 0; slot < 4; ++slot) {
+            for (auto& t : cache.tex[slot]) {
+              if (!(cache.active & (1u << slot))) {
+                if (t.id) glDeleteTextures(1, &t.id);
+                t = {};
+              } else if (t.id && !glIsTexture(t.id)) {
+                valid = false;
+              }
+            }
+          }
+        }
+        for (auto& s : slots_) if (s.target) glDeleteTextures(1, &s.target);
+        if (staging_.id) glDeleteTextures(1, &staging_.id);
+        glDeleteProgram(program_);
+        valid = valid && glGetError() == GL_NO_ERROR;
+        eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+        if (valid) {
+          eglDestroyContext(display_, context_);
+          context_ = next;
+          for (auto& s : slots_) s.target = 0;
+          program_ = fbo_ = 0;
+          staging_ = {};
+          failed_ = false;
+          return;
+        }
+      }
+      if (next) eglDestroyContext(display_, next);
+    }
     if (context_) eglDestroyContext(display_, context_);
     context_ = EGL_NO_CONTEXT;
     for (auto& s : slots_) s.target = 0;
@@ -310,12 +367,18 @@ void main() {
     auto sink = out.ahb_sink();
     if (!f.cache_only && !sink.present) return false;
     if (!context_ && !init()) { failed_ = true; return false; }
-    if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_)) { failed_ = true; return false; }
+    if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_)) {
+      lost_ = eglGetError() == EGL_CONTEXT_LOST;
+      bind_failed_ = failed_ = true;
+      return false;
+    }
     struct Unbind {
       EGLDisplay d;
       ~Unbind() { eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); }
     } unbind{display_};
     if (!program_ && !link()) { failed_ = true; return false; }
+    // Never carry a partially uploaded or deleted texture across a reset.
+    c.active &= active & ~f.changed & ~missing;
     for (unsigned i = 0; i < 4; ++i) {
       if (!(active & (1u << i))) {
         for (auto& t : c.tex[i]) {
