@@ -11,6 +11,11 @@ function flush() { if (epoch) print "start",epoch,events ? substr(events,2) : "n
 FNR==1 && NR!=1 {flush(); epoch=0; events=""; for (k in seen) delete seen[k]}
 /push service started/ {flush(); epoch++; events=""; next}
 !epoch {next}
+# p_comm is limited to 16 bytes. A name match is only a hint; there
+# is no IPC correlation or authorization inference from these labels.
+/account error in mobileactivationd?: com[.]apple[.]MobileActivation[.]ErrorDomain -1$/ {mark("activation_name_error")}
+/account error in mobileactivationd?: NSCocoaErrorDomain 409[79]$/ {mark("activation_name_ipc")}
+/account error in mobileactivationd?: NSOSStatusErrorDomain -25300$/ {mark("activation_name_25300")}
 # The marker is sampled once at exec. It does not describe the gesture window.
 /memory PSI readable [01]$/ {mark("psi_readable_" substr($0,length($0)))}
 /memory pressure marker [01]$/ {mark("marker_at_start_" substr($0,length($0)))}
