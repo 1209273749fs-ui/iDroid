@@ -7,6 +7,9 @@
 
 int main() {
   using idroid::proc::duo_lru_age;
+  using idroid::proc::duo_full_stall;
+  assert(!duo_full_stall("some avg10=80.00") && !duo_full_stall("full avg10=9.99"));
+  assert(duo_full_stall("full avg10=10.00") && duo_full_stall("full avg10=68.14"));
   constexpr int64_t sec = 1000000000;
   constexpr long mb = 1024;
   for (int bits = 0; bits < 64; ++bits) {
@@ -69,6 +72,14 @@ int main() {
   assert(!push_direction(1, 1) && !push_direction(0, 2) && !push_direction(2, 0));
   auto activation = StoreConnection::classify("service named com.apple.mobileactivationd.lockdown failed at lookup");
   assert(activation.target == 17 && activation.reason == StoreConnection::lookup);
+  assert(push_enqueue(1, 0, -1) == 3 && push_enqueue(1, 0, 1) == 4);
+  assert(!push_enqueue(2, 0, -1) && !push_enqueue(0, 0, 1));
+  idroid::proc::PushSamples samples;
+  assert(samples.take(4099, missing) && samples.take(4099, activation));
+  assert(!samples.take(4099, activation) && samples.take(4097, activation));
+  assert(samples.take(4099, {StoreConnection::denied, 17}));
+  for (unsigned i = 100; i < 112; ++i) assert(samples.take(4099, {StoreConnection::lookup, i}));
+  assert(!samples.take(4099, {StoreConnection::lookup, 112}));
   Seen seen;
   assert(seen.first(tcp) && !seen.first(tcp) && seen.first(received));
   idroid::proc::AccountSamples report;

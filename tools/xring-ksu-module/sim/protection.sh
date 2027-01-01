@@ -38,8 +38,10 @@ echo "inactive_file 1073741824" > "$OWN/memory.stat"
 free=4194304; protect_memory; check 4294967296
 free=3145728; protect_memory; check 3758096384
 free=2097152; protect_memory; check 3221225472
-echo "inactive_file 9999999999" > "$OWN/memory.stat"
-protect_memory; check 4294967296
+for cold in 4294967295 4294967296 9999999999; do
+  echo "inactive_file $cold" > "$OWN/memory.stat"
+  protect_memory; check 0
+done
 echo "inactive_file invalid" > "$OWN/memory.stat"
 protect_memory; check 4294967296
 echo 8589934592 > "$OWN/memory.current"
@@ -49,6 +51,9 @@ free=5000000; protect_memory; check 6442450944
 psi() { echo "full avg10=$1 avg60=1.00" > "$w/pressure/memory"; }
 psi 9.99; protect_memory; check 6442450944
 psi 10.00; protect_memory; check 0
+psi invalid; protect_memory; check 0
+protect_memory; check 0
+protect_memory; check 6442450944
 psi 68.14; free=1627136; protect_memory; check 0
 psi 2.00; free=5000000; protect_memory; check 0
 psi 1.99; protect_memory; check 6442450944

@@ -68,14 +68,14 @@ bool guest_signal_has_pending(ThreadHost* th) {
   return pending;
 }
 uint32_t g_log_mask = 0;
-static unsigned push_count[3]{};
+static unsigned push_count[5]{};
 void logf(const char* fmt, ...) {
   if (!strcmp(fmt, "ikernel: push activation enqueue %u")) {
     va_list args;
     va_start(args, fmt);
     const unsigned direction = va_arg(args, unsigned);
     va_end(args);
-    ++push_count[direction <= 2 ? direction : 0];
+    ++push_count[direction <= 4 ? direction : 0];
   }
   va_list ap;
   va_start(ap, fmt);
@@ -2717,6 +2717,26 @@ static void store_delivery(bool push_test = false) {
   if (push_test) {
     constexpr auto aps = "/usr/libexec/apsd";
     constexpr auto activation = "/usr/libexec/mobileactivationd";
+    // A dormant port belongs to launchd, then its receive right travels
+    // inside the unread PORT_DESTROYED notification.
+    const int supervisor = ipc::task_create_for_spawn(1, service);
+    if (supervisor < 0) fatal("push test needs a supervisor");
+    ipc::become_task(supervisor);
+    const uint32_t dormant = ipc::port_allocate(1), notice = ipc::port_allocate(1);
+    uint32_t previous = 0;
+    check(!ipc::port_request_notification(dormant, 69, 0, notice, 21, &previous),
+          "push: arm receive transfer");
+    ipc::become_task(client);
+    const auto original = send;
+    ipc::set_task_comm(client, aps, true);
+    check(!ipc::port_extract_right(supervisor, 1, dormant, 20, &send, &disp) &&
+          deliver() && push_count[4] == 1 && !push_count[1], "push: launchd target unknown");
+    ipc::become_task(supervisor);
+    check(!ipc::port_destroy(supervisor, dormant), "push: transfer receive right");
+    ipc::become_task(client);
+    check(deliver() && push_count[3] == 1 && !push_count[1], "push: receiver in transit");
+    ipc::task_destroy(supervisor, 1);
+    send = original;
     ipc::set_task_comm(client, aps);
     ipc::set_task_comm(service, activation);
     check(deliver() && !push_count[1], "push: non-Duo silent");

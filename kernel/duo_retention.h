@@ -1,8 +1,25 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <cstdint>
+#include <cstdio>
 
 namespace idroid::proc {
+// Some Android app domains cannot read system PSI. Retain the existing
+// memory gates in that case. Read only when an extension is otherwise due.
+inline bool duo_full_stall(const char* line) {
+  unsigned whole = 0, fraction = 0;
+  return std::sscanf(line, "full avg10=%u.%u", &whole, &fraction) == 2 && whole >= 10;
+}
+inline bool duo_memory_stalled() {
+  auto* file = std::fopen("/proc/pressure/memory", "re");
+  if (!file) return false;
+  char line[192];
+  bool stalled = false;
+  while (std::fgets(line, sizeof line, file))
+    if (duo_full_stall(line)) { stalled = true; break; }
+  std::fclose(file);
+  return stalled;
+}
 // Only soften discretionary LRU trimming of user apps. Never defer a
 // pressure kill, use cache-adjusted headroom, or extend helper lifetimes.
 constexpr int64_t duo_lru_age(int64_t age, bool foreground_duo, bool helper, bool severe,

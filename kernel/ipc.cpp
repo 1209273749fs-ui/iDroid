@@ -1388,11 +1388,13 @@ void enqueue(uint32_t id, Msg* m) {
   p.tail = m;
   ++p.count;
   if (g_task >= 0 && g->tasks[g_task].push_role && !m->from_kernel &&
-      p.recv_task >= 0 && p.kind == Kind::kNormal && m->sender_pid == g->tasks[g_task].pid) {
+      p.kind == Kind::kNormal && m->sender_pid == g->tasks[g_task].pid) {
     auto& sender = g->tasks[g_task];
-    const unsigned dir = store_trace::push_direction(sender.push_role, g->tasks[p.recv_task].push_role);
-    if (dir && !sender.push_sent) {
-      sender.push_sent = 1;
+    const Task* receiver = p.recv_task < 0 ? nullptr : &g->tasks[p.recv_task];
+    const unsigned dir = store_trace::push_enqueue(sender.push_role,
+        receiver ? receiver->push_role : 0, receiver ? receiver->pid : -1);
+    if (dir && !(sender.push_sent & (1u << dir))) {
+      sender.push_sent |= 1u << dir;
       logf("ikernel: push activation enqueue %u", dir);
     }
   }

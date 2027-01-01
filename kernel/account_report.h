@@ -120,6 +120,22 @@ struct StoreConnection {
   }
 };
 
+// Call under the process report lock. Never retain guest text.
+struct PushSamples {
+  struct Entry { unsigned code, reason, target; };
+  Entry entries[16]{};
+  unsigned count = 0;
+  bool take(unsigned code, StoreConnection c) {
+    if (count >= 16 || (code != 4097 && code != 4099)) return false;
+    for (unsigned i = 0; i < count; ++i) {
+      const auto& e = entries[i];
+      if (e.code == code && e.reason == unsigned(c.reason) && e.target == c.target) return false;
+    }
+    entries[count++] = {code, unsigned(c.reason), c.target};
+    return true;
+  }
+};
+
 struct AccountSamples {
   static constexpr const char* pairs[] = {
       "AKAuthenticationError -7097", "AKAuthenticationServerError -22410",

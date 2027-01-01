@@ -31,6 +31,12 @@ constexpr unsigned push_role(std::string_view path) {
 constexpr unsigned push_direction(unsigned from, unsigned to) {
   return from == 1 && to == 2 ? 1 : from == 2 && to == 1 ? 2 : 0;
 }
+// 3 and 4 identify only the receiver state, never the intended service.
+constexpr unsigned push_enqueue(unsigned from, unsigned to, int receiver_pid) {
+  if (from == 1 && receiver_pid < 0) return 3;
+  if (from == 1 && receiver_pid == 1) return 4;
+  return push_direction(from, to);
+}
 constexpr unsigned push = 0x100, push_https = 0x101;
 constexpr bool same_process(unsigned socket, unsigned process) {
   return socket && (socket == process || (socket == push_https && process == push));

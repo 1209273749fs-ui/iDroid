@@ -2779,6 +2779,24 @@ void note_account_errors(const char* text, size_t len) {
   static uint32_t said[40];
   static int count = 0;
   char pairs[8][96];
+  // Classify before generic domain/code deduplication, even in a later write.
+  if (store_trace::push_service(self().path)) {
+    static PushSamples pushed;
+    for (unsigned code : {4097u, 4099u}) {
+      StoreConnection::lines({text, len}, code == 4099, [code](std::string_view line) {
+        {
+          shm::Hold h(lock);
+          if (pushed.count >= 16) return;
+        }
+        const auto detail = store_connection(line);
+        {
+          shm::Hold h(lock);
+          if (!pushed.take(code, detail)) return;
+        }
+        logf("ikernel: push ipc %u %u %u", code, unsigned(detail.reason), detail.target);
+      });
+    }
+  }
   const int n = error_codes(text, len, pairs, 8);
   if (n && account_daemon(self().path)) {
     static AccountSamples samples;
@@ -2810,14 +2828,6 @@ void note_account_errors(const char* text, size_t len) {
       shm::Hold h(lock);
       if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
       said[count++] = hash;
-    }
-    if (store_trace::push_service(self().path) &&
-        (!strcmp(pairs[i], "NSCocoaErrorDomain 4099") || !strcmp(pairs[i], "NSCocoaErrorDomain 4097"))) {
-      StoreConnection::lines({text, len}, !strcmp(pairs[i], "NSCocoaErrorDomain 4099"),
-                             [](std::string_view line) {
-        const auto detail = store_connection(line);
-        logf("ikernel: push ipc %u %u", unsigned(detail.reason), detail.target);
-      });
     }
     logf("ikernel: %s error in %s: %s", sync_program(self().path) ? "sync" : asset_daemon(self().path) ? "asset" : speech_daemon(self().path) ? "speech" : "account", self().comm, pairs[i]);
   }
@@ -3613,9 +3623,10 @@ void shed_under_pressure() {
       return a.stamp_ns < b.stamp_ns;
     });
     const int excess = count - keep;
-    const auto min_age = duo_lru_age(sp.min_suspended_ns, duo_headroom && !hidden_since,
+    auto min_age = duo_lru_age(sp.min_suspended_ns, duo_headroom && !hidden_since,
                                      helper, severe, raw_available, free_kb,
                                      swap_total_kb, swap_free_kb);
+    if (min_age > sp.min_suspended_ns && duo_memory_stalled()) min_age = sp.min_suspended_ns;
     for (int i = 0; i < excess && swap_killed < sp.swap_budget; ++i) {
       if (now < list[i].stamp_ns || (now - list[i].stamp_ns) < min_age) {
         break;  // sorted oldest-first: remaining candidates are even younger

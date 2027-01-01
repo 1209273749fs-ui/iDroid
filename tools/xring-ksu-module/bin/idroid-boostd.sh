@@ -1270,14 +1270,18 @@ protect_memory() {
   case "$current:$avail" in *[!0-9:]*|:*|*:) release_low; return;; esac
   # MemAvailable includes reclaimable files. Under heavy reclaim stalls
   # temporarily let Android reclaim even protected pages. Hysteresis avoids
-  # restoring the full budget on the first dip. Missing PSI keeps the old policy.
+  # restoring the full budget on the first dip. Tolerate two missing samples before falling back.
   stall=$(awk '$1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
     split($2,a,"="); print (a[2]+0>=10 ? 2 : a[2]+0>=2 ? 1 : 0); exit
   }' "$PROC/pressure/memory" 2>/dev/null)
   case "$stall" in
-    2) LOW_STALLED=1;;
-    1) :;;
-    *) LOW_STALLED=0;;
+    2) LOW_STALLED=1; LOW_MISSING=0;;
+    1) LOW_MISSING=0;;
+    0) LOW_STALLED=0; LOW_MISSING=0;;
+    *) if [ "${LOW_STALLED:-0}" = 1 ]; then
+         LOW_MISSING=$((${LOW_MISSING:-0} + 1))
+         if [ "$LOW_MISSING" -ge 3 ]; then LOW_STALLED=0; LOW_MISSING=0; fi
+       fi;;
   esac
   if [ "${LOW_STALLED:-0}" = 1 ]; then release_low; return; fi
   # Android mksh arithmetic can be 32-bit. Use awk for byte counts.
@@ -1291,7 +1295,8 @@ protect_memory() {
   target=$(awk -v n="$current" -v free="$avail" -v cold="$cold" 'BEGIN {
     if (free < 1048576) exit
     cap = free < 2097152 ? 32 : 96
-    if (cold+0 > 0 && cold+0 < n)
+    if (cold+0 > n) cold = n
+    if (cold+0 > 0)
       n -= cold * (free <= 2097152 ? 1 : (4194304 - free) / 2097152)
     units = int(n / 67108864)
     if (units > 0) printf "%.0f", (units < cap ? units : cap) * 67108864
