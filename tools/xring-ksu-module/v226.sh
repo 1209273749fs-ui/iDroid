@@ -242,6 +242,7 @@ case $1 in
         cc:1168:1712|innercc:2364:1672) geometry=$W:$H;;
         *) stop "屏幕和测试组不符";;
       esac
+      cc_record="$D/$2.guard"
       auto=1
     else
       screencap -p $D/$2.png
@@ -281,7 +282,7 @@ case $1 in
       if [ "$auto" = 1 ] && [ "$REV" = v2.3.7 ] && [ "$n" -lt 20 ]; then
         tail -n +$((k + 1)) "$F/ikernel.log" |
           grep -aoE 'touch path: ms=[0-9]+ panel=[01] active=[01] phase=[023] edge=[01] hid=[01] entered=[0-9]+ queued=[0-9]+ taken=[0-9]+ done=[0-9]+' > "$D/$2.path"
-        cc_route "$D/$2.path" "$2" "$n" || stop "手势入队或屏幕异常，先 end 还原"
+        cc_route "$D/$2.path" "$2" "$n" >> "$D/$2.guard" || stop "手势入队、屏幕或画面进度异常，先 end 还原"
       fi
       if [ "$progress" = 1 ] && [ "$n" -lt 20 ]; then
         cc_progress "$F/gpu-host.log" "$(now)" >> "$D/$2.guard" || stop "合成无进展或日志异常，先 end 还原"

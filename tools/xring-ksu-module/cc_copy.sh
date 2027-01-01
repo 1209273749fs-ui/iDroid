@@ -36,7 +36,13 @@ cc_sample
 sleep 1
 cc_sample
 armed=1
-sh v237.sh open 4层转 copy
+case ${2:-copy} in
+  default) sh v237.sh open 默认
+           sh v237.sh see "$group" ccauto
+           exit 0;;
+  copy) sh v237.sh open 4层转 copy;;
+  *) exit 1;;
+esac
 for i in 1 2 3; do
   cc_sample
   sleep 1

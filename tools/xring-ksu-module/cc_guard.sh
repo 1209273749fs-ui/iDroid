@@ -25,6 +25,9 @@ cc_sample() {
   free=$(awk '$1=="MemFree:" {print $2;exit}' /proc/meminfo)
   psi=$(awk '$1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {split($2,a,"=");print int(a[2]);exit}' /proc/pressure/memory)
   top=$(dumpsys activity activities 2>/dev/null | grep -c 'topResumedActivity.*dev[.]idroid[.]panel/')
+  if [ -n "${cc_record:-}" ]; then
+    echo "sample $(cut -d' ' -f1 /proc/uptime) temp=$temp free=$free full=$psi top=$top" >> "$cc_record"
+  fi
   if ! cc_check "$temp" "$free" "$psi" "$top"; then
     echo "STOP $cc_reason t=$temp free=$free full=$psi top=$top"
     return 1
@@ -56,5 +59,8 @@ cc_route() {
   case "$2" in innercc) panel=1;; cc) panel=0;; *) return 1;; esac
   awk -v p="$panel" -v n="$3" '
     $4 != "panel=" p || $5 != "active=1" || $6 != "phase=" (NR%2 ? 0 : 2) || $8 != "hid=1" {bad=1}
-    END {exit (bad || NR != 2*(n+1))}' "$1"
+    {split($9,a,"="); split($12,b,"="); j=(NR-1)%4
+     if (NR>=5 && (a[2]-entered[j]<=4 || b[2]-done[j]<=4)) quiet=1
+     entered[j]=a[2]; done[j]=b[2]}
+    END {if (quiet) print "STOP low-swap-progress"; exit (quiet || bad || NR != 2*(n+1))}' "$1"
 }

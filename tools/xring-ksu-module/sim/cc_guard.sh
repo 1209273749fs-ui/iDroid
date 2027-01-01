@@ -48,3 +48,18 @@ for bad in active=0 phase=3 hid=0; do
   sed "s/${bad%=*}=[0-9]/$bad/" "$trace" | if cc_route /dev/stdin innercc 0; then exit 1; fi
 done
 echo route-PASS
+
+# Four swaps over two gesture intervals can just be an idle clock.
+for rate in 1 2; do
+  : > "$trace"
+  for i in 0 1 2 3 4 5; do
+    count=$((i*rate))
+    echo "touch path: ms=$i panel=1 active=1 phase=$((i%2*2)) edge=1 hid=1 entered=$count queued=$count taken=$count done=$count" >> "$trace"
+  done
+  if [ "$rate" = 1 ]; then
+    if cc_route "$trace" innercc 2; then exit 1; fi
+  else
+    cc_route "$trace" innercc 2
+  fi
+done
+echo progress-PASS
