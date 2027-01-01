@@ -1,0 +1,52 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 02:50:39 +0900
+Subject: [PATCH] Graphics: sample download phase times on request
+
+Signed-off-by: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+---
+ crates/reims-vgpu/src/graphics/decode/mod.rs | 31 ++++++++++++++++++++
+ 1 file changed, 31 insertions(+)
+
+diff --git a/crates/reims-vgpu/src/graphics/decode/mod.rs b/crates/reims-vgpu/src/graphics/decode/mod.rs
+index 8a9c2f2b056dcab987949f94d30076365ac1d86c..b8b51a42e35ab4f8877372c8ff3535bc3a410480 100644
+--- a/crates/reims-vgpu/src/graphics/decode/mod.rs
++++ b/crates/reims-vgpu/src/graphics/decode/mod.rs
+@@ -3687,6 +3687,37 @@ impl<P: Platform> GraphicsDecoder<P> {
+         let done = Box::new(move || {
+             let answered = platform.clock().now_mono();
+             let took = answered.saturating_duration_since(asked);
++            // Diagnostic only. Bound the samples across all queues, including on a busy desktop.
++            static SAMPLE: OnceLock<bool> = OnceLock::new();
++            static COUNT: AtomicU64 = AtomicU64::new(0);
++            if what == "SURFACE_DOWNLOAD"
++                && *SAMPLE.get_or_init(|| {
++                    std::env::var("IDROID_COPY_TIMES").as_deref() == Ok("1")
++                })
++            {
++                let n = COUNT.fetch_add(1, Ordering::Relaxed);
++                if n < 8192 && n % 8 == 0 {
++                    let ran = MonoTime::from_nanos(ran_at.load(Ordering::Relaxed));
++                    let copy = answered.saturating_duration_since(ran);
++                    let split = traced.split(copy);
++                    let us = |time: Option<std::time::Duration>| {
++                        time.map_or(-1, |value| value.as_micros() as i128)
++                    };
++                    log::warn!(
++                        "copy_us n={n} total={} pages={} writers={} copy={} wait={} queue={} \
++                         transfer={} staged={} copies={}",
++                        took.as_micros(),
++                        settled.saturating_duration_since(asked).as_micros(),
++                        ran.saturating_duration_since(settled).as_micros(),
++                        copy.as_micros(),
++                        us(split.wait),
++                        us(split.on_gpu_queue),
++                        us(split.transfer),
++                        split.staged.as_micros(),
++                        split.copies,
++                    );
++                }
++            }
+             if took >= SLOW_ANSWER {
+                 slow.fetch_add(1, Ordering::Relaxed);
+                 let ran = MonoTime::from_nanos(ran_at.load(Ordering::Relaxed));
