@@ -1255,7 +1255,7 @@ release_low() {
 }
 
 protect_memory() {
-  local base number value file current avail target prev a b c stall
+  local base number value file current avail target prev a b c stall cold
   if [ -e "$NO_PRIORITY" ] || [ -e "$NO_OWN" ] || [ "$LOW_BLOCKED" = 1 ] ||
      [ ! -r "$OWN/memory.current" ] || ! is_idroid_foreground; then
     release_low
@@ -1281,9 +1281,18 @@ protect_memory() {
   esac
   if [ "${LOW_STALLED:-0}" = 1 ]; then release_low; return; fi
   # Android mksh arithmetic can be 32-bit. Use awk for byte counts.
-  target=$(awk -v n="$current" -v free="$avail" 'BEGIN {
+  # Discount cold file pages from the soft budget as headroom falls
+  # from 4 to 2 GiB. Keep anonymous, shared and active pages in the estimate.
+  # This changes the group budget only, not which pages the kernel reclaims.
+  cold=0
+  if [ "$avail" -lt 4194304 ] && [ -r "$OWN/memory.stat" ]; then
+    cold=$(awk '$1=="inactive_file" && $2 ~ /^[0-9]+$/ {print $2; exit}' "$OWN/memory.stat" 2>/dev/null)
+  fi
+  target=$(awk -v n="$current" -v free="$avail" -v cold="$cold" 'BEGIN {
     if (free < 1048576) exit
     cap = free < 2097152 ? 32 : 96
+    if (cold+0 > 0 && cold+0 < n)
+      n -= cold * (free <= 2097152 ? 1 : (4194304 - free) / 2097152)
     units = int(n / 67108864)
     if (units > 0) printf "%.0f", (units < cap ? units : cap) * 67108864
   }')

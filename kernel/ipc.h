@@ -44,7 +44,7 @@ inline bool recent_store_delivery(uint64_t last, uint64_t sample, uint64_t grace
   // The dispatch check can see a message newer than the reaper's sample.
   return last && (last > sample || sample - last < grace);
 }
-void set_task_comm(int task, const char* path_or_comm);
+void set_task_comm(int task, const char* path_or_comm, bool duo = false);
 int task_create_for_spawn(int32_t pid, int parent_task, bool inherit_vm = false);
 void become_task(int task);
 // The count of transactions to the compositor begins anew: a new process, or a new program in it.

@@ -2,6 +2,7 @@
 
 #include "frame_cores.h"
 #include "account_report.h"
+#include "duo_retention.h"
 #include "store_trace.h"
 #include "proc.h"
 
@@ -1796,7 +1797,7 @@ static void clear_assumed_identity();
     const char* base = strrchr(resolved, '/');
     prctl(PR_SET_NAME, base ? base + 1 : resolved, 0, 0, 0);
     log_program(base ? base + 1 : resolved);
-    ipc::set_task_comm(ipc::current_task(), base ? base + 1 : resolved);
+    ipc::set_task_comm(ipc::current_task(), resolved, identity::get().panel2_width != 0);
     // A simulated headset can present plain black frames for many seconds
     // before Home exists. Tell the panel when these two system apps start.
     // Neither marker implies that any window was actually drawn. The shm
@@ -2810,6 +2811,14 @@ void note_account_errors(const char* text, size_t len) {
       if (count == 40 || std::find(said, said + count, hash) != said + count) continue;
       said[count++] = hash;
     }
+    if (store_trace::push_service(self().path) &&
+        (!strcmp(pairs[i], "NSCocoaErrorDomain 4099") || !strcmp(pairs[i], "NSCocoaErrorDomain 4097"))) {
+      StoreConnection::lines({text, len}, !strcmp(pairs[i], "NSCocoaErrorDomain 4099"),
+                             [](std::string_view line) {
+        const auto detail = store_connection(line);
+        logf("ikernel: push ipc %u %u", unsigned(detail.reason), detail.target);
+      });
+    }
     logf("ikernel: %s error in %s: %s", sync_program(self().path) ? "sync" : asset_daemon(self().path) ? "asset" : speech_daemon(self().path) ? "speech" : "account", self().comm, pairs[i]);
   }
   const bool speech = speech_daemon(self().path);
@@ -3394,11 +3403,13 @@ void shed_under_pressure() {
   if (now - last < 1000000000LL) return;
   if (!last_ns.compare_exchange_strong(last, now)) return;
 
+  long free_kb = -1;
   long total_kb = 0, avail_kb = -1, locked_kb = 0, swap_total_kb = 0, swap_free_kb = 0;
   int seen = 0;
   if (FILE* f = fopen("/proc/meminfo", "re")) {
     char line[128];
     while (seen < 5 && fgets(line, sizeof line, f)) {
+      if (sscanf(line, "MemFree: %ld", &free_kb) == 1) continue;
       if (sscanf(line, "MemTotal: %ld", &total_kb) == 1) { ++seen; continue; }
       if (sscanf(line, "MemAvailable: %ld", &avail_kb) == 1) { ++seen; continue; }
       if (sscanf(line, "Mlocked: %ld", &locked_kb) == 1) { ++seen; continue; }
@@ -3407,6 +3418,7 @@ void shed_under_pressure() {
     }
     fclose(f);
   }
+  const long raw_available = avail_kb;
   // The pages of the shared cache that are held in memory (cache_hold.h) counted as available before
   // they were, and are let go long before the host has to end processes: they end none here.
   if (avail_kb >= 0) {
@@ -3601,13 +3613,16 @@ void shed_under_pressure() {
       return a.stamp_ns < b.stamp_ns;
     });
     const int excess = count - keep;
+    const auto min_age = duo_lru_age(sp.min_suspended_ns, duo_headroom && !hidden_since,
+                                     helper, severe, raw_available, free_kb,
+                                     swap_total_kb, swap_free_kb);
     for (int i = 0; i < excess && swap_killed < sp.swap_budget; ++i) {
-      if (now < list[i].stamp_ns || (now - list[i].stamp_ns) < sp.min_suspended_ns) {
+      if (now < list[i].stamp_ns || (now - list[i].stamp_ns) < min_age) {
         break;  // sorted oldest-first: remaining candidates are even younger
       }
       if (!history.may_shed(list[i].path, now, severe)) continue;
       if (!shed_picked_suspended_app(list[i].pid, list[i].host, list[i].stamp_ns, now,
-                                     sp.min_suspended_ns, helper)) {
+                                     min_age, helper)) {
         continue;
       }
       ++swap_killed;
@@ -4632,7 +4647,7 @@ trap::Sys posix_spawn(trap::Ctx& c, const uint64_t* a) {
     set_comm(p, spawn_path);
   }
   fork_wakes.send();
-  if (!setexec) ipc::set_task_comm(slot, spawn_path);
+  if (!setexec) ipc::set_task_comm(slot, spawn_path, identity::get().panel2_width != 0);
 
   // Port actions: special ports for the child (TASK_BOOTSTRAP_PORT, ...).
   for (const auto& spa : staged_pa) {

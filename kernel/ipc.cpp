@@ -299,6 +299,7 @@ struct Task {
   uint32_t recv_ports;          // live Kind::kNormal ports with recv_task == this task (incoming transfers may exceed kMaxTaskRecvPorts)
   bool storefront, store_service;
   uint8_t store_id, store_sent, store_received;
+  uint8_t push_role, push_sent;
   bool recv_limit_logged;       // per-task receive-port allocation threshold warning already logged
   char comm[17];                // basename of executable for diagnostics (p_comm)
   uint64_t reclaim_addr;        // guest VA of deferred reclamation ring (0 if none)
@@ -1386,6 +1387,15 @@ void enqueue(uint32_t id, Msg* m) {
   else p.head = m;
   p.tail = m;
   ++p.count;
+  if (g_task >= 0 && g->tasks[g_task].push_role && !m->from_kernel &&
+      p.recv_task >= 0 && p.kind == Kind::kNormal && m->sender_pid == g->tasks[g_task].pid) {
+    auto& sender = g->tasks[g_task];
+    const unsigned dir = store_trace::push_direction(sender.push_role, g->tasks[p.recv_task].push_role);
+    if (dir && !sender.push_sent) {
+      sender.push_sent = 1;
+      logf("ikernel: push activation enqueue %u", dir);
+    }
+  }
   if (g_task >= 0 && (g->tasks[g_task].storefront || g->tasks[g_task].store_service) &&
       !m->from_kernel && m->sender_pid == g->tasks[g_task].pid && p.recv_task >= 0 && p.kind == Kind::kNormal) {
     Task& from = g->tasks[g_task];
@@ -2967,7 +2977,7 @@ uint64_t last_store_delivery(int task) {
   return g->store_delivery[task].load(std::memory_order_relaxed);
 }
 
-void set_task_comm(int task, const char* path_or_comm) {
+void set_task_comm(int task, const char* path_or_comm, bool duo) {
   if (!g || task < 0 || task >= kMaxTasks || !path_or_comm) return;
   const char* base = strrchr(path_or_comm, '/');
   const char* s = base ? base + 1 : path_or_comm;
@@ -2977,6 +2987,8 @@ void set_task_comm(int task, const char* path_or_comm) {
   if (!tk.used) return;
   if (tk.store_id != trace) tk.store_sent = tk.store_received = 0;
   tk.store_id = trace;
+  tk.push_role = duo ? store_trace::push_role(path_or_comm) : 0;
+  tk.push_sent = 0;
   if (strcmp(tk.comm, s)) g->store_delivery[task].store(0, std::memory_order_relaxed);
   tk.storefront = !strcmp(s, "AppStore");
   tk.store_service = !strcmp(s, "appstored") || !strcmp(s, "amsaccountsd") ||

@@ -23,6 +23,14 @@ constexpr bool push_service(std::string_view path) {
   return path == "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd" ||
          path == "/usr/libexec/apsd";
 }
+// Separate from Store ids. Only the direction of an enqueue, never its payload.
+constexpr unsigned push_role(std::string_view path) {
+  if (push_service(path)) return 1;
+  return path == "/usr/libexec/mobileactivationd" ? 2 : 0;
+}
+constexpr unsigned push_direction(unsigned from, unsigned to) {
+  return from == 1 && to == 2 ? 1 : from == 2 && to == 1 ? 2 : 0;
+}
 constexpr unsigned push = 0x100, push_https = 0x101;
 constexpr bool same_process(unsigned socket, unsigned process) {
   return socket && (socket == process || (socket == push_https && process == push));

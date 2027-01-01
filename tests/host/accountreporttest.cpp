@@ -1,10 +1,22 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "../../kernel/account_report.h"
 #include "../../kernel/store_trace.h"
+#include "../../kernel/duo_retention.h"
 #include <cassert>
 #include <cstdio>
 
 int main() {
+  using idroid::proc::duo_lru_age;
+  constexpr int64_t sec = 1000000000;
+  constexpr long mb = 1024;
+  for (int bits = 0; bits < 64; ++bits) {
+    auto age = duo_lru_age(60 * sec, !(bits & 1), bits & 2, bits & 4,
+        (bits & 8 ? 1535 : 1536) * mb, (bits & 16 ? 255 : 256) * mb,
+        16384 * mb, (bits & 32 ? 8191 : 8192) * mb);
+    assert(age == (bits ? 60 : 90) * sec);
+  }
+  assert(duo_lru_age(180 * sec, true, false, false, 3000*mb, 512*mb, 100, 75) == 180 * sec);
+  assert(duo_lru_age(60 * sec, true, false, false, 3000*mb, 512*mb, 0, 0) == 60 * sec);
   using idroid::proc::StoreConnection;
   auto missing = StoreConnection::classify(
       "The connection to service named com.apple.appstored.test was invalidated: "
@@ -50,6 +62,13 @@ int main() {
   assert(!source("/usr/libexec/apsd") && !delivery(push, 1));
   assert(same_process(push_https, push) && same_process(push, push));
   assert(!same_process(push_https, 1) && !same_process(0, 0));
+  assert(push_role("/usr/libexec/mobileactivationd") == 2);
+  assert(push_role("/Applications/Fake.app/mobileactivationd") == 0);
+  assert(push_role("/usr/libexec/apsd") == 1 && push_role("apsd") == 0);
+  assert(push_direction(1, 2) == 1 && push_direction(2, 1) == 2);
+  assert(!push_direction(1, 1) && !push_direction(0, 2) && !push_direction(2, 0));
+  auto activation = StoreConnection::classify("service named com.apple.mobileactivationd.lockdown failed at lookup");
+  assert(activation.target == 17 && activation.reason == StoreConnection::lookup);
   Seen seen;
   assert(seen.first(tcp) && !seen.first(tcp) && seen.first(received));
   idroid::proc::AccountSamples report;

@@ -12,7 +12,7 @@ mkdir -p "$OWN" || exit 1
 LOW_FILE="$w/journal"
 NO_PRIORITY="$w/off"
 NO_OWN="$w/no-group"
-trap 'rm -f "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
+trap 'rm -f "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.stat" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
 sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
 . "$w/unit"
 LOW_LAST=0 LOW_BLOCKED=0
@@ -33,6 +33,16 @@ echo 1312096256 > "$OWN/memory.current"
 protect_memory; check 1275068416
 echo 8589934592 > "$OWN/memory.current"
 protect_memory; check 6442450944
+echo 4294967296 > "$OWN/memory.current"
+echo "inactive_file 1073741824" > "$OWN/memory.stat"
+free=4194304; protect_memory; check 4294967296
+free=3145728; protect_memory; check 3758096384
+free=2097152; protect_memory; check 3221225472
+echo "inactive_file 9999999999" > "$OWN/memory.stat"
+protect_memory; check 4294967296
+echo "inactive_file invalid" > "$OWN/memory.stat"
+protect_memory; check 4294967296
+echo 8589934592 > "$OWN/memory.current"
 free=1500000; protect_memory; check 2147483648
 free=999999; protect_memory; check 0
 free=5000000; protect_memory; check 6442450944

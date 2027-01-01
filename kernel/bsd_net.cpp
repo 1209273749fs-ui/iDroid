@@ -329,6 +329,21 @@ static unsigned store_source() {
   return store_trace::current.load(std::memory_order_relaxed);
 }
 
+// No port is known at socket creation or on an early connectx rejection.
+// Do not label these as APNs traffic. Report only fixed stages, once per exec.
+enum class PushProbe : unsigned { opened = 1, open_failed, connectx, bad_interface,
+                                  initial_data, setup_failed, inet_connect, protocol_unknown, route_failed };
+static void push_probe(PushProbe step) {
+  if (store_source() != store_trace::push) return;
+  static std::atomic<unsigned> seen{0};
+  const unsigned bit = 1u << unsigned(step);
+  if (!(seen.fetch_or(bit, std::memory_order_relaxed) & bit)) {
+    const int saved = errno;
+    logf("ikernel: push probe %u", unsigned(step));
+    errno = saved;
+  }
+}
+
 static void store_step(unsigned src, store_trace::Stage stage) {
   // Only the first occurrence of a fixed transport stage per port and exec.
   // A successful read does not imply that registration or a push succeeded.
@@ -363,6 +378,7 @@ static void store_connect(int fd, const sockaddr_storage& dst, int error) {
   int proto = 0;
   socklen_t size = sizeof proto;
   if (!getsockopt(fd, SOL_SOCKET, SO_PROTOCOL, &proto, &size)) {
+    if (proto != IPPROTO_UDP && proto != IPPROTO_TCP) push_probe(PushProbe::protocol_unknown);
     if (proto == IPPROTO_UDP) store_step(src, store_trace::udp);
     if (proto == IPPROTO_TCP) {
       store_step(src, store_trace::tcp);
@@ -376,7 +392,7 @@ static void store_connect(int fd, const sockaddr_storage& dst, int error) {
         }
       }
     }
-  }
+  } else push_probe(PushProbe::protocol_unknown);
   errno = saved;
 }
 
@@ -4011,6 +4027,8 @@ Sys connect_socket(int fd, Address& dst) {
       return Sys::fail(d::err(ENETUNREACH));
     }
   }
+  if (dst.storage.ss_family == AF_INET || dst.storage.ss_family == AF_INET6)
+    push_probe(PushProbe::inet_connect);
   Sys result = connect_socket_impl(fd, dst);
   store_connect(fd, dst.storage, result.err);
   return result;
@@ -6575,7 +6593,11 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
     return true;
   }
   switch (n) {
-    case B_socket: *out = open_socket(a[0], a[1], a[2]); return true;
+    case B_socket:
+      *out = open_socket(a[0], a[1], a[2]);
+      if (a[0] == 2 || a[0] == 30)
+        push_probe(out->err ? PushProbe::open_failed : PushProbe::opened);
+      return true;
     case B_socketpair: {
       if (!vm::range_in_guest(a[3], sizeof(int[2]))) { *out = Sys::fail(d::EFAULT_); return true; }
       int pair[2];
@@ -6599,6 +6621,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       return true;
     }
     case B_connectx: {
+      push_probe(PushProbe::connectx);
       // Argument failures before dst.read leave the socket as it was: still waiting (kevent.h).
       struct Endpoints {
         uint32_t srcif;
@@ -6613,6 +6636,10 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       if (a[7] && !vm::range_in_guest(a[7], sizeof(uint32_t))) { *out = Sys::fail(d::EFAULT_); return true; }
       if ((ep.srcif && ep.srcif != kInterfaceIndex) || a[5]) {
         if (store_source() != store_trace::push) store_step(store_source(), store_trace::unsupported);
+        else {
+          if (ep.srcif && ep.srcif != kInterfaceIndex) push_probe(PushProbe::bad_interface);
+          if (a[5]) push_probe(PushProbe::initial_data);
+        }
         *out = Sys::fail(d::ENOTSUP_);
         return true;
       }
@@ -6638,6 +6665,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       }
       bool done;
       if (!e) e = lo_route(fd, dst, false, &done);
+      if (e) push_probe(PushProbe::setup_failed);
       *out = e ? Sys::fail(e) : lo_connected(fd, dst, connect_socket(fd, dst));
       if (!out->err || out->err == d::EINPROGRESS_) {
         size_t sent = 0;
@@ -6663,7 +6691,10 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       } else if (e) *out = Sys::fail(e);
       else {
         bool done = false;
-        if ((e = lo_route(fd, addr, n == B_bind, &done))) *out = Sys::fail(e);
+        if ((e = lo_route(fd, addr, n == B_bind, &done))) {
+          if (n != B_bind) push_probe(PushProbe::route_failed);
+          *out = Sys::fail(e);
+        }
         else if (done) *out = Sys::ok();
         else if (n == B_bind) *out = bind_guest(fd, addr);
         else *out = lo_connected(fd, addr, connect_socket(fd, addr));

@@ -176,8 +176,8 @@ case $1 in
     } | tee -a "$D/events.txt";;
   push)
     { echo "== 推送 $(date +%H:%M:%S) 本次启动以来"
-      grep -aoE 'push service started|push transport (443|5223) stage [3-7]|sync error in apsd: [A-Za-z.]+ -?[0-9]{1,6}|jetsam: .*[/]apsd,' "$F/ikernel.log" |
-        sed 's/^jetsam:.*/apsd 被回收/' | sort | uniq -c
+      grep -aoE 'push service started|push activation enqueue [12]|push ipc [0-4] [0-9]{1,5}|push probe [1-9]|push transport (443|5223) stage [3-7]|sync error in apsd: [A-Za-z.]+ -?[0-9]{1,6}|jetsam: .*[/]apsd,' "$F/ikernel.log" |
+        sed 's/^jetsam:.*/apsd 被回收/'
     } | tee -a "$D/events.txt";;
   hold) name "$2"; front; size
     { echo "== $2 $(date +%H:%M:%S) 窗口 ${W}x$H"

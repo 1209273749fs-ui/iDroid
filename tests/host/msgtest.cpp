@@ -68,7 +68,15 @@ bool guest_signal_has_pending(ThreadHost* th) {
   return pending;
 }
 uint32_t g_log_mask = 0;
+static unsigned push_count[3]{};
 void logf(const char* fmt, ...) {
+  if (!strcmp(fmt, "ikernel: push activation enqueue %u")) {
+    va_list args;
+    va_start(args, fmt);
+    const unsigned direction = va_arg(args, unsigned);
+    va_end(args);
+    ++push_count[direction <= 2 ? direction : 0];
+  }
   va_list ap;
   va_start(ap, fmt);
   vfprintf(stderr, fmt, ap);
@@ -2681,7 +2689,7 @@ static void receive_rights_in_circles() {
   for (uint32_t n : {wp, wq, wr, ws, wh, wi}) ipc::port_deallocate(n);
 }
 
-static void store_delivery() {
+static void store_delivery(bool push_test = false) {
   check(!ipc::recent_store_delivery(0, 1, 10) && ipc::recent_store_delivery(12, 11, 10) &&
         ipc::recent_store_delivery(12, 21, 10) && !ipc::recent_store_delivery(12, 22, 10),
         "store: new arrivals count and grace expires");
@@ -2706,14 +2714,30 @@ static void store_delivery() {
     a.buf = reinterpret_cast<uint64_t>(msg);
     return ipc::mach_msg(ctx, a) == 0;
   };
-  check(deliver() && !ipc::last_store_delivery(service), "store: ignore unrelated caller");
-  ipc::set_task_comm(client, "/Applications/AppStore.app/AppStore");
-  store_trace::current.store(1);
-  check(deliver() && ipc::last_store_delivery(service), "store: direct delivery updates receiver");
-  check(deliver(), "store: repeated delivery still succeeds");
-  store_trace::current.store(0);
-  ipc::set_task_comm(service, "other");
-  check(deliver() && !ipc::last_store_delivery(service), "store: exec clears and unrelated target stays idle");
+  if (push_test) {
+    constexpr auto aps = "/usr/libexec/apsd";
+    constexpr auto activation = "/usr/libexec/mobileactivationd";
+    ipc::set_task_comm(client, aps);
+    ipc::set_task_comm(service, activation);
+    check(deliver() && !push_count[1], "push: non-Duo silent");
+    ipc::set_task_comm(client, aps, true);
+    ipc::set_task_comm(service, activation, true);
+    check(deliver() && deliver() && push_count[1] == 1, "push: first enqueue only");
+    ipc::set_task_comm(client, activation, true);
+    ipc::set_task_comm(service, aps, true);
+    check(deliver() && push_count[2] == 1 && !push_count[0] &&
+          !ipc::last_store_delivery(service), "push: reverse enqueue separate from Store");
+    ipc::set_task_comm(service, "other");
+  } else {
+    check(deliver() && !ipc::last_store_delivery(service), "store: ignore unrelated caller");
+    ipc::set_task_comm(client, "/Applications/AppStore.app/AppStore");
+    store_trace::current.store(1);
+    check(deliver() && ipc::last_store_delivery(service), "store: direct delivery updates receiver");
+    check(deliver(), "store: repeated delivery still succeeds");
+    store_trace::current.store(0);
+    ipc::set_task_comm(service, "other");
+    check(deliver() && !ipc::last_store_delivery(service), "store: exec clears and unrelated target stays idle");
+  }
   ipc::become_task(service);
   ipc::task_destroy(client, 8123);
   ipc::port_destruct(q, 0, 0);
@@ -2724,6 +2748,7 @@ int main(int argc, char** argv) {
     shm::init();
     ipc::init(static_cast<int32_t>(getpid()));
     store_delivery();
+    store_delivery(true);
     return failures ? 1 : 0;
   }
   if (argc == 2 && !strcmp(argv[1], "--bootstrap-lifecycle-only")) {
