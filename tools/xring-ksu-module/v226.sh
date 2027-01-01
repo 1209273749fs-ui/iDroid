@@ -262,6 +262,8 @@ case $1 in
     progress=0
     if [ "$auto" = 1 ]; then
       duration=40
+      # Diagnostic only. End after three pairs, without padding the window.
+      if [ "${4:-}" = short ]; then duration=6; fi
       if [ "$watching" = 1 ] && grep -qx -- '--trace-frames' "$F/gpu-host.args"; then
         progress=1; cc_offset=$go; cc_last=$A
       fi

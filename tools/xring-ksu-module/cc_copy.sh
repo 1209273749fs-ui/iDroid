@@ -37,6 +37,9 @@ sleep 1
 cc_sample
 armed=1
 case ${2:-copy} in
+  short) sh v237.sh open 默认
+         sh v237.sh see "$group" ccauto short
+         exit 0;;
   default) sh v237.sh open 默认
            sh v237.sh see "$group" ccauto
            exit 0;;
