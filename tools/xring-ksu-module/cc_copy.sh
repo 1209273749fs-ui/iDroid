@@ -50,6 +50,8 @@ case ${2:-copy} in
   default) sh v239.sh open 默认
            sh v239.sh see "$group" ccauto
            exit 0;;
+  layers) [ "$group" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ] || exit 1
+          sh v239.sh open 4层转 copy;;
   copy) sh v239.sh open 4层转 copy;;
   *) exit 1;;
 esac
@@ -63,5 +65,9 @@ if grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stall
   echo startup-plane-error
   exit 1
 fi
-sh v239.sh see "$group" ccauto
+if [ "${2:-}" = layers ]; then
+  sh v239.sh see "$group" ccauto short
+else
+  sh v239.sh see "$group" ccauto
+fi
 test -s "/data/local/tmp/$(cat "$k/run")/$group.copy" || { echo empty-window; exit 1; }

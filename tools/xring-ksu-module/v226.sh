@@ -180,6 +180,10 @@ case $1 in
       4层转) m=turned; w='says it has 4 layers'; [ "$REV" != v2.2.6 ] && w='says it has 4 layers.*turns them'; set -- --log frames --planes 4r;;
       *) stop "open 后面写 普通、4层 或 4层转";;
     esac
+    # The inner-screen visibility guard needs SpringBoard events in both modes.
+    if [ "$REV" = v2.3.9 ] && [ "${CC_GRID_CHECK:-}" = 1 ] && [ "$m" = turned ]; then
+      set -- "$@" --home-log
+    fi
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
     { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$trace" = bounded ] && put gpu-host.args --env IDROID_SLABS_BOUNDED=1
     [ "$REV" = v2.3.9 ] && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
@@ -249,6 +253,7 @@ case $1 in
       esac
       cc_record="$D/$2.guard"
       if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ "$2" = innercc ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+        grep -aq -- '--home-log is on' "$F/ikernel.log" || stop "未启用桌面开合记录，先 end 还原"
         echo check-home-grid
         read -r -t 15 answer && [ "$answer" = match ] || stop "内屏桌面布局未确认，先 end 还原"
         front
@@ -331,6 +336,11 @@ case $1 in
     E=$(now)
     if [ "$auto" = 1 ]; then
       echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
+      if [ "$REV" = v2.3.9 ] && [ "$watching" = 1 ]; then
+        # Before the 11 s tail. Keep only fixed-format stage counters.
+        tail -n +$((g + 1)) "$F/gpu-host.log" |
+          grep -aoE 'plane stages: swap [0-9]+ layers [0-9]+ sync\+resize [0-9]+ us render\+submit [0-9]+ us busy [01] ok [01]|plane detail: swap [0-9]+ surfaces [0-9]+ queue [0-9]+ attach [0-9]+ download [0-9]+ lock [0-9]+ setup [0-9]+ us cache [01] failed [0-9]+' > "$D/$2.stages"
+      fi
       if { [ "$REV" = v2.3.8 ] || [ "$REV" = v2.3.9 ]; } && [ -r "$HERE/cc_slabs.awk" ]; then
         # Bound the last line before processing: the next sample may arrive during analysis.
         last_gpu=$(lines "$F/gpu-host.log")
