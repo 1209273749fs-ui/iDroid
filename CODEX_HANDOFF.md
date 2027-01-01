@@ -1,20 +1,20 @@
-# 给 Codex 的交接（2027-01-01，v2.3.0 源码待复核）
+# 给 Codex 的交接（v2.3.0 已出包，待安装验收）
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
 ## 1. 一句话现状
-> 第三轮报告允许默认单层申请打包。5.193 已补修静止浮层停画及退避期反复复制，新增代码待增量复核，未获打包许可。默认单层，只有明确开启 4r 才测旋转多层。开发日志 5.190 和 5.189 列出验证范围和已知风险。5.191 只读核对相机，未发现装错版本，外屏底行待定位。 5.192 将天门前期准备提前，与 v2.3.0 复核并行，见[天门计划](docs/tianmen.md)。[玄戒 O3 显示专项研究](docs/xring-o3-display-study.md) 仍是后续优化依据。
+> **v2.3.0 和模块 v1.29 已获用户许可打包，已发布并校验。** 见开发日志 5.194。手机仍是 v2.2.6 和模块 v1.28，未安装或重启。默认单层，4r 仅测试。天门准备另见 docs/tianmen.md。
 
-**当前开发提交 eb8cfb8a，先读 DEVELOPMENT_LOG.md 5.193、5.190、5.189、5.186。** v2.3.0 和模块 v1.29 仅源码，先交云端只读复核，核实意见后等用户允许再打包。下表记录的是手机现有版本。用户明确要求 iOS 自己收通知，安卓后台在 iOS 前台持续让出内存，内屏桌面转 90° 后转回也要复测。多层、交互和内存只做了独立测试，实际效果尚未验证。
+**发布提交 5bf9d9ff。** 先看 DEVELOPMENT_LOG.md 5.194。用户自行覆盖安装 APK，助手核对安装哈希。用户准备好并保存进度后，由助手安装模块、免重启启动，再按测试单验收。
 
 | 项目 | 现在 |
 |---|---|
-| 上一版 | v2.2.5，代码 `59678232`（真机已测，5.182） |
-| 最新安装包，已装，17 步已执行 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
-| 打包 | 运行 `53115189802`：成功。[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.2.6/iDroid-v2.2.6-9c1668b3.apk)，41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`；已下载核对，签名证书同前（`de6b9aa2…`），压缩包完整，计数工具在里面 |
-| 云端测试 | 运行 `53115187672`：已跑完：`local`（内核全套）、`build-host`、`guest` 等都通过；`checks` 只有第 7 节列的 10 个旧失败 |
-| 模块 | 源码和压缩包 v1.28（`tools/xring-ksu-module/idroid-xring-boost-v1.28.zip`，SHA-256 `69234ed123dd31965b14ced9d436de6c610daa42b4184568ba6afb30e2f42b0e`）；真机已免重启启用 v1.28 |
-| 最新提交 | 以 `git log -1 origin/iphone-duo-xring` 为准；`9c1668b3` 之后只有文档、测试脚本和模块说明文字，不影响安装包 |
+| 手机上现有版本 | v2.2.6，9c1668b3，模块 v1.28，旧版哈希见 5.185 |
+| 最新安装包，未装 | v2.3.0，5bf9d9ff0ed6044de357886930f7a672f5c10872，安卓显示 0.0-unknown（2673） |
+| 打包 | 53141067812 成功。[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.3.0/iDroid-v2.3.0-5bf9d9ff.apk)，41,583,579 字节，SHA-256 `37c3514661be1c74413d7cd4665de9c803d9823b5f8f909e18c6eb8a17fced78`，签名同前 |
+| 云端测试 | 53141070123 的 local、guest 均通过，checks 仅 test_guest_end 和 test_camera_link 两项旧失败，19 项跳过 |
+| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.29.zip，SHA-256 `f6989b02b2df5e700ddd25e816011bab347deb13f560a4086569556b329f8de3`，未装 |
+| 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.0 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。
 
@@ -92,8 +92,8 @@ Windows 真机已核对 v2.2.6 APK 和 v1.28 模块包，SHA-256 均与上表一
 
 ## 5. 接下来按这个顺序
 
-1. 增量复核 2b806fd0 到 eb8cfb8a，重点见 5.193。当前不出包。手机有 Termux、Clang 21、Python，注意安卓与 Linux 测试差异。
-2. 允许发布后再改 XRING_VERSION，按第 7 节核对产物。测试按 tools/xring-ksu-module/V2.3.0_TASKS.md，不再照旧版 17 步重复操作。
+1. 确认用户已安装本次 APK，实际 SHA-256 必须匹配，不能只看安卓版本名。
+2. 用户已保存进度并准备好后按第 6 节与 tools/xring-ksu-module/V2.3.0_TASKS.md 安装验证模块并测试，禁止重启。
 3. 重点复测 iOS 原生通知、动态内存保护还原、内屏桌面回转、多层画面和耗时、相机九格、控制中心和游戏上划。
 
 ### v2.2.6 结束时的计划（历史记录）
@@ -134,7 +134,7 @@ Windows 真机已核对 v2.2.6 APK 和 v1.28 模块包，SHA-256 均与上表一
 
 - 打包：`gh workflow run apk.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring`；测试：`gh workflow run test.yml -R 1209273749fs-ui/iDroid --ref iphone-duo-xring`。推送不会自动触发。触发后核对构建用的提交号。打包没跑完时不要推 `.github/workflows/` 的改动。
 - 产物在 Release `xring-版本号`，文件名 `iDroid-版本号-提交前8位.apk`。签名证书必须是 `de6b9aa2…` 开头，变了用户就装不上，不要发。
-- 测试以 `local` 为准。`checks` 有 10 个早就有的旧失败：`test_gpu_present_path` 1、`test_gpu_surface_retire` 1、`test_gpu_unconfirmed_swap` 6、`test_guest_end` 1（报错），`test_camera_link` 1（失败）。多出来的才算新问题。
+- 测试以 local 为准。当前 checks 有 test_guest_end 和 test_camera_link 两个旧失败，不能把其他失败当旧问题。
 - 每发一个新 APK 才改 `XRING_VERSION`。只改文档的提交信息带 `[skip ci]`。
 - 模块的提频规则改过后跑 `bash tools/xring-ksu-module/sim/all.sh`（要装 `mksh`，约 75 秒），不能出现 `BAD`。
 - 显卡补丁只用 `scripts/gpu-sources.sh save` 导出（`gpu/README.md`）。
