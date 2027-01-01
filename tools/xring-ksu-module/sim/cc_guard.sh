@@ -66,3 +66,19 @@ echo progress-PASS
 cc_timely 100 102.99
 if cc_timely 100 103 || cc_timely 100 99 || cc_timely "" 101; then exit 1; fi
 echo timing-PASS
+
+if cc_home_seen "$trace"; then exit 1; fi
+echo 'widgets SpringBoard: 1 HomeScreenEventLogger logWidgetDidAppear:status' > "$trace"
+cc_home_seen "$trace"
+open='widgets SpringBoard: 2 Updating control center window visibility - hidden:NO alpha:1'
+close='widgets SpringBoard: 3 Updating control center window visibility - hidden:YES alpha:1'
+contact='touch path:'
+printf '%s\n' "$open" "$contact" "$contact" > "$trace"
+if cc_visibility 1 < "$trace"; then exit 1; fi
+printf '%s\n' "$open" "$open" >> "$trace"
+cc_visibility 1 < "$trace"
+printf '%s\n' "$contact" "$contact" >> "$trace"
+if cc_visibility 2 < "$trace"; then exit 1; fi
+echo "$close" >> "$trace"
+cc_visibility 2 < "$trace"
+echo visibility-PASS

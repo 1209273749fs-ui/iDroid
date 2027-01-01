@@ -103,3 +103,28 @@ cc_marker() {
     }
     {print "unknown"}'
 }
+
+# This fixture's home page has widgets. Missing evidence invalidates a run,
+# but does not diagnose a locked screen. Never inspect widget contents.
+cc_home_seen() {
+  grep -aq 'widgets SpringBoard: .*HomeScreenEventLogger logWidgetDidAppear:' "$1"
+}
+
+# Read only the current gesture window. Deduplicate repeated visibility
+# reports; a down/up pair must open then close the actual control center.
+cc_visibility() {
+  awk -v expected="$1" '
+    /^touch path:/ {contacts++; next}
+    /widgets SpringBoard: .*Updating control center window visibility - hidden:(NO|YES) / {
+      if (!contacts) next
+      state=($0 ~ /hidden:NO /)
+      if (state!=shown) {
+        if (contacts < 2*changes+1) bad=1
+        shown=state; changes++
+      }
+    }
+    END {
+      printf "visibility gestures=%d contacts=%d changes=%d open=%d\n",expected,contacts,changes,shown
+      exit (bad || contacts!=2*expected || changes!=expected || shown!=expected%2)
+    }'
+}

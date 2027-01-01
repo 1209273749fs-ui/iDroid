@@ -245,6 +245,10 @@ case $1 in
         *) stop "屏幕和测试组不符";;
       esac
       cc_record="$D/$2.guard"
+      if [ "$REV" = v2.3.8 ] && [ "$2" = innercc ] && ! cc_home_seen "$F/ikernel.log"; then
+        echo "STOP home-unconfirmed" >> "$cc_record"
+        stop "未看到内屏桌面组件出现，取消本组手势，先 end 还原"
+      fi
       cc_uid=$(stat -c %u /data/data/dev.idroid.panel)
       case "$cc_uid" in ""|*[!0-9]*) stop "无法核对应用内存组";; esac
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
@@ -301,6 +305,10 @@ case $1 in
         tail -n +$((k + 1)) "$F/ikernel.log" |
           grep -aoE 'touch path: ms=[0-9]+ panel=[01] active=[01] phase=[023] edge=[01] hid=[01] entered=[0-9]+ queued=[0-9]+ taken=[0-9]+ done=[0-9]+' > "$D/$2.path"
         cc_route "$D/$2.path" "$2" "$n" >> "$D/$2.guard" || stop "手势入队、屏幕或画面进度异常，先 end 还原"
+        if [ "$REV" = v2.3.8 ] && [ "$2" = innercc ]; then
+          tail -n +$((k + 1)) "$F/ikernel.log" | cc_visibility "$((n + 1))" >> "$cc_record" ||
+            stop "控制中心开合未确认，先 end 还原"
+        fi
       fi
       if [ "$progress" = 1 ] && [ "$n" -lt 20 ]; then
         cc_progress "$F/gpu-host.log" "$(now)" >> "$D/$2.guard" || stop "合成无进展或日志异常，先 end 还原"
