@@ -141,3 +141,28 @@ cc_visibility() {
       exit (bad || contacts!=2*expected || changes!=expected || shown!=expected%2)
     }'
 }
+
+# Last GPU count before contact through the first count at/after release.
+# Both use monotonic milliseconds. Keep the padding explicit.
+cc_bracket() {
+  awk '
+    NR==FNR {
+      if ($1!="touch" || $3!~/^ms=[0-9]+$/) exit 1
+      t=substr($3,4)+0
+      if (!n++) start=t
+      if (t<finish) exit 1
+      finish=t
+      next
+    }
+    /^m2v-slabs cumulative at / {
+      if (n!=12 || !start || $4!~/^[0-9]+$/ || $4+0<=last) exit 1
+      last=$4+0
+      if (last<=start) {base=$0; pre=start-last; next}
+      if (!base) exit 1
+      if (!sent++) print base
+      print
+      if (last>=finish) {complete=1; exit}
+    }
+    END {if (!complete) exit 1; print pre,last-finish > pad}
+  ' pad="$3" "$1" "$2"
+}

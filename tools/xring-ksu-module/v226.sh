@@ -361,6 +361,14 @@ case $1 in
       tail -n +$((g + 1)) $F/gpu-host.log | grep -a 'frames to the app in' > $D/$2.window
     fi
     [ -n "$why" ] || sleep 11
+    if [ "$REV" = v2.3.9 ] && [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ -z "$why" ]; then
+      awk -f "$HERE/cc_window.awk" "$F/ikernel.log" > "$D/$2.active" || echo unavailable > "$D/$2.active"
+      : > "$D/$2.pad"
+      if ! cc_bracket "$D/$2.path" "$F/gpu-host.log" "$D/$2.pad" |
+        awk -v require_pace=1 -f "$HERE/cc_slabs.awk" > "$D/$2.bracket" || [ ! -s "$D/$2.pad" ]; then
+        echo unavailable > "$D/$2.bracket"
+      fi
+    fi
     tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:|plane detail:|planes: GL (retry|reset)|planes: output allocation failed' > $D/$2.gpu
     if [ "$watching" = 1 ] && grep -aqE 'planes: (GL retry|GL reset|output allocation failed|delivery stalled)' "$D/$2.gpu" "$D/$2.planes"; then invalid=1; fi
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，电池端绝对功率均值 $(awk '{ t += $1; if ($1=="NA") bad=1 } END { if (!NR || bad) print "NA"; else printf "%.2f", t / NR }' $D/$2.power) W"

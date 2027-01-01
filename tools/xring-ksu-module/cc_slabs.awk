@@ -18,11 +18,18 @@ $1=="m2v-slabs" && $2=="cumulative" && $3=="at" {
   blocks=value(a[1],"made",""); made=number(a[2],"MiB"); build=number(a[3],"ms")
   failed=value($10,"failed","")
   pool=number(p[2],"MiB"); spare=value($15,"free","MiB")
-  if (bad || spare>pool) {bad=1; exit}
+  paced=-1
+  for (i=16;i<=NF;i++) if ($i ~ /^paced=/) {
+    if (paced!=-1 || $i !~ /^paced=[0-9]+$/) bad=1
+    paced=value($i,"paced","")
+  }
+  if (bad || spare>pool || paced>blocks || (require_pace && paced<0)) {bad=1; exit}
+  if (seen && ((paced<0)!=(op<0) || paced<op || paced-op>blocks-ob)) {bad=1; exit}
   if (seen) {
     if (t<=last || misses<om || waitms<ow || blocks<ob || made<oa || build<oc || failed<ofail) {bad=1; exit}
-    printf "span_ms=%.0f misses=%d miss_ms=%.1f blocks=%d made_mib=%d build_ms=%.1f failed=%d pool_mib=%d free_mib=%d\n",t-last,misses-om,waitms-ow,blocks-ob,made-oa,build-oc,failed-ofail,pool,spare
+    printf "span_ms=%.0f misses=%d miss_ms=%.1f blocks=%d made_mib=%d build_ms=%.1f failed=%d pool_mib=%d free_mib=%d start_pool_mib=%d start_free_mib=%d paced=%s paced_before=%s\n",t-last,misses-om,waitms-ow,blocks-ob,made-oa,build-oc,failed-ofail,pool,spare,oldpool,oldfree,(paced<0 ? "NA" : paced-op),(paced<0 ? "NA" : op)
   }
+  oldpool=pool; oldfree=spare; op=paced
   seen++; last=t; om=misses; ow=waitms; ob=blocks; oa=made; oc=build; ofail=failed
 }
 END {if (bad || seen<2) exit 1}
