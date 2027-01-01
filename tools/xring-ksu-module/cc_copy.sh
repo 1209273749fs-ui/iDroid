@@ -23,6 +23,7 @@ trap 'exit 1' HUP INT TERM
 case "${1:-}" in ""|*[!0-9a-f]*) exit 1;; esac
 [ "${#1}" = 64 ] || exit 1
 ready=$(sh v2310.sh ready) || { echo preflight-failed; exit 1; }
+test -s "$k/run" && grep -qxE "^v2[.]3[.]10-[0-9]{4}-[0-9]{6}$" "$k/run" || exit 1
 case "$ready" in *"SHA-256 $1"*) ;; *) echo wrong-apk; exit 1;; esac
 # cur= on the inactive display can also match. Match the default display only.
 size=$(dumpsys window displays | awk '/mDisplayId=[0-9]+ / {active=($0 ~ /mDisplayId=0 /)}

@@ -17,6 +17,7 @@ REV=v2.2.6
 [ "${0##*/}" = v237.sh ] && REV=v2.3.7
 [ "${0##*/}" = v238.sh ] && REV=v2.3.8
 [ "${0##*/}" = v239.sh ] && REV=v2.3.9
+[ "${0##*/}" = v2310.sh ] && REV=v2.3.10
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
 [ "$(id -u)" = 0 ] || { echo "要用 root：su -mm -c 'sh $HERE/v226.sh …'"; exit 1; }
@@ -26,7 +27,6 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-[ "${0##*/}" = v2310.sh ] && REV=v2.3.10
 for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
