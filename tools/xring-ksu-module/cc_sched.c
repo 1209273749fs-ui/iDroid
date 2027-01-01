@@ -97,7 +97,7 @@ int main(int argc, char **argv) {
     }
     int back = thread_fd(argv[2], "backboardd\n", "schedstat");
     if (home < 0 || back < 0) return 2;
-    int leader = -1, group = -1;
+    int leader = -1, group = -1, waitfd = -1;
     U reads[2];
     if (io) {
         if (!track) return 8;
@@ -105,6 +105,7 @@ int main(int argc, char **argv) {
         char path[64];
         snprintf(path, sizeof path, "/proc/%s/io", argv[1]);
         group = open(path, O_RDONLY);
+        waitfd = thread_fd(argv[1], "SpringBoard\n", "wchan");
         if (leader < 0 || group < 0) return 8;
     }
     U start = clock_us(), v[6];
@@ -123,13 +124,25 @@ int main(int argc, char **argv) {
             const char *key = strstr(buf, "\nread_bytes:");
             if (!key || sscanf(key, " read_bytes: %llu", reads+j) != 1) return 9;
         }
+        // Sample is separate from stat. Never emit a symbol or address.
+        unsigned wait = 0;
+        if (io && waitfd >= 0) {
+            char buf[128] = {0};
+            if (pread(waitfd, buf, sizeof buf - 1, 0) > 0 && buf[0] != '0') {
+                if (strstr(buf, "futex")) wait = 1;
+                else if (strstr(buf, "poll") || strstr(buf, "ep_")) wait = 2;
+                else if (strstr(buf, "sleep")) wait = 3;
+                else if (strstr(buf, "page") || strstr(buf, "folio")) wait = 4;
+                else wait = 5;
+            }
+        }
         U end = clock_us();
         if (end < now) return 5;
         printf("%llu %llu %llu %llu %llu %llu %llu %llu %u %u %u %llu %llu %llu %u",
                now, v[0], v[1], v[2], v[3], v[4], v[5], end-now, cpu, mask, khz,
                faults.minor, faults.major, faults.ticks, faults.state);
         if (track) printf(" %llu %llu %llu %llu", faults.swap, counts[0], counts[1], counts[2]);
-        if (io) printf(" %llu %llu", reads[0], reads[1]);
+        if (io) printf(" %llu %llu %u", reads[0], reads[1], wait);
         putchar('\n');
         usleep(20000);
     }

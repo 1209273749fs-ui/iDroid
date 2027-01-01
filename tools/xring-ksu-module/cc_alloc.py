@@ -20,6 +20,8 @@ def report(events, contacts, split):
     if len(stamps) != 12 or stamps != sorted(stamps) or stamps[0] >= stamps[-1]:
         raise ValueError("invalid contact clock")
     edges = stamps[::2] + stamps[-1:]
+    if stamps[1] >= stamps[2]:
+        raise ValueError("no release interval")
     indices = set()
     rows = {}
     standard = set()
@@ -55,7 +57,14 @@ def report(events, contacts, split):
         demand, maker = covered(image), covered(ahead)
         wall.append(dict(span_us=edges[i+1]-edges[i], demand_us=demand, maker_us=maker,
                          concurrent_us=demand + maker - covered(image + ahead)))
-    return dict(records=len(indices), by_gesture=rows, wall=wall)
+    # Release to the next down, not a direct measure of blocked time.
+    left, right = stamps[1:3]
+    demand, maker = [[(max(a, left), b) for a, b in calls if b > left]
+                     for calls in windows[0]]
+    d, m = covered(demand), covered(maker)
+    tail = dict(span_us=right-left, demand_us=d, maker_us=m,
+                concurrent_us=d+m-covered(demand+maker))
+    return dict(records=len(indices), by_gesture=rows, wall=wall, release=tail)
 
 
 if __name__ == "__main__":

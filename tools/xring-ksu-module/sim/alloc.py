@@ -16,6 +16,8 @@ class AllocationTest(unittest.TestCase):
 
     def test_overlap(self):
         result = report(self.events, self.contacts, True)
+        self.assertEqual(result["release"], dict(span_us=1000, demand_us=1000,
+                                                  maker_us=1000, concurrent_us=1000))
         a, b, *rest = result["wall"]
         self.assertEqual(a, dict(span_us=2000, demand_us=1500, maker_us=1000, concurrent_us=1000))
         self.assertEqual(b, dict(span_us=2000, demand_us=1000, maker_us=1500, concurrent_us=1000))

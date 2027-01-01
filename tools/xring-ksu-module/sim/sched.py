@@ -45,4 +45,12 @@ except ValueError:
     pass
 else:
     raise AssertionError()
+wait = io.replace("\n"," 1\n")+"90 "
+assert window(samples(wait+"5"), 0, 22000)[-1]["wait"] == [0,1,0,0,0,1]
+try:
+    samples(wait+"6")
+except ValueError:
+    pass
+else:
+    raise AssertionError()
 print("sched-PASS")
