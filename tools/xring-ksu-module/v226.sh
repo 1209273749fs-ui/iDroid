@@ -118,7 +118,8 @@ case $1 in
     for x in idroid-no-gpu-floor idroid-no-catch-up idroid-no-cores idroid-no-own-group; do [ -e /data/adb/$x ] && bad="$bad；已有模块开关 $x"; done
     [ -e /data/adb/idroid-gpu-touch ] || bad="$bad；触摸提频没打开（/data/adb/idroid-gpu-touch）"
     echo "别的提速程序（只记录，不要停）：$(ps -A -o NAME,ARGS 2>/dev/null | grep -E 'touchboost|dshboost' | grep -v grep | tr '\n' ';')"
-    [ -z "$bad" ] && echo "可以开始" || echo "【停】${bad#；}";;
+    [ -z "$bad" ] || stop "${bad#；}"
+    echo "可以开始";;
   group)
     case $2 in A|A2) a='等前一张：开，显卡让路：开（平时）';; B) a='等前一张：关，显卡让路：开';; C) a='等前一张：开，显卡让路：关';; D) a='等前一张：关，显卡让路：关';; *) stop "group 后面写 A、B、C、D 或 A2";; esac
     X=$3; Y=$4; case "$X$Y" in ''|*[!0-9]*) stop "要写“设置”图标的位置，比如 group A 1210 1820";; esac; [ -n "$Y" ] || stop "少写了 Y"

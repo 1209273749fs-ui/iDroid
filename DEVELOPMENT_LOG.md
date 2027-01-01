@@ -6849,3 +6849,8 @@ NDK r29 编译实际 duo_stall_marker，run-as 在 files/duo/psi235test 独立�
 
 Dot 两项测试已整合 494810c2，单独复跑 Test 53177273558。APK 仍接续 53176142776，见 5.209。
 53176145095 local、guest 均通过，checks 失败日志核实仅 test_who_is_told、test_listener_lifecycle。快进同步 54bb9d02，核对两文件无分叉，仅摘取 2a1fbc93，合入后与原提交两文件完全一致。JDK 21 下相机切英文诊断通过，进程测试仅在内存中把 /bin/sh 换为 Git for Windows 的 sh.exe 后通过，未改断言。原样 Windows 分别卡在诊断编码和缺 /bin/sh，等 Linux 原样复跑。未改运行代码，未重打包。上游 416b5ad4，iOS 前台，电池 22.2℃。
+
+## 5.210 无人测试预检
+
+53177273558 checks 通过。无人测试入口 cc_copy.sh 需要已验签 APK 的 SHA-256，见 5.210。
+APK 53176142776 进到 Metal bundles，未安装。修复 ready 检查失败仍返回成功。手机 versionName 是 0.0-unknown，改核对整包哈希。单独目录放 v226.sh 改名 v235.sh、cc_guard.sh、cc_copy.sh。先确认桌面、外屏竖屏和无在途测试，执行 sh cc_copy.sh <已核验的64位小写摘要>，退出后查前台、参数、压力与结果。启动后无 copy_us 或出现显卡错误不做手势，采样窗口空不算通过。手机 shell 隔离替身测预检拒绝、缺采样、手势测试失败和正常四路，后三路均触发还原。未在真机启动多层。
