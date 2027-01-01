@@ -1,4 +1,4 @@
-# 给 Codex 的交接（2027-01-01，v2.2.6 打包时写）
+# 给 Codex 的交接（2027-01-01，v2.2.6 已出包）
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
@@ -6,14 +6,14 @@
 
 | 项目 | 现在 |
 |---|---|
-| 用户能装的最新正式版 | v2.2.5，代码 `59678232`（真机已测，5.182） |
-| 正在出的版本 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
-| 打包 | 运行 `53115189802`：**写这份时还没跑完** |
+| 上一版，手机上现在应是它 | v2.2.5，代码 `59678232`（真机已测，5.182） |
+| 最新安装包，等用户安装，真机尚未验证 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
+| 打包 | 运行 `53115189802`：成功。[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.2.6/iDroid-v2.2.6-9c1668b3.apk)，41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`；已下载核对，签名证书同前（`de6b9aa2…`），压缩包完整，计数工具在里面 |
 | 云端测试 | 运行 `53115187672`：已跑完：`local`（内核全套）、`build-host`、`guest` 等都通过；`checks` 只有第 7 节列的 10 个旧失败 |
 | 模块 | 源码和压缩包 v1.28（`tools/xring-ksu-module/idroid-xring-boost-v1.28.zip`，SHA-256 `69234ed123dd31965b14ced9d436de6c610daa42b4184568ba6afb30e2f42b0e`）；手机上记录的仍是 v1.27 |
 | 最新提交 | 以 `git log -1 origin/iphone-duo-xring` 为准；`9c1668b3` 之后只有文档、测试脚本和模块说明文字，不影响安装包 |
 
-打包跑完后查：`gh run view 53115189802 -R 1209273749fs-ui/iDroid`，再看 Release `xring-v2.2.6`。**不用重新打包**；只有它失败了才需要。
+**不用重新打包。**
 
 - 仓库 `1209273749fs-ui/iDroid`，工作分支 `iphone-duo-xring`，上游 `tiann/iDroid`（最后看到 `bf683c6f`，没有新代码）。
 - 手机：小米 18 Fold（`lhasa`，玄戒 O3，Mali-G2-Ultra-NX MC16，内核 6.18.21，HyperOS 4）。跑的是 iPhone Duo（`iPhone19,4`，iOS 27.2.1 `24B91034`），KernelSU。
@@ -80,7 +80,7 @@
 
 ## 5. 接下来按这个顺序
 
-1. **收尾发布**：见第 1 节。没完成的话，按第 7 节检查后把直链、SHA-256 写进 `HANDOFF.md` 开头和这里，再告诉用户可以装。
+1. **复核 `9c1668b3` 对 `45b51353` 的修正**，还没人看过。发布已经完成。
 2. **真机测试**：电脑连着手机时按 `tools/xring-ksu-module/V2.2.6_TASKS.md` 做，只用 `v226.sh`、`gpu_where.sh`、`cc_stage.sh`。`v226.sh` 只在电脑上用假命令跑通过，第一次上真机先跑 `ready`。结果写进开发日志新的一节，原始数据放新分支 `test-data-v2.2.6`。
 3. **看三个数再决定下一步**：
    - `swaps:` 里 `two`、`three`、`four` 有没有出现，`handing over:` 写了什么原因。有，就做多层显示（v2.3.0 主线，5.178、5.181 末尾，所有游戏和全屏视频都受益）；没有，先按原因查。
