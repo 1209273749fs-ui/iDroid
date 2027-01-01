@@ -32,14 +32,14 @@ END {
   # offset compatible with every contact falling between two completions.
   if (ceiling[1]-bound[1]>10000) exit 1
   for (offset=0;offset<=ceiling[1]-bound[1];offset++) {
-    lo=-1e12; hi=1e12
+    valid=1; lo=-1e12; hi=1e12
     for (j=1;j<=n;j++) {
       k=bound[j]+offset
-      if (k<floor[j] || k>ceiling[j] || !(k+1 in shown)) {lo=1e12; break}
+      if (k<floor[j] || k>ceiling[j] || !(k+1 in shown)) {valid=0; break}
       if (k in shown && contact[j]-shown[k]<hi) hi=contact[j]-shown[k]
       if (contact[j]-shown[k+1]>lo) lo=contact[j]-shown[k+1]
     }
-    if (lo<=hi) {possible++; shift=offset}
+    if (valid && lo<=hi) {possible++; shift=offset}
   }
   if (possible!=1) exit 1
   bound[1]+=shift; bound[12]+=shift
