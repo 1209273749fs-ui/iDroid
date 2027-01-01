@@ -459,6 +459,19 @@ class Host {
   void apply_placement() {
     perf_.apply_placement(g_frame_hint && placement_fd_ >= 0 ? &frame_hint_ : nullptr);
   }
+  // Both direct and composed frames can start the lazy page-copy pool.
+  // Schedule the same throttled scan after dropping the display lock.
+  void request_placement(int64_t actual_ns) {
+    if (perf_.refresh_due(actual_ns)) {
+      if (placement_fd_ < 0) {
+        apply_placement();
+      } else {
+        const uint64_t request = 1;
+        // Best effort. A full eventfd already has a request pending.
+        (void)write(placement_fd_, &request, sizeof request);
+      }
+    }
+  }
   // Sets how long a present waits for its picture before the frame is left to the caller.
   void set_present_drawn_ms(int ms) { present_drawn_ms_ = ms; }
   // Tells the frame hint the GPU's own time a frame.
@@ -877,6 +890,8 @@ class Host {
             f.cache_only = 1;
           // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
           const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
+          // Resume before the expensive Vulkan wait and staging copy.
+          if (!f.cache_only && g_frame_hint && display_out_->showing()) frame_hint_.notify_resume();
           // Aggregate only changed layers, before taking the presentation lock.
           uint64_t stages[3]{};  // queue wait, attach, download (ns)
           unsigned failed = 0;
@@ -908,8 +923,8 @@ class Host {
           const uint64_t synced = begin ? record_now_ns() : 0;
           bool busy = false;
           const auto color = sync_display_color_locked();
-          if (!f.cache_only && g_frame_hint) frame_hint_.notify_resume();
           const bool rendered = renderer->render(f, ram_base_, ram_size_, *display_out_, &busy, color);
+          const auto finished = begin ? record_now_ns() : 0;
           if (renderer->resets()) say("planes: GL reset %u, invalidate sample", renderer->resets());
           if (renderer->allocation_failed()) say("planes: output allocation failed, invalidate sample");
           if (rendered) {
@@ -918,12 +933,15 @@ class Host {
             rp.out[0] = invisible ? gpulink::kPresentHidden : busy ? gpulink::kComposeSkip : 0;
             rp.out[1] = f.serial;
             rp.out[2] = renderer->active(f.display);
-            if (!busy && g_frame_hint) {
-              const auto period = display_out_->display_period_ns();
+            if (!busy && !invisible) {
+              const auto period = g_frame_hint ? display_out_->display_period_ns() : 0;
               hold.unlock();
               const auto now = record_now_ns();
-              if (period && now > f.serial && now - f.serial < 1000000000ull)
-                frame_hint_.report(now - f.serial, period, true, placement_fd_ >= 0);
+              if (f.serial && now > f.serial && now - f.serial < 1000000000ull) {
+                const auto actual = static_cast<int64_t>(now - f.serial);
+                request_placement(actual);
+                if (period) frame_hint_.report(actual, period, true, placement_fd_ >= 0);
+              }
             }
           } else {
             if (renderer->retry_notice())
@@ -936,7 +954,6 @@ class Host {
             }
           }
           if (begin) {
-            const auto finished = record_now_ns();
             if (hold.owns_lock()) hold.unlock();
             say("plane stages: swap %u layers %u sync+resize %llu us render+submit %llu us busy %d ok %d",
                 f.swap, f.count, (unsigned long long)((synced - begin) / 1000),
@@ -5138,15 +5155,7 @@ class Host {
     // Placement also needs the measured work when performance hints are disabled.
     const uint64_t now = since_ns ? record_now_ns() : 0;
     const int64_t actual_ns = now > since_ns ? static_cast<int64_t>(now - since_ns) : 0;
-    if (perf_.refresh_due(actual_ns)) {
-      if (placement_fd_ < 0) {
-        apply_placement();
-      } else {
-        const uint64_t request = 1;
-        // Best effort. A full eventfd already has a request pending.
-        (void)write(placement_fd_, &request, sizeof request);
-      }
-    }
+    request_placement(actual_ns);
     if (actual_ns && period_ns && g_frame_hint)
       frame_hint_.report(actual_ns, static_cast<int64_t>(period_ns), drawn, placement_fd_ >= 0);
     return kIOReturnSuccess;
