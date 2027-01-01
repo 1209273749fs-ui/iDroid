@@ -104,10 +104,19 @@ frames() { # 文件 标题：张数，以及和上一张隔 25～300 毫秒的�
   sed -n 's/.*frames: .*); *//p; s/.*frames: .*longest [0-9]*);//p' "$1" | tr -d '<' | tr ' ' '\n' | awk -F+ -v n="$2" 'NF == 2 { c++; t += $2; if ($2 > 17) l++; if ($2 > m) m = $2; if ($1 > 25 && $1 < 300) g++ } END { if (c) printf "%s：%d 张，亮得晚（超过 17 毫秒）%d 张，平均 %.1f 毫秒，最晚 %d；和上一张隔 25～300 毫秒 %d 次\n", n, c, l, t / c, m, g; else print n "：没录到画面" }'
 }
 # $1：记号。其余见各组。重新打开 iDroid，等 iOS 桌面稳定。
+# SessionLog discards its first half above 64 KiB; line offsets aren't stable.
+shown_key() {
+  awk -F '\t' '$2 ~ /^app [0-9]+$/ && $3=="shown" { key=$1 " " $2 } END { print key }' "$1" 2>/dev/null
+}
+new_shown() {
+  key=$(shown_key "$1") || return 1
+  case "$3" in ""|*[!0-9]*) return 1;; esac
+  [ "$key" != "$2" ] && [ "${key##* }" = "$3" ]
+}
 start() {
   m=$1; keep; echo $m > $D/mode; quiet am force-stop $P; sleep 10
-  : > $K/began; l=$(lines $F/session.log); quiet am start -n $P/.MainActivity
-  n=0; while [ $n -lt 150 ]; do tail -n +$((l + 1)) $F/session.log 2>/dev/null | grep -q shown && break; sleep 1; n=$((n + 1)); done
+  : > $K/began; previous_shown=$(shown_key "$F/session.log" || :); quiet am start -n $P/.MainActivity
+  n=0; while [ $n -lt 150 ]; do new_shown "$F/session.log" "$previous_shown" "$(pidof "$P")" && break; sleep 1; n=$((n + 1)); done
   [ $n -lt 150 ] || stop "2 分半了 iOS 桌面还没出来"
   n2=0; while [ ! $F/root/private/var/idroid/home-ready -nt $K/began ]; do [ $n2 -lt 60 ] || stop "iOS 桌面一直没准备好"; sleep 1; n2=$((n2 + 1)); done
   sleep 40; front
