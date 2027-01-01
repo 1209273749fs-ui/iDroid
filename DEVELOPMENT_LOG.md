@@ -6859,3 +6859,8 @@ APK 53176142776 进到 Metal bundles，未安装。修复 ready 检查失败仍�
 
 Test 53177273558 全部必跑项通过。apsd 同码嵌套错误分开记录，待下个包，见 5.211。
 494810c2 的 Linux checks、local、guest 都通过。APK 53176142776 还在 Metal bundles，仍按 d98d5cb8 验签，切勿重复出包。本轮接在其后，仅 apsd 诊断路径改动。过去一行中两个 4099 只看外层，40990 还会挡住后面的 4099。现在按 Domain= 分段，每次写入每码仍最多 8 段，进程仍限 16 条，只记固定编号；单个错误仍支持服务名在前。合成 12 段、不同域、同码、异码与多余数字，NDK r29 proc.cpp 语法与手机独立 accountreporttest 两次通过。未证实实机遇到同码嵌套。40104 对应 CoreTelephony，不能认作 17 或推送已连接。未改激活和网络行为。
+
+## 5.212 回读计时日志开关
+
+更新 v235.sh 后才测，旧脚本漏开 Rust 日志。cc.copy 用 copy_times.py 汇总，见 5.212。
+APK 53176142776 已过 ios，进入 GPU library。复核 reims-vgpu-vulkan/src/core/logging.rs 默认静默，singleton 初始化，gpu-host 支持重复 --env 且只切首个等号，Gpu.java 合并 stderr 到日志。仅 v235.sh open 4层转 copy 实验时附加 REIMS_VGPU_LOG=reims_vgpu::graphics::decode=warn。只提取 cc.copy 数字，不上传原日志。脚本安卓语法和离线统计验证通过，含乱序、缺 GPU 时间、间隙、空文件、重复、非法值、阶段不符及额外文本。统计是下载请求抽样，非显示帧，queue 属于 wait，不能相加。未实测。

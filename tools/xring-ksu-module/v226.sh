@@ -155,7 +155,7 @@ case $1 in
     esac
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
-    [ "$REV" = v2.3.5 ] && [ "$trace" = copy ] && put gpu-host.args --trace-frames --env IDROID_COPY_TIMES=1
+    [ "$REV" = v2.3.5 ] && [ "$trace" = copy ] && put gpu-host.args --trace-frames --env IDROID_COPY_TIMES=1 --env REIMS_VGPU_LOG=reims_vgpu::graphics::decode=warn
     put motion.log; start $m
     grep -aqE -e "$w" $F/ikernel.log || stop "参数没生效（日志里没有“$w”），不用往下测"
     if { [ "$m" = single ] || [ "$m" = default ]; } && grep -aq 'says it has [234] layers' $F/ikernel.log; then stop "单层没生效，先 end"; fi
