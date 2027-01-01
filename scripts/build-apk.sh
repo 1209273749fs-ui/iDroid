@@ -106,6 +106,13 @@ done
   -o "$O/lib/arm64-v8a/libidroidblurbench.so" gpu/perf/blur-bench/blur-bench.c -ldl
 # The keyboard's taker (app/jni/keygrab.c), run as the shell user or root (KeyboardCapture.java).
 "$CC" -O2 -Wall -Wextra -fPIE -pie -o "$O/lib/arm64-v8a/libidroidkeygrab.so" app/jni/keygrab.c
+# What the GPU's own counters say, run by hand as root (gpu/perf/counters): Mali alone.
+if CXX="${CC%clang}clang++" scripts/build-counters.sh -static-libstdc++ -pie; then
+  "$STRIP" -o "$O/lib/arm64-v8a/libidroidgpucounters.so" build/counters/gpu-counters
+  (cd "$O" && zip -q base.apk lib/arm64-v8a/libidroidgpucounters.so)
+else
+  echo "build-apk.sh: no GPU counters reader: scripts/build-counters.sh failed"
+fi
 (cd "$O" && zip -q base.apk lib/arm64-v8a/libikernel.so lib/arm64-v8a/libidroidpanel.so lib/arm64-v8a/libidroidrelay.so \
   lib/arm64-v8a/libidroidkeygrab.so lib/arm64-v8a/libidroidblurbench.so)
 # Hardware rendering, where it is built (scripts/build-gpu.sh; gpu/README.md): the GPU's
@@ -200,6 +207,11 @@ fi
 if [ -f "$O/lib/arm64-v8a/libidroid_vulkan.so" ]; then
   mkdir -p "$O/assets"
   cat build/gpu/driver/LICENSES.txt >> "$O/assets/NOTICES.txt"
+  (cd "$O" && zip -q base.apk assets/NOTICES.txt)
+fi
+if [ -f "$O/lib/arm64-v8a/libidroidgpucounters.so" ]; then
+  mkdir -p "$O/assets"
+  cat build/counters/LICENSES.txt >> "$O/assets/NOTICES.txt"
   (cd "$O" && zip -q base.apk assets/NOTICES.txt)
 fi
 if [ -f app/libs/LICENSES.txt ]; then

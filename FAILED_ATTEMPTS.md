@@ -10,6 +10,7 @@
 - **失败表现**：依然完全黑屏，无法点亮 iPhone Duo 画面（`v4`/`v5` 早期诊断日志确认）。
 - **根本原因**：玄戒 O3 搭载的是最新一代 `Mali-G2-Ultra-NX (avalon r56p0)` 架构，当前打包的 Mesa `PanVK` 尚未支持该硬件代际与内核接口。
 - **结论 / 禁令**：除非上游 Mesa 明确发布支持 Mali-G2-Ultra-NX 的新版本且真机探针验证通过，否则**不再尝试切 PanVK**，专注适配原生 `ARM_PROPRIETARY` (`vulkan.mali.so`)。
+- **补充（2027-01-01）**：已有两个专门给 Mali-G2-Ultra 写的公开驱动（见 [docs/xring-other-ports.md](docs/xring-other-ports.md) 第二批）。上面“尚未支持该硬件代际”只对当时打包的版本成立。同款手机上那个，作者自己说速度约为原厂一半，所以仍不换；只在分辨“画错是谁的问题”时可以对照一次。
 
 ---
 

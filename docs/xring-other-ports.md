@@ -39,3 +39,32 @@
 
 - `PadDesk`：基于很老的版本，文档里没看到多层显示，有显存类型和 AFBC 的修正，没有细比。
 - `fk-iPhoneDuo`：很早期。`LelandJin`：与 Foldora 相同。
+
+# 第二批（Astra，2027-01-01）：驱动、测量工具、示例
+
+## 已经用上（代码已写，尚未验证）
+
+- **Arm `libGPUCounters`**（MIT，`438edc2d`）：显卡硬件计数，能直接量出显卡忙多久、每秒读写多少内存。
+  它认 G2-Ultra（产品 15.0 和 15.5）；玄戒平板驱动 `freefrank/mali-g2-panvk` 里 NX 的编号是架构 15.8、产品 0，按两边的取位方法对得上。
+  **驱动让不让读，真机上才知道**；不让读，工具会说原因，不会写成 0。
+  工具 `gpu/perf/counters/gpu-counters.cpp`，随安装包带 `libidroidgpucounters.so`；一条命令 `tools/xring-ksu-module/gpu_where.sh`。
+  着色核心的数是各核相加的，算占比要除以核数。计数是整块显卡的，不分软件。
+- **Perfetto `android.surfaceflinger.frametimeline`**：`gpu_where.sh` 一起录。我们的画面层是直接交给安卓的，
+  单层那部分可能没有，但整屏每一帧何时上屏应当有，**要真机确认**。`record_opens.sh` 先不动，免得影响正在跑的测试。
+
+## 值得以后参考
+
+- `TabrisXing/panvk-g2-ultra-kbase`（`ff69cf2`，同款手机，作者说速度约为原厂一半）、
+  `freefrank/mali-g2-panvk`（`13cb060`，preview.7，只写支持玄戒 O3 平板，近几版还在修画面丢失）。
+  **不换驱动。** 有一个用处：某处画错时换它对照一次，能分清是原厂驱动的问题还是我们翻译的问题（绝区零）。
+- `swittk/metal2vulkan-field-notes`：
+  - 一轮绘制先清屏、第一笔又读自己这张画面时，我们这类翻译层会让它读到清屏前的旧内容（表现为重影、残字）。
+    **绝区零贴图错误的候选原因之一，未证实**；苹果硬件上该是什么结果，对方也没有真机对照。
+  - 直接画进外部内存：1080p 掉到 12.47 帧、显卡 89.7%。与我们“不把颜色画面放进线性内存”的铁律一致。
+- `Vulkan-Samples` 子通道示例：原理性资料。玻璃要读邻近像素，不能合并；先用计数器看读写量再决定。
+- `GPUBench-iDroid`：iOS 里的算力和带宽跑分，需要自签安装，暂不用。
+
+## 暂不需要
+
+- CameraX 的坐标换算：v2.2.5 的取景和对焦已按 Astra 上次复核改完，正在真机测；不过再对照它。
+- OneiOS、FruitFrame、opd2515、iamr0s、MaliMetal、smelt-gpu：**没有打开细看**，只有 Astra 的介绍。
