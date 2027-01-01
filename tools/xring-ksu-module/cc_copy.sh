@@ -43,6 +43,18 @@ fi
 armed=1
 case ${2:-copy} in
   bounded|pace|exact|events|split) sh v2311.sh open 默认 "$2"
+         # Use identical extra settling time for both allocation trials.
+         # Keep the original grid check and refresh log offsets only after it settles.
+         case "$2" in
+           events|split)
+             i=0
+             while [ "$i" -lt 30 ]; do
+               cc_sample || exit 1
+               sleep 1
+               i=$((i+1))
+             done
+             cc_sample || exit 1;;
+         esac
          sh v2311.sh see "$group" ccauto short
          exit 0;;
   short) sh v2311.sh open 默认
