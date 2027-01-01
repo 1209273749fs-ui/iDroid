@@ -23,6 +23,7 @@
 namespace idroid {
 char g_exe_path[1024] = "surfaceexittest";
 namespace path {
+const char* root() { return ""; }  // No Duo app directory in this isolated test.
 static char g_dir[256];
 const char* shm_dir() { return g_dir; }
 }  // namespace path
