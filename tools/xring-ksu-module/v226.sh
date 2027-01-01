@@ -123,16 +123,16 @@ case $1 in
     bad=; [ -e $K/args.ok ] && bad="$bad；上次没还原，先运行 end"
     v=$(dumpsys package $P </dev/null 2>/dev/null | grep -m1 -o 'versionName=.*'); echo "安装包 $v；SHA-256 $(sha256sum "$(pm path $P </dev/null | head -1 | cut -d: -f2)" | cut -d' ' -f1)"
     b=$(grep 'idroid-boostd v' $T/idroid-boost.log | tail -n 1); echo "模块 $b"; expected=v1.28
-    [ "$REV" != v2.2.6 ] && expected=v1.33
+    [ "$REV" != v2.2.6 ] && expected=v1.35
     [ "$REV" != v2.2.6 ] && [ -e /data/adb/idroid-no-memory-priority ] && bad="$bad；内存让路开关已停用"
     p=$(cat $T/idroid-boostd.pid 2>/dev/null); [ -n "$p" ] && [ -d /proc/$p ] || bad="$bad；模块没在运行"
     # Rotation can remove the startup line. Verify the running shell's open script.
-    if [ -z "$b" ] && [ "$expected" = v1.33 ]; then
+    if [ -z "$b" ] && [ "$expected" = v1.35 ]; then
       case "$p" in ''|*[!0-9]*) stop "模块 PID 无效";; esac
       for fd in /proc/$p/fd/*; do
         [ "$(readlink "$fd")" = /data/adb/idroid-xring-boost/idroid-boostd.sh ] || continue
-        if [ "$(sha256sum "$fd" | cut -d' ' -f1)" = 2159c89af3611ff562f6a2a256f129b0dd685442bd1d9e3fa2d8bc6dd70ae5bf ]; then
-          b="idroid-boostd v1.33 verified"
+        if [ "$(sha256sum "$fd" | cut -d' ' -f1)" = 89aaaffe9425974c090b6ec7b9954e9376c932cc713a2d442f32f4528bf95681 ]; then
+          b="idroid-boostd v1.35 verified"
         fi
       done
     fi

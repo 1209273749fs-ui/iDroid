@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> v1.34 启动期间后台还原超时，停测并已回滚 v1.33 / 221。源码 v1.34 禁止直接部署。见 5.223。
+> 已安装 v2.3.7 4bf67f05 / v1.35（223）。后台还原通过，三轮短测仍有长帧，见 5.224。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
@@ -18,10 +18,10 @@
 | 项目 | 现在 |
 |---|---|
 | 上一版 | v2.3.6 / v1.32，fb8372c6 |
-| 现已安装 | v2.3.7 / v1.33，4bf67f05 |
+| 现已安装 | v2.3.7 / v1.35，4bf67f05 |
 | 打包 | 53183436036，验签和安装哈希通过，0f211a5df9f7221437e498757c9303f9e12160d4a770d723c76f6ebe9f109dba |
 | 云端测试 | 53183438645 通过 |
-| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.33.zip，221，SHA-256 ed29aa7ea7df2c456c02f666a9f04c2b5dfb9bf2be9dc8ce47a62b5b61501085，已免重启运行 |
+| 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.35.zip，223，SHA-256 f7ce792f93a343d20416fc146dfc0cb5763f8d318639eee696ea17080deeecd6，已免重启运行 |
 | 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.7 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。

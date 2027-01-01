@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.34 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.35 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.35: finish bounded startup cleanup before enabling memory.low.
 # v1.34: limit short bursts to a 2 GiB soft budget before full release.
 # v1.33: react to a short full PSI burst before avg10 catches up.
 # v1.32: publish short-lived pressure hint as app UID.
@@ -158,7 +159,6 @@ KEEPLIST="/data/adb/idroid-keep.txt"  # packages never stopped, one a line, exac
 FORCE_APPS="com.tencent.mm"  # those that start themselves again after a plain stop
 FORCED="/data/local/tmp/idroid-boost.forced"  # those force-stopped now, one a line
 STOP_AFTER_TICKS=30       # 30 ticks * 2s: a short look at iOS stops nothing
-TARGET_AVAIL_KB=8388608   # 8.0 GiB target MemAvailable
 LEAVE_DEBOUNCE=3          # 3 ticks * 2s = 6s grace period for Control Center / notifications
 
 # Single-instance guard
@@ -1445,45 +1445,19 @@ reclaim_ram_once_for_pid() {
   # Only reclaim once per new iDroid process launch (NEVER on Control Center / notification resume,
   # and NEVER drop_caches which would evict iOS's hot dyld_shared_cache!).
   [ "$RECLAIMED_PID" = "$IDROID_PID" ] && return
+  is_idroid_foreground || return
   RECLAIMED_PID="$IDROID_PID"
+  # No global kill-all or per-PID shell sweep. memory_priority handles
+  # remaining cached apps in bounded batches under sustained pressure.
   stop_android_apps
   STOPPED=1
-
-  before=$(mem_avail_kb)
-  am kill-all >/dev/null 2>&1
-
-  mid=$(mem_avail_kb)
-  killed=0
-  if [ "${mid:-0}" -lt "$TARGET_AVAIL_KB" ]; then
-    for d in /proc/[0-9]*; do
-      [ -r "$d/oom_score_adj" ] && [ -r "$d/cmdline" ] || continue
-      adj=$(cat "$d/oom_score_adj" 2>/dev/null)
-      [ -n "$adj" ] && [ "$adj" -ge 500 ] 2>/dev/null || continue
-      pkg=$(tr '\0' '\n' < "$d/cmdline" 2>/dev/null | head -n 1)
-      case "$pkg" in
-        *.* )
-          pkg=${pkg%%:*}
-          case "$pkg" in
-            /*|*" "*) continue ;;
-          esac
-          if ! is_whitelisted "$pkg"; then
-            am kill "$pkg" >/dev/null 2>&1
-            killed=$((killed + 1))
-          fi
-          ;;
-      esac
-    done
-  fi
-
-  after=$(mem_avail_kb)
-  log "首次启动清理完成 (PID $IDROID_PID): $(kb_to_gb "$before") GB -> $(kb_to_gb "$after") GB (清理空闲包 ${killed} 个)"
 }
 
 # The installed apps not to stop: those that Android, Root or iOS's own network need. By what they
 # do and not by name where Android says it: a VPN that runs, accessibility, and the
 # holders of the phone, SMS and Home roles. Fails where Android does not answer, to stop nothing.
 apps_to_keep() {
-  services=$(dumpsys activity services 2>/dev/null)
+  services=$(dumpsys -t 2 activity services 2>/dev/null) || return 1
   case "$services" in
     *"ServiceRecord{"*) ;;
     *) return 1 ;;
@@ -1512,13 +1486,17 @@ apps_to_keep() {
 # The keyboard goes too, one of the system's as well: iOS has its own, it stays the chosen one, and
 # Android starts it again at the next text field.
 stop_android_apps() {
-  if ! am help 2>&1 | grep -q 'stop-app'; then
+  local began clock unused
+  is_idroid_foreground || return
+  read -r began unused < /proc/uptime || return
+  if ! timeout 2 am help 2>&1 | grep -q 'stop-app'; then
     log "这个系统没有 am stop-app，不停安卓应用"
     return
   fi
   keep=$(apps_to_keep) || { log "查不到需要保留的应用，这次一个都不停"; return; }
-  installed=$(pm list packages -3 2>/dev/null | sed 's/^package://')
-  ime=$(settings get secure default_input_method 2>/dev/null)
+  installed=$(timeout 2 pm list packages -3 --user current 2>/dev/null) || return
+  installed=$(printf '%s\n' "$installed" | sed -n 's/^package://p')
+  ime=$(timeout 2 settings get secure default_input_method 2>/dev/null) || return
   case "$ime" in
     */*) ime=${ime%%/*}; installed="$installed
 $ime" ;;
@@ -1526,31 +1504,26 @@ $ime" ;;
   esac
   before=$(mem_avail_kb)
   stopped=0
-  names=""
   for app in $(ps -A -o NAME 2>/dev/null | sed 's/:.*//' | sort -u); do
     printf '%s\n' "$installed" | grep -qxF "$app" || continue
     printf '%s\n' "$keep" | grep -qxF "$app" && continue
     case "$app" in
       com.termux.*) continue ;;
     esac
+    read -r clock unused < /proc/uptime || break
+    [ "$((${clock%%.*} - ${began%%.*}))" -lt 5 ] || break
+    is_idroid_foreground || break
     case " $FORCE_APPS " in
       *" $app "*)
         # Noted first, so that a daemon that dies here leaves it to the next one to undo.
         grep -qxF "$app" "$FORCED" 2>/dev/null || printf '%s\n' "$app" >> "$FORCED"
-        am force-stop "$app" >/dev/null 2>&1 && stopped=$((stopped + 1)) && names="$names $app"
+        timeout 2 am force-stop --user current "$app" >/dev/null 2>&1 && stopped=$((stopped + 1))
         continue
         ;;
     esac
-    am stop-app "$app" >/dev/null 2>&1 && stopped=$((stopped + 1)) && names="$names $app"
+    timeout 2 am stop-app --user current "$app" >/dev/null 2>&1 && stopped=$((stopped + 1))
   done
   log "已停止 ${stopped} 个安卓应用，可用内存 $(kb_to_gb "$before") GB -> $(kb_to_gb "$(mem_avail_kb)") GB"
-  [ "$stopped" -gt 0 ] || return
-  sleep 3
-  again=""
-  for app in $names; do
-    pidof "$app" >/dev/null 2>&1 && again="$again $app"
-  done
-  [ -n "$again" ] && log "停止后又被拉起:$again"
 }
 
 # Lets the force-stopped apps start by themselves again, as before iOS. Where Android has no
@@ -1671,11 +1644,13 @@ enter_boost() {
   apply_xring_tuning
   start_floor
   start_hold
-  protect_memory
+  BOOSTED=1
   reclaim_ram_once_for_pid
+  is_idroid_foreground || { leave_boost; return; }
   protect_idroid_children
   no_gestures
-  BOOSTED=1
+  is_idroid_foreground || { leave_boost; return; }
+  protect_memory
   TICKS=0
   AWAY_TICKS=0
   avail=$(kb_to_gb "$(mem_avail_kb)")
@@ -1718,7 +1693,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.34 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.35 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -1741,7 +1716,9 @@ while true; do
       start_hold
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
         STOPPED=1
+        release_low
         stop_android_apps
+        protect_memory
       fi
       # New iOS processes start all the time: keep them from lmkd every ~16s, and record Watts,
       # temperatures and the busiest processes once a minute.
