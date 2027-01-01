@@ -330,6 +330,15 @@ static unsigned store_source() {
 }
 
 static void store_step(unsigned src, store_trace::Stage stage) {
+  // Only the first occurrence of a fixed transport stage per port and exec.
+  // A successful read does not imply that registration or a push succeeded.
+  if (src == store_trace::push || src == store_trace::push_https) {
+    static store_trace::Seen transport[2];
+    bool https = src == store_trace::push_https;
+    if (transport[https].first(stage))
+      logf("ikernel: push transport %u stage %u", https ? 443u : 5223u, unsigned(stage));
+    return;
+  }
   if (src && store_seen.first(stage)) logf("ikernel: store step %u %u", src, unsigned(stage));
 }
 
@@ -343,9 +352,13 @@ static bool port_443(const sockaddr_storage& dst) {
 }
 
 static void store_connect(int fd, const sockaddr_storage& dst, int error) {
-  if (!port_443(dst)) return;
   unsigned src = store_source();
   if (!src) return;
+  if (src == store_trace::push) {
+    if (port_443(dst)) src = store_trace::push_https;
+    else if (!((dst.ss_family == AF_INET && reinterpret_cast<const sockaddr_in&>(dst).sin_port == htons(5223)) ||
+               (dst.ss_family == AF_INET6 && reinterpret_cast<const sockaddr_in6&>(dst).sin6_port == htons(5223)))) return;
+  } else if (!port_443(dst)) return;
   const int saved = errno;
   int proto = 0;
   socklen_t size = sizeof proto;
@@ -372,10 +385,11 @@ static void store_read(int fd) {
   auto m = socket_meta(fd, false);
   if (!m) return;
   unsigned src = m->store_tcp.load(std::memory_order_relaxed);
-  if (src && src == store_source()) {
+  if (store_trace::same_process(src, store_source())) {
     const int saved = errno;
     store_step(src, store_trace::received);
-    store_receiving.store(false, std::memory_order_relaxed);
+    if (src != store_trace::push && src != store_trace::push_https)
+      store_receiving.store(false, std::memory_order_relaxed);
     errno = saved;
   }
 }
@@ -4031,7 +4045,7 @@ Sys socket_error(int fd, const uint64_t* a) {
   if (store_receiving.load(std::memory_order_relaxed)) {
     auto m = socket_meta(fd, false);
     const unsigned src = m ? m->store_tcp.load(std::memory_order_relaxed) : 0;
-    if (src && src == store_source()) {
+    if (store_trace::same_process(src, store_source())) {
       const int saved = errno;
       sockaddr_storage peer{};
       socklen_t len = sizeof peer;
@@ -6598,7 +6612,7 @@ bool net_call(int n, const uint64_t* a, Sys* out) {
       if (a[6] && !vm::range_in_guest(a[6], sizeof(size_t))) { *out = Sys::fail(d::EFAULT_); return true; }
       if (a[7] && !vm::range_in_guest(a[7], sizeof(uint32_t))) { *out = Sys::fail(d::EFAULT_); return true; }
       if ((ep.srcif && ep.srcif != kInterfaceIndex) || a[5]) {
-        store_step(store_source(), store_trace::unsupported);
+        if (store_source() != store_trace::push) store_step(store_source(), store_trace::unsupported);
         *out = Sys::fail(d::ENOTSUP_);
         return true;
       }

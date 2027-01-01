@@ -1596,8 +1596,9 @@ static void clear_assumed_identity();
   start_order::end();
   exec_affinity(resolved);
   snprintf(g_exe_path, 1024, "%s", resolved);
-  const unsigned store_id = store_trace::source(resolved);
+  const unsigned store_id = store_trace::push_service(resolved) ? store_trace::push : store_trace::source(resolved);
   store_trace::current.store(store_id && identity::get().panel2_width ? store_id : 0, std::memory_order_relaxed);
+  if (store_id == store_trace::push && identity::get().panel2_width) logf("ikernel: push service started");
   // Opt-in rootless ElleKit / TweakInject injection into SpringBoard, UIKit apps and the
   // daemons tweaks name (load_tweak_daemons). Disabled by default. Both --packages and --tweaks must be enabled; a guest process
   // setting DYLD_INSERT_LIBRARIES itself does not activate managed injection.
@@ -3503,6 +3504,9 @@ void shed_under_pressure() {
     for (auto& p : g->procs) {
       if (!p.used || p.exited || p.host_pid <= 0 || p.pid == 1) continue;
       const bool held = __atomic_load_n(&p.hold.held, __ATOMIC_ACQUIRE) != 0;
+      // A persistent push socket can look idle for hours. Spare only the system
+      // service from discretionary trimming, never under real memory pressure.
+      if (duo_headroom && store_trace::push_service(p.path)) continue;
       const int64_t sample_now = std::max(now, p.held_since_ns);
       if (sp.keep_suspended_helpers >= 0 &&
           is_sheddable_suspended_helper_app(p.path, held, p.held_since_ns, sample_now, 0)) {

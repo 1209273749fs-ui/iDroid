@@ -45,6 +45,11 @@ int main() {
   assert(source("/Applications/AppStore.app/AppStore") == 1 && source("AppStoreX") == 0);
   assert(delivery(1, 2) == outbound && delivery(2, 1) == inbound);
   assert(!delivery(1, 8) && !delivery(4, 3) && !delivery(0, 1));
+  assert(push_service("/System/Library/PrivateFrameworks/ApplePushService.framework/apsd"));
+  assert(!push_service("/Applications/App.app/apsd") && !push_service("/usr/libexec/apsd2"));
+  assert(!source("/usr/libexec/apsd") && !delivery(push, 1));
+  assert(same_process(push_https, push) && same_process(push, push));
+  assert(!same_process(push_https, 1) && !same_process(0, 0));
   Seen seen;
   assert(seen.first(tcp) && !seen.first(tcp) && seen.first(received));
   idroid::proc::AccountSamples report;

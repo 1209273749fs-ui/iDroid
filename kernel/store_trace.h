@@ -17,6 +17,17 @@ constexpr unsigned source(std::string_view path) {
   return 0;
 }
 
+// Keep push transport observations out of the panel's Store ids and IPC counts.
+// The local system image uses the framework path. Never match an app by basename.
+constexpr bool push_service(std::string_view path) {
+  return path == "/System/Library/PrivateFrameworks/ApplePushService.framework/apsd" ||
+         path == "/usr/libexec/apsd";
+}
+constexpr unsigned push = 0x100, push_https = 0x101;
+constexpr bool same_process(unsigned socket, unsigned process) {
+  return socket && (socket == process || (socket == push_https && process == push));
+}
+
 // Set by exec only for Duo; zero for other guests and unrelated tasks.
 inline std::atomic<unsigned> current{0};
 
