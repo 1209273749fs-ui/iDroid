@@ -1,0 +1,51 @@
+#!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Run with sh sim/protection.sh bin/idroid-boostd.sh. All files are private fixtures.
+set -u
+w=$(mktemp -d) || exit 1
+CGROUP=$w
+base="$w/apps/uid_12345"
+OWN="$base/ios"
+mkdir -p "$OWN" || exit 1
+LOW_FILE="$w/journal"
+NO_PRIORITY="$w/off"
+NO_OWN="$w/no-group"
+trap 'rm -f "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$OWN" "$base" "$w/apps" "$w"' EXIT
+sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
+. "$w/unit"
+LOW_LAST=0 LOW_BLOCKED=0
+fg=1 free=4000000
+is_idroid_foreground() { [ "$fg" = 1 ]; }
+mem_avail_kb() { echo "$free"; }
+log() { :; }
+set_all() {
+  for f in "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; do echo "$1" > "$f"; done
+}
+check() {
+  for f in "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; do
+    [ "$(cat "$f")" = "$1" ] || { echo "BAD expected $1 at $f"; exit 1; }
+  done
+}
+set_all 0
+echo 1312096256 > "$OWN/memory.current"
+protect_memory; check 1275068416
+echo 8589934592 > "$OWN/memory.current"
+protect_memory; check 6442450944
+free=1500000; protect_memory; check 2147483648
+free=999999; protect_memory; check 0
+free=5000000; protect_memory; check 6442450944
+fg=0; protect_memory; check 0
+fg=1; protect_memory; touch "$NO_PRIORITY"; protect_memory; check 0
+rm -f "$NO_PRIORITY"
+# Simulate daemon restart between two writes.
+echo '12345 0 67108864' > "$LOW_FILE"
+echo 67108864 > "$OWN/memory.low"
+release_low; check 0
+protect_memory; check 6442450944
+echo 4096 > "$base/memory.low"
+protect_memory
+[ "$(cat "$base/memory.low")" = 4096 ] && [ "$(cat "$w/apps/memory.low")" = 0 ] && [ "$(cat "$OWN/memory.low")" = 0 ] || exit 1
+LOW_BLOCKED=0
+protect_memory
+[ "$(cat "$base/memory.low")" = 4096 ] && [ "$(cat "$w/apps/memory.low")" = 0 ] || exit 1
+echo 'dynamic protection OK'

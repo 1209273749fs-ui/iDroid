@@ -9,15 +9,20 @@
 #   sh v226.sh end                   还原参数、打包、出结果
 # 名字只用小写字母和数字。每条都是跑完才返回，断线了重新运行那一条就行（同名会覆盖）。
 HERE=$(cd "$(dirname "$0")" && pwd); cd "$HERE" || exit 1
-P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/v2.2.6_result.tar.gz
-K=$T/v2.2.6.keep   # 要还原的东西和这一轮的目录名，还原成功才删
+# v230.sh shares the same backup/restore code. Do not take an arbitrary path from the environment.
+REV=v2.2.6
+[ "${0##*/}" = v230.sh ] && REV=v2.3.0
+P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
+K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
 [ "$(id -u)" = 0 ] || { echo "要用 root：su -mm -c 'sh $HERE/v226.sh …'"; exit 1; }
 quiet() { "$@" </dev/null >/dev/null 2>&1; }
 stop() { echo "【停】$*"; exit 1; }
+case $REV in v2.2.6) other=v2.3.0;; *) other=v2.2.6;; esac
+[ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 mkdir -p $K || stop "建不了 $K"
 # 每一轮一个新目录，不和上一轮的混在一起。
-[ -s $K/run ] || echo "v2.2.6-$(date +%m%d-%H%M%S)" > $K/run
-RUN=$(cat $K/run 2>/dev/null); case $RUN in v2.2.6-*) ;; *) stop "写不了 $K/run（存储满了？）";; esac
+[ -s $K/run ] || echo "$REV-$(date +%m%d-%H%M%S)" > $K/run
+RUN=$(cat $K/run 2>/dev/null); case $RUN in "$REV"-[0-9][0-9][0-9][0-9]-[0-9][0-9][0-9][0-9][0-9][0-9]) ;; *) stop "写不了 $K/run（存储满了？）";; esac
 D=$T/$RUN; mkdir -p $D || stop "建不了 $D"
 # 参数文件：先备份、核对一致，才改；还原、核对一致，才删备份。
 FILES="ikernel.args gpu-host.args display.early motion.log"
@@ -73,6 +78,7 @@ start() {
   sleep 40; front
 }
 begin() {
+  [ ! -e $F/planes.off ] || stop "已有 planes.off，不改动"
   [ -d $F ] || stop "没找到 iDroid 的数据"
   [ -e $K/args.ok ] || { grep -qE -e '--log|--planes|--home-log' $F/ikernel.args 2>/dev/null && stop "$F/ikernel.args 里已有会影响测试的参数，原样发回，不要自己删"; }
   args_keep
@@ -89,10 +95,12 @@ case $1 in
   ready)
     bad=; [ -e $K/args.ok ] && bad="$bad；上次没还原，先运行 end"
     v=$(dumpsys package $P </dev/null 2>/dev/null | grep -m1 -o 'versionName=.*'); echo "安装包 $v；SHA-256 $(sha256sum "$(pm path $P </dev/null | head -1 | cut -d: -f2)" | cut -d' ' -f1)"
-    b=$(grep 'idroid-boostd v' $T/idroid-boost.log | tail -n 1); echo "模块 $b"; echo "$b" | grep -q 'v1.28' || bad="$bad；运行着的模块不是 v1.28"
+    b=$(grep 'idroid-boostd v' $T/idroid-boost.log | tail -n 1); echo "模块 $b"; expected=v1.28
+    [ "$REV" = v2.3.0 ] && expected=v1.29
+    case "$b" in *"idroid-boostd $expected "*) ;; *) bad="$bad；运行着的模块不是 $expected";; esac
     p=$(cat $T/idroid-boostd.pid 2>/dev/null); [ -n "$p" ] && [ -d /proc/$p ] || bad="$bad；模块没在运行"
     for x in accelerometer_rotation accelerometer_rotation_inner accelerometer_rotation_outer; do [ "$(settings get system $x </dev/null)" = 1 ] || bad="$bad；$x 不是 1"; done
-    for x in display.early gpu-host.args mesh.original boot.safe bars.swipe refresh.fixed images.inplace video.on; do [ -e $F/$x ] && bad="$bad；已有开关文件 $x"; done
+    for x in display.early gpu-host.args mesh.original boot.safe planes.off bars.swipe refresh.fixed images.inplace video.on; do [ -e $F/$x ] && bad="$bad；已有开关文件 $x"; done
     for x in idroid-no-gpu-floor idroid-no-catch-up idroid-no-cores idroid-no-own-group; do [ -e /data/adb/$x ] && bad="$bad；已有模块开关 $x"; done
     [ -e /data/adb/idroid-gpu-touch ] || bad="$bad；触摸提频没打开（/data/adb/idroid-gpu-touch）"
     echo "别的提速程序（只记录，不要停）：$(ps -A -o NAME,ARGS 2>/dev/null | grep -E 'touchboost|dshboost' | grep -v grep | tr '\n' ';')"
@@ -121,11 +129,48 @@ case $1 in
     logcat -d -s iDroid:I 2>/dev/null | grep -E 'display link' > $D/$grp.link; grep -aE 'waited for the GPU before' $D/$grp.link | tail -n 2 | sed 's/.*display link/display link/' | tee -a $D/groups.txt
     echo "$2 组做完了，截图 cc$grp.png 应该是控制中心，app$grp.png 应该是“设置”" | tee -a $D/groups.txt;;
   open)
-    case $2 in 普通) m=plain; w='--home-log is on'; set -- --log frames --home-log;; 4层) m=four; w='says it has 4 layers'; set -- --log frames --planes 4;; 4层转) m=turned; w='says it has 4 layers'; set -- --log frames --planes 4r;; *) stop "open 后面写 普通、4层 或 4层转";; esac
+    trace=$3
+    case $2 in
+      单层) m=single; w='--home-log is on'; set -- --log frames --planes 1 --home-log;;
+      默认) m=multi; w='says it has 4 layers.*turns them'; set -- --log frames --home-log;;
+      普通) m=plain; w='--home-log is on'; set -- --log frames --home-log;;
+      4层) m=four; w='says it has 4 layers'; set -- --log frames --planes 4;;
+      4层转) m=turned; w='says it has 4 layers'; set -- --log frames --planes 4r;;
+      *) stop "open 后面写 普通、4层 或 4层转";;
+    esac
     begin; put ikernel.args "$@"; rm -f $F/gpu-host.args $F/display.early; [ -e $K/was/gpu-host.args ] && put gpu-host.args
+    [ "$REV" = v2.3.0 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
     put motion.log; start $m
     grep -aqE -e "$w" $F/ikernel.log || stop "参数没生效（日志里没有“$w”），不用往下测"
+    if [ "$m" = single ] && grep -aq 'says it has [234] layers' $F/ikernel.log; then stop "单层没生效，先 end"; fi
     grep -aE 'says it has' $F/ikernel.log | tee -a $D/opened.txt; echo "好了：$m（$n 秒出桌面）" | tee -a $D/opened.txt;;
+  mark) name "$2"; front; date +%s.%N > "$D/$2.start";;
+  events) name "$2"; front
+    [ -s "$D/$2.start" ] || stop "先 mark 同名记号"
+    { echo "== $2"
+      logcat -v epoch -d -s iDroidCamera:I iDroid:I 2>/dev/null |
+        awk -v since="$(cat "$D/$2.start")" '$1+0 >= since+0' |
+        grep -oE 'metering point [a-f0-9]+ of [0-9]+x[0-9]+, turned [0-9]+|bottom swipe: Android cancelled the contact|Cannot update metering|system bars: a swipe|held as [1-4] .was [1-4]., display [0-9x]+ turned [0-3], sensor axes turned [0-3]'
+      echo "以上从记号开始，没有输出不等于没有触摸"
+    } | tee -a "$D/events.txt";;
+  memory)
+    { echo "== 内存 $(date +%H:%M:%S)"
+      grep -E '^(MemTotal|MemAvailable|SwapFree):' /proc/meminfo
+      cat /proc/pressure/memory
+      for d in /sys/fs/cgroup/apps/uid_*/ios; do
+        [ -r "$d/memory.current" ] || continue
+        for field in current peak swap.current low; do
+          [ -r "$d/memory.$field" ] && echo "$field $(cat "$d/memory.$field")"
+        done
+        grep -E '^(oom|oom_kill|low) ' "$d/memory.events"
+      done
+      grep -aoE '内存让路：请求安卓释放 [0-9]+ 个缓存应用，可用 [0-9]+ -> [0-9]+ KiB' "$T/idroid-boost.log" | tail -3
+    } | tee -a "$D/events.txt";;
+  push)
+    { echo "== 推送 $(date +%H:%M:%S) 本次启动以来"
+      grep -aoE 'push service started|push transport (443|5223) stage [3-7]|sync error in apsd: [A-Za-z.]+ -?[0-9]{1,6}|jetsam: .*[/]apsd,' "$F/ikernel.log" |
+        sed 's/^jetsam:.*/apsd 被回收/' | sort | uniq -c
+    } | tee -a "$D/events.txt";;
   hold) name "$2"; front; size
     { echo "== $2 $(date +%H:%M:%S) 窗口 ${W}x$H"
       echo "自动旋转（当前 内屏 外屏）：$(settings get system accelerometer_rotation </dev/null) $(settings get system accelerometer_rotation_inner </dev/null) $(settings get system accelerometer_rotation_outer </dev/null)"
@@ -135,21 +180,21 @@ case $1 in
       grep -a 'is held as' $F/ikernel.log | tail -n 1
       grep -aiE 'surface orientation|orientation lock' $F/ikernel.log | tail -n 4
       echo "方向锁记录：$(cat $F/orientation-lock.lifted 2>/dev/null)"; grep -a 'outer-lock' $F/session.log | tail -n 5 | cut -f1,3-
-      logcat -d -s iDroid:I 2>/dev/null | grep -E 'motion given|metering point' | tail -n 4 | sed 's/.*motion given: /送进 iOS 的：/'; } | tee -a $D/holds.txt
+      logcat -d -s iDroid:I iDroidCamera:I 2>/dev/null | grep -E 'motion given|metering point' | tail -n 4 | sed 's/.*motion given: /送进 iOS 的：/'; } | tee -a $D/holds.txt
     screencap -p $D/$2.hold.png;;
   see) name "$2"; front; t=$(warm); [ "${t:-0}" -lt 440 ] || stop "电池 $t（44 度以上），放凉再测"
     k=$(lines $F/ikernel.log); g=$(lines $F/gpu-host.log); screencap -p $D/$2.png
     b=$t; A=$(now); : > $D/$2.power; n=0; why=
     while [ $n -lt 30 ]; do power >> $D/$2.power; sleep 1; n=$((n + 1)); t=$(warm); [ "${t:-0}" -lt 440 ] || { why="，到 44 度提前停"; break; }; done
     E=$(now); front; sleep 11
-    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:' > $D/$2.gpu
+    tail -n +$((k + 1)) $F/ikernel.log | grep -aE 'planes: |frames: ' > $D/$2.planes; tail -n +$((g + 1)) $F/gpu-host.log | grep -aE 'gpu work|the display:|plane stages:' > $D/$2.gpu
     { echo "== $2（$(cat $D/mode 2>/dev/null)）$n 秒$why，电池 $b → $t，平均 $(awk '{ t += $1 } END { printf "%.1f", t / NR }' $D/$2.power) W"
       if [ "$(cat $D/mode 2>/dev/null)" = plain ]; then frames $D/$2.planes "$2"; else sums $D/$2.planes $A $E; fi; } | tee -a $D/seen.txt;;
-  end) [ -e $K/args.ok ] || [ -s $D/holds.txt ] || [ -s $D/seen.txt ] || { rmdir $D 2>/dev/null; rm -f $K/run; stop "没有要还原的，也没有新结果；上一次的结果包没有动"; }
+  end) [ -e $K/args.ok ] || [ -s $D/holds.txt ] || [ -s $D/seen.txt ] || [ -s $D/events.txt ] || { rmdir $D 2>/dev/null; rm -f $K/run; stop "没有要还原的，也没有新结果；上一次的结果包没有动"; }
     ok=1; keep; w=; [ -e $K/args.ok ] && w=1; args_back || ok=
     cp $F/session.log $D/ 2>/dev/null; cp $T/idroid-boost.log $D/boostd.log 2>/dev/null
     [ -n "$w" ] && [ -n "$ok" ] && { quiet am force-stop $P; sleep 10; quiet am start -n $P/.MainActivity; }
-    for x in groups opened holds seen; do cat $D/$x.txt 2>/dev/null; done > $D/check.txt
+    for x in groups opened holds seen events; do cat $D/$x.txt 2>/dev/null; done > $D/check.txt
     rm -f $OUT; tar -czf $OUT -C $T --exclude='*.png' $RUN 2>/dev/null; cat $D/check.txt
     [ -s $OUT ] && echo "打包好了（不含截图）：$OUT；截图在 $D" || echo "【注意】没打包成功，原始文件在 $D"
     [ -n "$ok" ] || stop "没有还原干净，备份还在 $K。再运行一次 end；还不行就原样发回，不要自己改"

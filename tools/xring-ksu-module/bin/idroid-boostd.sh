@@ -1,5 +1,7 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.28 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.29 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.29: under sustained memory pressure while iOS is in front, ask Android
+# to reclaim a bounded set of cached user apps. idroid-no-memory-priority opts out.
 # v1.28 changes:
 # - A slide in over an edge (Control Center, the way home: "e", v2.2.6) has the whole clock for 1 s
 #   from where it begins and from where it lifts, however many taps came before: pulls a second or two
@@ -1221,6 +1223,136 @@ apply_xring_tuning() {
   write_val "0-9" /dev/cpuset/top-app/cpus
 }
 
+NO_PRIORITY=/data/adb/idroid-no-memory-priority
+LOW_SAMPLES=0
+PRIORITY_WAIT=0
+# The system's cgroup2 has memory_recursiveprot. A leaf alone has no effective
+# low protection if its ancestors have none. Touch only a zero baseline, use
+# the same budget at all three levels, and never raise memory.min or set a cap.
+LOW_FILE=/dev/idroid-memory-low
+LOW_BLOCKED=0
+LOW_LAST=0
+
+release_low() {
+  local number old next base file value left
+  [ -s "$LOW_FILE" ] || return 0
+  read -r number old next < "$LOW_FILE" || return 1
+  case "$number:$old:$next" in *[!0-9:]*|:*|*::|*:) return 1;; esac
+  base="$CGROUP/apps/uid_$number"
+  left=0
+  for file in "$CGROUP/apps/memory.low" "$base/memory.low" "$base/ios/memory.low"; do
+    [ -e "$file" ] || continue
+    IFS= read -r value < "$file" || { left=1; continue; }
+    # Another writer's value is never ours to undo.
+    [ "$value" = 0 ] && continue
+    if [ "$value" != "$old" ] && [ "$value" != "$next" ]; then LOW_BLOCKED=1; continue; fi
+    echo 0 > "$file" && IFS= read -r value < "$file" && [ "$value" = 0 ] || left=1
+  done
+  [ "$left" = 0 ] || { log "内存保护还原未完成，将重试"; return 1; }
+  rm -f "$LOW_FILE" || return 1
+  LOW_LAST=0
+}
+
+protect_memory() {
+  local base number value file current avail target prev a b c
+  if [ -e "$NO_PRIORITY" ] || [ -e "$NO_OWN" ] || [ "$LOW_BLOCKED" = 1 ] ||
+     [ ! -r "$OWN/memory.current" ] || ! is_idroid_foreground; then
+    release_low
+    return
+  fi
+  base=${OWN%/ios}
+  number=${base##*/uid_}
+  case "$number" in ''|*[!0-9]*) release_low; return;; esac
+  [ "$OWN" = "$CGROUP/apps/uid_$number/ios" ] || { release_low; return; }
+  IFS= read -r current < "$OWN/memory.current" || { release_low; return; }
+  avail=$(mem_avail_kb)
+  case "$current:$avail" in *[!0-9:]*|:*|*:) release_low; return;; esac
+  # Android mksh arithmetic can be 32-bit. Use awk for byte counts.
+  target=$(awk -v n="$current" -v free="$avail" 'BEGIN {
+    if (free < 1048576) exit
+    cap = free < 2097152 ? 32 : 96
+    units = int(n / 67108864)
+    if (units > 0) printf "%.0f", (units < cap ? units : cap) * 67108864
+  }')
+  [ -n "$target" ] || { release_low; return; }
+  prev=$LOW_LAST
+  if [ -s "$LOW_FILE" ]; then
+    read -r a b c < "$LOW_FILE" || return
+    if [ "$a" != "$number" ] || [ "$c" != "$prev" ]; then release_low; return; fi
+  elif [ "$prev" != 0 ]; then
+    LOW_BLOCKED=1
+    return
+  fi
+  for file in "$OWN/memory.low" "$base/memory.low" "$CGROUP/apps/memory.low"; do
+    if [ ! -w "$file" ] || ! IFS= read -r value < "$file" || [ "$value" != "$prev" ]; then
+      LOW_BLOCKED=1
+      release_low
+      log "内存保护跳过：已有其他设置或不可写"
+      return
+    fi
+  done
+  [ "$prev" != "$target" ] || return
+  # Journal before changing anything. /dev is per boot. A restarted daemon
+  # can undo even a partial transition without remembering any path from disk.
+  (umask 077; echo "$number $prev $target" > "$LOW_FILE.new") && mv -f "$LOW_FILE.new" "$LOW_FILE" || return
+  for file in "$OWN/memory.low" "$base/memory.low" "$CGROUP/apps/memory.low"; do
+    if ! IFS= read -r value < "$file" || [ "$value" != "$prev" ] ||
+       ! echo "$target" > "$file" || ! IFS= read -r value < "$file" || [ "$value" != "$target" ]; then
+      LOW_BLOCKED=1
+      release_low
+      log "内存保护未生效，已请求还原"
+      return
+    fi
+  done
+  [ "$prev" != 0 ] || log "iOS 动态内存保护开启，当前 $target 字节"
+  LOW_LAST=$target
+}
+
+# Recheck only cached third-party processes under sustained pressure. Never keep
+# sweeping to meet the launch target: most of the RAM is meant to be used by iOS.
+memory_priority() {
+  local free_now keep_now installed_now ime_now candidates name_now pid_now adj_now
+  local seen_now asked_now row_now
+  if [ -e "$NO_PRIORITY" ]; then LOW_SAMPLES=0; return; fi
+  if [ "$PRIORITY_WAIT" -gt 0 ]; then PRIORITY_WAIT=$((PRIORITY_WAIT - 1)); return; fi
+  free_now=$(mem_avail_kb)
+  case "$free_now" in ''|*[!0-9]*) LOW_SAMPLES=0; return;; esac
+  if [ "$free_now" -ge 4194304 ]; then LOW_SAMPLES=0; return; fi
+  LOW_SAMPLES=$((LOW_SAMPLES + 1))
+  [ "$LOW_SAMPLES" -ge 2 ] || return
+  LOW_SAMPLES=0
+  if [ "$free_now" -lt 2097152 ]; then PRIORITY_WAIT=2; else PRIORITY_WAIT=6; fi
+  keep_now=$(apps_to_keep) || return
+  ime_now=$(settings get secure default_input_method 2>/dev/null) || return
+  case "$ime_now" in */*) ime_now=${ime_now%%/*};; *) return;; esac
+  installed_now=$(pm list packages -3 --user current 2>/dev/null | sed -n 's/^package://p')
+  [ -n "$installed_now" ] || return
+  # Ask Android to release cached packages only. It decides if they are still safe
+  # to kill. No force-stop, no changed launch state and no signals sent to PIDs.
+  candidates=$(ps -A -o PID,NAME 2>/dev/null | awk '$1 ~ /^[0-9]+$/ && $2 ~ /^[A-Za-z][A-Za-z0-9_.]*$/ {print $1 ":" $2}')
+  asked_now=0
+  seen_now=" "
+  for row_now in $candidates; do
+    name_now=${row_now#*:}
+    pid_now=${row_now%%:*}
+    case "$seen_now" in *" $name_now "*) continue;; esac
+    [ "$name_now" != "$ime_now" ] || continue
+    adj_now=
+    IFS= read -r adj_now 2>/dev/null < "$PROC/$pid_now/oom_score_adj" || continue
+    [ "$adj_now" -ge 900 ] 2>/dev/null && [ "$adj_now" -le 999 ] || continue
+    is_whitelisted "$name_now" && continue
+    printf '%s\n' "$installed_now" | grep -qxF "$name_now" || continue
+    printf '%s\n' "$keep_now" | grep -qxF "$name_now" && continue
+    is_idroid_foreground || break
+    [ "$(mem_avail_kb)" -lt 4194304 ] 2>/dev/null || break
+    seen_now="$seen_now$name_now "
+    am kill --user current "$name_now" >/dev/null 2>&1
+    asked_now=$((asked_now + 1))
+    [ "$asked_now" -lt 4 ] || break
+  done
+  log "内存让路：请求安卓释放 $asked_now 个缓存应用，可用 $free_now -> $(mem_avail_kb) KiB"
+}
+
 reclaim_ram_once_for_pid() {
   # Only reclaim once per new iDroid process launch (NEVER on Control Center / notification resume,
   # and NEVER drop_caches which would evict iOS's hot dyld_shared_cache!).
@@ -1444,12 +1576,14 @@ AWAY_TICKS=0
 STOPPED=0  # whether this stay in iOS has stopped Android's apps
 
 enter_boost() {
+  LOW_SAMPLES=0
   STOPPED=0
   save_originals
   allow_realtime
   apply_xring_tuning
   start_floor
   start_hold
+  protect_memory
   reclaim_ram_once_for_pid
   protect_idroid_children
   no_gestures
@@ -1462,6 +1596,7 @@ enter_boost() {
 }
 
 leave_boost() {
+  release_low
   stop_floor
   stop_hold
   give_gestures
@@ -1492,9 +1627,10 @@ allow_forced_apps  # what a daemon that was killed left
 give_gestures
 heal_floor
 heal_hold
+release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.28 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.29 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -1512,6 +1648,7 @@ while true; do
     else
       TICKS=$((TICKS + 1))
       hold_reclaim
+      if [ "$((TICKS % 2))" -eq 0 ]; then protect_memory; fi
       start_floor
       start_hold
       if [ "$STOPPED" -eq 0 ] && [ "$TICKS" -ge "$STOP_AFTER_TICKS" ]; then
@@ -1523,6 +1660,7 @@ while true; do
       if [ "$((TICKS % 30))" -eq 0 ]; then
         sample_thermal_profile
       fi
+      if [ "$((TICKS % 4))" -eq 0 ]; then memory_priority; fi
       if [ "$((TICKS % 8))" -eq 0 ]; then
         apply_xring_tuning
         protect_idroid_children
@@ -1534,6 +1672,8 @@ while true; do
       fi
     fi
   else
+    release_low
+    LOW_SAMPLES=0
     AWAY_TICKS=$((AWAY_TICKS + 1))
     [ "$AWAY_TICKS" -ge "$SLOW_AFTER" ] && slow_ios
     if [ "$BOOSTED" -eq 1 ]; then
