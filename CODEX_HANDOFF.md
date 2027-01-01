@@ -6,16 +6,16 @@
 
 | 项目 | 现在 |
 |---|---|
-| 上一版，手机上现在应是它 | v2.2.5，代码 `59678232`（真机已测，5.182） |
-| 最新安装包，等用户安装，真机尚未验证 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
+| 上一版 | v2.2.5，代码 `59678232`（真机已测，5.182） |
+| 最新安装包，已装，真机验证中 | **v2.2.6**，代码 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9` |
 | 打包 | 运行 `53115189802`：成功。[直链 APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.2.6/iDroid-v2.2.6-9c1668b3.apk)，41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`；已下载核对，签名证书同前（`de6b9aa2…`），压缩包完整，计数工具在里面 |
 | 云端测试 | 运行 `53115187672`：已跑完：`local`（内核全套）、`build-host`、`guest` 等都通过；`checks` 只有第 7 节列的 10 个旧失败 |
-| 模块 | 源码和压缩包 v1.28（`tools/xring-ksu-module/idroid-xring-boost-v1.28.zip`，SHA-256 `69234ed123dd31965b14ced9d436de6c610daa42b4184568ba6afb30e2f42b0e`）；手机上记录的仍是 v1.27 |
+| 模块 | 源码和压缩包 v1.28（`tools/xring-ksu-module/idroid-xring-boost-v1.28.zip`，SHA-256 `69234ed123dd31965b14ced9d436de6c610daa42b4184568ba6afb30e2f42b0e`）；真机已免重启启用 v1.28 |
 | 最新提交 | 以 `git log -1 origin/iphone-duo-xring` 为准；`9c1668b3` 之后只有文档、测试脚本和模块说明文字，不影响安装包 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。
 
-已复核 45b51353 → 9c1668b3，未发现必须停测的问题。等用户确认自行安装 APK。云端 Linux 无法访问 Windows 工作区和本机 ADB，Windows 未提交状态未知。模块 v1.28 仅核对压缩包，未装，ready 和 17 步真机测试均没测。未上传测试数据。下一步在 Windows 本地会话按 CODEX_HANDOFF.md 第 6 节连接，先检查工作区，保护同名旧结果。
+Windows 真机已核对 v2.2.6 APK 和 v1.28 模块包，SHA-256 均与上表一致。ksud 安装成功，ZIP 内没有 start-without-install.sh，取同提交同目录脚本转 LF 放入 boost128 后免重启启动成功，ready 显示「可以开始」。touchboost、dshboost 都在运行，未动。戴散热背夹完成 A/B/C/D/A2，10 张截图核对通过。控制中心平均显示延迟依次为 17.6、19.2、20.8、19.9、17.3 毫秒。开关设置的差别分不出来。下一步继续第 5 步起的测试，结束前必须用 v226.sh end 还原。
 
 - 仓库 `1209273749fs-ui/iDroid`，工作分支 `iphone-duo-xring`，上游 `tiann/iDroid`（最后看到 `bf683c6f`，没有新代码）。
 - 手机：小米 18 Fold（`lhasa`，玄戒 O3，Mali-G2-Ultra-NX MC16，内核 6.18.21，HyperOS 4）。跑的是 iPhone Duo（`iPhone19,4`，iOS 27.2.1 `24B91034`），KernelSU。
@@ -114,7 +114,7 @@ Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.
 
 - 用户的电脑是 Windows，仓库和结果放在 `E:\idroid`，结果在 `E:\idroid\result\版本号`。截图、录屏只留在那里，不进仓库。
 - **当初是这样连上的**：用户用数据线把手机接到这台 Windows 电脑，手机打开 USB 调试；电脑上的 Claude 装好 adb，改成无线连接，然后让用户拔线；之后每一轮都是无线操作、自己看截图，连不上就请用户再插一次线。
-- **未知**：`adb.exe` 装在哪个文件夹、当时具体敲了哪些命令、手机的地址和端口。那是电脑那边做的，仓库里没有记录。在电脑上运行 `where.exe adb`，找不到就在 `E:\idroid` 里搜 `adb.exe`。查到路径后补写到这里；手机地址不要写进公开仓库。
+- Windows 实测仓库在 `E:\idroid\iDroid`。ADB 37.0.4 在 `%LOCALAPPDATA%\Microsoft\WinGet\Packages\Google.PlatformTools_Microsoft.Winget.Source_8wekyb3d8bbwe\platform-tools\adb.exe`。无线已连，多条连接时用 `adb -t` 指定本次已核对的连接，不记录地址。
 - 先运行 `adb devices -l` 看是否还连着。没连上就照当初的办法重来：插线、手机点允许，再改无线。常用命令是 `adb tcpip 5555` 和 `adb connect 手机地址:5555`（这是通用做法，不是当时的记录）。
 - root 命令：`adb shell "su -mm -c 'sh /data/local/tmp/kit226/v226.sh ready'"`。推到手机的脚本换行必须是 LF。
 - 手机上的位置：iDroid 数据 `/data/data/dev.idroid.panel/files/duo`（日志 `ikernel.log`、`gpu-host.log`、`session.log`）；模块日志 `/data/local/tmp/idroid-boost.log`；脚本放 `/data/local/tmp/kit226`；结果包在 `/sdcard/Download`。
