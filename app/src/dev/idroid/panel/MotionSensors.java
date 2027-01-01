@@ -65,6 +65,9 @@ final class MotionSensors implements SensorEventListener {
     private int lastSeen;  // the panel and whether it was turned by a quarter, as displayTurned saw them last
     private final Runnable turnLate = () -> cachedPortraitRotation = readPortraitSensorRotation();
     private final boolean duo;
+    // files/duo/motion.log, for a test: once a second what iOS is given, its own gravity among it.
+    private final boolean told;
+    private long toldNs;
     private float lastHingeDegrees = Float.NaN;
     private boolean hingeRegistered;
 
@@ -72,6 +75,7 @@ final class MotionSensors implements SensorEventListener {
         this.context = context;
         this.link = link;
         duo = Device.current(context) == Device.DUO;
+        told = duo && new java.io.File(Device.DUO.home(context), "motion.log").exists();
         manager = (SensorManager) context.getSystemService(Context.SENSOR_SERVICE);
         displayManager = (DisplayManager) context.getSystemService(Context.DISPLAY_SERVICE);
         sensors[ACCELEROMETER] = manager.getDefaultSensor(Sensor.TYPE_ACCELEROMETER);
@@ -500,6 +504,13 @@ final class MotionSensors implements SensorEventListener {
                 m[7] = MotionAxes.remapX(rot, acceleration[0], acceleration[1]);
                 m[8] = MotionAxes.remapY(rot, acceleration[0], acceleration[1]);
                 m[9] = acceleration[2];
+            }
+            if (told && ns - toldNs >= 1_000_000_000L) {
+                toldNs = ns;
+                Log.i("iDroid", String.format(java.util.Locale.ROOT,
+                        "motion given: turn %d, attitude %.3f %.3f %.3f %.3f, up %.2f %.2f %.2f, hinge %.0f", rot,
+                        m[0], m[1], m[2], m[3], 2 * (m[0] * m[2] - m[1] * m[3]), 2 * (m[1] * m[2] + m[0] * m[3]),
+                        1 - 2 * (m[0] * m[0] + m[1] * m[1]), lastHingeDegrees));
             }
             link.deviceMotion(ns - (SystemClock.elapsedRealtimeNanos() - System.nanoTime()), m);
         }

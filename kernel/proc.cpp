@@ -2771,18 +2771,16 @@ void note_account_errors(const char* text, size_t len) {
         static std::mutex lock;
         static NameCounts counts;
         static uint64_t since = 0;
-        struct timespec now;
-        clock_gettime(CLOCK_BOOTTIME, &now);
-        const uint64_t s = static_cast<uint64_t>(now.tv_sec);
         std::lock_guard<std::mutex> hold(lock);
-        if (!since) since = s;
+        const uint64_t now = planes_now_ms();
+        if (!since) since = now;
         counts.add(result);
-        if (s - since >= 10) {
+        if (now - since >= kPlanesEveryMs) {
           char line[900];
           counts.take(line, sizeof line);
-          logf("planes: what came of handing a picture over, in %llu s: %s",
-               static_cast<unsigned long long>(s - since), line);
-          since = s;
+          logf("planes: from %.1f to %.1f, handing over: %s", static_cast<double>(since) / 1000,
+               static_cast<double>(now) / 1000, line);
+          since = now;
         }
         return;
       }

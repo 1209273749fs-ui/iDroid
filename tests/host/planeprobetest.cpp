@@ -29,7 +29,7 @@ int main() {
   counts.add("two");
   counts.add("");
   counts.take(line, sizeof line);
-  check(!strcmp(line, "one 3, two 1"), "each name with its count");
+  check(!strcmp(line, "one=3 | two=1"), "each name with its count");
   counts.take(line, sizeof line);
   check(!*line, "and then it starts again");
   for (int i = 0; i < 30; ++i) {

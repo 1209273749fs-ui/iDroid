@@ -2,15 +2,24 @@
 
 // What --planes learns. Core Animation's server says of each picture it would hand to the display
 // as a layer of its own ("detach") whether it did, and if not, why, by a name. The names are
-// counted here, for a line every ten seconds; so are the swaps, by what they carry.
+// counted here, for a line every two seconds; so are the swaps, by what they carry. Each line says
+// from when to when it counted, in the seconds of /proc/uptime, so a test takes its own alone.
 #pragma once
 #include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <ctime>
 #include <string_view>
 
 namespace idroid {
+
+inline constexpr uint64_t kPlanesEveryMs = 2000;
+inline uint64_t planes_now_ms() {
+  struct timespec now;
+  clock_gettime(CLOCK_BOOTTIME, &now);
+  return static_cast<uint64_t>(now.tv_sec) * 1000 + static_cast<uint64_t>(now.tv_nsec) / 1000000;
+}
 
 // The result's name in such a message, empty where `line` is none.
 inline std::string_view detach_result(std::string_view line) {
@@ -45,12 +54,12 @@ class NameCounts {
     ++others_;
   }
 
-  // Writes "a 12, b 3" into `out`, and starts again.
+  // Writes "a=12 | b=3" into `out`, and starts again.
   void take(char* out, size_t room) {
     size_t n = 0;
     out[0] = 0;
     const auto put = [&](const char* name, uint32_t count) {
-      const int wrote = snprintf(out + n, room - n, "%s%s %u", n ? ", " : "", name, count);
+      const int wrote = snprintf(out + n, room - n, "%s%s=%u", n ? " | " : "", name, count);
       if (wrote > 0) n = std::min(room - 1, n + static_cast<size_t>(wrote));
     };
     for (const Entry& e : entries_)

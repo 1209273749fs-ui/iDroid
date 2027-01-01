@@ -1368,7 +1368,8 @@ void set_prop(Value& dict, const char* key, Value val) {
 }
 
 void sync_display_timing() {
-  if (!g_panel_width && !g_panel_height && hostlink::g_refresh_hz <= 0) return;
+  if (proc::g_home_log) logf("ikernel: --home-log is on");  // for a test to see that its option came
+  if (!g_panel_width && !g_panel_height && hostlink::g_refresh_hz <= 0 && g_planes <= 1) return;
   auto find_mut = [](Value& dict, const char* key) -> Value* {
     if (dict.t != Value::kDict) return nullptr;
     for (auto& kv : dict.dict)
@@ -1405,6 +1406,8 @@ void sync_display_timing() {
       set_prop(n.props, "IOMFBNumLayers", std::move(layers));
       set_prop(n.props, "IOMFBRGBMultiPlaneSupportKey", yes);
       if (g_planes_turn) set_prop(n.props, "IOMFBSupportsRotation", yes);
+      logf("planes: %s says it has %d layers, needs no whole frame, and turns %s", n.name.c_str(), g_planes,
+           g_planes_turn ? "them" : "none");
     }
     Value* timings = find_mut(n.props, "TimingElements");
     if (!timings || timings->t != Value::kArray || timings->arr.empty()) continue;
@@ -3207,6 +3210,8 @@ struct Swap {
 };
 // How long a swap waits for its picture before it is shown as it is.
 constexpr uint32_t kSwapWaitMs = 1000;
+// And how long one put together here waits while the swap before's surfaces are not given back.
+constexpr uint32_t kComposedWaitMs = 50;
 // How many swaps, its own among them, may still be without the host's reply as SwapEnd returns.
 // The compositor's surfaces do not hold it back: it is the GPU's work on them that waits. On a
 // GPU slower than the refresh (a Mali-G615 MC2 at 120 Hz) a page change queued up to 24
@@ -3436,7 +3441,10 @@ class Composer {
     return g_planes > 1 && (swap.layers.size() > 1 || (swap.layers.size() == 1 && !swap.layers[0].whole));
   }
 
-  // The surface to show for `swap`: its own where it is one, 0 where there is nothing to show.
+  // The surface to show for `swap`: its own where it is one that is not put together, else a copy
+  // in a surface of the framebuffer's. 0 where there is nothing to show, or no surface to put it
+  // together in: the picture before stays then, and never one of the swap's own, which its caller
+  // gives back at once.
   uint32_t shown(const Swap& swap) {
     if (!composes(swap)) return swap.surface;
     std::lock_guard<std::mutex> hold(lock_);
@@ -3450,7 +3458,7 @@ class Composer {
       iosurface::unhold(t.id);
       t = {};
     }
-    if (!t.id && !make(&t, w, h)) return swap.surface;
+    if (!t.id && !make(&t, w, h)) return 0;
     next_ = (next_ + 1) % kTargets;
     iosurface::cpu_writes(t.id);
     bool first = true;
@@ -3520,8 +3528,11 @@ class Composer {
     }
     uint32_t id;
     memcpy(&id, reply.data() + 0x18, 4);
+    // The surface is made with one reference, and one is kept: hold's, which gives its place.
     void* base;
-    if (!iosurface::hold(id, &t->p, &base)) return false;
+    const bool held = iosurface::hold(id, &t->p, &base);
+    iosurface::unhold(id);
+    if (!held) return false;
     if (!scaler::knows(t->p)) {  // (as made: never)
       iosurface::unhold(id);
       return false;
@@ -3764,8 +3775,21 @@ void* show_swaps(void*) {
       kept = pace.later();
     }
     if (composed) {
-      for (const SwapEvent& e : swap.waits)
-        if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap.id, e);
+      // The compositor may wait for the swap before's surface to draw this one: with that one still
+      // on the glass its picture is given a moment, and then it is let go of.
+      bool whole = true;
+      for (const SwapEvent& e : swap.waits) {
+        if (!shown.empty()) {
+          if (gpu::event_wait(e.name, e.value, kComposedWaitMs)) continue;
+          retire_front();
+          for (const SwapEvent& s : shown) gpu::event_signal(s.name, s.value);
+          shown.clear();
+        }
+        if (gpu::event_wait(e.name, e.value, kSwapWaitMs)) continue;
+        wait_failed(swap.id, e);
+        whole = false;  // not read half drawn: the picture before stays
+        break;
+      }
       // A swap put together here is a copy as well, made before it is shown: the swap before's
       // surfaces are off the glass as the copy starts. (The compositor's next frame, which the
       // copy's reading of a surface the GPU draws waits for, may wait for them.)
@@ -3773,8 +3797,10 @@ void* show_swaps(void*) {
       shown.clear();
       // A composed picture is the CPU's, in a surface of the composer's own the GPU never drew:
       // the host's display has no texture of it, so it goes by the panel link.
-      if (uint32_t composed_surface = g_composer.shown(swap)) present(swap.id, composed_surface);
-      copied = true;
+      const uint32_t composed_surface = whole ? g_composer.shown(swap) : 0;
+      if (composed_surface) present(swap.id, composed_surface);
+      else frame_info_tell(disp, swap.id, 0, 0);
+      copied = true;  // none of the swap's own surfaces is read from here on
     } else {
       // A previous surface still on the glass must be released first.
       copied = present(swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns, &hidden,
@@ -3915,21 +3941,24 @@ uint64_t swap_event_name(uint32_t port) {
   return 0;
 }
 
-// --planes: what the swaps carry, a line every ten seconds, and of the first swaps of each kind
+// --planes: what the swaps carry, a line every two seconds, and of one swap of each kind in ten
 // their whole state as its non-zero 32-bit words (where it says how a layer is turned or blended is
 // to be learned from it).
 void note_planes(const Swap& swap, const std::string& state) {
   static std::mutex lock;
   static uint64_t since = 0;
   static uint32_t kinds[6] = {};  // none, one whole, one not whole, two, three, four
-  static int told[6] = {};
+  static uint64_t told[6] = {};
+  static int tellings = 0;
   const size_t n = std::min<size_t>(swap.layers.size(), 4);
   const int kind = n == 0 ? 0 : n == 1 ? (swap.layers[0].whole ? 1 : 2) : static_cast<int>(n) + 1;
   std::lock_guard<std::mutex> hold(lock);
-  const uint64_t now = frames_now_ms();
+  const uint64_t now = planes_now_ms();
   if (!since) since = now;
   ++kinds[kind];
-  if (kind != 1 && told[kind] < 400 && (told[kind]++ % 40) == 0) {
+  if (kind != 1 && tellings < 600 && (!told[kind] || now - told[kind] >= 10000)) {
+    told[kind] = now;
+    ++tellings;
     for (const SwapLayer& l : swap.layers) {
       iosurface::Props p{};
       void* base = nullptr;
@@ -3948,9 +3977,10 @@ void note_planes(const Swap& swap, const std::string& state) {
     for (size_t o = 0; o < words.size(); o += 600)
       logf("planes: swap %u state%s", swap.id, words.substr(o, 600).c_str());
   }
-  if (now - since < 10000) return;
-  logf("planes: %.1f s of swaps: one whole layer %u, one that is not %u, two %u, three %u, four %u, none %u",
-       static_cast<double>(now - since) / 1000, kinds[1], kinds[2], kinds[3], kinds[4], kinds[5], kinds[0]);
+  if (now - since < kPlanesEveryMs) return;
+  logf("planes: from %.1f to %.1f, swaps: whole=%u | part=%u | two=%u | three=%u | four=%u | none=%u",
+       static_cast<double>(since) / 1000, static_cast<double>(now) / 1000, kinds[1], kinds[2], kinds[3], kinds[4],
+       kinds[5], kinds[0]);
   since = now;
   std::fill(std::begin(kinds), std::end(kinds), 0);
 }
@@ -3978,7 +4008,15 @@ void swap_end(Swap swap) {
     if (create_host_thread(&thread, nullptr, show_swaps, nullptr) != 0) {
       logf("ikernel: no thread for the display's swaps (errno %d)", errno);
       hold.unlock();
-      if (uint32_t shown = g_composer.shown(swap)) present(swap.id, shown);
+      bool whole = true;
+      for (const SwapEvent& e : swap.waits)
+        if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) {
+          wait_failed(swap.id, e);
+          whole = false;
+          break;
+        }
+      if (uint32_t shown = whole || !Composer::composes(swap) ? g_composer.shown(swap) : 0) present(swap.id, shown);
+      for (const SwapEvent& e : swap.signals) gpu::event_signal(e.name, e.value);
       return;
     }
     pthread_detach(thread);

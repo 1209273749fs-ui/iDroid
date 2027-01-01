@@ -79,6 +79,7 @@ public class MainActivity extends Activity {
                 int state = displayRotationState(d);
                 if (state == -1 || state != lastDisplayRotationState) {
                     lastDisplayRotationState = state;
+                    if (duoOrientationLock != null) syncRequestedOrientation();
                     panel.syncRotation();
                 }
             }
@@ -92,7 +93,9 @@ public class MainActivity extends Activity {
         int natLand = (mode != null && mode.getPhysicalWidth() > 0 && mode.getPhysicalHeight() > 0)
                 ? (mode.getPhysicalWidth() > mode.getPhysicalHeight() ? 1 : 0)
                 : 2;
-        return (rot << 2) | natLand;
+        // A foldable's two panels may both be upright by nature, and be turned alike.
+        int inner = mode != null && Math.min(mode.getPhysicalWidth(), mode.getPhysicalHeight()) >= 1500 ? 1 : 0;
+        return (inner << 4) | (rot << 2) | natLand;
     }
 
     @android.annotation.TargetApi(36)

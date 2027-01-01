@@ -9,6 +9,7 @@ final class CameraMetering {
     // Lives with the socket client across Camera2 session restarts.
     static final class Point {
         int command, cropWidth, cropHeight;
+        int rotation;  // how the picture that was tapped was turned
 
         void update(int value, int width, int height) {
             command = value == CLEAR_POINT ? 0 : value;
@@ -20,6 +21,20 @@ final class CameraMetering {
     }
 
     final int left, top, size;
+
+    /**
+     * The same where the picture tapped was turned by `live` but fitted into the shape that turning
+     * by `wire` gives (CameraYuv.copyFitted, a foldable folded since the stream opened): of the
+     * turned picture its middle part, scaled. `readerW` and `readerH` are the camera's own.
+     */
+    static CameraMetering fitted(int sensorW, int sensorH, int readerW, int readerH, int wire, int live,
+                                 int cropW, int cropH, int point) {
+        int outW = wire % 180 == 0 ? readerW : readerH, outH = wire % 180 == 0 ? readerH : readerW;
+        int w = live % 180 == 0 ? readerW : readerH, h = live % 180 == 0 ? readerH : readerW;
+        double scale = Math.min((double) w / outW, (double) h / outH);
+        return new CameraMetering(sensorW, sensorH, w, h, (int) Math.round(Math.min(outW, cropW) * scale),
+                (int) Math.round(Math.min(outH, cropH) * scale), live, point);
+    }
 
     static boolean hasMode(int[] modes, int wanted) {
         if (modes != null) for (int mode : modes) if (mode == wanted) return true;

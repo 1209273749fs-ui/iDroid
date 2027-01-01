@@ -35,6 +35,11 @@ final class HomeReady {
         return at != 0 && (age >= ms || age < 0);  // (negative: the clock was set back)
     }
 
+    /** Which system's Home Screen is up, by when it came: 0 for none. It outlives the app's process. */
+    static long stamp(Context c) {
+        return new File(dir(c), NAME).lastModified();
+    }
+
     private final File dir;
     private final PanelView panel;
     private final GuestShare share;

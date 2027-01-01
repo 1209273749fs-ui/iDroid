@@ -935,6 +935,7 @@ final class CameraLink implements Closeable {
         if (clear || command >= 128) {
             if (!clear && (width == 0 || height == 0)) return;
             client.point.update(command, width, height);
+            client.point.rotation = client.rotation;
         } else client.bias = command;
         if (activeClient != client || session == null || activeFlashCaptureMode != 0) return;
         if (clear && client.scanning) {
@@ -1011,7 +1012,11 @@ final class CameraLink implements Closeable {
         Rect sensor = info.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE);
         if (sensor == null || sensor.isEmpty()) return;
         boolean swap = copyRotation == 90 || copyRotation == 270;
-        CameraMetering box = new CameraMetering(sensor.width(), sensor.height(),
+        CameraMetering box = duoLiveFold
+                ? CameraMetering.fitted(sensor.width(), sensor.height(), reader.getWidth(), reader.getHeight(),
+                        copyRotation, client.point.rotation, client.point.cropWidth, client.point.cropHeight,
+                        client.point.command)
+                : new CameraMetering(sensor.width(), sensor.height(),
                 swap ? reader.getHeight() : reader.getWidth(), swap ? reader.getWidth() : reader.getHeight(),
                 client.point.cropWidth, client.point.cropHeight, client.rotation, client.point.command);
         MeteringRectangle[] regions = {new MeteringRectangle(sensor.left + box.left, sensor.top + box.top,
@@ -1596,8 +1601,7 @@ final class CameraLink implements Closeable {
                         liveRotation = liveDuoRotation(client.front, mount);
                         if (liveRotation != lastLiveRotation) {
                             lastLiveRotation = liveRotation;
-                            // A tap is undone by the same turn; across a fold the shapes differ.
-                            if ((liveRotation - rotation) % 180 == 0) client.rotation = liveRotation;
+                            client.rotation = liveRotation;  // a tap from now on is undone by it
                             Log.i("iDroidCamera", "Duo live turn tag=" + tag + " turn=" + duoTurnNow
                                     + " liveRot=" + liveRotation + " wireRot=" + rotation);
                         }

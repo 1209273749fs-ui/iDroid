@@ -27,6 +27,24 @@ public final class CameraMeteringTest {
         check(90, 1440, 128, 512, 2304);
         check(180, 1440, 128, 3200, 2304);
         check(270, 1440, 128, 3200, 384);
+        // Not folded since: the same as without the fitting.
+        for (int turn = 0; turn < 360; turn += 90)
+            for (int wire = turn % 180; wire < 360; wire += 180) {
+                boolean side = turn % 180 != 0;
+                CameraMetering a = new CameraMetering(4096, 3072, side ? 1080 : 1920, side ? 1920 : 1080,
+                        side ? 1080 : 1440, side ? 1440 : 1080, turn, 200);
+                CameraMetering b = CameraMetering.fitted(4096, 3072, 1920, 1080, wire, turn,
+                        side ? 1080 : 1440, side ? 1440 : 1080, 200);
+                if (a.left != b.left || a.top != b.top || a.size != b.size) throw new AssertionError("turn " + turn);
+            }
+        // Opened on its side (1080x1920 to iOS), shown upright since: the middle 608 of 1920 columns.
+        // The taps at both ends of a row are as far apart on the sensor as that part is wide.
+        int far = 128 | 15 << 3 | 3, near = 128 | 3;
+        CameraMetering l = CameraMetering.fitted(4096, 3072, 1920, 1080, 90, 0, 1080, 1920, near);
+        CameraMetering r = CameraMetering.fitted(4096, 3072, 1920, 1080, 90, 0, 1080, 1920, far);
+        double part = 608 * 4096 / 1920.0;
+        if (Math.abs(l.left - (4096 - part) / 2) > 3 || Math.abs(r.left + r.size - (4096 + part) / 2) > 3 || l.top != r.top)
+            throw new AssertionError("fitted " + l.left + " to " + (r.left + r.size));
         if (!CameraMetering.hasMode(new int[]{4, 1}, 1) || CameraMetering.hasMode(new int[]{4}, 1)
                 || CameraMetering.hasMode(null, 1)) throw new AssertionError();
     }
