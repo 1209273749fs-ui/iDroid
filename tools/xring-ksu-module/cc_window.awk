@@ -42,6 +42,24 @@ END {
     if (valid && lo<=hi) {possible++; shift=offset}
   }
   if (possible!=1) exit 1
+  # Group by delivery counter between finger downs. Final group ends at
+  # release, so never compare it as a full close animation.
+  if (segments!="") {
+    for (j=1;j<=11;j+=2) {
+      stop=(j==11 ? 12 : j+2)
+      first=bound[j]+shift+1; last=bound[stop]+shift
+      ms=mx=slow=0
+      for (i=first;i<=last;i++) {
+        if (!(i in delay)) exit 1
+        ms+=delay[i]
+        if (delay[i]>mx) mx=delay[i]
+        if (i>bound[1]+shift+1 && gap[i]>300) slow++
+      }
+      size=last-first+1
+      printf "gesture=%d start_ms=%.0f end_ms=%.0f frames=%d mean_ms=%s max_ms=%s gaps_gt300=%d partial=%d\n",(j+1)/2,contact[j]-contact[1],contact[stop]-contact[1],size,(size ? sprintf("%.2f",ms/size) : "NA"),(size ? mx : "NA"),slow,(j==11) > segments
+    }
+    close(segments)
+  }
   bound[1]+=shift; bound[12]+=shift
   for (i=bound[1]+1;i<=bound[12];i++) {
     if (!(i in delay)) exit 1

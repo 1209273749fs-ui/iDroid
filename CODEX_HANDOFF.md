@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.9 / v1.37。v2.3.10 ac599c10 构建中，APK 53199615734，Test 53199618042。成功验签后测 short 与 exact，见5.243。
+> 在机 v2.3.9 / v1.37。v2.3.10 ac599c10 构建中，APK 53199615734，Test 53199618042。成功验签后测 short 与 exact，见5.243、5.244。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 

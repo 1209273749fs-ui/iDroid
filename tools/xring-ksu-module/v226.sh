@@ -375,10 +375,16 @@ case $1 in
     fi
     [ -n "$why" ] || sleep 11
     if { [ "$REV" = v2.3.9 ] || [ "$REV" = v2.3.10 ]; } && [ "$auto" = 1 ] && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ -z "$why" ]; then
-      awk -f "$HERE/cc_window.awk" "$F/ikernel.log" > "$D/$2.active" || echo unavailable > "$D/$2.active"
+      : > "$D/$2.segments"
+      if ! awk -v segments="$D/$2.segments" -f "$HERE/cc_window.awk" "$F/ikernel.log" > "$D/$2.active"; then
+        echo unavailable > "$D/$2.active"
+        echo unavailable > "$D/$2.segments"
+      fi
       : > "$D/$2.pad"
+      need_exact=0
+      [ "$REV" != v2.3.10 ] || need_exact=1
       if ! cc_bracket "$D/$2.path" "$F/gpu-host.log" "$D/$2.pad" |
-        awk -v require_pace=1 -f "$HERE/cc_slabs.awk" > "$D/$2.bracket" || [ ! -s "$D/$2.pad" ]; then
+        awk -v require_pace=1 -v require_exact="$need_exact" -f "$HERE/cc_slabs.awk" > "$D/$2.bracket" || [ ! -s "$D/$2.pad" ]; then
         echo unavailable > "$D/$2.bracket"
       fi
     fi
