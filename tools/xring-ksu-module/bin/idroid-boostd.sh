@@ -1255,7 +1255,7 @@ release_low() {
 }
 
 protect_memory() {
-  local base number value file current avail target prev a b c
+  local base number value file current avail target prev a b c stall
   if [ -e "$NO_PRIORITY" ] || [ -e "$NO_OWN" ] || [ "$LOW_BLOCKED" = 1 ] ||
      [ ! -r "$OWN/memory.current" ] || ! is_idroid_foreground; then
     release_low
@@ -1268,6 +1268,18 @@ protect_memory() {
   IFS= read -r current < "$OWN/memory.current" || { release_low; return; }
   avail=$(mem_avail_kb)
   case "$current:$avail" in *[!0-9:]*|:*|*:) release_low; return;; esac
+  # MemAvailable includes reclaimable files. Under heavy reclaim stalls
+  # temporarily let Android reclaim even protected pages. Hysteresis avoids
+  # restoring the full budget on the first dip. Missing PSI keeps the old policy.
+  stall=$(awk '$1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
+    split($2,a,"="); print (a[2]+0>=10 ? 2 : a[2]+0>=2 ? 1 : 0); exit
+  }' "$PROC/pressure/memory" 2>/dev/null)
+  case "$stall" in
+    2) LOW_STALLED=1;;
+    1) :;;
+    *) LOW_STALLED=0;;
+  esac
+  if [ "${LOW_STALLED:-0}" = 1 ]; then release_low; return; fi
   # Android mksh arithmetic can be 32-bit. Use awk for byte counts.
   target=$(awk -v n="$current" -v free="$avail" 'BEGIN {
     if (free < 1048576) exit

@@ -4,13 +4,15 @@
 set -u
 w=$(mktemp -d) || exit 1
 CGROUP=$w
+PROC=$w
+mkdir "$w/pressure" || exit 1
 base="$w/apps/uid_12345"
 OWN="$base/ios"
 mkdir -p "$OWN" || exit 1
 LOW_FILE="$w/journal"
 NO_PRIORITY="$w/off"
 NO_OWN="$w/no-group"
-trap 'rm -f "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$OWN" "$base" "$w/apps" "$w"' EXIT
+trap 'rm -f "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
 sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
 . "$w/unit"
 LOW_LAST=0 LOW_BLOCKED=0
@@ -34,6 +36,13 @@ protect_memory; check 6442450944
 free=1500000; protect_memory; check 2147483648
 free=999999; protect_memory; check 0
 free=5000000; protect_memory; check 6442450944
+psi() { echo "full avg10=$1 avg60=1.00" > "$w/pressure/memory"; }
+psi 9.99; protect_memory; check 6442450944
+psi 10.00; protect_memory; check 0
+psi 68.14; free=1627136; protect_memory; check 0
+psi 2.00; free=5000000; protect_memory; check 0
+psi 1.99; protect_memory; check 6442450944
+psi invalid; protect_memory; check 6442450944
 fg=0; protect_memory; check 0
 fg=1; protect_memory; touch "$NO_PRIORITY"; protect_memory; check 0
 rm -f "$NO_PRIORITY"
