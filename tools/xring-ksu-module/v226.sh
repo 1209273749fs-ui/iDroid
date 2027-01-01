@@ -333,6 +333,10 @@ case $1 in
           grep -aoE 'copy_us n=[0-9]+ total=[0-9]+ pages=[0-9]+ writers=[0-9]+ copy=[0-9]+ wait=(-1|[0-9]+) queue=(-1|[0-9]+) transfer=(-1|[0-9]+) staged=[0-9]+ copies=[0-9]+' > "$D/$2.copy"
       fi
       [ -z "$why" ] || stop "$why，请执行 end 还原"
+      if [ "$REV" = v2.3.8 ] && [ -r "$HERE/cc_push.awk" ]; then
+        awk -f "$HERE/cc_push.awk" "$F/ikernel.log" > "$D/$2.push" || echo unavailable > "$D/$2.push"
+        [ -s "$D/$2.push" ] || echo unavailable > "$D/$2.push"
+      fi
       n=$(awk -v a="$A" -v b="$E" 'BEGIN {print int(b-a)}')
     fi
     front
