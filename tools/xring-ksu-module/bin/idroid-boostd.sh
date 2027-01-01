@@ -1,6 +1,12 @@
 #!/system/bin/sh
 # iDroid XRING O3 Boost Daemon v1.28 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
 # v1.28 changes:
+# - A slide in over an edge (Control Center, the way home: "e", v2.2.6) has the whole clock for 1 s
+#   from where it begins and from where it lifts, however many taps came before: pulls a second or two
+#   apart were taken for a game's taps, and had none from the third on. One purse of 25 s, filled half
+#   as fast as it is spent, ends the whole clock for every kind of word.
+# - A floor is raised only once what to put back is on paper, and one that cannot be read is still ours.
+# v1.27 changes:
 # - The whole clock again while iDroid says that the display's pictures come late because of the GPU
 #   ("b", v2.2.4), within a touch's own time alone. Since v1.24 a touch has half the clock after
 #   0.4 s: as Control Center is pulled down a picture then took the GPU 8 to 12 ms of the 8.3 there
