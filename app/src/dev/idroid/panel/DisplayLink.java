@@ -189,7 +189,7 @@ final class DisplayLink {
 
     /**
      * Whether a frame is given to Android only once the GPU has drawn the one before it
-     * (display.c, await_drawn). On unless a file display.early lies beside the root.
+     * (display.c, await_drawn). Off until this is called.
      */
     static void awaitDrawn(boolean on) {
         if (LOADED) setAwaitDrawn(on);

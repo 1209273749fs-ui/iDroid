@@ -29,9 +29,29 @@ inline constexpr CacheWord kCopyImagesOnce[] = {
     {0x1843825A8, 0xB4000456, 0x14000022},
 };
 
+// SpringBoard's -[SBSwitcherGenieAttributes meshContainerOutset]: an app opens and closes in a layer
+// with a mesh, all of which Core Animation draws off screen several times a frame, with a clear
+// border of 392x588 points about it where the window is the cover display's size and none
+// elsewhere. The cover display's size is compared with the main screen's, worked out once as
+// SpringBoard starts, and that is the cover display's here whichever one is in use: so the inner
+// display's 2853x2007 pixels were drawn as 4032x3776. Compared instead is the window's own size,
+// which the function has in d8 and d9 from its first lines on (windowSize, and only where it fills
+// its container does it get this far), the short side first: fminnm d0, d8, d9; fmaxnm d1, d8, d9;
+// nop. Elsewhere the border becomes 8 points each way and not none, with which the slanted sides
+// of the app came out jagged: fmov v2.2d, #8.0.
+// Found, and both changes written, by hugo (jaredwang/iDroid b805018, GPL-3.0-or-later,
+// PORTING-LOG.md, islands-8), there as patches of the prepared cache.
+inline constexpr CacheWord kBorderOfItsOwnScreen[] = {
+    {0x224F6E69C, 0x94C7A78D, 0x1E697900},
+    {0x224F6E6A0, 0x4EA21C40, 0x1E696901},
+    {0x224F6E6A4, 0x4EA31C61, 0xD503201F},
+    {0x224F6E714, 0x3DC00102, 0x6F01F402},
+};
+
 inline bool cache_words_known(const char* machine, const char* build) {
   return machine && build && !strcmp(machine, "iPhone19,4") && !strcmp(build, kCacheWordsBuild);
 }
 inline bool g_copy_images_once = false;  // this boot's; set before launchd starts
+inline bool g_border_of_its_own_screen = false;  // the same
 
 }  // namespace idroid

@@ -842,58 +842,114 @@ static int peek_next_frame(int fd, uint32_t* timed_seq, int64_t* timed_ns) {
   return 0;
 }
 
-// Listener only: the fence of the frame last given to SurfaceFlinger (-1: none is awaited), whether
-// to wait for it at all, and what the waits came to since they were last told.
-enum { kDrawingMaxMs = 100 };
+// Listener only: the fence of the frame last given to SurfaceFlinger (-1: none is awaited), that
+// frame's number and the layer it was for; then what the waits came to since they were last told.
+enum { kDrawingMaxMs = 100, kDrawingSliceMs = 8, kDrawingTimeouts = 3, kDrawingRestMs = 2000 };
 static int g_drawing = -1;
-static atomic_int g_await_drawn = 1;
-static int g_drawn_waits, g_drawn_long, g_undrawn_kept;
-static int64_t g_drawn_ns, g_drawn_most_ns, g_drawn_told_ns;
+static uint32_t g_drawing_seq;
+static int g_drawing_layer;
+static atomic_int g_await_drawn;   // whether to wait at all: DisplayLink.awaitDrawn
+static atomic_int g_layer_number;  // another for each layer made, and for none (setSurface)
+static int g_drawn_timeouts;       // one after another
+static int64_t g_drawn_rest_ns;    // until then no wait, after kDrawingTimeouts of them
+static struct {
+  int waits, over16, timeouts, kept, late;
+  int64_t ns, most_ns, told_ns;
+} g_waited;
 
-// Whether the GPU is done with the picture `fence` is of (-1: it was, as it came).
-static int drawn(int fence) {
+enum FenceState { kFenceFailed = -1, kFencePending, kFenceDone };
+
+// Of a frame's fence, after `ms` at most. None (-1) is done: the picture was, as it came.
+static enum FenceState fence_state(int fence, int ms) {
+  if (fence < 0) return kFenceDone;
   struct pollfd p = {fence, POLLIN, 0};
-  return fence < 0 || poll(&p, 1, 0) != 0;
+  int n;
+  do n = poll(&p, 1, ms);
+  while (n < 0 && errno == EINTR);
+  if (n == 0) return kFencePending;
+  return n > 0 && (p.revents & POLLIN) ? kFenceDone : kFenceFailed;
 }
 
-// Waits until the GPU has drawn the frame last given to SurfaceFlinger, so that it holds one at
-// most that is not drawn yet. SurfaceFlinger takes a frame before its fence signals ("latch
-// unsignaled"), always the newest it was given, and some composers (Xiaomi's XRing) then wait for
-// that fence inside the present, on SurfaceFlinger's own thread. With the GPU a few frames behind,
-// the newest is ready only a few frames later: the frames finished meanwhile are replaced unseen,
-// and the screen stands still although there was something to show. Traced on a Xiaomi 18 Fold as
-// Control Center is pulled down: SurfaceFlinger stood in the composer for more than 16 ms 114 times
-// in 20 s, 84 ms at most, until the GPU driver's completion worker let it go.
-// The cause, and this way, were found by hugo (jaredwang/iDroid, PORTING-LOG.md 20).
-static void await_drawn(void) {
-  if (g_drawing < 0) return;
-  if (!drawn(g_drawing)) {
-    const int64_t from = mono_ns(), until = from + kDrawingMaxMs * 1000000LL;
-    struct pollfd p = {g_drawing, POLLIN, 0};
-    for (;;) {
-      const int64_t left = until - mono_ns();
-      if (left <= 0 || poll(&p, 1, (int)((left + 999999) / 1000000)) >= 0 || errno != EINTR) break;
-    }
-    const int64_t took = mono_ns() - from;
-    ++g_drawn_waits, g_drawn_ns += took;
-    if (took > 16000000) ++g_drawn_long;
-    if (took > g_drawn_most_ns) g_drawn_most_ns = took;
-  }
-  close(g_drawing);
+static void forget_drawing(void) {
+  if (g_drawing >= 0) close(g_drawing);
   g_drawing = -1;
+}
+
+// The frame whose fence is to be awaited before the next: one that SurfaceFlinger is given, no other.
+static void remember_drawing(int fence, uint32_t seq, int layer) {
+  forget_drawing();
+  g_drawing = fence >= 0 ? fcntl(fence, F_DUPFD_CLOEXEC, 0) : -1;
+  g_drawing_seq = seq, g_drawing_layer = layer;
+}
+
+static int64_t boot_ns(void) {
+  struct timespec t;
+  clock_gettime(CLOCK_BOOTTIME, &t);
+  return (int64_t)t.tv_sec * 1000000000 + t.tv_nsec;
+}
+
+// Waits until the GPU has drawn the frame last given to SurfaceFlinger, before it is given `seq`, so
+// that it holds one at most that is not drawn yet. True if it waited at all.
+//
+// SurfaceFlinger takes a frame before its fence signals ("latch unsignaled"), always the newest it
+// was given, and some composers (Xiaomi's XRing) then wait for that fence inside the present, on
+// SurfaceFlinger's own thread. With the GPU a few frames behind, the newest is ready only a few
+// frames later: the frames finished meanwhile are replaced unseen, and the screen stands still
+// although there was something to show. Found, with this way out, by hugo (jaredwang/iDroid,
+// PORTING-LOG.md 20). A trace of a Xiaomi 18 Fold of ours fits it and does not prove it: in 20 s
+// SurfaceFlinger stood in the composer for more than 16 ms 114 times, 84 ms at most, nearly always
+// let go by a worker of the kernel's that woke the GPU driver's threads too; whose picture it waited
+// for the trace does not say.
+//
+// No lock is held. It ends at once where the wait is for nothing: the layer the frame was for is
+// gone (the phone is folded, the app is left), or the host is. A GPU that does not answer is not
+// waited for frame after frame.
+static int await_drawn(int fd, uint32_t seq) {
+  if (g_drawing < 0) return 0;
+  const int64_t from = mono_ns();
+  enum FenceState state = kFenceFailed;
+  int waited = 0;
+  if (from >= g_drawn_rest_ns && g_drawing_layer == atomic_load(&g_layer_number)) {
+    state = fence_state(g_drawing, 0);
+    while (state == kFencePending) {
+      waited = 1;
+      const int64_t left = from + kDrawingMaxMs * 1000000LL - mono_ns();
+      if (left <= 0 || g_drawing_layer != atomic_load(&g_layer_number)) break;
+      struct pollfd host = {fd, 0, 0};  // its end alone
+      if (poll(&host, 1, 0) > 0 && (host.revents & (POLLHUP | POLLERR | POLLNVAL))) break;
+      const int slice = (int)((left + 999999) / 1000000);
+      state = fence_state(g_drawing, slice < kDrawingSliceMs ? slice : kDrawingSliceMs);
+    }
+  }
+  if (waited) {
+    const int64_t took = mono_ns() - from;
+    const int timeout = state == kFencePending && took >= kDrawingMaxMs * 1000000LL;
+    ++g_waited.waits, g_waited.ns += took, g_waited.timeouts += timeout;
+    if (took > g_waited.most_ns) g_waited.most_ns = took;
+    if (took > 16000000 && ++g_waited.over16 <= 20)  // perfetto's clock, to lay beside a trace
+      LOGI("display link: frame %u waited %.1f ms for the GPU to draw frame %u, until %.1f ms: %s", seq,
+           took / 1e6, g_drawing_seq, boot_ns() / 1e6,
+           state == kFenceDone ? "drawn" : timeout ? "given up" : "no longer wanted");
+    g_drawn_timeouts = timeout ? g_drawn_timeouts + 1 : 0;
+    if (g_drawn_timeouts >= kDrawingTimeouts) {
+      g_drawn_timeouts = 0;
+      g_drawn_rest_ns = mono_ns() + kDrawingRestMs * 1000000LL;
+    }
+  }
+  forget_drawing();
+  return waited;
 }
 
 // What await_drawn came to, at most every five seconds.
 static void tell_drawn_waits(int64_t now) {
-  if (now - g_drawn_told_ns < 5000000000LL) return;
-  if (g_drawn_waits || g_undrawn_kept)
-    LOGI("display link: waited for the GPU before %d frames, %lld ms in all, %lld at most, %d over 16; "
-         "%d not drawn yet were kept",
-         g_drawn_waits, (long long)(g_drawn_ns / 1000000), (long long)(g_drawn_most_ns / 1000000),
-         g_drawn_long, g_undrawn_kept);
-  g_drawn_waits = g_drawn_long = g_undrawn_kept = 0;
-  g_drawn_ns = g_drawn_most_ns = 0;
-  g_drawn_told_ns = now;
+  if (now - g_waited.told_ns < 5000000000LL) return;
+  if (g_waited.waits || g_waited.kept)
+    LOGI("display link: waited for the GPU before %d frames, %lld ms in all, %lld at most, %d over 16, "
+         "%d given up; %d not drawn yet were kept, %d were late after it and left out",
+         g_waited.waits, (long long)(g_waited.ns / 1000000), (long long)(g_waited.most_ns / 1000000),
+         g_waited.over16, g_waited.timeouts, g_waited.kept, g_waited.late);
+  memset(&g_waited, 0, sizeof g_waited);
+  g_waited.told_ns = now;
 }
 
 // Listener only. Neither the UI nor the release callbacks need to wait for a commit.
@@ -1408,12 +1464,17 @@ static void serve(int fd) {
       if (atomic_load_explicit(&g_await_drawn, memory_order_relaxed)) {
         // One the GPU is still drawing is no backlog, whatever is queued behind it: those are
         // drawn after it, so it is the next there is to show.
-        if (skip && !drawn(fence)) skip = 0, ++g_undrawn_kept;
-        if (!skip) {
-          await_drawn();
-          g_drawing = fence >= 0 ? fcntl(fence, F_DUPFD_CLOEXEC, 0) : -1;
-        }
+        if (skip && fence_state(fence, 0) == kFencePending) skip = 0, ++g_waited.kept;
+        // By now another may have come that its time was given to. (Of the next frame's packets this
+        // takes its time alone, for when it is read, as above; one taken above is not taken again.)
+        if (!skip && await_drawn(fd, p.c) && not_before_ns &&
+            display_should_skip_late_frame(not_before_ns, mono_ns(),
+                                           peek_next_frame(fd, &timed_seq, &timed_ns)) &&
+            fence_state(fence, 0) == kFenceDone)
+          skip = 1, ++g_waited.late;
         tell_drawn_waits(t0);
+      } else {
+        forget_drawing();
       }
       t0 = mono_ns();
       pthread_mutex_lock(&g_lock);
@@ -1425,6 +1486,8 @@ static void serve(int fd) {
       const int had_frame = b && g_layer;
       if (had_frame) ++g_frames;
       if (had_frame && !skip) {
+        if (atomic_load_explicit(&g_await_drawn, memory_order_relaxed))
+          remember_drawing(fence, p.c, atomic_load(&g_layer_number));
         apply(b->buffer, b->width, b->height, fence, p.c, p.d, not_before_ns,
               have_pending_color ? pending_color : NULL, 0, &color_changed);
         resized = g_size_changed;
@@ -1468,8 +1531,7 @@ static void serve(int fd) {
       break;
     }
   }
-  if (g_drawing >= 0) close(g_drawing);
-  g_drawing = -1;
+  forget_drawing();
   pthread_mutex_lock(&g_lock);
   pthread_mutex_lock(&g_client_lock);
   g_client = -1;
@@ -1686,6 +1748,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
       ASurfaceTransaction_delete(t);
       layer_drop(g_layer);
       g_layer = NULL;
+      atomic_fetch_add(&g_layer_number, 1);
     } else if (g_parent && g_parent_owned) {
       ASurfaceTransaction* t = ASurfaceTransaction_create();
       ASurfaceTransaction_reparent(t, g_parent, NULL);
@@ -1712,6 +1775,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
       ASurfaceControl* control = ASurfaceControl_create(new_parent, "iDroid panel");
       if (control) {
         g_layer = calloc(1, sizeof *g_layer);
+        atomic_fetch_add(&g_layer_number, 1);
         g_layer->control = control;
         g_layer->holds = 1;
         g_parent = new_parent;

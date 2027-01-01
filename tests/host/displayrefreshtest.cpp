@@ -70,6 +70,19 @@ void test_images_once() {
   }
 }
 
+void test_border() {
+  // What the four words say, by their fields: the window's two sides in order, and a border of 8.
+  const auto& w = idroid::kBorderOfItsOwnScreen;
+  const auto two = [](uint32_t op, int rm, int rn, int rd) { return op | uint32_t(rm) << 16 | uint32_t(rn) << 5 | uint32_t(rd); };
+  check(w[0].now == two(0x1E607800, 9, 8, 0), "fminnm d0, d8, d9");
+  check(w[1].now == two(0x1E606800, 9, 8, 1), "fmaxnm d1, d8, d9");
+  check(w[2].now == 0xD503201F && w[2].addr == w[0].addr + 8, "nop, where the second side was taken");
+  check((w[0].was & 0xFC000000) == 0x94000000, "for a call and the two moves of what it gave");
+  // FMOV (vector, immediate) of doubles: abcdefgh 0b00100000 is 8.0.
+  const uint32_t imm = (w[3].now >> 16 & 7) << 5 | (w[3].now >> 5 & 31);
+  check((w[3].now & 0xFFF8FC1F) == 0x6F00F402 && imm == 0x20, "fmov v2.2d, #8.0");
+}
+
 void test_refresh_rate_conversion() {
   check(display_refresh_period_ns(120.0f) == 8333333, "120 Hz converts to 8333333 ns");
   check(display_refresh_period_ns(90.0f) == 11111111, "90 Hz converts to 11111111 ns");
@@ -848,6 +861,7 @@ int main() {
   test_heartbeat_rate();
   test_pace();
   test_images_once();
+  test_border();
   test_refresh_rate_conversion();
   test_refresh_rate_selection();
   test_display_switch_transitions();

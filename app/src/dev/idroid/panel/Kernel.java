@@ -156,6 +156,10 @@ final class Kernel {
         ExitReport.finish();
         NetworkLink.start(c, home(c));
         AndroidFolder.start(c, Device.current(c));
+        // Before either way on: an app that Android ended finds its system still running below. Only
+        // where it was seen to help; a file display.early gives Android each frame at once, as before.
+        DisplayLink.awaitDrawn(!safe && Device.current(c) == Device.DUO
+                && !new File(home(c), "display.early").exists());
         if (runsWithoutHandle(c)) {
             Device current = Device.current(c);
             if (current == Device.MAC) activeMacPanelSpec = savedMacPanelSpec(c);
@@ -472,14 +476,15 @@ final class Kernel {
         if (device == Device.DUO && safe) {
             cmd.add("--fixed-refresh");
             cmd.add("--images-in-place");
+            cmd.add("--cover-borders");
         } else if (device == Device.DUO) {
             if (new File(home, "refresh.fixed").exists()) cmd.add("--fixed-refresh");
             else if (new File(home, "refresh.half").exists()) cmd.add("--half-refreshes");
             // The compositor draws an image from its own memory, as before (kernel/cache_words.h).
             if (new File(home, "images.inplace").exists()) cmd.add("--images-in-place");
+            // An app opens on the inner display with the cover display's border, as before (the same).
+            if (new File(home, "mesh.original").exists()) cmd.add("--cover-borders");
         }
-        // A file display.early gives Android each frame at once, as before (display.c, await_drawn).
-        DisplayLink.awaitDrawn(!new File(home, "display.early").exists());
         // What is left of the last system still holds the kernel's own lock on the Data volume
         // (kernel/one_system.h), but runs none of its code any more; ikernel sees for itself.
         if (harmless) cmd.add("--past-last-system");

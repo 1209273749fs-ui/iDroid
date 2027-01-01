@@ -1316,6 +1316,8 @@ void map_shared_cache(const char* guest_dir) {
     logf("ikernel: display counts in whole refreshes after all, %d a second", hostlink::g_refresh_hz);
   }
   if (g_copy_images_once) set_cache_words(kCopyImagesOnce, "the compositor copies an image once");
+  if (g_border_of_its_own_screen)
+    set_cache_words(kBorderOfItsOwnScreen, "an app opens with the border of the screen it is on");
   std::vector<vm::Range> tsd_text;
   std::vector<TSDSites> cpu_reads;
   patch_shared_cache_fast_svc(tsd_text, cpu_reads);

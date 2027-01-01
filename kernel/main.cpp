@@ -137,7 +137,7 @@ int main(int argc, char** argv) {
   bool home_placement = false;
   bool refresh_given = false;
   Pace pace = Pace::kFollow;  // of an iPhone Duo's frames (heartbeat.h)
-  bool images_in_place = false;  // cache_words.h
+  bool images_in_place = false, cover_borders = false;  // cache_words.h
   bool past_last = false;  // one_system.h
   bool collector = true;
   bool transition_gate = true;
@@ -252,6 +252,7 @@ int main(int argc, char** argv) {
     else if (!strcmp(argv[i], "--half-refreshes")) pace = Pace::kHalf;
     else if (!strcmp(argv[i], "--fixed-refresh")) pace = Pace::kFixed;
     else if (!strcmp(argv[i], "--images-in-place")) images_in_place = true;
+    else if (!strcmp(argv[i], "--cover-borders")) cover_borders = true;
     else if (!strcmp(argv[i], "--held-upright")) iokit::g_held_upright = true;
     else if (!strcmp(argv[i], "--past-last-system")) past_last = true;
     else if (!strcmp(argv[i], "--no-collector")) collector = false;
@@ -337,7 +338,11 @@ int main(int argc, char** argv) {
   threads::qos_nice_init();
   if (scratch) path::set_shm_parent(scratch);
   path::set_root(root);
-  g_copy_images_once = !images_in_place && cache_words_known(identity::get().machine, identity::get().os_build);
+  {
+    const bool known = cache_words_known(identity::get().machine, identity::get().os_build);
+    g_copy_images_once = known && !images_in_place;
+    g_border_of_its_own_screen = known && !cover_borders;
+  }
   if (refresh_given) {
     static char beat[40];
     const char* machine = identity::get().machine;

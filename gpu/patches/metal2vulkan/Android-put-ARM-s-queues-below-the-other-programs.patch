@@ -25,11 +25,11 @@ Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>
 Signed-off-by: hugo <jaredwangcoode@gmail.com>
 Signed-off-by: Claude <noreply@anthropic.com>
 ---
- crates/metal2vulkan-runtime/src/device.rs | 74 +++++++++++++++++++++--
- 1 file changed, 70 insertions(+), 4 deletions(-)
+ crates/metal2vulkan-runtime/src/device.rs | 76 +++++++++++++++++++++--
+ 1 file changed, 72 insertions(+), 4 deletions(-)
 
 diff --git a/crates/metal2vulkan-runtime/src/device.rs b/crates/metal2vulkan-runtime/src/device.rs
-index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbdec1c95376 100644
+index 39a2a30e860939ab2a33654dd1aae310a0ddce33..d3f6738432e8546c14074085d7d946258e76b678 100644
 --- a/crates/metal2vulkan-runtime/src/device.rs
 +++ b/crates/metal2vulkan-runtime/src/device.rs
 @@ -873,7 +873,7 @@ impl Device {
@@ -61,7 +61,7 @@ index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbde
          let mut info = vk::DeviceCreateInfo::default()
              .queue_create_infos(std::slice::from_ref(&queue_info))
              .enabled_extension_names(&pointers)
-@@ -953,8 +966,24 @@ impl Device {
+@@ -953,8 +966,26 @@ impl Device {
          // SAFETY: `info` and everything it points to live through the call; the floor checked
          // that the device offers every feature and extension of its own it enables, and
          // `extension::choose` that it offers each of the consumer's and its features.
@@ -69,6 +69,7 @@ index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbde
 -            .map_err(Error::vulkan("vkCreateDevice"))?;
 +        let mut made = unsafe { vk_instance.create_device(raw, &info, None) };
 +        let low_priority = lowered.is_some() && made.is_ok();
++        let refusal = made.as_ref().err().copied();
 +        if lowered.is_some() && !low_priority {
 +            // The priority is a wish: a driver that refuses it is asked again without.
 +            info.p_queue_create_infos = &plain;
@@ -78,17 +79,18 @@ index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbde
 +        }
 +        let device = made.map_err(Error::vulkan("vkCreateDevice"))?;
 +        if let Some(name) = lowered {
-+            // Said once a device, as what a comparison is told apart by.
-+            eprintln!(
-+                "metal2vulkan: device: {}: queues below the other programs': {}",
-+                name.to_string_lossy(),
-+                if low_priority { "yes" } else { "refused" }
-+            );
++            // Said once a device, as what a comparison is told apart by. That the driver takes the
++            // priority does not say that it keeps to it.
++            let name = name.to_string_lossy();
++            match refusal {
++                None => eprintln!("metal2vulkan: device: {name}: queues below the other programs' asked for"),
++                Some(why) => eprintln!("metal2vulkan: device: {name}: not with queues below the other programs': {why}"),
++            }
 +        }
          // The layouts its commands name, and the queues it was made with, gets and submits on,
          // where a test records them (`tests::layouts`).
          // SAFETY: the device was made from `vk_instance` with `info` just now, and nothing has
-@@ -1303,7 +1332,7 @@ impl Device {
+@@ -1303,7 +1334,7 @@ impl Device {
          );
          if crate::render::spirv_dump_dir().is_some() {
              eprintln!(
@@ -97,7 +99,7 @@ index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbde
                  driver_id,
                  driver_version,
                  capabilities.feedback_loop,
-@@ -1311,6 +1340,7 @@ impl Device {
+@@ -1311,6 +1342,7 @@ impl Device {
                  capabilities.tile_image_color_read,
                  capabilities.raster_order,
                  capabilities.driver_bugs.contains(&DriverBug::InputAttachmentReads),
@@ -105,7 +107,7 @@ index 39a2a30e860939ab2a33654dd1aae310a0ddce33..c3f857d354a987f776722a4f8423cbde
                  capabilities.driver_bugs.len(),
                  capabilities.driver_bugs
              );
-@@ -2495,6 +2525,42 @@ unsafe fn description(
+@@ -2495,6 +2527,42 @@ unsafe fn description(
          .map_err(Error::translation)
  }
  
