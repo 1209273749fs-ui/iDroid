@@ -13,7 +13,7 @@ LOW_FILE="$w/journal"
 NO_PRIORITY="$w/off"
 NO_OWN="$w/no-group"
 trap 'rm -f "$w/uptime" "$w/pressure/memory" "$w/unit" "$LOW_FILE" "$LOW_FILE.new" "$LOW_FILE.blocked" "$NO_PRIORITY" "$OWN/memory.stat" "$OWN/memory.current" "$OWN/memory.low" "$base/memory.low" "$w/apps/memory.low"; rmdir "$w/pressure" "$OWN" "$base" "$w/apps" "$w"' EXIT
-sed -n '/^release_low() {/,/^}/p; /^nap() {/,/^}/p; /^low_burst_due() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
+sed -n '/^release_low() {/,/^}/p; /^protect_memory() {/,/^}/p' "$1" > "$w/unit" || exit 1
 . "$w/unit"
 LOW_LAST=0 LOW_BLOCKED=0
 fg=1 free=4000000
@@ -70,24 +70,6 @@ burst() {
   echo "full avg10=${4:-0.17} avg60=0.00 avg300=0.00 total=$2" > "$w/pressure/memory"
   protect_memory; check "$3"
 }
-(
-  SLOW=0 BOOSTED=1 AWAY_TICKS=0
-  sleep() { slept=$((slept+$1)); }
-  burst 90 5000000000 6442450944
-  echo "91 0" > "$w/uptime"
-  for delta in 149999 0 1100000; do
-    echo "full avg10=0.00 total=$((delta+1000000))" > "$w/pressure/memory"
-    LOW_TOTAL=1000000 slept=0
-    nap; check 6442450944
-    [ "$LOW_TIME:$slept" = 90:2 ] || exit 21
-  done
-  LOW_TOTAL=5000000000
-  echo "full avg10=0.00 total=5000150000" > "$w/pressure/memory"
-  AWAY_TICKS=1; nap; check 6442450944
-  AWAY_TICKS=0; nap; check 3221225472
-  [ "$LOW_TIME" = 91 ] || exit 22
-  burst 92 5000150001 6442450944
-) || exit 23
 burst 100 5000000000 6442450944
 burst 102 5000299999 6442450944
 burst 104 5000599999 3221225472

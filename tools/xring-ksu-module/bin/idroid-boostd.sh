@@ -1,6 +1,5 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.38 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
-# v1.38: check for a full PSI burst halfway through a foreground nap.
+# iDroid XRING O3 Boost Daemon v1.37 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
 # v1.37: leave part of large groups reclaimable before a PSI spike.
 # v1.36: extra short-burst headroom only with at least 3 GiB available.
 # v1.35: finish bounded startup cleanup before enabling memory.low.
@@ -1204,18 +1203,7 @@ fast_ios() {
 # Between two looks. A slowed iOS is to be fast again as soon as it is in front, also with an iDroid
 # that has just been started.
 nap() {
-  if [ "$SLOW" != 1 ]; then
-    if [ "$BOOSTED" = 1 ] && [ "$AWAY_TICKS" = 0 ] && [ "${LOW_LAST:-0}" != 0 ] && [ -n "${LOW_TOTAL:-}" ]; then
-      sleep 1
-      # Only a burst may advance the baseline. Healthy intervals keep their
-      # original two-second decision, including hysteresis and missing data.
-      low_burst_due && protect_memory
-      sleep 1
-    else
-      sleep 2
-    fi
-    return
-  fi
+  [ "$SLOW" = 1 ] || { sleep 2; return; }
   n=0
   while [ "$n" -lt 8 ]; do
     read -t 0.25 -r word <&4
@@ -1271,20 +1259,6 @@ release_low() {
   [ "$left" = 0 ] || { log "内存保护还原未完成，将重试"; return 1; }
   rm -f "$LOW_FILE" || return 1
   LOW_LAST=0
-}
-
-low_burst_due() {
-  local stamp unused
-  [ -n "${LOW_TIME:-}" ] && [ -n "${LOW_TOTAL:-}" ] || return 1
-  read -r stamp unused < "$PROC/uptime" || return 1
-  awk -v now="$stamp" -v last="$LOW_TIME" -v old="$LOW_TOTAL" '
-    $1=="full" && $2 ~ /^avg10=[0-9]+[.][0-9]+$/ {
-      for (i=3;i<=NF;i++) if ($i ~ /^total=[0-9]+$/) {
-        dt=now-last; us=substr($i,7)-old
-        due=(dt>=1 && dt<=6 && us>=dt*150000 && us<=dt*1010000)
-      }
-    }
-    END {exit !due}' "$PROC/pressure/memory" 2>/dev/null
 }
 
 protect_memory() {
@@ -1732,7 +1706,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.38 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.37 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
