@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.36 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.37 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.37: leave part of large groups reclaimable before a PSI spike.
 # v1.36: extra short-burst headroom only with at least 3 GiB available.
 # v1.35: finish bounded startup cleanup before enabling memory.low.
 # v1.34: limit short bursts to a 2 GiB soft budget before full release.
@@ -1326,9 +1327,19 @@ protect_memory() {
     if (free < 1048576) exit
     cap = free < 2097152 ? 32 : 96
     if (state==2) cap = free >= 3145728 ? 48 : 32
+    # A nearly fully protected 6 GiB group can displace other apps while
+    # the 10 s PSI average still looks calm. Above 4 GiB leave half of
+    # the excess outside memory.low. Fade out between 4 and 5 GiB available.
+    # Take the tighter budget, never charge the cold-file discount twice.
+    envelope = n
+    if (n > 4294967296 && free < 5242880) {
+      fraction = free <= 4194304 ? 1 : (5242880 - free) / 1048576
+      envelope -= (n - 4294967296) * 0.5 * fraction
+    }
     if (cold+0 > n) cold = n
     if (cold+0 > 0)
       n -= cold * (free <= 2097152 ? 1 : (4194304 - free) / 2097152)
+    if (n > envelope) n = envelope
     units = int(n / 67108864)
     if (units > 0) printf "%.0f", (units < cap ? units : cap) * 67108864
   }')
@@ -1695,7 +1706,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.36 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.37 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }

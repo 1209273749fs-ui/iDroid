@@ -29,6 +29,22 @@ check() {
   done
 }
 set_all 0
+# Replay the sampled pre-gesture values from 053312 (not a timing model).
+echo 6337204224 > "$OWN/memory.current"
+echo "inactive_file 608677888" > "$OWN/memory.stat"
+free=3470124; protect_memory; check 5301600256
+: > "$OWN/memory.stat"
+echo 6442450944 > "$OWN/memory.current"
+free=3145728; protect_memory; check 5368709120
+free=4194304; protect_memory; check 5368709120
+free=4718592; protect_memory; check 5905580032
+free=5242880; protect_memory; check 6442450944
+echo "inactive_file 3221225472" > "$OWN/memory.stat"
+free=3145728; protect_memory; check 4831838208
+echo "inactive_file 1073741824" > "$OWN/memory.stat"
+protect_memory; check 5368709120
+fg=0; protect_memory; check 0
+fg=1; free=4000000; : > "$OWN/memory.stat"
 echo 1312096256 > "$OWN/memory.current"
 protect_memory; check 1275068416
 echo 8589934592 > "$OWN/memory.current"

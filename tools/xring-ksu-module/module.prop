@@ -1,6 +1,6 @@
 id=idroid_xring_boost
 name=iDroid 玄戒 O3 独享模式 (小米 18 Fold)
-version=v1.36
-versionCode=224
+version=v1.37
+versionCode=225
 author=iDroid-XRING
 description=检测到 iDroid 进入前台时，停止你自己安装的安卓应用（电话、短信、闹钟、VPN 除外）以腾出内存，动态保护 iOS 已用内存，可用持续低于 4 GiB 时再请求安卓释放缓存应用、不再压低 swappiness（少查找、少重复读取）、把安卓后台锁定到 4 颗小核 (0-3) 让 6 颗大核/超大核 (4-9) 专供 iOS，开关 iOS 软件的约 1.5 秒内临时抬高显卡最低频率（之后还原，不改温控上限），并保护 ikernel/gpu-host 不被 LMK 误杀；切回安卓后秒级自动还原。支持临时 Root 免重启立即生效。
