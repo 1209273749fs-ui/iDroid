@@ -6839,3 +6839,8 @@ GPU 端下载入口见 ../work/src230b/reims-vgpu/crates/reims-vgpu/src/graphics
 
 v2.3.5 诊断版 d98d5cb8 已发起 APK 53176142776、Test 53176145095，待验签安装；手机仍是 v2.3.4 / v1.32。见 5.207。
 上游 416b5ad4。scripts/gpu-sources.sh save reims-vgpu 生成补丁，反向应用检查、脚本语法和 diff 检查通过。未测真机提速。旧版停止后不重跑高压组。新包核验后 v226.sh 复制成 v235.sh，配同目录 cc_guard.sh。仅 open 4层转 copy 时附加 --trace-frames --env IDROID_COPY_TIMES=1。先用短段核对 copy_us 是否可见和内存余量，停测条件照旧，外层保证 end。默认单层不启用。每个服务前 8192 次下载每八次取一条，最多 1024 行，覆盖所有下载，不可直接当显示帧。total≈pages+writers+copy；wait 包含 queue，不可相加，transfer 为 GPU 传输，staged 为暂存复制，-1 无时间，不当 0。多次复制时按最后 GPU 结束的记录解释，不能按单帧求和。模块无变化。
+
+## 5.208 压力标记实机隔离检查
+
+应用 UID 隔离验证压力标记通过，未人为制造内存危机。v235.sh 用最新脚本，见 5.208。
+NDK r29 编译实际 duo_stall_marker，run-as 在 files/duo/psi235test 独立目录按模块方式 touch。刚写及第 8 秒有效，第 15 秒失效，模拟 +10 秒、未来时间、非空文件及指向新空文件的软链接均拒绝。临时文件已清理。只验证读写路径，未验证真实回收循环。accountreporttest 补非空和软链接，安卓 shell 运行通过。ccauto 加本窗口纯数字 .copy 过滤，安卓假日志含 -1 通过，空文件不能推断零耗时。未改 APK 或模块内容。53176142776 在构建，53176145095 Host Python tests 失败，待核对原因。手机前台 22.6℃，未触发新压力测试。

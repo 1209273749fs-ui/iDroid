@@ -24,6 +24,15 @@ int main() {
   assert(duo_stall_marker(root.c_str(), info.st_mtime + 9));
   assert(!duo_stall_marker(root.c_str(), info.st_mtime + 10));
   assert(!duo_stall_marker(root.c_str(), info.st_mtime - 1));
+  const auto target = std::string(tmp) + "/empty";
+  assert(!rename(marker.c_str(), target.c_str()));
+  assert(!symlink("empty", marker.c_str()));
+  assert(!duo_stall_marker(root.c_str(), info.st_mtime));
+  assert(!unlink(marker.c_str()) && !unlink(target.c_str()));
+  flag = fopen(marker.c_str(), "w");
+  assert(flag && fputc('1', flag) != EOF && !fclose(flag));
+  assert(!stat(marker.c_str(), &info));
+  assert(!duo_stall_marker(root.c_str(), info.st_mtime));
   assert(!unlink(marker.c_str()) && !rmdir(root.c_str()) && !rmdir(tmp));
 #endif
   using idroid::proc::duo_full_stall;

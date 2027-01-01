@@ -242,6 +242,10 @@ case $1 in
     E=$(now)
     if [ "$auto" = 1 ]; then
       echo "ccauto $2 elapsed $A $E" >> "$D/seen.txt"
+      if [ "$REV" = v2.3.5 ]; then
+        tail -n +$((g + 1)) "$F/gpu-host.log" |
+          grep -aoE 'copy_us n=[0-9]+ total=[0-9]+ pages=[0-9]+ writers=[0-9]+ copy=[0-9]+ wait=(-1|[0-9]+) queue=(-1|[0-9]+) transfer=(-1|[0-9]+) staged=[0-9]+ copies=[0-9]+' > "$D/$2.copy"
+      fi
       [ -z "$why" ] || stop "$why，请执行 end 还原"
       n=$(awk -v a="$A" -v b="$E" 'BEGIN {print int(b-a)}')
     fi
