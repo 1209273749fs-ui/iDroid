@@ -33,7 +33,9 @@ final class DuoOrientationLock {
     private ContentObserver settings;
     private FileObserver guest;
     private boolean home;
-    private boolean wasOn;
+    // The boot of iOS its lock was lifted in, with Android's auto-rotate on since: once, so that the
+    // lock set in iOS itself stays as the app goes and comes, or its activity is made anew.
+    private static int liftedBoot = -1;
     private volatile boolean locked;
 
     /** `changed` is told on the main thread. All methods are the main thread's too. */
@@ -70,26 +72,22 @@ final class DuoOrientationLock {
         if (guest != null) guest.stopWatching();
         settings = null;
         guest = null;
-        wasOn = false;  // what Android's switch does meanwhile is not seen: lifted again if it is on then
     }
 
     /** iOS's Home Screen is up, and takes commands. */
     void onHomeReady() {
         home = true;
-        wasOn = false;
         androidChanged();
     }
 
     private void androidChanged() {
         boolean on = Settings.System.getInt(app.getContentResolver(), Settings.System.ACCELEROMETER_ROTATION, 0) != 0;
-        boolean lift = on && !wasOn && home;
-        if (!lift) {
-            if (!on) wasOn = false;
-            return;
-        }
+        int boot = Kernel.generation();
+        if (!on) liftedBoot = -1;
+        if (!on || !home || liftedBoot == boot) return;
         boolean sent = Installer.setOrientationLocked(app, Device.DUO, false);
         Log.i(TAG, "Duo's outer orientation lock: lifted, sent=" + sent);
-        wasOn = sent;
+        if (sent) liftedBoot = boot;
     }
 
     private void guestSaid() {
