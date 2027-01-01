@@ -6822,3 +6822,9 @@ v2.3.3 / v1.32，外屏 1168×1712。使用临时无截图脚本按 95% 宽度�
 ## 5.204　v2.3.4 跟踪构建 00939e56
 
 仅 --trace-frames 合成路径新增 plane detail，surfaces 包含 queue、attach、download 三段，另列 present_lock 等待与 setup，单位微秒，不可重复相加。自查锁释放与时钟边界，NDK r29 gpu-host 语法通过，独立手机测试 unconfirmed_swap、surface_retire、present_path 14 项过，未开 sanitizer。模块仍 v1.32。APK 53174308346，测试 53174311008，勿重复触发。下一步验签覆盖安装，v226.sh 临时副本命名 v234.sh，外屏沿用 ../work/ccstage233.sh 手势并替换路径，关截图，确认 end 还原。尚未验证实机性能。
+
+## 5.205　v2.3.4 / v1.32 外屏停测
+
+外屏四层转 10 轮计划仅完成 2 轮，数据作废，禁止比较功耗或帧率。停止时 UMMS 记录 free 16 MiB、avail 2384 MiB、PSI mem 27.56/18.33；脚本未记录最先失败的条件，随后 see 报失去前台发生在 end 清理期间，am_kill 为脚本主动停止，不能认定系统杀前台。已还原单层。仅作定位：含启动与静置的全段日志，匹配 866 对单层非缓存成功采样，sync+resize 平均 9301 微秒，其中 download 9275（P95 19399）、queue 4、attach 7、显示锁不足 1、setup 8，render+submit 3784。同步超过 17 ms 的 61 次中下载超时 60 次。下载含 post 到完成等待，不能当纯拷贝时间。
+
+APK 53174308346 验签和覆盖哈希通过。脚本在 /data/local/tmp/cctrace234，原始数据留本地。先查测试 53174311008 重跑结果。下一轮离线查 RGFX_CMD_SURFACE_DOWNLOAD 及整帧绕过条件，不能读已归还地址或丢增量底图。安全脚本先记录具体原因，停止采集后再还原，不重复本轮压力负载。

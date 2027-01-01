@@ -3,18 +3,18 @@
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 
 ## 1. 一句话现状
-> v2.3.3 / v1.32 已安装，ebb4c836，无消息及外屏控制中心重载对照见 5.201～5.204。默认单层，不要求用户发消息。
+> v2.3.4 / v1.32，00939e56，外屏四层转提前停测，已还原单层。详见 5.205。
 
-**发布提交 ebb4c836。** 先看 5.199～5.201。三次覆盖安装，未重启。
+**发布提交 00939e56。** 先看 5.205。
 
 | 项目 | 现在 |
 |---|---|
-| 上一版 | v2.3.2，f0f90eca，模块 v1.31 |
-| 现已安装 | v2.3.3，ebb4c836，安卓 0.0-unknown（2686） |
-| 打包 | 53171126782 成功。[APK](https://github.com/1209273749fs-ui/iDroid/releases/download/xring-v2.3.3/iDroid-v2.3.3-ebb4c836.apk)，SHA-256 981010ca16ca91a071fd070295dd7174cc9b3f14de17d91d8237432866804379，已验签 |
-| 云端测试 | 53171580320 的 local、guest 均通过，checks 仅 test_guest_end 和 test_camera_link 两项旧失败，19 项跳过 |
+| 上一版 | v2.3.3 / v1.32，ebb4c836 |
+| 现已安装 | v2.3.4 / v1.32，00939e56 |
+| 打包 | 53174308346，验签和安装哈希通过，7fbf5ec230ef476f053b2e70c54e2425bea4b87c1db2bc6ff8cf966cf8bf065d |
+| 云端测试 | 53174311008 重跑，需再查结果 |
 | 模块 | tools/xring-ksu-module/idroid-xring-boost-v1.32.zip，220，SHA-256 9fce0b1824763df5c89d6e65d55502f537675a97111418121fa7af7acd795204，已免重启运行 |
-| 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.3 |
+| 最新提交 | 以 git log -1 origin/iphone-duo-xring 为准，发布标签 xring-v2.3.4 |
 
 Astra 独立核验通过。运行 `53115189802` 成功，发布标签 `xring-v2.2.6` 与运行均指向 `9c1668b34b765926ae6bf6db3b40ad2accfef5a9`。实下载 APK 共 41,567,195 字节，SHA-256 `c0e7f61c0a4213920c54c1146aea4b5c7b5674ada5cff90563b4cd4af0e44636`。apksigner 验签通过，证书 SHA-256 `de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2`，与重新下载核验的 v2.2.5 一致。没有重新打包。
 
