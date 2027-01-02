@@ -440,6 +440,10 @@ class DisplayOut {
 
   static void present_ahb_trampoline(void* ctx, const void* ring_token, void* ahb, int32_t acquire_fence,
                                      int64_t queued_ns, RvgAndroidAhbReleaseFn release_cb, void* release_ctx) {
+#ifdef TIANMEN_LAB_DRAIN
+    // Vulkan records CLOCK_MONOTONIC just after exporting this sync file.
+    if (getenv("TM_SIGNALS")) fprintf(stderr, "export_ns %lld\n", (long long)queued_ns);
+#endif
     static_cast<DisplayOut*>(ctx)->present_ahb(ring_token, static_cast<AHardwareBuffer*>(ahb), acquire_fence,
                                                queued_ns, release_cb, release_ctx);
   }

@@ -5,6 +5,8 @@
 #endif
 #include <cassert>
 #include <thread>
+#include <linux/sync_file.h>
+#include <sys/ioctl.h>
 #include <algorithm>
 #include <cstdio>
 #include <EGL/egl.h>
@@ -138,10 +140,26 @@ static void draw(GLuint fbo, unsigned index, unsigned turn = 0) {
     glDrawArrays(GL_TRIANGLES, 0, 3);
     assert(!glGetError());
 }
-static void wait_fence(int fd) {
+// Read only numeric completion times, after both waits, to distinguish
+// delayed thread wakeups from late GPU signals. Zero means unavailable.
+static int64_t signal_ns(int fd) {
+    sync_fence_info fences[8]{};
+    sync_file_info info{};
+    info.num_fences = 8;
+    info.sync_fence_info = reinterpret_cast<uintptr_t>(fences);
+    if (fd < 0 || ioctl(fd, SYNC_IOC_FILE_INFO, &info) || info.num_fences > 8) return 0;
+    assert(info.status == 1);
+    int64_t latest = 0;
+    for (unsigned i = 0; i < info.num_fences; ++i) {
+        assert(fences[i].status == 1);
+        latest = std::max(latest, static_cast<int64_t>(fences[i].timestamp_ns));
+    }
+    return latest;
+}
+static void wait_fence(int fd, bool consume = true) {
     pollfd event{fd, POLLIN, 0};
     assert(fd >= 0 && poll(&event, 1, 2000) == 1 && event.revents == POLLIN);
-    close(fd);
+    if (consume) close(fd);
 }
 static bool async_path, gpu_only;
 static void released(void* ctx, int fence, bool abandoned) {
@@ -723,13 +741,23 @@ int main(int argc, char** argv) {
                 assert(output.buffer && output.release);
                 // The GPU wait was queued by render_immutable. Observe the
                 // original fence only after submission; do not serialize import.
-                if (ready >= 0) {
-                    wait_fence(ready);
-                    ready = -1;
-                }
+                if (ready >= 0) wait_fence(ready, false);
                 auto acquired = std::chrono::steady_clock::now();
-                if (output.fence >= 0) wait_fence(output.fence);
+                if (output.fence >= 0) wait_fence(output.fence, false);
                 auto finished = std::chrono::steady_clock::now();
+                if (getenv("TM_SIGNALS")) {
+                    auto in = signal_ns(ready), out = signal_ns(output.fence);
+                    auto ns = [](auto t) {
+                        return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
+                    };
+                    fprintf(stderr, "signals %u %lld %lld %lld %lld %lld\n", index,
+                            (long long)ns(submitted), (long long)in, (long long)ns(acquired),
+                            (long long)out, (long long)ns(finished));
+                }
+                if (ready >= 0) close(ready);
+                ready = -1;
+                if (output.fence >= 0) close(output.fence);
+                output.fence = -1;
                 auto dt = finished-start;
                 fprintf(stderr,"%s_us=%lld\n",paused ? "paused" : "bridge",(long long)std::chrono::duration_cast<std::chrono::microseconds>(dt).count());
                 if (!index) {
