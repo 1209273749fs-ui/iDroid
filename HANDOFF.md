@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 5.302 v2.4.0 合批候选，模块保持 v1.37。在机仍 v2.3.14。核对构建和验签，按双帧与布局门槛验收，不重开压力回放。
+> 5.303 v2.4.0 c4ea001a 可见验收未通过，已验签回退 2.3.14 / 1.37。旧版重开已恢复六项同组同序。停止交互与压力回放，优先离线查注册晚于就绪及缓存重建。复核 Test 53234799132 最终结论。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。
