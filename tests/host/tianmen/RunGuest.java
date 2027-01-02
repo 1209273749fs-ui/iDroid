@@ -12,7 +12,7 @@ public class RunGuest {
             boolean ok;
             try {
                 int[] frame = GuestTrial.run(parent, new File(args[1]), new File(args[i]));
-                ok = frame != null && frame[0] == 0xff000049 && frame[255] == 0xfff8e049;
+                ok = frame != null && frame.length == 4096 && frame[0] == 0xff000000 && frame[4095] == 0xfff8e0f0;
             } catch (IOException ex) {
                 ok = false;
             }

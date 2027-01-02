@@ -55,6 +55,19 @@ final class GuestTrial {
         return pixels;
     }
 
+    static int[] sequence(java.nio.ByteBuffer page) throws IOException {
+        if (page.remaining() != 16384) throw new IOException("wrong page length");
+        int[] atlas = new int[4096];
+        for (int i = 0; i < atlas.length; ++i) {
+            int r = page.get() & 255, g = page.get() & 255, b = page.get() & 255;
+            if (r != (i % 32) * 8 || g != ((i / 32) % 8) * 32 ||
+                    b != (i / 256) * 16 || page.get() != -1)
+                throw new IOException("bad frame sequence");
+            atlas[i] = 0xff000000 | (r << 16) | (g << 8) | b;
+        }
+        return atlas;
+    }
+
     static int[] run(File parent, File kernel, File apkFile) throws IOException {
         Path base = Files.createTempDirectory(parent.toPath(), "guest-");
         try (ZipFile apk = new ZipFile(apkFile)) {
@@ -62,7 +75,7 @@ final class GuestTrial {
             Path scratch = Files.createDirectory(base.resolve("scratch"));
             extract(apk, "dyld", root.resolve("usr/lib/dyld"));
             extract(apk, "cache", root.resolve("System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"));
-            int[] frame = null;
+
             for (int status : new int[]{42, 73}) {
                 String name = "hello" + status;
                 extract(apk, name, root.resolve(name));
@@ -77,10 +90,24 @@ final class GuestTrial {
                 Process child = pb.start();
                 try (InputStream out = new java.io.BufferedInputStream(child.getInputStream())) {
                     if (!await(child, status)) return null;
-                    frame = decode(out, status);
+                    decode(out, status);
                 }
             }
-            return frame;
+            extract(apk, "sequence", root.resolve("sequence"));
+            Path file = Files.createFile(root.resolve("frames"));
+            try (java.io.RandomAccessFile buffer = new java.io.RandomAccessFile(file.toFile(), "rw")) {
+                buffer.setLength(16384);
+                java.nio.ByteBuffer page = buffer.getChannel().map(
+                        java.nio.channels.FileChannel.MapMode.READ_ONLY, 0, 16384);
+                ProcessBuilder pb = new ProcessBuilder(kernel.getAbsolutePath(),
+                        "--root", root.toString(), "--scratch", scratch.toString(), "/sequence");
+                pb.directory(base.toFile());
+                pb.environment().clear();
+                pb.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
+                if (Thread.currentThread().isInterrupted() || !await(pb.start(), 91)) return null;
+                // Read only after producer exit. No concurrent reuse of this page.
+                return sequence(page);
+            }
         } finally {
             // The generated directory is private. Never descend through links.
             Files.walkFileTree(base, new java.nio.file.SimpleFileVisitor<Path>() {

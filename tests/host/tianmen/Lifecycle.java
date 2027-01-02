@@ -85,6 +85,22 @@ public final class Lifecycle {
 
     public static void main(String[] args) throws Exception {
         testTile();
+        java.nio.ByteBuffer page = java.nio.ByteBuffer.allocate(16384);
+        for (int i = 0; i < 4096; ++i) {
+            page.put((byte)(i * 8)).put((byte)((i / 32) * 32))
+                    .put((byte)((i / 256) * 16)).put((byte)255);
+        }
+        page.flip();
+        check(GuestTrial.sequence(page.duplicate())[256] == 0xff000010);
+        for (int pos : new int[]{0, 1024, 8194, 16383, -1}) {
+            java.nio.ByteBuffer copy = java.nio.ByteBuffer.wrap(page.array().clone());
+            if (pos < 0) copy.limit(16383);
+            else copy.put(pos, (byte)(copy.get(pos) ^ 16));
+            try {
+                GuestTrial.sequence(copy);
+                throw new AssertionError("bad or short shared page accepted");
+            } catch (IOException expected) { }
+        }
         for (int n = 0; n < 10; n++) { run(false); run(true); }
         System.out.println("20 cancellation/timeout/recreation cycles OK");
     }

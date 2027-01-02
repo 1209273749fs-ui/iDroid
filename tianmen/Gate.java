@@ -18,6 +18,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private final Object ticket = new Object();
     private String kernelStatus;
     private Bitmap tile;
+    private long playback;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
     private int fd = -1;
@@ -67,8 +68,8 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 final boolean accepted = verified != null;
                 runOnUiThread(() -> {
                     if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
-                    if (accepted) tile = Bitmap.createBitmap(verified, 32, 8, Bitmap.Config.ARGB_8888);
-                    kernelStatus = accepted ? "两个测试程序的像素已核对" : "内核或测试程序检查失败";
+                    if (accepted) tile = Bitmap.createBitmap(verified, 32, 128, Bitmap.Config.ARGB_8888);
+                    kernelStatus = accepted ? "共享缓冲已核对 16 帧" : "内核或测试程序检查失败";
                     Log.i("TianmenGate", "kernel=" + accepted);
                     schedule();
                 });
@@ -133,7 +134,13 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             line(c,"天   门",16,32,0xfff3f7fd);
             line(c,"T I A N M E N    /    0.1.0   DEV 2",44,10,0xff8aa7b7);
             if (t == 1) {
-                if (tile != null) c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
+                if (tile != null) {
+                    if (playback == 0) playback = now;
+                    int index = (int)Math.min(15L, (now - playback) / 66666667L);
+                    int y = index * 8;
+                    c.drawBitmap(tile, new Rect(0, y, 32, y + 8), new RectF(-64, 51, 64, 83), null);
+                    if (index < 15) schedule();
+                }
                 boolean ok = match && fd >= 0;
                 line(c,ok ? "独立目录与显示窗口已就绪" : "目录或显示窗口检查未通过",
                         103,14,ok ? 0xff80e2cf : 0xffffab8a);
@@ -143,7 +150,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             }
         } finally { holder.unlockCanvasAndPost(c); }
         if (t < 1) schedule();
-        else Log.i("TianmenGate","root="+(fd>=0)+" window="+match+" size="+
+        else if (tile == null || now - playback >= 15 * 66666667L) Log.i("TianmenGate","root="+(fd>=0)+" window="+match+" size="+
                 (size>>>32)+"x"+(int)size);
     }
 }

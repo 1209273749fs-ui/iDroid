@@ -36,11 +36,13 @@ def build(a):
             if a.lab_kernel:
                 z.writestr('lib/arm64-v8a/libtmkernel.so', data)
                 import runpy
-                generate = runpy.run_path(str(SRC.parent/'tests/host/tianmen/guest_fixture.py'))['build']
+                fixture = runpy.run_path(str(SRC.parent/'tests/host/tianmen/guest_fixture.py'))
                 for status in (42, 73):
                     folder = out/str(status)
-                    generate(folder, status)
+                    fixture['build'](folder, status)
                     z.write(folder/'hello', 'assets/trial/hello'+str(status))
+                fixture['frames'](folder, a.clang)
+                z.write(folder/'sequence', 'assets/trial/sequence')
                 for item in ('cache', 'dyld'):
                     z.write(folder/item, 'assets/trial/'+item)
         if a.check_only:

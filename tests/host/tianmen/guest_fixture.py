@@ -43,6 +43,21 @@ def build(directory, status):
     (directory/'hello').write_bytes(image(2, tile + program))
 
 
+def frames(directory, clang):
+    from pathlib import Path
+    import subprocess
+    obj = directory / 'frames.o'
+    raw = directory / 'frames.bin'
+    subprocess.run([clang, '--target=aarch64-linux-android29', '-c',
+                    Path(__file__).with_name('frames.S'), '-o', obj], check=True)
+    subprocess.run([clang.with_name('llvm-objcopy' + clang.suffix), '-O', 'binary',
+                    '--only-section=.text', obj, raw], check=True)
+    code = raw.read_bytes()
+    if not 0 < len(code) <= PAGE - ENTRY:
+        raise ValueError("invalid frame program")
+    (directory/'sequence').write_bytes(image(2, code))
+
+
 if __name__ == '__main__':
     from pathlib import Path
     import sys
