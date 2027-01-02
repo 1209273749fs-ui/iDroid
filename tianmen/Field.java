@@ -64,10 +64,11 @@ public abstract class Field extends Activity {
         host.addView(b,lp);
         return b;
     }
-    private boolean trusted() {
+    private boolean trusted() { return trusted(this); }
+    static boolean trusted(Context context) {
         byte[] digest = new byte[32];
         for (int k=0;k<32;k++) digest[k] = (byte)Integer.parseInt(CERT.substring(k*2,k*2+2),16);
-        return getPackageManager().hasSigningCertificate(PANEL,digest,PackageManager.CERT_INPUT_SHA256);
+        return context.getPackageManager().hasSigningCertificate(PANEL,digest,PackageManager.CERT_INPUT_SHA256);
     }
     private void enter() {
         if (!trusted()) { feedback.setText("未找到签名匹配的 iDroid，已停止。"); return; }
@@ -112,7 +113,8 @@ public abstract class Field extends Activity {
         label(box,"T I A N M E N     /     DEV 7",12,MINT,0);
         label(box,"天门",35,WHITE,6).setTypeface(Typeface.DEFAULT_BOLD);
         label(box,"显示开发版   ·   沿用 iDroid 的 iOS 和数据",14,SUB,4);
-        launch = action(box,"进入 iOS",true,v -> enter());
+        launch = action(box,"天门进入 iOS",true,v -> startActivity(new Intent(this,Desk.class)));
+        action(box,"打开原版 iDroid",false,v -> enter());
         metrics = label(box,"",18,WHITE,22);
         state = label(box,"",14,MINT,12);
         recent = label(box,"",13,SUB,6);
@@ -165,7 +167,7 @@ public abstract class Field extends Activity {
             registerReceiver(sampler,f,"android.permission.DUMP",null,Context.RECEIVER_EXPORTED);
         else registerReceiver(sampler,f,"android.permission.DUMP",null);
         listening = true;
-        launch.setText(trusted() ? "进入 iOS" : "检查 iDroid 安装");
+        launch.setText(trusted() ? "天门进入 iOS" : "检查 iDroid 安装");
         update();
     }
     @Override protected void onStop() {
