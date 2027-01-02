@@ -7700,3 +7700,33 @@ E:/idroid/result/tianmen-dev6/Tianmen-dev6.apk SHA256 b36c3858793ccebe051dda32f6
 
 - 原宿主更新时系统自动重启应用。tm2 的 home-ready 出现约 25 秒，不能当作天门冷启动时间。dev11 从 DeskTrial 验收，物理窗口 2364×1672，SurfaceFlinger 父子链为天门 SurfaceView、SurfaceControlViewHost、宿主 PanelView 对应 Surface 和 iDroid panel。输入记录 first touch。内屏桌面翻到第二页，点实用工具、打开 iOS 计算器，不改已有计算；上划回文件夹，点空白收起，反滑回首页。返回第二页和首页对各自参考的 40×28 网格平均差均约 0.02，阈值外格数均为 0。仅在已确认界面操作。
 - 安卓返回后服务记录归零。从正常天门图标进入 Gate、点击主按钮，再次收到 connected 和 panel connected。普通 Desk 受安全窗口保护，验的是绑定、图层、输入顺序和进程，不截取安全窗口。宿主 PID 6420 和 home-ready 1798881241 均未变。末次温度 25.9℃，可用约 3.0 GiB，PSI full 0.01，apsd 启动 1、传输 0，无新增 GL 故障。现场实验排除 1798878514–1798878553、1798880647–1798880755、1798880960–1798880995、1798881215–1798881588。天门正常入口仍在前台。Astra 的周期任务已暂停，用户指定接下来由 Claude 接手。
+
+
+## 5.380 天门 dev12：天门里的 iOS 不再被模块当成后台
+
+2027-01-02 实机 lhasa，由 Claude 接手。排除 1798881710–1798882330。插着电，电池 23～25℃，宿主仍是 tm2，全程 PID 6420，没有重启 iOS。
+
+**问题（dev11 实测）**：模块按宿主进程在不在 top-app 组判断 iOS 是否在前台。天门显示 iOS 时宿主是 `/foreground`、adj 100，模块日志 18:19:22 写“回到安卓后 iOS 放慢”，131～137 个 iOS 进程在 `/dev/cpuctl/idroid-away`，`cpu.uclamp.max` 25，shares 512，一直放慢了 535 秒。同时没有内存保护、显卡提频、公共库常驻和三指手势关闭。比交接里写的“memory.low 为 0”更宽。
+
+**改动**
+- `tianmen/Desk.java` 绑定宿主服务加 `BIND_IMPORTANT`。天门在前台时安卓把宿主一起放进 top-app，离开就降回去。模块的判断没有改，宿主包没有改。
+- 模块满约 1 分钟会停用户装的应用，天门不在保留名单。仓库的 `idroid-boostd.sh` 已加 `dev.tianmen.duo.lab`；**手机上运行的仍是原来的 v1.37**，没有换模块，改为新建 `/data/adb/idroid-keep.txt`，内容一行 `dev.tianmen.duo.lab`（模块每次停应用前现读）。下次打模块时带上仓库改动，之后那份文件可留可删。
+
+**真机结果**
+- 进入后 1 秒内宿主在 top-app、adj 0，限速组清空，约 3 秒内三级 memory.low 都开启。18:29:27 模块停了 1 个安卓应用，天门仍在。
+- 退出：绑定为 0，iDroid panel 图层为 0，memory.low 归零，38 秒后 iOS 重新放慢（113 个进程，上限 25）。从天门主按钮再进，4 秒内全部恢复。
+- 连续进出 6 次：在 iOS 里宿主句柄 247～256，退出后 212、211、212；天门 181／205 左右。没有增长。之后翻页去第二页再回来，截图正常，有 first touch。
+- 控制中心从 y=110 拉下，每组 6 次，SurfaceFlinger 里 iDroid panel 图层的相邻帧间隔：
+
+| 组 | p90 | 超过 17.5 ms | 超过 26 ms |
+|---|---|---|---|
+| dev11 限速 1 | 22.2 ms | 63 | 11 |
+| dev11 限速 2 | 19.5 ms | 75 | 12 |
+| dev12 1 | 19.3 ms | 31 | 8 |
+| dev12 2 | 17.0 ms | 32 | 4 |
+
+  各两组，先后顺序没有反过来做，间隔里混有手势之间的空闲。只说明方向，不换算成帧率。翻页本来就是 p50 8.3、p90 8.4 ms，前后没有差别。
+
+**没测**：宿主进程完全退出后只从天门冷启动、锁屏恢复、旋转折叠、不插电时的温度和耗电、分屏或小窗里的判断。用户手感没有问。
+
+模块模拟 startup、protection、memory 改前改后都通过。安装包 `E:/idroid/result/tianmen-dev12/Tianmen-dev12.apk`，SHA256 5320f21ab7c1db78306f1e2ee3e8236136d28716a400eee398a9047cd689c925，设备上的摘要一致，同一 V3 证书。与 dev11 相比只有 classes.dex、清单和签名不同（libtmkernel.so 直接取自 dev11）。主页左上角仍写着 DEV 11，是 Gate 里写死的字，下次打包一起改。

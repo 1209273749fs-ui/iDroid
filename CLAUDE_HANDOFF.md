@@ -12,9 +12,9 @@
 ## 首要限制与后续建议
 
 1. 仅验证展开内屏的基础操作和已运行会话重连。还没测宿主进程完全退出后只从天门冷启动、旋转折叠、锁屏恢复、多指、键盘、麦克风、相机、手柄、音频、系统返回映射及长期稳定。Desk 当前锁定进入时的屏幕方向。原版启用锁屏偏好时桥接会拒绝连接，不要绕过。宿主桥没有照搬原 Activity 全部外设初始化和首次引导，需逐项补测。
-2. **优先核查内存保护**。天门前台时实测三级 memory.low 都是 0，原入口恢复后保护能恢复。现有模块按原包前台识别，不能直接把天门 UID 当成 iOS 进程。应同时核对实际绑定、会话存活、宿主 cgroup 和退出还原，避免误保护。原监测脚本按原宿主前台统计的 shown、可见状态、后台时间并不等于天门的实际状态。
+2. **内存保护和限速已修（dev12，5.380）**。天门前台时宿主跟着进 top-app，模块照常工作，退出会还原。手机的 `/data/adb/idroid-keep.txt` 保留天门不被模块停掉，别删，除非已装上带仓库改动的新模块。原监测脚本按原宿主前台统计的 shown、可见状态、后台时间仍不等于天门的实际状态。
 3. tm1 首次更新后，六个图标从目录外变为注册表布局统计中缺失，实际总数从 68 到 62。tm2 最后仍为 62，已有其他 8 项在文件夹内。未检查这六个包的实际文件，未证明数据丢失。已知旧问题，不为此重启或清理。
-4. dev8 中断实验曾看到 FD 增长，dev11 只验证一次正常退出和重新进入，勿推断已消除。后续需验证会话互斥、延迟回调和意外断连。独立 Vulkan 多层尚未替换真实 iOS 显示路径。
+4. dev8 中断实验曾看到 FD 增长，dev12 真实桌面连续进出 6 次句柄不涨，dev8 的独立实验没有重测。后续需验证会话互斥、延迟回调和意外断连。独立 Vulkan 多层尚未替换真实 iOS 显示路径。
 5. 用户建议尽量用足一轮的测试，不为纯诊断打包。用户出门后立即停止手机访问，明确返家前只做电脑离线工作。严禁并行安装、动账号、看聊天，勿恢复已停止的压力回放。优先保留 iOS 前台。不向外部服务上传真实画面或日志。
 
 ## 代码和安装包
@@ -35,11 +35,12 @@
 
 ## 构建与核验
 
-宿主使用 GitHub Actions 的 apk.yml 手动触发配套分支，核对提交、构建产物摘要、APK 签名、包名和版本号，只覆盖安装。天门用 scripts/build_tianmen.py，JDK 21、Android 37、NDK r29，工具在 E:\idroid\work\bin226。使用既有本机密钥和 DPAPI，只在内存解密，禁止将凭据写入仓库或输出。天门签名 SHA256 为 f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4，宿主为 de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2。保留独立 Lab 需要传入现有 ikernel 和 reims-vgpu-c 头文件。无需重新打内存模块。
+宿主使用 GitHub Actions 的 apk.yml 手动触发配套分支，核对提交、构建产物摘要、APK 签名、包名和版本号，只覆盖安装。天门用 scripts/build_tianmen.py，JDK 21、Android 37、NDK r29，工具在 E:\idroid\work\bin226。使用既有本机密钥和 DPAPI（在用户目录的 .android 下，tianmen-lab 开头），只在内存解密，禁止将凭据写入仓库或输出。天门签名 SHA256 为 f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4，宿主为 de6b9aa2c43eb875d3d9a16031bdaa9a5dca43e3316d36a1e87bb9a1bca6c8e2。保留独立 Lab 需要传入现有 ikernel 和 reims-vgpu-c 头文件。无需重新打内存模块。
 
 
 ## 本次实际安装文件
 
 - 宿主分支 tianmen-session-241，5e649a5af，[CI 53276386151](https://github.com/1209273749fs-ui/iDroid/actions/runs/53276386151)，versionCode 2818，系统显示的 versionName 是 0.0-unknown。文件 E:\idroid\result\tianmen-dev10\Tianmen-Host-v2.4.1-tm2.apk（路径中的 dev10 是构建时目录，最后配对的客户端是 dev11），SHA256 为 b2a4a61c19bb45f2dfe2a901ae8ef953d369e66b21fdb937daf444645875c3e6。
+- **当前在机是 dev12**，E:\idroid\result\tianmen-dev12\Tianmen-dev12.apk，SHA256 5320f21ab7c1db78306f1e2ee3e8236136d28716a400eee398a9047cd689c925，宿主仍是 tm2。下面 dev11 可作退路。
 - 天门文件 E:\idroid\result\tianmen-dev11\Tianmen-dev11.apk，SHA256 为 27be9704c606e841b85599f4715ae145bac4cb373a79cca712cdf89e52cf7d7f。客户端和宿主服务已在主工作区合并，配套分支用 v2.4.0 基线。后续改动须明确选用哪一个分支构建。
 - 可运行 `python tools/tianmen/session_check.py <传输号>`。只读检查窗口、服务、图层父子链，不做输入、不留截图。若系统输出格式变化，检查原始字段后再判断。脚本返回成功也不能单独证明 iOS 可操作。

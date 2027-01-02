@@ -113,8 +113,10 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         session=next;
         state.setVisibility(View.VISIBLE);
         try {
+            // IMPORTANT puts the host in the group of what is in front while this window is:
+            // the boost module tells by it that iOS is shown, and otherwise slows iOS down.
             next.bound=bindService(new Intent().setClassName(HOST,HOST+".TianmenBridge"),
-                    next,BIND_AUTO_CREATE);
+                    next,BIND_AUTO_CREATE | BIND_IMPORTANT);
             if(next.bound) ui.postDelayed(next.timeout,16000);
             else fail("未找到配套服务");
         } catch(SecurityException e) { fail("签名或服务权限不匹配"); }

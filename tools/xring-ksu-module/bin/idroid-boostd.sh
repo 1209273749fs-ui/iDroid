@@ -1487,7 +1487,7 @@ apps_to_keep() {
   settings get secure enabled_accessibility_services 2>/dev/null | tr ':' '\n' | sed 's#/.*##'
   settings get secure always_on_vpn_app 2>/dev/null
   # Root's and the shells this module and the tests are run from.
-  printf '%s\n' "$PKG" com.dsharnessmobile.shell io.github.ccch1mneyyy.dsh_app dev.dsh.widget me.weishu.kernelsu com.rifsxd.ksunext \
+  printf '%s\n' "$PKG" dev.tianmen.duo.lab com.dsharnessmobile.shell io.github.ccch1mneyyy.dsh_app dev.dsh.widget me.weishu.kernelsu com.rifsxd.ksunext \
     com.termux moe.shizuku.privileged.api org.lsposed.manager
   [ -r "$KEEPLIST" ] && grep -v '^#' "$KEEPLIST"
   return 0
