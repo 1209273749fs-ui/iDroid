@@ -18,7 +18,19 @@ def recovery(lines, ring):
     for key in ("slots", "signals"):
         if [r[0] for r in rows(key)] != list(range(64)):
             raise ValueError("missing recovery frame")
-    rejected = [slot for slot, ok in rows("tmretry") if not ok]
+    waits = rows("tmwait")
+    retries = rows("tmretry")
+    if waits:
+        if len(waits) != len(retries):
+            raise ValueError("partial wait history")
+        for (slot, forced, first, second, code), (target, ok) in zip(waits, retries):
+            if (slot != target or forced not in (0, 1) or min(first, second) < 0
+                    or ok != int(code == 0)):
+                raise ValueError("inconsistent wait outcome")
+            # VK_TIMEOUT is 2. Do not count a device error as injected timeout.
+            if (forced and code != 2) or (not forced and code):
+                raise ValueError(f"unexpected slot {slot} result {code} after {(first+second)//1000} us")
+    rejected = [slot for slot, ok in retries if not ok]
     if rejected != [1]*18:
         raise ValueError("unexpected rejections")
     received = 18 + ring

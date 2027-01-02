@@ -1,5 +1,5 @@
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
-index 4e9265b..880c905 100644
+index 4e9265b..c9c6f37 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 @@ -933,6 +933,14 @@ impl RtAhbSwapchain {
@@ -61,7 +61,7 @@ index 4e9265b..880c905 100644
          slot.in_foreign = true;
          slot.submitted_release = true;
 
-@@ -1199,6 +1222,62 @@ impl RtAhbSwapchain {
+@@ -1199,6 +1222,67 @@ impl RtAhbSwapchain {
          };
 
          let queued_ns = mono_ns();
@@ -96,12 +96,17 @@ index 4e9265b..880c905 100644
 +            let first = if inject || stop { 0 } else { 2_000_000 };
 +            // SAFETY: release is submitted. Both waits hold the producer slot,
 +            // without holding the submit queue or publishing the exported fd.
++            let entered = mono_ns();
 +            let mut result = unsafe { vk_dev.wait_for_fences(&[fence], true, first) };
 +            waited = 1;
 +            if result == Err(vk::Result::TIMEOUT) {
++                let after_first = mono_ns();
 +                let retry = if stop { 0 } else { 12_000_000 };
 +                result = unsafe { vk_dev.wait_for_fences(&[fence], true, retry) };
-+                let rec = format!("tmretry {idx} {}\n", result.is_ok() as u8);
++                let after_retry = mono_ns();
++                let code = result.err().map_or(0, |e| e.as_raw());
++                let rec = format!("tmwait {idx} {} {} {} {code}\ntmretry {idx} {}\n",
++                    stop as u8, after_first-entered, after_retry-after_first, result.is_ok() as u8);
 +                unsafe { libc::write(2, rec.as_ptr().cast(), rec.len()); }
 +            }
 +            reject = result.is_err();

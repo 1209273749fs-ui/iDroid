@@ -82,6 +82,11 @@ class FenceReport(unittest.TestCase):
             lines.extend([f"slots {i} 0 1 0", f"signals {i} 1 2 3 4 5"])
         with contextlib.redirect_stdout(io.StringIO()):
             recovery(lines, 4)
+            waits = ["tmwait 1 1 200 300 2"] * 18
+            recovery(lines + waits, 4)
+        for bad in ["tmwait 1 0 200 300 2", "tmwait 1 1 200 300 -4", "tmwait 1 1 200 300 0"]:
+            with self.assertRaises(ValueError):
+                recovery(lines + waits[:-1] + [bad], 4)
         for bad in [lines[:-1], lines + ["tmretry 0 0"], lines + ["mismatch"], lines[1:],
                     lines[:3] + ["tmcache 22 6 5 16"] + lines[4:]]:
             with self.assertRaises(ValueError):
