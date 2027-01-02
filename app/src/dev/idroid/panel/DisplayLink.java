@@ -18,6 +18,9 @@ final class DisplayLink {
     // The native display presents one panel. A previous Activity can destroy its surface
     // after the replacement has attached (for example after installing an update).
     private static volatile PanelView owner;
+    // placeLayer and draw snapshot under the view lock, then race for this
+    // monitor. A newer fade must not discard an outstanding geometry update.
+    private static long alphaOrder, panelOrder;
 
     /** Whether this device has it. */
     static final boolean LOADED = load();
@@ -43,6 +46,7 @@ final class DisplayLink {
      */
     static synchronized void surface(PanelView view, SurfaceView target, Surface surface) {
         if (!LOADED || (surface == null && owner != view)) return;
+        if (owner != view) alphaOrder = panelOrder = 0;
         owner = surface == null ? null : view;
         // The canvas buffer can still be cropped to the cover screen after unfolding.
         // Parent the GPU layer to the target view alongside the canvas, not inside that crop.
@@ -52,14 +56,18 @@ final class DisplayLink {
     }
 
     /** The panel's rectangle on that surface, its quarter-turn rotation from portrait, and whether it is on. */
-    static synchronized void panel(PanelView view, int left, int top, int width, int height,
+    static synchronized void panel(PanelView view, long order, int left, int top, int width, int height,
                                    int quarterTurns, boolean on) {
-        if (view == owner) setPanel(left, top, width, height, quarterTurns, on);
+        if (view != owner || order <= panelOrder) return;
+        panelOrder = order;
+        setPanel(left, top, width, height, quarterTurns, on);
     }
 
     /** How much the layer shows, from 0 (hidden: what is under it shows) to 1. */
-    static synchronized void alpha(PanelView view, float alpha) {
-        if (view == owner) setAlpha(alpha);
+    static synchronized void alpha(PanelView view, long order, float alpha) {
+        if (view != owner || order <= alphaOrder) return;
+        alphaOrder = order;
+        setAlpha(alpha);
     }
 
     /** Hardware cursor overlay pixels (RGBA8888). */

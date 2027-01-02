@@ -337,6 +337,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private boolean wakingPressed;     // main thread: that touch pressed it (not an automatic wake)
     private volatile String status = "", statusDetail = "";  // none for an ordinary boot
     private volatile boolean failed;  // the boot ended: the word and its reason are the screen, and the layer is hidden
+    // Assigned under lock when sampling state, before either thread calls JNI.
+    private long layerOrder;
     private final Object drawLock = new Object();  // one drawing at a time: the link's thread, the main one, a boot's
     private PanelLink link;
 
@@ -1330,6 +1332,8 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
     private void placeLayer() {
         int l, t, w, h, q;
         float alpha;
+        long order;
+        boolean on;
         synchronized (lock) {
             // SurfaceView stretches its surface to the view. Across rotation they
             // can have opposite aspect ratios. Keep screen in view pixels for
@@ -1345,16 +1349,19 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             h = Math.round(screen.bottom * sy) - t;
             q = quarterTurns;
             alpha = shown(SystemClock.uptimeMillis());
+            on = panelOn;
+            order = ++layerOrder;
         }
         // A failure keeps the layer hidden here too: a relayout or a power update must not
         // bring it back over the reason.
-        DisplayLink.alpha(this, failed ? 0 : alpha);
-        DisplayLink.panel(this, l, t, w, h, q, panelOn);
+        DisplayLink.alpha(this, order, failed ? 0 : alpha);
+        DisplayLink.panel(this, order, l, t, w, h, q, on);
     }
 
     private void draw() {
         synchronized (drawLock) {  // the link's thread, the main one and a boot's all draw
             float alpha;
+            long order;
             boolean byFrame;
             boolean triggerOrientationResync = false;
             SurfaceHolder target;
@@ -1384,6 +1391,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                 boolean empty = !failed && frame == null && splashStart == 0;
                 needCanvas = !empty || !surfaceCleared;
                 alpha = shown(now);
+                order = ++layerOrder;
                 if (!failed && alpha > 0f && !orientationSynced) {
                     orientationSynced = true;
                     orientationResyncPosted = true;
@@ -1482,7 +1490,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             }
             // A failure shows nothing of the GPU's own layer, whatever the link says it has
             // ready: the reason is the screen.
-            DisplayLink.alpha(this, failed ? 0 : alpha);
+            DisplayLink.alpha(this, order, failed ? 0 : alpha);
             refreshControls();
         }
     }
