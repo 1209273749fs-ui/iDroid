@@ -439,6 +439,13 @@ constexpr int kPresentDrawnMs = 50;
 // PanVK submits in bursts, so a frame's picture can arrive after the default wait.
 constexpr int kPresentDrawnPanVkMs = 250;
 
+#ifdef TIANMEN_LAB_DRAIN
+// Standalone fixture only: no incoming clients after the test client exits.
+// Published by started.store(true); the service retains its device until _exit.
+static RvgGraphicsDevice* lab_device;
+static std::atomic<unsigned> lab_clients{0};
+#endif
+
 class Host {
  private:
   struct SurfaceReturn {
@@ -550,6 +557,9 @@ class Host {
       config.memory_map_is_partial = 1;
     }
     RvgStatus status = rvg_graphics_device_create(&config, &device_);
+#ifdef TIANMEN_LAB_DRAIN
+    if (status == RVG_OK) lab_device = device_;
+#endif
     if (status != RVG_OK || !device_) {
       say("no graphics device (status %u)", status);
       return false;
@@ -6076,6 +6086,18 @@ static void exit_on_sigterm() {
     fprintf(stderr, "gpu-host: SIGTERM: quiescing, then exiting\n");
     // Within the app's wait before it kills the host (Kernel.HOST_EXIT_MS, 3 s), so that the
     // runtime's last write of its pipeline cache, at the quiesce's end, is not cut off.
+#ifdef TIANMEN_LAB_DRAIN
+    // Exercise the documented device drain independently of the process exit gate.
+    // The snapshot API can take longer than the Android app's 3 s exit budget.
+    for (unsigned i = 0; i < 200 && lab_clients.load(); ++i) usleep(10000);
+    if (lab_clients.load() || !lab_device) {
+      fprintf(stderr, "lab: drain skipped, pending clients or no device\n");
+    } else {
+      char why[256]{};
+      auto status = rvg_graphics_device_quiesce(lab_device, why, sizeof why);
+      fprintf(stderr, "lab: device drain=%u\n", unsigned(status));
+    }
+#endif
     bool clean = rvg_quiesce_for_exit(2500);
     fprintf(stderr, "gpu-host: quiesced (%s)\n", clean ? "clean" : "not clean");
     _exit(0);
@@ -6342,6 +6364,9 @@ int main(int argc, char** argv) {
     }
     static std::atomic<uint32_t> client_seq{0};
     uint32_t id = client_seq.fetch_add(1, std::memory_order_relaxed);
+#ifdef TIANMEN_LAB_DRAIN
+    ++lab_clients;
+#endif
     std::thread([fd, id] {
       char name[16];
       snprintf(name, sizeof name, "gpu-client-%u", id);
@@ -6349,6 +6374,9 @@ int main(int argc, char** argv) {
       host.boost_client_thread(name);
       GpuPerf::ask_wake_slice();
       host.serve(fd);
+#ifdef TIANMEN_LAB_DRAIN
+      --lab_clients;
+#endif
     }).detach();
   }
 }

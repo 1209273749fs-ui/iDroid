@@ -7543,3 +7543,8 @@ service.cpp 额外带 -DTM_BLIT 和 reims-vgpu-graphics/include。普通 BUFFER_
 ## 5.349 天门真纹理复制候选已离线编译，568 字节协议比对通过。未连手机，外出保护继续。
 
 修正 5.347 预案。对照 RgfxSerializer.cpp createTextureFromIOSurface 和 surface_shapes.rs，模拟来宾应使用 TEXTURE_FROM_IOSURFACE 携带独立表面编号与事实尾部。没有把普通线性缓冲当作已生成纹理。新增 -DTM_TEXTURE_COPY（同 5.347 头路径），以两张独立注册表面和 GPU 队列复制 1920×1080，检查源、目标和尾部哨兵，按完成事件退役再下载。无宏、TM_BLIT 负例、TM_TEXTURE_COPY 均通过 NDK 33 C++20 严格静态编译链接。tests/host/tianmen/check_texture_wire.py 参数为 clang++ 和 reims-vgpu-graphics/include，直接提取目标对象与独立编码比较。真实显卡是否接受、回写是否正确均待返家验证，不能据此宣称已解决。当前只做本地提交，返家同步分支并补推。
+
+
+## 5.350 天门真机独立显卡复制→四层通过，优化版三组共96帧。底图变更仍需读回，未零拷贝。移植上游显示会话释放待整包。外出采样排除1798869652～1798870114实验段，未换包。
+
+5.347 的旧画面定位到测试端写死 cpuGen，按源和目标实际版本提交后整块8355840字节含填充通过，不代表 iOS 有相同缺陷。TM_TEXTURE_COPY + TM_RELAY=1，独立服务与跨进程接收端，1080p 16次显卡写入四方向+16次静态底图只换控件。NDK三配置和568字节ABI通过。优化 Rust 无 LTO，逐帧核查组、TM_STREAM=1 仅末帧客户端读目标组和 CPU 供图对照组均32次逐像素确认。变化段剔首帧15次 download 中位/最大微秒4949/14040、4655/8509、0/0，静态段均0。调试版带排空9793/16139。无实际屏幕帧率结论。下一步评估直接 present 的 AHB 带同步栅栏作为合成输入。TIANMEN_LAB_DRAIN 仅实验，设备排空0，进程退出仍 not clean，服务持有设备，保留 _exit，不强制释放。按 tiann/iDroid 8c11c167 移植 display.c 及生命周期测试，保留唤醒提示同锁，未动访客计时器。NDK 链接及手机替身生命周期通过，未部署。前台PID稳定，推送启动1连接记录0。用户未出门时授权继续，出门后停止全部手机访问。

@@ -4,13 +4,22 @@
 #include <sys/stat.h>
 
 using namespace idroid;
+static void paint_frame(uint32_t* ram, unsigned i) {
+  constexpr unsigned W = 1920, H = 1080, N = W * H;
+  for (unsigned y = 0; y < H; ++y) {
+    for (unsigned x = 0; x < W; ++x) {
+      unsigned indices[] = {y*W+x, x*H+H-1-y, (N-1)-y*W-x, (W-1-x)*H+y};
+      ram[indices[i%4]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
+    }
+  }
+}
 #if defined(TM_TEXTURE_COPY)
 #define TM_BLIT 1
 #include "texture_probe.hpp"
 #endif
 #ifdef TM_BLIT
 #include "reims_graphics_wire.h"
-static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t length, uint8_t* data) {
+static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t length, uint8_t* data, bool relay, auto show) {
   std::vector<uint8_t> bytes;
   auto call = [&](unsigned op, std::initializer_list<uint64_t> in, const void* body = nullptr, size_t n = 0, bool result = true) {
     uint64_t out = 0;
@@ -57,6 +66,11 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   const auto to = tmprobe::texture(queue+4, resource+1, buffer.obj_id, 11);
   if (!call(0x105,{},&from,sizeof from) || !call(0x105,{},&to,sizeof to)) return 33;
   auto pkt = tmprobe::copy(queue, pages[0], offset);
+  // RgfxSurfaceHeader::cpuGen is advanced by every read-write CPU lock.
+  auto generation = [window](uint64_t page) {
+    return __atomic_load_n(reinterpret_cast<const uint64_t*>(window + page + 16), __ATOMIC_ACQUIRE);
+  };
+  const unsigned rounds = relay ? 16 : 1;
 #else
   struct Packet {
     RgfxCommandBuffer cb;
@@ -78,54 +92,85 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   pkt.fill.range_length = length;
   pkt.fill.value = 0x53;
   pkt.end = {RGFX_OP_ENCODER_END,0,8};
+  const unsigned rounds = 1;
 #endif
-  uint64_t writes[] = {queue,1,1,offset,11};
-  call(0x10c,{},writes,sizeof writes,false);
-  memcpy((uint8_t*)ring+RGFX_RING_HEADER_SIZE,&pkt,sizeof pkt);
-  __atomic_store_n(&ring->producer,sizeof pkt,__ATOMIC_RELEASE);
-  call(0,{submit},nullptr,0,false);
-  // Require the completion record, even when completed_seqno has not changed.
-  // Keep the failed completion distinguishable from any pixel validation.
-  bool rejected = false;
-  bool complete = false;
-  for (int j=0; !complete; ++j) {
-    if (j == 2000) return 25;
-    auto produced = __atomic_load_n(&done->producer,__ATOMIC_ACQUIRE);
-    while (done->consumer < produced) {
-      if (produced > 65536 || produced-done->consumer < sizeof(RgfxMsgHeader)) return 26;
-      auto* pos = reinterpret_cast<uint8_t*>(done)+RGFX_RING_HEADER_SIZE+done->consumer;
-      RgfxMsgHeader h{};
-      memcpy(&h,pos,sizeof h);
-      if (h.size < sizeof h || h.size > produced-done->consumer) return 26;
-      if (h.type == RGFX_EVT_CB_COMPLETE) {
-        RgfxCbComplete event{};
-        if (h.size < sizeof event) return 27;
-        memcpy(&event,pos,sizeof event);
-        printf("complete status=%u error=%u\n",event.status,event.error_code);
-        if (event.cb_obj_id != pkt.cb.cb_obj_id) return 28;
-        rejected = event.status != 0;
-        complete = true;
-      }
-      __atomic_store_n(&done->consumer,done->consumer+h.size,__ATOMIC_RELEASE);
-    }
-    if (!complete) usleep(500);
-  }
-  call(9,{queue,1},nullptr,0,false);
-  gpu::surface_lock(11,true);
-  printf("consumed=%llu first=%u\n",(unsigned long long)__atomic_load_n(&ring->consumer,__ATOMIC_ACQUIRE),data[0]);
-  bool valid = true;
+  bool rejected = false, valid = true;
+  int display_error = 0;
+  static_assert(sizeof pkt * 16 <= 65536);
+  for (unsigned i=0; i<rounds && valid; ++i) {
+    uint64_t seq = i+1;
+    pkt.cb.header.seqno = seq;
+    pkt.cb.cb_obj_id = queue + 5 + i;
 #ifdef TM_TEXTURE_COPY
-  for (size_t i=0; i<length; ++i) {
-    uint8_t expected = i < tmprobe::visible ? tmprobe::pattern(i) : 127;
-    if (data[i] != expected || source[i] != tmprobe::pattern(i)) {
-      fprintf(stderr, "texture mismatch at %zu: got %u expected %u\n", i, data[i], expected);
-      valid = false;
-      break;
+    if (relay) {
+      gpu::surface_lock(15, false);
+      paint_frame(reinterpret_cast<uint32_t*>(source), i);
+      gpu::surface_publish(15);
     }
-  }
-#else
-  for (size_t i=0; i<length; ++i) if (data[i] != pkt.fill.value) valid = false;
+    pkt.source.body.cpu_gen = generation(pages[0]);
+    pkt.dest.body.cpu_gen = generation(offset);
+    printf("generations %llu %llu\n", (unsigned long long)pkt.source.body.cpu_gen,
+           (unsigned long long)pkt.dest.body.cpu_gen);
 #endif
+    uint64_t writes[] = {queue,seq,1,offset,11};
+    call(0x10c,{},writes,sizeof writes,false);
+    memcpy((uint8_t*)ring+RGFX_RING_HEADER_SIZE+i*sizeof pkt,&pkt,sizeof pkt);
+    __atomic_store_n(&ring->producer,seq*sizeof pkt,__ATOMIC_RELEASE);
+    call(0,{submit},nullptr,0,false);
+    // Require the completion record, even when completed_seqno has not changed.
+    // Keep the failed completion distinguishable from any pixel validation.
+
+    bool complete = false;
+    for (int j=0; !complete; ++j) {
+      if (j == 2000) return 25;
+      auto produced = __atomic_load_n(&done->producer,__ATOMIC_ACQUIRE);
+      while (done->consumer < produced) {
+        if (produced > 65536 || produced-done->consumer < sizeof(RgfxMsgHeader)) return 26;
+        auto* pos = reinterpret_cast<uint8_t*>(done)+RGFX_RING_HEADER_SIZE+done->consumer;
+        RgfxMsgHeader h{};
+        memcpy(&h,pos,sizeof h);
+        if (h.size < sizeof h || h.size > produced-done->consumer) return 26;
+        if (h.type == RGFX_EVT_CB_COMPLETE) {
+          RgfxCbComplete event{};
+          if (h.size < sizeof event) return 27;
+          memcpy(&event,pos,sizeof event);
+          printf("complete status=%u error=%u\n",event.status,event.error_code);
+          if (event.cb_obj_id != pkt.cb.cb_obj_id) return 28;
+          rejected = event.status != 0;
+          complete = true;
+        }
+        __atomic_store_n(&done->consumer,done->consumer+h.size,__ATOMIC_RELEASE);
+      }
+      if (!complete) usleep(500);
+    }
+    call(9,{queue,seq},nullptr,0,false);
+    if (rejected) break;
+#ifdef TM_TEXTURE_COPY
+    if (relay && (display_error = show(i))) break;
+    // In stream mode the relay still checks every output pixel, but the client
+    // reads the destination only after the last GPU write.
+    if (relay && i + 1 < rounds && getenv("TM_STREAM")) continue;
+#endif
+    gpu::surface_lock(11,true);
+    printf("consumed=%llu first=%u\n",(unsigned long long)__atomic_load_n(&ring->consumer,__ATOMIC_ACQUIRE),data[0]);
+
+#ifdef TM_TEXTURE_COPY
+    if (relay) {
+      valid = !memcmp(data, source, tmprobe::visible);
+      for (size_t k=tmprobe::visible; k<length; ++k)
+        if (data[k] != 127 || source[k] != tmprobe::pattern(k)) valid = false;
+    } else for (size_t i=0; i<length; ++i) {
+      uint8_t expected = i < tmprobe::visible ? tmprobe::pattern(i) : 127;
+      if (data[i] != expected || source[i] != tmprobe::pattern(i)) {
+        fprintf(stderr, "texture mismatch at %zu: got %u expected %u\n", i, data[i], expected);
+        valid = false;
+        break;
+      }
+    }
+#else
+    for (size_t i=0; i<length; ++i) if (data[i] != pkt.fill.value) valid = false;
+#endif
+  }
   RgfxObjectDestroy destroy{};
   destroy.header.type = RGFX_CMD_OBJECT_DESTROY;
   destroy.header.size = sizeof destroy;
@@ -146,7 +191,7 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
     usleep(10000);
   }
 #endif
-  return rejected ? 28 : valid ? 0 : 24;
+  return rejected ? 28 : display_error ? display_error : valid ? 0 : 24;
 }
 #endif
 
@@ -188,21 +233,14 @@ int main(int argc, char** argv) {
     for (unsigned j = 0; j < length; ++j) if (data[j] != i) return 8;
   }
   printf("128 CPU patterns intact\n");
-#ifdef TM_BLIT
-  int err = fill(context,window,out[0],length,data);
-#else
-  int err = 0;
-#endif
-  const bool relay = getenv("TM_RELAY") != nullptr && !err;
+  const bool relay = getenv("TM_RELAY") != nullptr;
   uint64_t offsets[] = {out[0], 0, 0, 0};
+  constexpr unsigned W = 1920, H = 1080, N = W * H, control = length / 4;
+  idroid::planes::Frame f{};
+  auto* ram = reinterpret_cast<uint32_t*>(data);
   if (relay) {
     iosurface::separate_controls = true;
-    constexpr unsigned W = 1920, H = 1080, N = W * H;
-    gpu::surface_lock(11, false);
-    idroid::planes::Frame f{};
     f.width = W; f.height = H; f.count = 4;
-    auto* ram = reinterpret_cast<uint32_t*>(data);
-    constexpr unsigned control = length / 4;
     for (unsigned j = 1; j < 4; ++j) {
         unsigned word = control + (j-1) * 4096;
         unsigned at = 16384 + word * 4;
@@ -214,31 +252,16 @@ int main(int argc, char** argv) {
         gpu::surface_publish(11+j);
         f.versions[j] = 1;
     }
-    for (unsigned i = 0; i < 32; ++i) {
-        gpu::surface_lock(11, false);
-        // Encode the same expected output into all four input orientations.
-        unsigned turn = i % 4, w = turn & 1 ? H : W, h = N/w;
+  }
+  auto show = [&](unsigned i) -> int {
+        const unsigned turn = i < 16 ? i%4 : 3;
+        const unsigned w = turn & 1 ? H : W, h = N/w;
         f.layers[0] = {{16384,w,h,w*4},{},{0,0,w,h},{0,0,W,H},0,turn,0x52474241,0,11};
-        for (unsigned y = 0; y < H; ++y) {
-            for (unsigned x = 0; x < W; ++x) {
-                unsigned offsets[] = {y*W+x, x*H+H-1-y, (N-1)-y*W-x, (W-1-x)*H+y};
-                ram[offsets[turn]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
-            }
-        }
         f.previous = f.serial++;
-        f.versions[0] = i + 1;
-        f.changed = i ? 1 : 15;
-        if (i >= 16) {
-            f.layers[0] = {{16384,H,W,H*4},{},{0,0,H,W},{0,0,W,H},0,3,0x52474241,0,11};
-            f.versions[0] = 16;
-            f.changed = 2;
-            f.versions[1] = i+1;
-            std::fill_n(ram, N, 0xff000000);
-            gpu::surface_lock(12, false);
-            ram[control] = 0xff000000 | (128+i);
-        }
-        f.swap = i + 1;
-        gpu::surface_publish(i < 16 ? 11 : 12);
+        f.versions[0] = i < 16 ? i+1 : 16;
+        f.changed = !i ? 15 : i < 16 ? 1 : 2;
+        if (i >= 16) f.versions[1] = i+1;
+        f.swap = i+1;
         bool hidden = false, skip = false;
         unsigned cooling = 0;
         if (!gpu::compose(f, &hidden, &skip, &cooling) || hidden || skip) {
@@ -251,6 +274,29 @@ int main(int argc, char** argv) {
             if (j >= 2000) return 15;
             usleep(1000);
         }
+        return 0;
+  };
+  int err = 0;
+  unsigned first = 0;
+#ifdef TM_BLIT
+  err = fill(context, window, offsets[0], length, data, relay, show);
+#ifdef TM_TEXTURE_COPY
+  if (relay) first = 16; // Already verified through the display before CPU readback.
+#endif
+#endif
+  if (relay && !err) {
+    for (unsigned i = first; i < 32; ++i) {
+      gpu::surface_lock(11, false);
+      if (i < 16) {
+        paint_frame(ram, i);
+        gpu::surface_publish(11);
+      } else {
+        std::fill_n(ram, N, 0xff000000);
+        gpu::surface_lock(12, false);
+        ram[control] = 0xff000000 | (128+i);
+        gpu::surface_publish(12);
+      }
+      if ((err = show(i))) break;
     }
   }
   const uint32_t ids[] = {11, 12, 13, 14};
