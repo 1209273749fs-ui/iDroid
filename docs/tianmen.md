@@ -73,3 +73,8 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 - Gate 去掉整批回放，每次仅复制已核对的一张 32×8 Bitmap，由 Choreographer 送入窗口。尺寸一致且 unlockCanvasAndPost 返回后才回执，工作线程等待最多两秒。回执只证明提交，不能证明物理显示。暂停太久会令本轮失败，重建后重试。未安装 dev2。
 - 真机 app_process 硬件 Canvas 经 ImageReader 核对 16 帧并输出通过后，退出时 libhwui CommonWorkerThread 在已销毁的互斥锁处 SIGABRT，本组判失败。仅发生在独立测试进程。停止该路径。RunGuest 改用软件 Canvas，16 帧逐像素回读，旧号、半写、不发帧和恢复通过，两段串联退出 0。Activity 的硬件画布另验。
 - 离线新增消费端拒绝时不归还，九组协议及 20 轮生命周期过，临时构建两种通过，普通内核拒绝。iDroid 前台 PID 不变，21.7℃，PSI full 0，推送 transport 0。下一步合并验收实际应用的内核执行、前后台中断和窗口，避免单为自检发包。
+
+### 5.332 天门 dev2 应用内合并验收
+- 在 b89c6867 上增加完成后轻触重测，忙时忽略。重查生命周期、构建正反例、独立包名和证书后，使用 ../work/ik324/ikernel 合并签名。E:/idroid/result/tianmen-dev2/Tianmen-dev2.apk，SHA256 7b29cf0274afde84213d93b5a68729a045710e8eac1cdf9ea304b3122bfe561c，v3 同 dev1 证书，adb install -r 成功，在机一致。无模块变更。
+- lhasa 真正应用 UID 目录锁、三个合成程序及窗口成功。首次 am TotalTime 128ms（非客体耗时），posted=16，2364×1672。截图末帧色板左中右红通道 58/128/211、蓝 232–234，只证实末帧可见，不算逐帧上屏或真实 iOS。普通 shell tap 被拒，未改安全设置，轻触重试待测。改用标准 Activity 启动覆盖重建、启动立即切回，实时日志抓到中断 false/0，重建后 true/16，未见独立 shell HWUI 退出问题。临时 guest 目录计数0。
+- 原 iDroid PID 24474 未变，后台三级保护归零，回前台恢复一致，21.7–21.8℃，apsd 1、transport 0。不要重复为合成测试出包。后续重点接入真实显示服务接口，保留新旧目录隔离。

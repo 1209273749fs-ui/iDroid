@@ -41,7 +41,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
     private int fd = -1;
-    private boolean resumed;
+    private boolean resumed, busy;
     private long start;
 
     @Override public void onCreate(Bundle state) {
@@ -54,9 +54,23 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 if (other >= 0) { release(other); release(fd); fd = -1; }
             }
         }
+        SurfaceView screen = new SurfaceView(this);
+        screen.getHolder().addCallback(this);
+        screen.setOnClickListener(v -> {
+            if (resumed && !busy && !isFinishing() && !isDestroyed()) beginTrial();
+        });
+        setContentView(screen);
+        beginTrial();
+    }
+
+    private void beginTrial() {
         File kernel = new File(getApplicationInfo().nativeLibraryDir, "libtmkernel.so");
         if (fd >= 0 && android.os.Build.VERSION.SDK_INT >= 33 && kernel.isFile()) {
+            busy = true;
+            posted = 0;
+            tile = null;
             kernelStatus = "正在核对内核目录锁";
+            schedule();
             File test = new File(getNoBackupFilesDir(), "handoff");
             boolean queued = trials.submit(ticket, () -> {
                 runOnUiThread(() -> {
@@ -86,18 +100,16 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 final boolean accepted = pixels != null;
                 runOnUiThread(() -> {
                     if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+                    busy = false;
                     pending = null;
                     if (!accepted) tile = null;
-                    kernelStatus = accepted ? "共享缓冲已核对 16 帧" : "内核或测试程序检查失败";
+                    kernelStatus = accepted ? "已提交 16 帧，轻触重测" : "检查失败，轻触重试";
                     Log.i("TianmenGate", "kernel=" + accepted + " posted=" + posted);
                     schedule();
                 });
             });
             if (queued) kernelStatus = "等待上次任务退出";
         }
-        SurfaceView screen = new SurfaceView(this);
-        screen.getHolder().addCallback(this);
-        setContentView(screen);
     }
 
     private void schedule() {
