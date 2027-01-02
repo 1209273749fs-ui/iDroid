@@ -421,7 +421,7 @@ struct SwapPressurePolicy {
 };
 SwapPressurePolicy swap_pressure_policy(long total_kb, long avail_kb, long swap_total_kb,
                                         long swap_free_kb, int64_t hidden_for_ns, bool is_mac,
-                                        int live_procs = 0);
+                                        int live_procs = 0, long host_baseline_swap_kb = 0);
 // While iPhone Duo is on screen with MemAvailable headroom, Android's swap use alone ends no
 // idle daemon and reports no pressure: launchd starts each again at once (a CPU storm), and a
 // download or an account daemon between two requests looks idle. Away from the screen for 30 s,

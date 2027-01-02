@@ -7506,3 +7506,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.342 上游节电与 Rust C 接口
 - 上游 e02e8ba0 是关于页链接。e689ddd8 包含多个节电改动，19文件中9个上下文不同；本次仅移植 kevent.cpp 和对应两组测试。NDK r29 独立编译，lhasa 普通 shell keventactive 全过，keventidle 首次17秒超时，改90秒上限后约20秒全过。30秒计时器在2.2秒内无周期唤醒，短定时能打断，合并、紧急与后台标志通过。不能推断整机续航。原 iDroid PID 24474 前台，21.8℃，full 0，transport 0。下一批单独核 IPC 定时、ADPF 隐藏、交换基线和自旋，保留本地 Duo 压力保护。
 - 在隔离 rust341 用 Git Bash sh 配置 tikv-jemalloc-sys，NDK 压缩包提取 make.exe，强制重建 lib/libjemalloc.a，CC=clang.exe --target=aarch64-linux-android33，DUMP_SYMS=llvm-nm.exe -a，SHELL=C:/Progra~1/Git/usr/bin/sh.exe。核对私有符号头和 _rjem_malloc。JEMALLOC_OVERRIDE 指向 rust341/libjemalloc.a，目标 CC 与 linker 均为 NDK aarch64-linux-android33-clang.cmd，cargo check -p reims-vgpu-c --target aarch64-linux-android --locked 通过。window 仍73条警告。仅开发检查，未正式链接或替换手机库。
+
+
+## 5.343 接入上游 e689ddd8 的定时器合并、后台减少空转、隐藏时释放性能会话和 ZRAM 基线。手机四组独立测试通过，未换包。
+
+保留本地实时线程保护和首帧提前提示，连续低频轻帧限制重复提频。交换剩余不足四分之一时按原始用量判断。未改模块和单层默认。NDK r29 API33 天门实验内核 59 个对象静态链接通过，gpu-host 对 reims 头语法通过。玄戒 shell 独立运行 framehint、wait、lock、msgtest --timer-leeway-only 均退出 0，非完整 msgtest。原版前台 PID 24474，21.8℃，full 0，推送启动一次、传输零。没有新版整机功耗或推送结论。后续补显示回调和共享 RPC 集成回归，接续天门真实表面导出。

@@ -325,14 +325,48 @@ class FrameHint {
     pending_.swap(threads);
   }
 
+  // Closes active ADPF sessions when the Android app has no visible surface so the
+  // PowerHAL does not retain foreground uclamp/frequency targets while backgrounded.
+  // Registered guest threads stay remembered so sessions rebuild on the next visible frame.
+  void set_showing(bool showing) {
+    std::lock_guard<std::mutex> hold(lock_);
+    showing_ = showing;
+    if (showing) return;
+    if (session_) {
+      if (seams_.close) seams_.close(session_);
+      session_ = nullptr;
+    }
+    if (guest_session_) {
+      if (seams_.close) seams_.close(guest_session_);
+      guest_session_ = nullptr;
+    }
+    tids_.clear();
+    all_.clear();
+    guest_tids_.clear();
+    guest_asked_.clear();
+    target_ns_ = 0;
+    guest_target_ns_ = 0;
+    threads_at_ = -1;
+    guests_at_ = -1;
+    pending_at_ = -1;
+    resume_notified_at_ = -1;
+    last_report_at_ = -1;
+    sparse_since_ = -1;
+    idle_boost_spent_ = false;
+    idle_suppressed_ = false;
+    launch_floor_until_ = 0;
+    launch_tid_ = 0;
+    guests_changed_ = !guests_.empty();
+  }
+
   // Signals Android 16+ PowerHAL ahead of the first frame after an idle pause so CPU/GPU DVFS
   // ramp up before the swap renders instead of only after frame #1 finishes. Safe to call on
   // every present: does nothing while active and fires at most once per idle resume window.
   void notify_resume() {
     std::lock_guard<std::mutex> hold(lock_);
-    if (unsupported_ || (!session_ && !guest_session_) || !seams_.notify_workload_increase) return;
+    if (!showing_ || unsupported_ || (!session_ && !guest_session_) || !seams_.notify_workload_increase) return;
     const int64_t now = seams_.now();
-    if (last_report_at_ < 0 || now - last_report_at_ <= kIdleGapNs) return;
+    if (idle_boost_spent_ || last_report_at_ < 0 || now - last_report_at_ <= kIdleGapNs) return;
     if (resume_notified_at_ >= last_report_at_ && now - resume_notified_at_ <= kIdleGapNs) return;
     if (session_) seams_.notify_workload_increase(session_, true, true, "idroid-resume");
     if (guest_session_) seams_.notify_workload_increase(guest_session_, true, true, "idroid-resume");
@@ -346,7 +380,7 @@ class FrameHint {
   void report(int64_t actual_ns, int64_t period_ns, bool drawn = true, bool placement_scans = false) {
     if (actual_ns <= 0 || period_ns <= 0 || actual_ns >= kSecondNs) return;
     std::lock_guard<std::mutex> hold(lock_);
-    if (unsupported_ || !load()) return;
+    if (unsupported_ || !showing_ || !load()) return;
     const int64_t now = seams_.now();
     const int64_t effective_target = (period_ns * 3) / 4;
     // Record the panel-derived target before session creation so APerformanceHint_createSession
@@ -392,18 +426,35 @@ class FrameHint {
         seams_.update_target(guest_session_, effective_target) == 0)
       guest_target_ns_ = effective_target;
     int64_t reported_ns = actual_ns;
-    // The Home Screen can keep sending small updates at 10 Hz. No single gap
-    // reaches the idle threshold there. Request headroom once when the cadence
-    // picks up, never for the idle updates themselves. A slow frame that spent
-    // most of the interval drawing is still work, so it breaks the idle run.
+    // The Home Screen can keep sending small updates at 10 Hz (below kIdleGapNs) or 0.2-2 Hz
+    // (above kIdleGapNs, e.g. Clock icon second hand or status bar updates). Give the first
+    // frame after an idle gap one headroom boost in case an interaction just started, but
+    // suppress repeated boosts across sustained slow cheap ticks until active or busy work
+    // actually resumes.
     const int64_t gap = last_report_at_ < 0 ? 0 : now - last_report_at_;
     const bool active = active_interval(gap);
-    const bool resume = gap > kIdleGapNs ||
-        (active && sparse_since_ >= 0 && last_report_at_ - sparse_since_ > kIdleGapNs);
-    if (gap <= 0 || active || gap > kIdleGapNs || busy_frame(gap, actual_ns))
+    const bool busy = gap > 0 && busy_frame(gap, actual_ns);
+    const bool idle_gap = gap > kIdleGapNs;
+    const bool resume =
+        (idle_gap && (!idle_boost_spent_ || busy)) ||
+        (active && (idle_suppressed_ || (sparse_since_ >= 0 && last_report_at_ - sparse_since_ > kIdleGapNs)));
+    if (active || busy) {
       sparse_since_ = -1;
-    else if (sparse_since_ < 0)
+      idle_boost_spent_ = false;
+      idle_suppressed_ = false;
+    } else if (idle_gap) {
+      if (!idle_boost_spent_) {
+        idle_boost_spent_ = true;
+        idle_suppressed_ = false;
+        sparse_since_ = now;
+      } else {
+        idle_suppressed_ = true;
+      }
+    } else if (gap <= 0) {
+      sparse_since_ = -1;
+    } else if (sparse_since_ < 0) {
       sparse_since_ = last_report_at_;
+    }
     const bool pre_notified = last_report_at_ >= 0 && resume_notified_at_ >= last_report_at_ &&
                               now - resume_notified_at_ <= kIdleGapNs;
     if (resume) reported_ns = std::max(actual_ns, effective_target * 2);
@@ -1260,6 +1311,9 @@ class FrameHint {
   int64_t last_report_at_ = -1;
   int64_t resume_notified_at_ = -1;
   int64_t sparse_since_ = -1;
+  bool showing_ = true;
+  bool idle_boost_spent_ = false;
+  bool idle_suppressed_ = false;
   int64_t initial_target_ns_ = 0;
   int64_t target_ns_ = 0;
   int64_t since_ = 0;

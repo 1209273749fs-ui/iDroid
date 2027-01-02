@@ -2607,6 +2607,55 @@ void test_active_gpu_client_outranks_sleeping_queues() {
         "active gpu-client-4 displaces sleeping rvg-queue without displacing core kFrame threads");
 }
 
+void test_slow_idle_and_hidden_session() {
+  Fake fake;
+  g = &fake;
+  fake.self = 10;
+  fake.threads = {10, 11};
+  fake.guests[200] = "backboardd";
+  FrameHint hint(seam_say, test_seams(), &fake);
+  hint.add_guest(200, true);
+  auto frame = [&](int gap_ms, int work_ms = 3, bool placement = true) {
+    fake.now += gap_ms * 1000000LL;
+    hint.report(work_ms * 1000000LL, 8000000, true, placement);
+  };
+  // Initial frame establishes the sessions.
+  frame(0);
+  check(fake.creates == 2 && fake.workload_increases.empty(), "initial frame creates host and guest sessions");
+  // Sustained 1 Hz cheap ticks (e.g. Clock icon): first idle gap boosts once, later 1 Hz ticks do not.
+  frame(1000);
+  check(fake.workload_increases.size() == 2, "first idle gap notifies host and guest once");
+  for (int i = 0; i < 4; ++i) {
+    fake.now += 1000000000LL;
+    hint.notify_resume();
+    hint.report(3000000, 8000000, true, true);
+  }
+  check(fake.workload_increases.size() == 2 && fake.reports.back() == 3000000,
+        "sustained 1 Hz cheap ticks suppress repeated boosts");
+  // Active rendering resuming after suppressed 1 Hz idle ticks gets a single boost.
+  frame(16);
+  check(fake.workload_increases.size() == 4 && fake.reports.back() == 12000000,
+        "active rendering after suppressed 1 Hz idle ticks triggers resume boost");
+  frame(16);
+  check(fake.workload_increases.size() == 4 && fake.reports.back() == 3000000,
+        "follow-up active frame does not repeat boost");
+
+  // Hiding the display closes both ADPF sessions; late in-flight frames while hidden must not
+  // reopen either session, and showing and reporting recreates them cleanly.
+  const int closes_before = fake.closes;
+  const int creates_before = fake.creates;
+  const size_t reports_before = fake.reports.size();
+  hint.set_showing(false);
+  check(fake.closes == closes_before + 2, "hiding display closes host and guest ADPF sessions");
+  hint.notify_resume();
+  frame(16);
+  check(fake.creates == creates_before && fake.reports.size() == reports_before,
+        "in-flight report while hidden does not reopen ADPF sessions");
+  hint.set_showing(true);
+  frame(500);
+  check(fake.creates == creates_before + 2, "resuming visible display recreates host and guest sessions");
+}
+
 int main() {
   test_frame_policy();
   test_gpu_work();
@@ -2655,6 +2704,7 @@ int main() {
   test_no_import_workers_and_fresh_other_priority();
   test_guest_cold_launch_boost();
   test_active_gpu_client_outranks_sleeping_queues();
+  test_slow_idle_and_hidden_session();
   if (failures) {
     fprintf(stderr, "%d failed\n", failures);
     return 1;

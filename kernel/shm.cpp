@@ -510,7 +510,7 @@ bool spin_for_change(SpinSite site, uint32_t key, std::atomic<uint32_t>* w, uint
                      int64_t* timeout_ns, const std::atomic<uint32_t>* line, uint32_t place) {
   const uint32_t cap = g_spin_cap_us;
   // Never with an shm::Lock held (or inside a QuiesceGuard): an exiting sibling waits for those.
-  if (!cap || t_lock_depth || (timeout_ns && *timeout_ns == 0)) return false;
+  if (!cap || spin_suppressed() || t_lock_depth || (timeout_ns && *timeout_ns == 0)) return false;
   if (line && line->load(std::memory_order_relaxed) > place) return false;
   const uint64_t tag = static_cast<uint64_t>(site) << 32 | key;
   SpinSlot& slot = t_spin[(key * 0x9e3779b1u + static_cast<uint32_t>(site)) >> 29];
