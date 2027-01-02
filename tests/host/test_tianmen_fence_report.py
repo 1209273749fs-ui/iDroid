@@ -23,6 +23,8 @@ class FenceReport(unittest.TestCase):
 
     def test_selective(self):
         result = self.read(self.trace)
+        self.assertIn("first handoff_to_submit median_us 1", result)
+        self.assertIn("first export_to_output median_us 3", result)
         self.assertIn("first external_before_internal 1", result)
         self.assertIn("reuse external_before_internal 0", result)
         self.assertIn("reuse 1 signalled 0 waited 0", result)

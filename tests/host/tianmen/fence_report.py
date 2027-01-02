@@ -51,7 +51,7 @@ def report(lines):
             used.add(slot)
             cohorts["first" if first else "reuse"].append((
                 lock-start, enter-lock, leave-enter, export-leave, handoff-export, frame[2]-export,
-                signalled, waited))
+                signalled, waited, frame[1]-handoff, frame[4]-export))
         for name, rows in cohorts.items():
             if not rows:
                 continue
@@ -62,6 +62,12 @@ def report(lines):
                 print(name, "external_before_internal", len(early), "median_probe_us",
                       round(statistics.median(early)/1000) if early else None)
             columns = list(zip(*rows))
+            # Includes IPC, import and render submission. Completion uses the
+            # first compositor output fence, before any verification readback.
+            for label, values in zip(("handoff_to_submit", "export_to_output"), columns[8:]):
+                print(name, label, "median_us", round(statistics.median(values)/1000),
+                      "max_us", round(max(values)/1000),
+                      "over_16ms", sum(dt > 16_000_000 for dt in values))
             print(name, len(rows), "signalled", sum(columns[6]), "waited", sum(columns[7]))
             for label, values in zip(("schedule", "lock", "submit", "export", "probe", "signal_offset"), columns):
                 print(label, "median_us", round(statistics.median(values)/1000),
