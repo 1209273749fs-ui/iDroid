@@ -24,4 +24,11 @@ grep -q '^gesture=6 .*partial=1 ' "$tmp/parts"
 if sed 's/430+5 315+5/430+500 315+5/' "$tmp/in" | awk -f "$awkfile"; then exit 1; fi
 grep -q '^gesture=3 .*cluster_min_ms=725 cluster_max_ms=745' "$tmp/parts"
 grep -q '^gesture=6 .*cluster_min_ms=NA cluster_max_ms=NA' "$tmp/parts"
+grep -q 'completion_gap_ms=430 max_overlap_ms=0 peak_queue_min_ms=-1 peak_remaining_max_ms=-1' "$tmp/out"
+sed 's/430+5 315+5/430+320 315+15/' "$tmp/in" | awk -f "$awkfile" > "$tmp/out"
+grep -q 'completion_gap_ms=745 max_overlap_ms=5 peak_queue_min_ms=0 peak_remaining_max_ms=320' "$tmp/out"
+# Last complete pair: the peak inherits 10ms, with at most 11ms left.
+sed '22s/20+5 20+5/20+20 10+21/;24s/20+5 20+5/30+5 20+5/' "$tmp/in" |
+  awk -f "$awkfile" > "$tmp/out"
+grep -q 'max_overlap_ms=10 peak_queue_min_ms=10 peak_remaining_max_ms=11' "$tmp/out"
 echo window-PASS

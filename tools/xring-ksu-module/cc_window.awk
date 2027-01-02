@@ -90,12 +90,27 @@ END {
   for (i=bound[1]+1;i<=bound[12];i++) {
     if (!(i in delay)) exit 1
     sum+=delay[i]; late+=(delay[i]>17)
-    if (delay[i]>worst) worst=delay[i]
+    # The worker is serial. From SwapEnd to the previous completion
+    # is a lower bound on queue time, not a GPU wait measurement.
+    inherited=-1
+    if (i-1 in shown) {
+      inherited=delay[i-1]-gap[i]
+      if (inherited<0) inherited=0
+      if (inherited>delay[i]) exit 1
+      if (inherited>max_overlap) max_overlap=inherited
+      if (i>bound[1]+1 && shown[i]-shown[i-1]>completion_peak)
+        completion_peak=shown[i]-shown[i-1]
+    }
+    if (i==bound[1]+1 || delay[i]>worst) {
+      worst=delay[i]
+      peak_queue_min=inherited
+      peak_remaining_max=(inherited<0 ? -1 : worst-inherited)
+    }
     # The first interval crosses the left boundary and can include idle clock ticks.
     if (i==bound[1]+1) continue
     if (gap[i]>peak) peak=gap[i]
     longgap+=(gap[i]>300); mid+=(gap[i]>25 && gap[i]<=300)
   }
   frames=bound[12]-bound[1]
-  printf "offset=%d frames=%d late=%d mean_ms=%.2f max_ms=%d gaps26_300=%d gaps_gt300=%d max_gap_ms=%d\n",shift,frames,late,sum/frames,worst,mid,longgap,peak
+  printf "offset=%d frames=%d late=%d mean_ms=%.2f max_ms=%d gaps26_300=%d gaps_gt300=%d max_gap_ms=%d completion_gap_ms=%d max_overlap_ms=%d peak_queue_min_ms=%d peak_remaining_max_ms=%d\n",shift,frames,late,sum/frames,worst,mid,longgap,peak,completion_peak,max_overlap,peak_queue_min,peak_remaining_max
 }
