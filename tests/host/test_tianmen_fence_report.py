@@ -29,6 +29,18 @@ class FenceReport(unittest.TestCase):
         self.assertIn("reuse external_before_internal 0", result)
         self.assertIn("reuse 1 signalled 0 waited 0", result)
 
+    def test_draw_boundary(self):
+        draws = ["tmdraw 3 1500 1", "tmdraw 3 9500 0"]
+        trace = draws[:1] + self.trace[:4] + ["tmprev 3 3000 4000"] + draws[1:] + self.trace[4:]
+        self.assertIn("completed_before_release 1", self.read(trace))
+        self.assertIn("gpu_samples 1 unobserved 1", self.read(trace))
+        for record in ["tmprev 3 0 0", "tmprev 2 3 4", "tmprev 3 4 3"]:
+            with self.assertRaises(ValueError):
+                self.read(trace[:5] + [record] + trace[6:])
+        for bad in ([], ["tmdraw 2 9500 0"], ["tmdraw 3 11000 1"]):
+            with self.assertRaises(ValueError):
+                self.read(self.trace + draws[:1] + bad)
+
     def test_legacy(self):
         self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
 

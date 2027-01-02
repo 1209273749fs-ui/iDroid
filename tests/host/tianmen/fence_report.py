@@ -6,9 +6,23 @@ import sys
 
 def report(lines):
     exports, frames, slots, vk = [], [], [], []
+    draws = []
+    pending, spans = {}, {}
     for line in lines:
+        if line.startswith("tmdraw "):
+            draws.append(tuple(map(int, line.split()[1:])))
         if line.startswith("tmvk "):
             vk.append(tuple(map(int, line.split()[1:])))
+            if draws:
+                slot = vk[-1][0]
+                if slot in pending:
+                    raise ValueError("missing previous GPU time")
+                pending[slot] = len(vk)-1
+        elif line.startswith("tmprev "):
+            slot, start, end = map(int, line.split()[1:])
+            if slot not in pending or not 0 < start <= end:
+                raise ValueError("unmatched or unavailable GPU time")
+            spans[pending.pop(slot)] = (start, end)
         elif line.startswith("export_ns "):
             exports.append(int(line.split()[1]))
         elif line.startswith("slots "):
@@ -27,6 +41,28 @@ def report(lines):
         # A producer may finish before export. Do not invent a negative wait.
         samples.append((max(0, ready - queued), max(0, ready - submitted),
                         observed - max(ready, submitted), finished - observed))
+    if draws:
+        if len(draws) != len(frames) or len(vk) != len(draws):
+            raise ValueError("incomplete draw records")
+        # Reacquire reports only the previous command for that slot.
+        # Runtime maps the GPU interval onto host time. It excludes uploads.
+        print("gpu_samples", len(spans), "unobserved", len(pending))
+        for i, (start, end) in sorted(spans.items()):
+            if frames[i][4] - vk[i][2] > 16_000_000:
+                print("long_frame", i, "scheduled_to_gpu_us", (start-draws[i][1])//1000,
+                      "gpu_span_us", (end-start)//1000, "gpu_end_to_output_us",
+                      (frames[i][4]-end)//1000)
+        delays, tails = [], []
+        for (slot, scheduled, completed), producer, frame in zip(draws, vk, frames):
+            if (len(producer) < 10 or producer[0] != slot or completed not in (0, 1)
+                    or not producer[2] <= scheduled <= producer[3]):
+                raise ValueError("invalid draw boundary")
+            delays.append(producer[3] - scheduled)
+            tails.append(max(0, frame[2] - producer[3]))
+        print("completed_before_release", sum(d[2] for d in draws))
+        for name, values in (("draw_status_wait", delays), ("release_to_input", tails)):
+            print(name, "median_us", round(statistics.median(values)/1000),
+                  "max_us", round(max(values)/1000), "over_16ms", sum(v > 16_000_000 for v in values))
     if vk:
         if len(vk) != len(frames):
             raise ValueError("incomplete Vulkan trace")
