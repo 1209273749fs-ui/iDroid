@@ -344,7 +344,97 @@ int main() {
 '''
 
 
+def wait_program(source):
+    # Replay actual deadline arithmetic without sleeping. The clock starts
+    # before the function; the timeout starts only after initial import.
+    method = function(source, 'int32_t display_wait(')
+    method = method.replace('std::chrono::steady_clock::now()', 'clock_now()')
+    return r'''
+#include <algorithm>
+#include <atomic>
+#include <cassert>
+#include <chrono>
+#include <cstdint>
+#include <functional>
+#include <map>
+#include <mutex>
+#include <vector>
+using namespace std::chrono_literals;
+using Time = std::chrono::steady_clock::time_point;
+constexpr int32_t kIOReturnSuccess=0,kIOReturnAborted=-1,kIOReturnTimeout=-2,kIOReturnNotReady=-3;
+struct PeerWatcher { struct Watch { std::atomic<bool> fallback{false},gone{false}; }; };
+struct Host {
+  Time t{};
+  Time clock_now() const {return t;}
+  std::mutex lock_;
+  struct Event { uint64_t value=0; bool display_ready=true; };
+  std::map<uint64_t,Event> events_{{1,Event{}}};
+  std::vector<int> checks;
+  bool disconnected=false;
+  bool peer_gone(int) {
+    checks.push_back(int(std::chrono::duration_cast<std::chrono::milliseconds>(t.time_since_epoch()).count()));
+    return disconnected;
+  }
+  bool display_event(uint64_t name) {
+    if (!events_.count(name)) return false;
+    t+=73ms;
+    events_.at(name).display_ready=true;
+    return true;
+  }
+  struct Cv {
+    std::function<void(Time)> step;
+    void wait_until(std::unique_lock<std::mutex>& hold, Time end) {
+      assert(hold.owns_lock());
+      hold.unlock();
+      step(end);
+      hold.lock();
+    }
+  } events_changed_;
+''' + method + r'''
+};
+int main() {
+  uint64_t now=0;
+  for(bool fallback:{false,true}) {
+    Host h;
+    PeerWatcher::Watch peer;
+    peer.fallback=fallback;
+    h.events_.at(1).display_ready=false;
+    h.events_changed_.step=[&](Time until){assert(until>h.t);h.t=until;};
+    assert(h.display_wait(7,&peer,1,5,1000,&now)==kIOReturnTimeout);
+    assert(h.t==Time{}+1073ms && now==0);
+    if (fallback) assert((h.checks==std::vector<int>{273,473,673,873,1073}));
+    else assert(h.checks.empty());
+    h.events_changed_.step=[&](Time until){
+      h.t=until;
+      peer.gone=true;
+      h.disconnected=true;
+    };
+    assert(h.display_wait(7,&peer,1,5,1000,&now)==kIOReturnAborted);
+    assert(h.t==Time{}+1073ms+(fallback?200ms:1000ms));
+  }
+  Host h;
+  int wakes=0;
+  PeerWatcher::Watch peer;
+  h.events_changed_.step=[&](Time until){
+    assert(until==Time{}+1000ms && ++wakes<=3);
+    h.t+=300ms;
+    if(wakes==3) h.events_.at(1).value=5;
+  };
+  assert(h.display_wait(7,&peer,1,5,1000,&now)==kIOReturnSuccess);
+  assert(now==5 && h.t==Time{}+900ms);
+  assert(h.display_wait(7,&peer,2,1,1000,&now)==kIOReturnNotReady);
+  h.events_changed_.step=[&](Time until){h.t=until;h.events_.at(1).value=6;};
+  assert(h.display_wait(7,&peer,1,6,1000,&now)==kIOReturnSuccess && now==6);
+  h.events_changed_.step=[&](Time until){h.t=until;h.events_.erase(1);};
+  assert(h.display_wait(7,&peer,1,7,1000,&now)==kIOReturnAborted);
+}
+'''
+
+
 class UnconfirmedSwap(unittest.TestCase):
+    def test_display_deadline_after_import_and_peer_loss(self):
+        self.run_fixture(wait_program(HOST))
+
     def test_held_swaps_wait_separately_until_copy_recovers(self):
         self.run_fixture(held_program(IOKIT))
 
