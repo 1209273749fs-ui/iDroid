@@ -4,6 +4,29 @@ import statistics
 import sys
 
 
+def recovery(lines, ring):
+    """Validate a full-readback TM_CYCLE_TEST separately from timing."""
+    lines = list(lines)
+
+    def rows(key):
+        return [tuple(map(int, line.split()[1:])) for line in lines if line.startswith(key + " ")]
+
+    if ring not in (4, 8) or not {"CLIENT=0", "HOST=0", "64 ack"}.issubset(lines):
+        raise ValueError("incomplete recovery")
+    if any("mismatch" in line or "verification=strip" in line for line in lines):
+        raise ValueError("invalid recovery image")
+    for key in ("slots", "signals"):
+        if [r[0] for r in rows(key)] != list(range(64)):
+            raise ValueError("missing recovery frame")
+    rejected = [slot for slot, ok in rows("tmretry") if not ok]
+    if rejected != [1]*18:
+        raise ValueError("unexpected rejections")
+    received = 18 + ring
+    if rows("tmcache") != [(received, received-16, received-16, 16)]:
+        raise ValueError("incorrect receiver eviction")
+    print("recovered", len(rejected), "frames", 64, "evicted", received-16)
+
+
 def report(lines):
     exports, frames, slots, vk = [], [], [], []
     clocks, calls, kernels, freqs = [], [], {}, []
@@ -195,4 +218,8 @@ def report(lines):
 
 
 if __name__ == "__main__":
-    report(Path(sys.argv[1]).read_text(encoding="utf-8").splitlines())
+    lines = Path(sys.argv[1]).read_text(encoding="utf-8").splitlines()
+    if len(sys.argv) == 4 and sys.argv[2] == "--recovery":
+        recovery(lines, int(sys.argv[3]))
+    else:
+        report(lines)

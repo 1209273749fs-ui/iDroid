@@ -574,7 +574,11 @@ int main(int argc, char** argv) {
     std::map<AHardwareBuffer*, Target> imports;
     std::map<uint64_t, unsigned> slot_ids;
     std::map<AHardwareBuffer*, unsigned> output_ids;
-    unsigned slot_uses[8]{};
+    const bool rollover = bridge && getenv("TM_CYCLE_TEST");
+    constexpr unsigned panel_capacity = 16; // app/jni/display.c kBuffers
+    unsigned slot_uses[panel_capacity]{};
+    uint64_t panel_ids[panel_capacity]{};
+    unsigned received = 0, evicted = 0, dropped_imports = 0;
     auto verify = [&](AHardwareBuffer* b, unsigned index, bool raw = false, AHardwareBuffer* source = nullptr) {
         auto& input = imports[b];
         if (!input.fbo) input.attach(b);
@@ -701,11 +705,34 @@ int main(int argc, char** argv) {
         uint64_t id = (uint64_t(p.b)<<32) | p.a;
         assert(id);
         if (p.magic == kDisplayBuffer) {
-            assert(!cache.count(id) && cache.size() < (compose ? 8 : 2) && p.c == W && p.d == H);
+            assert(!cache.count(id) && p.c == W && p.d == H);
+            unsigned pos = cache.size();
+            if (rollover) {
+                // This serialized fixture has already acknowledged every old
+                // input. Keep the panel's id % kBuffers replacement policy.
+                if (pos == panel_capacity) {
+                    pos = id % panel_capacity;
+                    auto old = panel_ids[pos];
+                    auto b = cache.at(old);
+                    if (imports.count(b)) {
+                        imports.at(b).drop();
+                        imports.erase(b);
+                        ++dropped_imports;
+                    }
+                    AHardwareBuffer_release(b);
+                    cache.erase(old);
+                    slot_ids.erase(old);
+                    slot_uses[pos] = 0;
+                    ++evicted;
+                }
+                assert(pos < panel_capacity);
+                panel_ids[pos] = id;
+                ++received;
+            } else assert(cache.size() < (compose ? 8 : 2));
             AHardwareBuffer* b = nullptr;
             assert(!AHardwareBuffer_recvHandleFromUnixSocket(fd, &b) && b);
             cache.emplace(id, b);
-            if (bridge) slot_ids.emplace(id, slot_ids.size());
+            if (bridge) slot_ids.emplace(id, pos);
             continue;
         }
         assert(p.magic == kDisplayFrame && cache.count(id) && p.c == i+1 && p.d == (kDisplayReleaseFences | (async_path ? 0u : kDisplayAcquireFence)));
@@ -811,7 +838,7 @@ int main(int argc, char** argv) {
                         return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
                     };
                     const unsigned slot = slot_ids.at(id);
-                    assert(slot < 8);
+                    assert(slot < (rollover ? panel_capacity : 8));
                     const unsigned dst = output_ids.emplace(output.buffer,output_ids.size()).first->second;
                     fprintf(stderr,"slots %u %u %u %u\n", index, slot, ++slot_uses[slot], dst);
                     fprintf(stderr, "signals %u %lld %lld %lld %lld %lld\n", index,
@@ -909,6 +936,10 @@ int main(int argc, char** argv) {
             fprintf(stderr, "verified=%u\n", i);
             if (i == relay_count) {
                 anchor();
+                if (rollover) {
+                    fprintf(stderr, "tmcache %u %u %u %zu\n", received, evicted, dropped_imports, cache.size());
+                    assert(received == evicted + cache.size() && cache.size() <= panel_capacity);
+                }
                 clear_cache();
                 pollfd end{fd, POLLIN, 0};
                 poll(&end, 1, 5000);

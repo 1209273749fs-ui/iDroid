@@ -1,5 +1,5 @@
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
-index 4e9265b..49d8a5f 100644
+index 4e9265b..880c905 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 @@ -933,6 +933,14 @@ impl RtAhbSwapchain {
@@ -61,7 +61,7 @@ index 4e9265b..49d8a5f 100644
          slot.in_foreign = true;
          slot.submitted_release = true;
 
-@@ -1199,6 +1222,58 @@ impl RtAhbSwapchain {
+@@ -1199,6 +1222,62 @@ impl RtAhbSwapchain {
          };
 
          let queued_ns = mono_ns();
@@ -86,7 +86,11 @@ index 4e9265b..49d8a5f 100644
 +            let inject = std::env::var_os("TM_TIMEOUT_TEST").is_some();
 +            // A process-wide one-shot must not rearm on ring recreation.
 +            static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
-+            let stop = std::env::var_os("TM_REJECT_TEST").is_some()
++            // Force one rejected handoff per ring, through a panel cache rollover.
++            static CYCLES: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
++            let cycle = tm_first && idx == 1 && std::env::var_os("TM_CYCLE_TEST").is_some()
++                && CYCLES.fetch_add(1, std::sync::atomic::Ordering::Relaxed) < 18;
++            let stop = cycle || std::env::var_os("TM_REJECT_TEST").is_some()
 +                || (std::env::var_os("TM_REJECT_ONCE").is_some()
 +                    && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed));
 +            let first = if inject || stop { 0 } else { 2_000_000 };

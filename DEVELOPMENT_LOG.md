@@ -7627,3 +7627,8 @@ CameraLink仅Duo handler记录旧客户端、空裁剪、重复、未激活、�
 实机设备树 XiaoMi,Xring_o3-q18-phone，Mali-G2-Ultra-NX 16 核 r0p1，6.18.21，Root 可读 mali、dma_fence、gpu_mem 事件目录和 19 档频率，未启用跟踪、改频或写寄存器。UniXNU c2ed8a26 devices.toml 仅见 dijun/violin XRING O1，未见 lhasa O3。Lw5959 的 iOS 仓访问失败。可读 https://github.com/ayyy7128/UniXNU-dijun/blob/f84a91bfaf457ca168066613d3bf373af2b4dfdf/drivers/XringMaliCsf/JinghuMaliCsf.cpp#L1022 按子队列核对完成值，G925 macOS。https://github.com/UniXNU/GopFramebuffer/blob/9c23b508716d5aef18e2cbc319fcb7c8c1e00444/NativeGOPPresenter.cpp#L271 校验序号后摘除映射，锁外释放。只参考所有权规则，不移植板级地址或代码。
 
 5.362 四槽预热非流式 TM_EARLY_WAIT。实验补丁等待预算 2+12 毫秒，仍失败则关闭未交付 fd，保留 submitted_release 供退出清理，退役后交回重建。普通 64 条带，TM_TIMEOUT_TEST 首等为 0 的条带与全图各 64，6 次重试成功。后者条带第 40 帧调度观察至 GPU 开始 48561 微秒。TM_REJECT_TEST 双零等待持续故障 5 次拒交，1 ack 后 CLIENT=15，HOST=0。第二次编译增加 TM_REJECT_ONCE，条带和全图各一次拒交，槽 0 后换环，均 0～63 连续且 CLIENT/HOST=0，无像素错。普通计时器按设计拒绝三组有拒交的日志，另核帧序。不等于 GPU 真挂死恢复，析构仍有无限等待，旧 quiesced 限制仍在，下一步测重复重建时映射回收。分析器 8 测试、历史 9 过。现场排除 1798873912～1798874137，末温 21.3℃，PSI full 0，前台未换，推送 1/0，无整机功耗结论。未发包。
+
+
+## 5.364 天门连续换环测试。四槽注入 18 次拒交后 64 帧全图连续，接收端淘汰 6 个旧映射。八槽另有 3 次非计划拒交，虽 64 帧正确仍判异常。
+
+独立 NDK 接收器 TM_CYCLE_TEST 按 app/jni/display.c 的 16 个位置及 id 取余策略模拟，串行归还后才淘汰，仅验证接收侧。Rust 实验补丁仅在槽 1 首用连续 18 个环触发双零等待。四槽全尺寸预热接收 22 淘汰 6，八槽微型预热接收 26 淘汰 10，同数释放读取映射，收尾前均持 16。八槽已确认 3/10/17 帧附近各有槽 0 自发 tmretry 0 0，可能是等待超过 2+12 ms 或其他 Vulkan 错误，不能算计划内，需细分返回值与实际耗时并交换预热条件复测。两组 CLIENT/HOST 均 0，像素与帧号完整，不证明生产系统无泄漏。无注入八槽微型条带 64 帧过。分析器 --recovery 4/8 独立验收，额外拒交会失败。单测 9 过，历史 9 过。排除现场约 1798874298～1798874333，末温 21.2℃、PSI full 0，前台未换，推送 1/0，功耗无结论。未发包。

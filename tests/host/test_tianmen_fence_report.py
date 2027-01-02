@@ -75,6 +75,18 @@ class FenceReport(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "release rejected"):
                 self.read([line] + self.trace)
 
+    def test_recovery_rollover(self):
+        recovery = runpy.run_path(str(Path(__file__).parent / "tianmen" / "fence_report.py"))["recovery"]
+        lines = ["CLIENT=0", "HOST=0", "64 ack", "tmcache 22 6 6 16"] + ["tmretry 1 0"]*18
+        for i in range(64):
+            lines.extend([f"slots {i} 0 1 0", f"signals {i} 1 2 3 4 5"])
+        with contextlib.redirect_stdout(io.StringIO()):
+            recovery(lines, 4)
+        for bad in [lines[:-1], lines + ["tmretry 0 0"], lines + ["mismatch"], lines[1:],
+                    lines[:3] + ["tmcache 22 6 5 16"] + lines[4:]]:
+            with self.assertRaises(ValueError):
+                recovery(bad, 4)
+
     def test_legacy(self):
         self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
 
