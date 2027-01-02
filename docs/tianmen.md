@@ -116,3 +116,7 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 ### 5.341 纹理与缓冲交替、安卓核心构建
 - 核对 reims 的 graphics/decode/surface_cache.rs，底层 P::Buffer 和更新的 ShapeTable<P::Texture> 可并存，不能一律读取旧缓冲。5.340 加 TM_TEXTURE=1，测试替身选择来源，纹理更新后将原缓冲覆盖成洋红，vkCmdCopyImage 到 AHB。玄戒1080p直接、异步各64帧逐像素过，每组31次纹理、16次缓冲。未接真实 shape 判定。前台 PID 24474，21.7℃，full 0，transport 0。
 - 新建 ../work/src341，reims-vgpu 从本机 src230b 69866b6 克隆。metal2vulkan 用固定9d1c797，首次 CRLF 导致第9补丁冲突，独立克隆设置 core.autocrlf=false 后脚本138项应用成功。../work/rust341 下隔离 RUSTUP_HOME=rt、CARGO_HOME=cargo、CARGO_TARGET_DIR=target，固定 nightly-2026-11-03-x86_64-pc-windows-gnu 及安卓目标。cargo check -p reims-vgpu --target aarch64-linux-android --locked 通过，window 有73条警告；reims-vgpu-c 在 tikv-jemalloc-sys 调 sh 失败，后续补 Git Bash、make 和 NDK 交叉配置。未装包。
+
+### 5.342 上游节电与 Rust C 接口
+- 上游 e02e8ba0 是关于页链接。e689ddd8 包含多个节电改动，19文件中9个上下文不同；本次仅移植 kevent.cpp 和对应两组测试。NDK r29 独立编译，lhasa 普通 shell keventactive 全过，keventidle 首次17秒超时，改90秒上限后约20秒全过。30秒计时器在2.2秒内无周期唤醒，短定时能打断，合并、紧急与后台标志通过。不能推断整机续航。原 iDroid PID 24474 前台，21.8℃，full 0，transport 0。下一批单独核 IPC 定时、ADPF 隐藏、交换基线和自旋，保留本地 Duo 压力保护。
+- 在隔离 rust341 用 Git Bash sh 配置 tikv-jemalloc-sys，NDK 压缩包提取 make.exe，强制重建 lib/libjemalloc.a，CC=clang.exe --target=aarch64-linux-android33，DUMP_SYMS=llvm-nm.exe -a，SHELL=C:/Progra~1/Git/usr/bin/sh.exe。核对私有符号头和 _rjem_malloc。JEMALLOC_OVERRIDE 指向 rust341/libjemalloc.a，目标 CC 与 linker 均为 NDK aarch64-linux-android33-clang.cmd，cargo check -p reims-vgpu-c --target aarch64-linux-android --locked 通过。window 仍73条警告。仅开发检查，未正式链接或替换手机库。
