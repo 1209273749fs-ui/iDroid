@@ -1,5 +1,5 @@
 # 给 Codex 的交接（v2.3.6 默认单层，无消息测试）
-> 在机 v2.3.13 / v1.37。v2.3.14 APK 04c62f2a 已构建，补齐释放测试头文件，等 Test 补跑通过再装。见5.279。
+> 在机 v2.3.13 / v1.37。v2.3.14 APK 04c62f2a 已构建，已验签，等 Test 53225100914 通过再装。见5.279。
 
 先读这一份，再按需查 `HANDOFF.md`（开头那一段）、`FAILED_ATTEMPTS.md`、`AGENTS.md`、`DEVELOPMENT_LOG.md` 的 5.167、5.178、5.181～5.184、`docs/xring-other-ports.md`。数字和结论以那几份为准。
 

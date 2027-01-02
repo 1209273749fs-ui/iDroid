@@ -7216,3 +7216,5 @@ NDK r29 检查完整gpu-host.cpp语法，独立编译运行实际 display_wait �
 ### 5.279 补齐释放测试依赖
 
 上游416b5ad4。APK 53224595584 成功，Test 53224598030 的 checks 唯一报错为 test_async_and_unheld_release。该测试连续截取主机代码带入 lock_planes，原替身没包含 planes::Frame。补真实 display_planes.h 和命名空间，未改产品。NDK r29 C++20 -Wall -Wextra -Werror 非root独立运行释放测试通过；对照CI报错和生成代码，保留原有断言。只重发 Test，核对两提交运行代码一致再用原 APK，不重复打包。在机前台21℃，三级保护4928MiB，压力正常，没开回放。
+
+v2.3.14 标签、发布摘要、本地SHA256、签名证书均已核对，41595867字节，8b6545c71aead9460942854c69a4bf7334ea0139d29d4d102cc96e7f14e1740b。原Test剩余任务取消。复查04c62f2a至1fdab103仅测试和三份文档变化，补跑53225100914中，未安装。等待原任务的脚本因原Test取消按预期拦截，勿重复下载或触发。
