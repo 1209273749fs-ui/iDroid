@@ -143,6 +143,12 @@ precision highp usampler2D;
 uniform sampler2D rgb, chroma;
 uniform usampler2D y10, uv10;
 uniform int kind;
+)"
+#ifdef TIANMEN_LAB_INPUT
+R"(uniform int markBase;
+)"
+#endif
+R"(
 uniform vec3 rows[3];
 uniform vec2 coeff;
 uniform vec4 levels, bounds;
@@ -174,6 +180,12 @@ void main() {
   } else if(kind<3) {
     vec4 c=texture(rgb,q);
     color=kind==0 ? c.bgra : (kind==1 ? c : c.gbar);
+)"
+#ifdef TIANMEN_LAB_INPUT
+R"(    if(markBase==1 && all(equal(c,vec4(0.0)))) color=vec4(1,0,1,1);
+)"
+#endif
+R"(
   } else {
     vec3 a;
     if(kind==4) {
@@ -324,6 +336,9 @@ void main() {
     glUniform4f(loc("crop"), s[0]/w, s[1]/h, s[2]/w, s[3]/h);
     glUniform4f(loc("bounds"), (s[0]+.5f)/w, (s[1]+.5f)/h, (s[0]+s[2]-.5f)/w, (s[1]+s[3]-.5f)/h);
     glUniform4f(loc("dest"), float(d[0])/f.width, float(d[1])/f.height, float(d[2])/f.width, float(d[3])/f.height);
+#ifdef TIANMEN_LAB_INPUT
+    glUniform1i(loc("markBase"), mark_input && l.slot == 0);
+#endif
     glUniform1i(loc("turn"), l.turn);
     const int kind = wide ? 4 : yuv ? 3 : l.format == 32 ? 2 : l.format == 0x52474241 ? 1 : 0;
     glUniform1i(loc("kind"), fuse ? kind + 6 : kind);
@@ -358,6 +373,7 @@ void main() {
   // A relay fixture can capture the output instead of opening a second panel.
   RvgAndroidAhbSink* capture = nullptr;
   bool stage_input = false;
+  bool mark_input = false;
   bool render_immutable(const Frame& f, const void* ram, uint64_t size, DisplayOut& out,
                         bool* busy, AHardwareBuffer* buffer, int ready_fd = -1) {
     if (!buffer || !busy || !f.count || !(f.changed & 1) || !idroid::planes::valid(f, size))
@@ -620,7 +636,11 @@ void main() {
       return false;
     }
     glViewport(0, 0, f.width, f.height);
+#ifdef TIANMEN_LAB_INPUT
+    glClearColor(0, mark_input ? 1 : 0, 0, 1);
+#else
     glClearColor(0, 0, 0, 1);
+#endif
     glClear(GL_COLOR_BUFFER_BIT);
     c.serial = 0;
     for (unsigned i = 0; i < f.count; ++i) draw(f.layers[i], f, static_cast<const uint8_t*>(ram), c, fuse);

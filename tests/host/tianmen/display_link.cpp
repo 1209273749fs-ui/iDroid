@@ -630,6 +630,7 @@ int main(int argc, char** argv) {
     static PlaneRenderer compositor;
     static DisplayOut unused(log_line);
     compositor.capture = &capture;
+    compositor.mark_input = getenv("TM_MARK") != nullptr;
     compositor.stage_input = getenv("TM_STAGE") != nullptr;
     std::thread warm;
     if (bridge && getenv("TM_WARM")) {
@@ -735,6 +736,44 @@ int main(int argc, char** argv) {
             auto start = std::chrono::steady_clock::now();
             if (warm.joinable()) warm.join(); // Include any remaining warm-up in first-frame time.
             auto joined = std::chrono::steady_clock::now();
+            // Before acknowledging the first frame, neither producer can recycle it.
+            // Repeat the same import with every layer marked dirty.
+            if (!i && (getenv("TM_CPU_FIXED") || getenv("TM_VK_FIXED"))) {
+                if (ready >= 0) wait_fence(ready);
+                ready = -1;
+                bool cpu = getenv("TM_CPU_FIXED") != nullptr;
+                AHardwareBuffer* fixed = b;
+                if (cpu) {
+                    auto desc = d;
+                    desc.stride = 0;
+                    desc.usage |= AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN;
+                    fixed = nullptr;
+                    assert(!AHardwareBuffer_allocate(&desc, &fixed));
+                    AHardwareBuffer_describe(fixed, &desc);
+                    void* data = nullptr;
+                    assert(!AHardwareBuffer_lock(fixed, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &data));
+                    for (unsigned row = 0; row < H; ++row)
+                        for (unsigned col = 0; col < W; ++col)
+                            static_cast<uint32_t*>(data)[row*desc.stride+col] =
+                                0xff000000u | ((row&255)<<8) | (col&255);
+                    assert(!AHardwareBuffer_unlock(fixed,nullptr));
+                }
+                auto frozen = f;
+                for (unsigned k = 0; k < 64; ++k) {
+                    frozen.previous = k;
+                    frozen.serial = frozen.swap = k+1;
+                    assert(compositor.render_immutable(frozen,ram,sizeof ram,unused,&busy,fixed) && !busy);
+                    assert(output.buffer && output.release);
+                    if (output.fence >= 0) wait_fence(output.fence);
+                    context();
+                    verify(output.buffer,0,false,fixed);
+                    output.release(output.ctx,native_fence(),false);
+                    output = {};
+                }
+                fprintf(stderr,"fixed_%s=64 source_usage=%llx\n",cpu ? "cpu" : "vk",(unsigned long long)d.usage);
+                if (cpu) AHardwareBuffer_release(fixed);
+                start = joined = std::chrono::steady_clock::now();
+            }
             assert(compositor.render_immutable(f,ram,sizeof ram,unused,&busy,b,ready) && !busy);
             auto check = [&](unsigned index) {
                 auto submitted = std::chrono::steady_clock::now();
@@ -766,6 +805,35 @@ int main(int argc, char** argv) {
                 }
                 std::chrono::steady_clock::duration release_time{};
                 context();
+                if (!paused && getenv("TM_TWIN")) {
+                    // Keep the first output alive. No source readback or producer
+                    // acknowledgement before a second import of the same input.
+                    Output first = output;
+                    output = {};
+                    auto again = f;
+                    again.changed = 15;
+                    assert(compositor.render_immutable(again,ram,sizeof ram,unused,&busy,b) && !busy);
+                    assert(output.buffer && output.buffer != first.buffer && output.release);
+                    if (output.fence >= 0) wait_fence(output.fence);
+                    context();
+                    auto sample = [&](AHardwareBuffer* image) {
+                        auto& target = imports[image];
+                        if (!target.fbo) target.attach(image);
+                        glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
+                        uint32_t pixel = 0;
+                        glReadPixels(24,0,1,1,GL_RGBA,GL_UNSIGNED_BYTE,&pixel);
+                        assert(!glGetError());
+                        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                        return pixel;
+                    };
+                    auto one = sample(first.buffer), two = sample(output.buffer);
+                    if (one != two || one != expected(index,24,0))
+                        fprintf(stderr,"mismatch twin=%u first=%08x second=%08x want=%08x\n",
+                                index,one,two,expected(index,24,0));
+                    verify(output.buffer,index,false,b);
+                    output.release(output.ctx,native_fence(),false);
+                    output = first;
+                }
                 if (!paused && getenv("TM_RAW")) verify(b, index, true);
                 if (held.buffer) {
                     assert(held.buffer != output.buffer);

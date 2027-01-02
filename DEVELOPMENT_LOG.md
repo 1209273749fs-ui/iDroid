@@ -7577,3 +7577,10 @@ parts微秒列为索引、预热尾段、提交、提交后输入栅栏剩余等
 ## 5.355 真机内核栅栏确认一次输入信号迟到，Vulkan导出后60.637ms才就绪，线程迟看0.101ms。仅独立实验，未换包。
 
 排除1798871518～1798871573。上游8c11c167。TM_SIGNALS=1给实验host及接收端，两个栅栏都等完再读SYNC_IOC_FILE_INFO，仅时间数字。32x2抽查64通过，序号63提交后56.017ms才输入完成，观测迟140us。带导出时标host+TM_RAW整图64通过，按串行对齐64组无倒序。tests/host/tianmen/fence_report.py复算导出到输入信号中位4345us，峰60637us，序号40提交距导出909us，后等59728us才信号，线程迟101us，余输出等待1930us。非单纯线程迟醒，不证明GPU执行耗时或具体驱动根因，间歇黑底仍待查。收集export_ns及signals全行，脚本拒绝不完整、错序和零时标，暂停增量不适用。NDK两端编译、三项错误输入验证过。末次前台24474，22.2℃，full 0，电流0不可用，推送1启动0连接。下一步对照Vulkan生产端提交前后队列等待及帧间隔。
+
+
+## 5.356 Claude Opus 5.6 低档仅咨询一次。真机标色两次确认动态底图着色器采到全零，同帧事后输入全对。固定与成对重导入未复现，不算修复。
+
+时段1798871821～1798871962，末次24474、22.2℃、PSI full 0、推送启动1连接0。NDK独立接收端严格构建及正式host语法通过。仅实验宏。TM_MARK绿色清屏，底图全零标洋红。TM_STRIP 32x2抽查，动态i=3及CPU固定结束后动态i=6，在x16,y0读到ffff007f，恰为洋红叠半透明蓝；source_bad均0/2073600，只证事后。TM_CPU_FIXED增加CPU写用途，无法保证内存布局同源；TM_VK_FIXED等首帧栅栏并保持不归还，未等整队列空闲。两种各64次静态抽查通过。TM_TWIN保留第一输出，原输入不归还、未读回即二次导入重绘。预热及冷启动1ms各64对抽查通过，预热64对全图通过。可能改变时序，不能默认双画。下一步同一提交内比较采样与帧缓冲读出，按缓冲槽与信号相对时序分类，长帧与错图分案。
+
+只读参考 1xmxl/xiaomi15-dada-ios26@c5de49b3，current/en3f-audio21/kernel/iokit/Kernel/MiniIOSurface.cpp 保存像素副本并同步snapshotSeed，versions/dada-port116/work/scene114.h/.m 失败合并及250至5000ms退避。参考版本管理及桌面重激活风暴诊断，不移植骁龙驱动。oosexgang/xnu-hackios-userland@64576934，components/screen/inject_screen.c 区分面板比例和桌面规格，components/camera/src/inject_camera_app.c 区分预览层与主拍摄区；本地guest/camera/preview-layer.m侧重像素格式。外屏下一步同一坐标系比对可见预览、主拍摄矩形和命中范围，不能凭对方零尺寸修正认定底行原因。未复制代码，未出包。
