@@ -6,6 +6,11 @@ function emit(next_us) {
   n=0
 }
 BEGIN { last=-1 }
+/^gpu-host: late-copy: ns=[0-9]+,[0-9]+$/ {
+  split(substr($3,4),c,",")
+  if (c[1]+0<=0 || c[2]+0<c[1]+0) { invalid_late++; next }
+  printf "expired_us=%.0f late_copy_us=%.0f\n",c[1]/1000,(c[2]-c[1])/1000
+}
 /^m2v-alloc [0-9]+ [0-9]+ [0-9]+ [0-9]+ [012]$/ {
   last=$3+0
   emit(last)
@@ -26,6 +31,7 @@ BEGIN { last=-1 }
   printf "wait_start_us=%.0f recovery=%d budget_ms=%d status=%d lock_us=%.0f import_us=%.0f after_us=%.0f\n",start/1000,substr($3,10),substr($4,11),substr($5,8),(locked-start)/1000,(ready-locked)/1000,(end-ready)/1000
 }
 END {
+  if (invalid_late) printf "bad_late_clock=%d\n",invalid_late
   if (bad) printf "bad_wait_clock=%d\n",bad
   emit(-1)
   printf "pending_logs=%d possibly_throttled=%d\n", count,(sparse || count>=10)

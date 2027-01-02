@@ -130,5 +130,15 @@ int main() {
     check(lines.size() == 1 && lines[0] == "display-wait: recovery=0 budget_ms=1000 status=0 ns=1,2,0,16000001",
           "slow separate wait reports lock and no import at threshold");
   }
+  {
+    LateCopyTrace late;
+    late.pending(UINT64_MAX, 10);
+    late.pending(0, 20);
+    check(!late.take(1) && late.take(0) == 20 && late.take(UINT64_MAX) == 10 &&
+          !late.take(UINT64_MAX), "late copies match by full sequence once, including reversed order");
+    for (unsigned i = 1; i <= 33; ++i) late.pending(i, i + 100);
+    check(!late.take(1) && late.take(2) == 102 && late.take(33) == 133,
+          "bounded pending history evicts oldest without aliasing");
+  }
   return failures ? 1 : 0;
 }

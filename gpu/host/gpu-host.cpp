@@ -1551,15 +1551,22 @@ class Host {
           store64(ring0_complete() + kConsumer, consumed_);
           if (h.type == RGFX_MSG_PAD || h.size < sizeof h) continue;
           if (h.type == kPresentCopied) {
+            uint64_t expired = 0, observed = 0;
             {
               std::lock_guard<std::mutex> hold(present_lock_);
               auto pending = copies_.find(h.seqno);
               if (pending != copies_.end()) {
                 pending->second = CopyState::kDrawn;
                 copied = true;
+              } else if (g_trace_frames) {
+                expired = late_copies_.take(h.seqno);
+                if (expired) observed = record_now_ns();
               }
             }
             if (copied) flush_control();
+            if (expired)
+              say("late-copy: ns=%llu,%llu", static_cast<unsigned long long>(expired),
+                  static_cast<unsigned long long>(observed));
             continue;
           }
           if (h.type == RGFX_EVT_COMPLETE) {
@@ -5150,6 +5157,7 @@ class Host {
     const CopyState state = pending->second;
     if (frame) {
       frame->mark(FrameTrace::Notified);
+      if (state == CopyState::kPending) late_copies_.pending(seqno, record_now_ns());
       frame->state = state == CopyState::kDrawn ? "drawn" : state == CopyState::kRefused ? "refused" : "pending";
     }
     copies_.erase(pending);
@@ -5763,6 +5771,7 @@ class Host {
   std::mutex present_lock_;  // all below; held over a present's post, and under no other lock
   std::condition_variable copy_changed_;
   std::vector<SurfaceReturn> present_evictions_;  // deferred idle evictions from first-present promotion
+  LateCopyTrace late_copies_;
   std::map<uint64_t, CopyState> copies_;  // one entry per caller waiting for its own draw
   uint32_t present_ids_ = 0;
   std::map<uint64_t, uint32_t> presents_;  // the presents not yet answered: seqno -> surface

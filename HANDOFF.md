@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 在机 v2.3.14 04c62f2a / v1.37，安装证据5.280。5.281 离线复现单层等待失败仍发布，保留现场、不重放压力组。
+> 在机 v2.3.14 / v1.37。5.282 确认简单隐藏法仍提前发旧信号，新增迟到复制确认诊断待随包。压力回放保持停止。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。

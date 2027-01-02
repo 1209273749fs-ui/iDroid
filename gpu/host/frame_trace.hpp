@@ -45,6 +45,30 @@ class FrameTrace {
   uint64_t stamps_[Count]{};
 };
 
+// Only for trace-enabled presents. Serialized by present_lock_. A late
+// acknowledgement is evidence, never permission to signal or reuse a surface.
+class LateCopyTrace {
+ public:
+  void pending(uint64_t seq, uint64_t expired_ns) {
+    slots_[next_] = {seq, expired_ns};
+    next_ = (next_ + 1) % 32;
+  }
+  uint64_t take(uint64_t seq) {
+    for (auto& s : slots_) {
+      if (s.expired && s.seq == seq) {
+        const auto stamp = s.expired;
+        s.expired = 0;
+        return stamp;
+      }
+    }
+    return 0;
+  }
+ private:
+  struct Entry { uint64_t seq, expired; };
+  Entry slots_[32]{};
+  unsigned next_ = 0;
+};
+
 // kEventWait precedes the next present request on the separate path.
 // Capture the initial lock, optional import and actual wait independently.
 // No event names, handles or values. Emit only after leaving the host mutex.
