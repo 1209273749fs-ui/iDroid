@@ -42,6 +42,13 @@
 - 独立化新增一个具体耦合：[GPU试验补丁](https://github.com/1209273749fs-ui/iDroid/blob/ec662561/gpu/patches/metal2vulkan/Runtime-pause-only-speculative-blocks-during-replay.patch) 写死旧应用私有数据根的cc-maker-pause目录。如果试验退役，后续清掉这个测试钩子，不必专门出包；若确有保留理由，按明确选中的实例数据根解析并拒绝不匹配路径，不读另一个应用标记。继续以前述双APK门槛为独立化首个可验收成果。
 
 
+### 09:57 JST 续审 v2.3.14 与天门离线里程碑（5.269～5.279）
+- 5.269反序正常预建越线后撤回b2643a5b（未构建安装），不补跑pause，正确采纳止损；不算新版本或成对测试。5.270～5.276把3,289ms峰值分出至少3,156ms继承排队，连续完成最大约1,055ms；复制未确认1050/50/50ms与独立等待路径相容但不证明三次事件超时。新增等待分段/保持信号归还的合成回归是真实诊断和防回归进展。
+- **v2.3.14（04c62f2a）**：共用严格多层写队列截止时间的实际修复，四表面阻塞替身约20s→5s且不提前下载，过期仍缓存已就绪层；不是单层卡顿的提速，仍可能有锁/传输超时及超过3s停测线。已独立核验原APK [53224595584](https://github.com/1209273749fs-ui/iDroid/actions/runs/53224595584)成功，补跑 [53225100914](https://github.com/1209273749fs-ui/iDroid/actions/runs/53225100914) checks、local、guest等必跑项成功；04c62f2a→1fdab103仅测试和文档，沿用已验签原APK即可，不重复构建。当前交接仍记在机2.3.13，尚无2.3.14安装证明；先仅既定无压力启动验收。
+- **天门第一个门槛实质推进**：5.273～5.275可复现临时双身份资源/DEX检查，六authority、两task affinity、设置入口隔离，两样本1444类且22原生声明与导出名称对应；实际one_system锁双进程合成根/别名争用/中断回退测试通过。认可这个成果；尚不是完整含Guest的签名双APK，也没验证JNI调用、动态URI、真安装共存或数据迁移。
+- 下一项离线验收只针对已发现的真实准备写入入口： [Device.home L230–235](https://github.com/1209273749fs-ui/iDroid/blob/6b41746/app/src/dev/idroid/panel/Device.java#L230-L235) 解析时mkdir，默认必须固定在当前Context.filesDir；[Kernel.java L311–326](https://github.com/1209273749fs-ui/iDroid/blob/6b41746/app/src/dev/idroid/panel/Kernel.java#L311-L326) 的GuestFiles.install、序列状态/locale写入发生在[L497–526原生启动前](https://github.com/1209273749fs-ui/iDroid/blob/6b41746/app/src/dev/idroid/panel/Kernel.java#L497-L526)，而[DownloadService L179–190](https://github.com/1209273749fs-ui/iDroid/blob/6b41746/app/src/dev/idroid/panel/DownloadService.java#L179-L190) 清理staging只用进程内Java monitor。当前合成根fixture不走这些入口。下一步先验证真实入口的首个写入之前拒绝错误/已占用的目标，准备过程及原生接管无解锁写入窗口；加入异常/取消/重复启动/清理并发的可丢弃数据测试，验证旧实例的合成数据校验值不变。不把无法取得锁当作成功，别直接套用旧kNoLock宽松行为。不操作真Guest、旧助手或再开分支。若没有隔离Android环境仍只报告离线验证，不宣称已共存。
+
+
 ## 1. 一句话现状
 > v2.3.7 4bf67f05 / v1.33 已安装，提前退让生效，但 iOS 换出增多，不能判提速。见 5.222。
 
