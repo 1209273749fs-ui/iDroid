@@ -212,6 +212,11 @@ void main() {
 
   GLint loc(const char* s) const { return glGetUniformLocation(program_, s); }
 
+#ifdef TIANMEN_LAB_INPUT
+  AHardwareBuffer* immutable_ = nullptr;
+  bool import_failed_ = false;
+#endif
+
   void bind_layer(const Layer& l, const Frame& f, const uint8_t* ram, Cache& cache) {
     using namespace idroid::planes;
     bool yuv = video(l.format), wide = ten(l.format);
@@ -222,6 +227,23 @@ void main() {
       if (!t.id) glGenTextures(1, &t.id);
       glBindTexture(GL_TEXTURE_2D, t.id);
       if (!(f.changed & (1u << l.slot))) continue;
+#ifdef TIANMEN_LAB_INPUT
+      if (immutable_ && l.slot == 0) {
+        const EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
+        auto image = create_(display_, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, native_(immutable_), attrs);
+        if (!image) { import_failed_ = true; return; }
+        bind_(GL_TEXTURE_2D, image);
+        destroy_(display_, image);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+        // Force glTexImage2D when a later frame returns to RAM. Never write
+        // through an EGLImage sibling with glTexSubImage2D.
+        t.internal = 0;
+        continue;
+      }
+#endif
       GLenum internal = wide ? (i ? GL_RG16UI : GL_R16UI) : yuv ? (i ? GL_RG8 : GL_R8) : GL_RGBA8;
       GLenum fmt = wide ? (i ? GL_RG_INTEGER : GL_RED_INTEGER) : yuv ? (i ? GL_RG : GL_RED) : GL_RGBA;
       GLenum type = wide ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
@@ -277,6 +299,28 @@ void main() {
   }
   unsigned retry_notice() const { return notice_; }
   unsigned active(unsigned display) const { return panels_[display].active; }
+
+#ifdef TIANMEN_LAB_INPUT
+  // Lab only. Caller waits for the producer and supplies immutable storage,
+  // never a recyclable swapchain image. GL owns the sibling after import.
+  bool render_immutable(const Frame& f, const void* ram, uint64_t size, DisplayOut& out,
+                        bool* busy, AHardwareBuffer* buffer) {
+    if (!buffer || !busy || !f.count || !(f.changed & 1) || !idroid::planes::valid(f, size))
+      return false;
+    const auto& base = f.layers[0];
+    if (base.slot || base.format != 0x52474241) return false;
+    AHardwareBuffer_Desc d{};
+    AHardwareBuffer_describe(buffer, &d);
+    if (d.layers != 1 || d.width != base.y.width || d.height != base.y.height ||
+        d.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM ||
+        !(d.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
+        (d.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT)) return false;
+    immutable_ = buffer;
+    bool ok = render(f, ram, size, out, busy);
+    immutable_ = nullptr;
+    return ok;
+  }
+#endif
 
   bool render(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy = nullptr,
               const DisplayColorState& color = {}) {
@@ -373,6 +417,9 @@ void main() {
   bool attempt(const Frame& f, const void* ram, uint64_t size, DisplayOut& out, bool* busy,
                const DisplayColorState& color) {
     if (busy) *busy = false;
+#ifdef TIANMEN_LAB_INPUT
+    import_failed_ = false;
+#endif
     if (failed_ || !ram || !idroid::planes::valid(f, size) || (!f.cache_only && !out.showing())) return false;
     auto& c = panels_[f.display];
     unsigned active = 0, missing = 0;
@@ -446,6 +493,9 @@ void main() {
       for (unsigned i = 0; i < f.count; ++i)
         if (f.changed & (1u << f.layers[i].slot))
           bind_layer(f.layers[i], f, static_cast<const uint8_t*>(ram), c);
+#ifdef TIANMEN_LAB_INPUT
+      if (import_failed_) return false;
+#endif
       if (glGetError()) { failed_ = true; return false; }
       commit();
       return true;
@@ -516,6 +566,9 @@ void main() {
       glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
       glEnable(GL_BLEND);
     }
+#ifdef TIANMEN_LAB_INPUT
+    if (import_failed_) return false;
+#endif
     if (glGetError()) { glFinish(); failed_ = true; return false; }
     commit();
     int fence = -1;

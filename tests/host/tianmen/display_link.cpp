@@ -17,6 +17,7 @@ static char endpoint[80];
 #define IDROID_DISPLAY_LINK_NAME endpoint
 #define IDROID_COMPANION_DISPLAY_NAME endpoint
 #include "display_out.hpp"
+#define TIANMEN_LAB_INPUT 1
 #include "plane_renderer.hpp"
 
 static bool compose;
@@ -33,6 +34,8 @@ static std::atomic<unsigned> returned{0};
 static std::atomic<bool> busy[2]{};
 static EGLDisplay context() {
     static EGLDisplay d = EGL_NO_DISPLAY;
+    static EGLSurface surface = EGL_NO_SURFACE;
+    static EGLContext ctx = EGL_NO_CONTEXT;
     if (d == EGL_NO_DISPLAY) {
         d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
         assert(eglInitialize(d, nullptr, nullptr));
@@ -42,10 +45,11 @@ static EGLDisplay context() {
         assert(eglChooseConfig(d, attrs, &config, 1, &n) && n);
         EGLint size[] = {EGL_WIDTH, 8, EGL_HEIGHT, 8, EGL_NONE};
         EGLint version[] = {EGL_CONTEXT_CLIENT_VERSION, 2, EGL_NONE};
-        auto surface = eglCreatePbufferSurface(d, config, size);
-        auto ctx = eglCreateContext(d, config, EGL_NO_CONTEXT, version);
+        surface = eglCreatePbufferSurface(d, config, size);
+        ctx = eglCreateContext(d, config, EGL_NO_CONTEXT, version);
         assert(surface && ctx && eglMakeCurrent(d, surface, surface, ctx));
     }
+    if (eglGetCurrentContext() != ctx) assert(eglMakeCurrent(d, surface, surface, ctx));
     return d;
 }
 static int native_fence() {
@@ -89,7 +93,7 @@ struct Target {
         glDeleteTextures(1, &texture);
     }
 };
-static void draw(GLuint fbo, unsigned index) {
+static void draw(GLuint fbo, unsigned index, unsigned turn = 0) {
     static GLuint program;
     if (!program) {
         program = glCreateProgram();
@@ -101,8 +105,10 @@ static void draw(GLuint fbo, unsigned index) {
             glDeleteShader(id);
         };
         shader(GL_VERTEX_SHADER, "attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}");
-        shader(GL_FRAGMENT_SHADER, "precision highp float; uniform float frame;"
-               "void main(){gl_FragColor=vec4(floor(gl_FragCoord.xy),frame,255.)/255.;}");
+        shader(GL_FRAGMENT_SHADER, "precision highp float; uniform float frame; uniform int turn;"
+               "void main(){vec2 p=floor(gl_FragCoord.xy);"
+               "if(turn==1)p=vec2(p.y,31.-p.x);else if(turn==2)p=vec2(63.,31.)-p;"
+               "else if(turn==3)p=vec2(63.-p.y,p.x);gl_FragColor=vec4(p,frame,255.)/255.;}");
         glBindAttribLocation(program, 0, "pos");
         glLinkProgram(program);
         GLint ok;
@@ -116,6 +122,8 @@ static void draw(GLuint fbo, unsigned index) {
         glEnableVertexAttribArray(0);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, turn & 1 ? 32 : 64, turn & 1 ? 64 : 32);
+    glUniform1i(glGetUniformLocation(program, "turn"), int(turn));
     glUniform1f(glGetUniformLocation(program, "frame"), float(index));
     glDrawArrays(GL_TRIANGLES, 0, 3);
     assert(!glGetError());
@@ -150,6 +158,7 @@ static uint32_t expected(unsigned i, unsigned x, unsigned y) {
 // release protocol. Only DisplayOut releases PlaneRenderer slots.
 static void compose_frames(DisplayOut& display) {
     PlaneRenderer renderer;
+    AHardwareBuffer* previous = nullptr;
     idroid::planes::Frame f{};
     f.width = 64; f.height = 32; f.count = 4;
     uint32_t ram[2048+3]{};
@@ -166,7 +175,7 @@ static void compose_frames(DisplayOut& display) {
             assert(replacements.load() == unsigned(i == 48));
         }
         // Encode the same expected output into all four input orientations.
-        unsigned turn = i % 4, w = turn & 1 ? 32 : 64, h = 2048/w;
+        unsigned turn = i == 33 ? 0 : i % 4, w = turn & 1 ? 32 : 64, h = 2048/w;
         f.layers[0] = {{0,w,h,w*4},{},{0,0,w,h},{0,0,64,32},0,turn,0x52474241,0,1};
         for (unsigned y = 0; y < 32; ++y) {
             for (unsigned x = 0; x < 64; ++x) {
@@ -189,12 +198,52 @@ static void compose_frames(DisplayOut& display) {
             f.versions[1] = 33;
             ram[2048] = 0xff0000ff;
         }
+        AHardwareBuffer* input = nullptr;
+        if (getenv("TM_IMPORT") && (f.changed & 1) && i != 33) {
+            AHardwareBuffer_Desc desc{};
+            desc.width = w; desc.height = h; desc.layers = 1;
+            desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+            desc.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+            assert(!AHardwareBuffer_allocate(&desc, &input));
+            Target target;
+            target.attach(input);
+            draw(target.fbo, i, turn);
+            wait_fence(native_fence());
+            target.drop();
+            std::fill_n(ram, 2048, 0xff000000);
+        }
         bool blocked = false;
+        if (input && !i) {
+            auto bad = f;
+            bad.layers[0].format = 0x42475241;
+            assert(!renderer.render_immutable(bad, ram, sizeof ram, display, &blocked, input));
+            bad = f;
+            bad.layers[0].y.width = bad.layers[0].src[2] = 63;
+            assert(!renderer.render_immutable(bad, ram, sizeof ram, display, &blocked, input));
+            bad = f;
+            bad.changed &= ~1u;
+            assert(!renderer.render_immutable(bad, ram, sizeof ram, display, &blocked, input));
+            assert(!renderer.active(0));
+        }
         do {
-            assert(renderer.render(f, ram, sizeof ram, display, &blocked));
+            if (input) assert(renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input));
+            else assert(renderer.render(f, ram, sizeof ram, display, &blocked));
             assert(!renderer.resets() && !renderer.allocation_failed());
             if (blocked) usleep(500);
         } while (blocked);
+        if (i == 32) previous = input;
+        else if (input) AHardwareBuffer_release(input);
+        if (i == 33 && previous) {
+            // Same geometry, now a CPU upload. It must not overwrite frame 32.
+            Target check;
+            check.attach(previous);
+            uint32_t pixel = 0;
+            glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+            assert(!glGetError() && pixel == 0xff200000);
+            check.drop();
+            AHardwareBuffer_release(previous);
+            previous = nullptr;
+        }
         // Any later use of the producer's expired overlays would paint black.
         ram[2048] = ram[2049] = ram[2050] = 0xff000000;
         if (i & 1) {
