@@ -17,7 +17,9 @@ class VulkanInput {
     PFN_vkGetSemaphoreFdKHR export_fd{};
     static constexpr auto type = VK_EXTERNAL_SEMAPHORE_HANDLE_TYPE_SYNC_FD_BIT;
     struct Image {
-        VkImage image{};
+        VkImage image{}, promoted{};
+        VkDeviceMemory texture_memory{};
+        bool initialized{};
         VkBuffer source{};
         VkDeviceMemory backing{};
         uint32_t width{}, height{}, pitch{};
@@ -73,6 +75,7 @@ class VulkanInput {
     }
 
  public:
+    unsigned texture_reads = 0, buffer_reads = 0;
     void attach(unsigned slot, AHardwareBuffer* b) {
         if (!device) init();
         auto& s = images[slot];
@@ -131,6 +134,17 @@ class VulkanInput {
         alloc.memoryTypeIndex = index;
         assert(!vkAllocateMemory(device, &alloc, nullptr, &s.backing));
         assert(!vkBindBufferMemory(device, s.source, s.backing, 0));
+        if (getenv("TM_TEXTURE")) {
+            ci.pNext = nullptr;
+            ci.usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            assert(!vkCreateImage(device, &ci, nullptr, &s.promoted));
+            vkGetImageMemoryRequirements(device, s.promoted, &req);
+            alloc.allocationSize = req.size;
+            assert(req.memoryTypeBits);
+            alloc.memoryTypeIndex = __builtin_ctz(req.memoryTypeBits);
+            assert(!vkAllocateMemory(device, &alloc, nullptr, &s.texture_memory));
+            assert(!vkBindImageMemory(device, s.promoted, s.texture_memory, 0));
+        }
         VkCommandBufferAllocateInfo ca{};
         ca.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         ca.commandPool = pool;
@@ -193,7 +207,36 @@ class VulkanInput {
         region.bufferRowLength = s.pitch;
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
         region.imageExtent = {s.width, s.height, 1};
-        vkCmdCopyBufferToImage(s.cmd, s.source, s.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+        // Simulate promotion: a newer texture can supersede the backing
+        // buffer. Poison that buffer before handing off the texture.
+        if (s.promoted && (frame % 3 != 0)) {
+            ++texture_reads;
+            VkImageMemoryBarrier texture = barrier;
+            texture.image = s.promoted;
+            texture.srcQueueFamilyIndex = texture.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            texture.oldLayout = s.initialized ? VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL : VK_IMAGE_LAYOUT_UNDEFINED;
+            texture.newLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL;
+            texture.srcAccessMask = s.initialized ? VK_ACCESS_TRANSFER_READ_BIT : 0;
+            vkCmdPipelineBarrier(s.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &texture);
+            vkCmdCopyBufferToImage(s.cmd, s.source, s.promoted, texture.newLayout, 1, &region);
+            texture.oldLayout = texture.newLayout;
+            texture.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            texture.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            texture.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(s.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &texture);
+            vkCmdFillBuffer(s.cmd, s.source, 0, VK_WHOLE_SIZE, 0xffff00ff);
+            VkImageCopy copy{};
+            copy.srcSubresource = copy.dstSubresource = region.imageSubresource;
+            copy.extent = region.imageExtent;
+            vkCmdCopyImage(s.cmd, s.promoted, texture.newLayout, s.image,
+                           VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
+            s.initialized = true;
+        } else {
+            ++buffer_reads;
+            vkCmdCopyBufferToImage(s.cmd, s.source, s.image, VK_IMAGE_LAYOUT_GENERAL, 1, &region);
+        }
         barrier.oldLayout = VK_IMAGE_LAYOUT_GENERAL;
         std::swap(barrier.srcQueueFamilyIndex, barrier.dstQueueFamilyIndex);
         std::swap(barrier.srcAccessMask, barrier.dstAccessMask);
@@ -228,11 +271,18 @@ class VulkanInput {
             vkDestroySemaphore(device, s.ready, nullptr);
             vkDestroySemaphore(device, s.reuse, nullptr);
             vkDestroyFence(device, s.done, nullptr);
+            if (s.promoted) {
+                vkDestroyImage(device, s.promoted, nullptr);
+                vkFreeMemory(device, s.texture_memory, nullptr);
+            }
             vkDestroyBuffer(device, s.source, nullptr);
             vkFreeMemory(device, s.backing, nullptr);
             vkDestroyImage(device, s.image, nullptr);
             vkFreeMemory(device, s.memory, nullptr);
         }
+        assert(texture_reads + buffer_reads == 47);
+        if (getenv("TM_TEXTURE")) assert(texture_reads && buffer_reads);
+        printf("Vulkan source: %u image, %u buffer\n", texture_reads, buffer_reads);
         vkDestroyDevice(device, nullptr);
         vkDestroyInstance(instance, nullptr);
     }

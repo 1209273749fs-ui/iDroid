@@ -7498,3 +7498,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 - 5.339 编译增加 -lvulkan，TM_COMPOSE=1 TM_IMPORT=1 TM_POOL=1 TM_VULKAN=1。独立 NDK 测试生产者用系统 Vulkan 1.1，专用内存导入 AHB，VK_QUEUE_FAMILY_FOREIGN_EXT 交接，导出 SYNC_FD 供 EGL 等写入，临时导入最后采样栅栏供 Vulkan 复写等待。每槽另有设备本地缓冲，行尾多16像素，vkCmdFillBuffer 生成带方向条纹和帧号的图，vkCmdCopyBufferToImage 拷入 AHB。底图无 CPU 映射，有一次 GPU 复制。
 - lhasa 1080p 和小图各两路各64帧共256帧逐像素通过，含方向、暂停、断线、池复用和转 RAM。小图 GLES 另128帧回归通过。1080p 每组43次 render 提交中位/P95/最大微秒直接 988/2013/7021，异步1074/2149/5090。未计 Vulkan 上游准备及异步完成，不能宣称端到端提速。PID 24474 前台，21.8℃，full 0，transport 0。
 - 仍是独立 Vulkan 设备，不可把生产环境的设备对象直接交给它。gpu-host 的 lock_planes 现走 surface_lock，需在 reims 持有设备的层内处理可导出表面及队列依赖，保留不同步时的原路径。无产品改动。
+
+### 5.341 纹理与缓冲交替、安卓核心构建
+- 核对 reims 的 graphics/decode/surface_cache.rs，底层 P::Buffer 和更新的 ShapeTable<P::Texture> 可并存，不能一律读取旧缓冲。5.340 加 TM_TEXTURE=1，测试替身选择来源，纹理更新后将原缓冲覆盖成洋红，vkCmdCopyImage 到 AHB。玄戒1080p直接、异步各64帧逐像素过，每组31次纹理、16次缓冲。未接真实 shape 判定。前台 PID 24474，21.7℃，full 0，transport 0。
+- 新建 ../work/src341，reims-vgpu 从本机 src230b 69866b6 克隆。metal2vulkan 用固定9d1c797，首次 CRLF 导致第9补丁冲突，独立克隆设置 core.autocrlf=false 后脚本138项应用成功。../work/rust341 下隔离 RUSTUP_HOME=rt、CARGO_HOME=cargo、CARGO_TARGET_DIR=target，固定 nightly-2026-11-03-x86_64-pc-windows-gnu 及安卓目标。cargo check -p reims-vgpu --target aarch64-linux-android --locked 通过，window 有73条警告；reims-vgpu-c 在 tikv-jemalloc-sys 调 sh 失败，后续补 Git Bash、make 和 NDK 交叉配置。未装包。
