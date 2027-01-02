@@ -1,0 +1,69 @@
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
+index 4e9265b..469a784 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
+@@ -462,7 +462,8 @@ impl RtAhbSwapchain {
+         let pool = unsafe { vk_dev.create_command_pool(&pool_info, None) }
+             .map_err(|e| refused("vkCreateCommandPool", e))?;
+
+-        let count = sink.max_images.clamp(4, 16) as usize;
++        // Tianmen: keep replacement rings within the four-slot budget on O3.
++        let count = 4usize;
+         let mut slots = Vec::with_capacity(count);
+
+         let result: Result<(), Refused> = (|| {
+@@ -1176,6 +1177,7 @@ impl RtAhbSwapchain {
+             };
+         }
+
++        let first_release = !slot.in_foreign;
+         slot.in_foreign = true;
+         slot.submitted_release = true;
+
+@@ -1198,8 +1200,45 @@ impl RtAhbSwapchain {
+             }
+         };
+
+-        let queued_ns = mono_ns();
+         let ahb = slot.ahb;
++        // The external signal may already be readable while the release
++        // submission is still pending. Guard every new image, including a
++        // signal which becomes readable between poll and consumer import.
++        let mut pfd = libc::pollfd {
++            fd: acquire_fence,
++            events: libc::POLLIN,
++            revents: 0,
++        };
++        // SAFETY: export still belongs to this producer. Poll does not consume it.
++        let polled = unsafe { libc::poll(&mut pfd, 1, 0) };
++        let valid = acquire_fence == -1 || (acquire_fence >= 0
++            && (polled == 0 || (polled == 1 && pfd.revents == libc::POLLIN)));
++        let check = first_release || acquire_fence == -1 || polled > 0;
++        let mut failed = !valid;
++        if valid && check {
++            // SAFETY: no reset until the consumer has returned this slot.
++            // Both waits occur after releasing the queue lock.
++            let mut result = unsafe { vk_dev.wait_for_fences(&[fence], true, 2_000_000) };
++            if result == Err(vk::Result::TIMEOUT) {
++                // SAFETY: timeout leaves ownership and the submitted fence intact.
++                result = unsafe { vk_dev.wait_for_fences(&[fence], true, 12_000_000) };
++            }
++            if let Err(e) = result {
++                self.note("vkWaitForFences(Tianmen release)", e);
++                failed = true;
++            }
++        }
++        if failed {
++            if acquire_fence >= 0 {
++                // SAFETY: ownership has not transferred to a consumer.
++                drop(unsafe { OwnedFd::from_raw_fd(acquire_fence) });
++            }
++            // Keep submitted_release set for the normal drain on retirement.
++            self.retire();
++            return if self.device.is_lost() { Present::Nothing } else { Present::Unshown };
++        }
++
++        let queued_ns = mono_ns();
+         let ring_token = Arc::as_ptr(&self.ring).cast::<c_void>();
+         let release_ctx = Box::into_raw(Box::new(ReleaseCtx {
+             ring: Arc::clone(&self.ring),
