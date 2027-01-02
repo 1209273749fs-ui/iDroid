@@ -250,6 +250,37 @@ void main() {
         const EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
         auto image = create_(display_, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, native_(immutable_), attrs);
         if (!image) { import_failed_ = true; return; }
+        if (stage_input) {
+          // Lab alternative: snapshot GPU storage without a CPU map or readback.
+          GLint prior = 0;
+          glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &prior);
+          GLuint src = 0, read = 0;
+          glGenTextures(1, &src);
+          glBindTexture(GL_TEXTURE_2D, src);
+          bind_(GL_TEXTURE_2D, image);
+          destroy_(display_, image);
+          glGenFramebuffers(1, &read);
+          glBindFramebuffer(GL_READ_FRAMEBUFFER, read);
+          glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, src, 0);
+          glBindTexture(GL_TEXTURE_2D, t.id);
+          if (glCheckFramebufferStatus(GL_READ_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE) {
+            import_failed_ = true;
+          } else {
+            if (t.internal != GL_RGBA8 || t.w != a.width || t.h != a.height) {
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+              glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+              glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, a.width, a.height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
+              t.w = a.width; t.h = a.height; t.internal = GL_RGBA8;
+            }
+            glCopyTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, 0, 0, a.width, a.height);
+          }
+          glBindFramebuffer(GL_READ_FRAMEBUFFER, prior);
+          glDeleteFramebuffers(1, &read);
+          glDeleteTextures(1, &src);
+          continue;
+        }
         bind_(GL_TEXTURE_2D, image);
         destroy_(display_, image);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -326,6 +357,7 @@ void main() {
   void* sampled_ctx = nullptr;
   // A relay fixture can capture the output instead of opening a second panel.
   RvgAndroidAhbSink* capture = nullptr;
+  bool stage_input = false;
   bool render_immutable(const Frame& f, const void* ram, uint64_t size, DisplayOut& out,
                         bool* busy, AHardwareBuffer* buffer, int ready_fd = -1) {
     if (!buffer || !busy || !f.count || !(f.changed & 1) || !idroid::planes::valid(f, size))

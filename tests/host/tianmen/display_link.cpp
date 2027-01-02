@@ -514,6 +514,7 @@ int main(int argc, char** argv) {
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
     direct = relay && getenv("TM_DIRECT");
     bridge = direct && getenv("TM_BRIDGE");
+    if (bridge && getenv("TM_STRIP")) fprintf(stderr, "verification=strip32x2\n");
     const unsigned relay_count = direct ? (getenv("TM_LONG") ? count : 16u) : 32u;
     compose = relay || getenv("TM_COMPOSE") != nullptr;
     vulkan = compose && getenv("TM_IMPORT") && getenv("TM_POOL") && getenv("TM_VULKAN");
@@ -553,20 +554,41 @@ int main(int argc, char** argv) {
     std::map<uint64_t, AHardwareBuffer*> cache;
     std::map<unsigned, AHardwareBuffer*> retained;
     std::map<AHardwareBuffer*, Target> imports;
-    auto verify = [&](AHardwareBuffer* b, unsigned index) {
+    auto verify = [&](AHardwareBuffer* b, unsigned index, bool raw = false, AHardwareBuffer* source = nullptr) {
         auto& input = imports[b];
         if (!input.fbo) input.attach(b);
         glBindFramebuffer(GL_FRAMEBUFFER, input.fbo);
         static uint32_t pixels[N];
-        glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        // A 32x2 strip includes three controls and the moving base. Keep
+        // full-frame validation as the default and label sparse runs.
+        const bool strip = bridge && getenv("TM_STRIP");
+        const unsigned width = strip ? 32 : W, height = strip ? 2 : H;
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
         assert(!glGetError());
-        for (unsigned y = 0; y < H; ++y)
-            for (unsigned x = 0; x < W; ++x)
-                if (pixels[y*W+x] != expected(index, x, y)) {
-                    fprintf(stderr, "mismatch frame=%u xy=%u,%u got=%08x want=%08x samples=%08x,%08x,%08x\n",
-                            index,x,y,pixels[y*W+x],expected(index,x,y),pixels[0],pixels[1],pixels[W]);
+        for (unsigned y = 0; y < height; ++y) {
+            for (unsigned x = 0; x < width; ++x) {
+                uint32_t want = raw ? (0xff000000u | (index<<16) | ((y&255)<<8) | (x&255))
+                                    : expected(index, x, y);
+                if (pixels[y*width+x] != want) {
+                    fprintf(stderr, "mismatch input=%d frame=%u xy=%u,%u got=%08x want=%08x strip=%d\n",
+                            raw,index,x,y,pixels[y*width+x],want,strip);
+                    if (source) {
+                        // No acknowledgement yet: the producer still owes us this input.
+                        auto& origin = imports[source];
+                        if (!origin.fbo) origin.attach(source);
+                        glBindFramebuffer(GL_FRAMEBUFFER, origin.fbo);
+                        glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+                        assert(!glGetError());
+                        unsigned bad = 0;
+                        for (unsigned row = 0; row < H; ++row)
+                            for (unsigned col = 0; col < W; ++col)
+                                bad += pixels[row*W+col] != (0xff000000u | (index<<16) | ((row&255)<<8) | (col&255));
+                        fprintf(stderr, "mismatch source_bad=%u/%u\n", bad, N);
+                    }
                     abort();
                 }
+            }
+        }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     };
     struct Output {
@@ -590,6 +612,7 @@ int main(int argc, char** argv) {
     static PlaneRenderer compositor;
     static DisplayOut unused(log_line);
     compositor.capture = &capture;
+    compositor.stage_input = getenv("TM_STAGE") != nullptr;
     std::thread warm;
     if (bridge && getenv("TM_WARM")) {
         // Compile and exercise one draw concurrently with the producer.
@@ -613,7 +636,7 @@ int main(int argc, char** argv) {
     }
     auto clear_cache = [&] {
         for (auto& e : cache) {
-            if (!bridge) imports.at(e.second).drop();
+            if (imports.count(e.second)) imports.at(e.second).drop();
             imports.erase(e.second);
             AHardwareBuffer_release(e.second);
         }
@@ -634,7 +657,7 @@ int main(int argc, char** argv) {
                    h->cmsg_len == CMSG_LEN(sizeof(int)));
             int acquire;
             memcpy(&acquire, CMSG_DATA(h), sizeof acquire);
-            if (bridge) ready = acquire; else wait_fence(acquire);
+            if (bridge && !getenv("TM_WAIT")) ready = acquire; else wait_fence(acquire);
         } else assert(!h);
         uint64_t id = (uint64_t(p.b)<<32) | p.a;
         assert(id);
@@ -661,6 +684,21 @@ int main(int argc, char** argv) {
             assert(!AHardwareBuffer_unlock(b, nullptr));
         }
         if (bridge) {
+            if (getenv("TM_DELAY")) usleep(3000);
+            if (getenv("TM_PIXEL") || getenv("TM_BEFORE")) {
+                if (ready >= 0) wait_fence(ready);
+                ready = -1;
+                context();
+                if (getenv("TM_PIXEL")) {
+                    auto& input = imports[b];
+                    if (!input.fbo) input.attach(b);
+                    glBindFramebuffer(GL_FRAMEBUFFER, input.fbo);
+                    uint32_t pixel = 0;
+                    glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
+                    assert(!glGetError() && pixel == (0xff000000u | i<<16));
+                    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+                } else verify(b, i, true);
+            }
             // Only overlay pixels live in RAM. A fallback to the black base
             // would fail the independent readback on the first frame.
             static uint32_t ram[N+3]{};
@@ -678,29 +716,49 @@ int main(int argc, char** argv) {
             bool busy = false;
             auto start = std::chrono::steady_clock::now();
             if (warm.joinable()) warm.join(); // Include any remaining warm-up in first-frame time.
+            auto joined = std::chrono::steady_clock::now();
             assert(compositor.render_immutable(f,ram,sizeof ram,unused,&busy,b,ready) && !busy);
-            if (ready >= 0) close(ready);
             auto check = [&](unsigned index) {
+                auto submitted = std::chrono::steady_clock::now();
                 assert(output.buffer && output.release);
+                // The GPU wait was queued by render_immutable. Observe the
+                // original fence only after submission; do not serialize import.
+                if (ready >= 0) {
+                    wait_fence(ready);
+                    ready = -1;
+                }
+                auto acquired = std::chrono::steady_clock::now();
                 if (output.fence >= 0) wait_fence(output.fence);
-                auto dt = std::chrono::steady_clock::now()-start;
+                auto finished = std::chrono::steady_clock::now();
+                auto dt = finished-start;
                 fprintf(stderr,"%s_us=%lld\n",paused ? "paused" : "bridge",(long long)std::chrono::duration_cast<std::chrono::microseconds>(dt).count());
                 if (!index) {
                     auto elapsed = std::chrono::steady_clock::now()-relay_started;
                     fprintf(stderr,"startup_us=%lld\n",(long long)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
                 }
+                std::chrono::steady_clock::duration release_time{};
                 context();
+                if (!paused && getenv("TM_RAW")) verify(b, index, true);
                 if (held.buffer) {
                     assert(held.buffer != output.buffer);
                     verify(held.buffer, index-1);
+                    auto before = std::chrono::steady_clock::now();
                     held.release(held.ctx, native_fence(), false);
+                    release_time += std::chrono::steady_clock::now()-before;
                     held = {};
                 }
-                verify(output.buffer, index);
+                verify(output.buffer, index, false, paused ? nullptr : b);
                 if (getenv("TM_HOLD") && index+1 < (relay_count == 16 ? 32u : relay_count))
                     held = output;
-                else
+                else {
+                    auto before = std::chrono::steady_clock::now();
                     output.release(output.ctx, native_fence(), false);
+                    release_time += std::chrono::steady_clock::now()-before;
+                }
+                auto us = [](auto d) { return (long long)std::chrono::duration_cast<std::chrono::microseconds>(d).count(); };
+                fprintf(stderr,"parts %u %lld %lld %lld %lld %lld %lld\n", index,
+                        us(joined-start), us(submitted-joined), us(acquired-submitted), us(finished-acquired),
+                        us(release_time), us(std::chrono::steady_clock::now()-finished-release_time));
                 output = {};
             };
             check(i);
@@ -712,7 +770,7 @@ int main(int argc, char** argv) {
                     f.swap = f.versions[1] = j+1;
                     f.changed = 2;
                     ram[N] = 0xff000000 | (128+j);
-                    start = std::chrono::steady_clock::now();
+                    joined = start = std::chrono::steady_clock::now();
                     assert(compositor.render(f,ram,sizeof ram,unused,&busy) && !busy);
                     check(j);
                 }
