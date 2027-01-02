@@ -69,6 +69,12 @@ class FenceReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.read(trace[:5] + [bad] + trace[6:])
 
+    def test_release_retries(self):
+        self.assertIn("release_retries_completed 1", self.read(["tmretry 1 1"] + self.trace))
+        for line in ["tmretry 1 0", "tmretry 9 1", "tmretry 1 2"]:
+            with self.assertRaisesRegex(ValueError, "release rejected"):
+                self.read([line] + self.trace)
+
     def test_legacy(self):
         self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
 

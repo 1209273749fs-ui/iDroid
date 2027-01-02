@@ -1,5 +1,5 @@
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
-index 4e9265b..e426de4 100644
+index 4e9265b..49d8a5f 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 @@ -933,6 +933,14 @@ impl RtAhbSwapchain {
@@ -61,7 +61,7 @@ index 4e9265b..e426de4 100644
          slot.in_foreign = true;
          slot.submitted_release = true;
 
-@@ -1199,6 +1222,31 @@ impl RtAhbSwapchain {
+@@ -1199,6 +1222,58 @@ impl RtAhbSwapchain {
          };
 
          let queued_ns = mono_ns();
@@ -81,9 +81,36 @@ index 4e9265b..e426de4 100644
 +        let gate = std::env::var_os("TM_RELEASE_WAIT").is_some()
 +            || (tm_first && std::env::var_os("TM_FIRST_WAIT").is_some())
 +            || (external > 0 && std::env::var_os("TM_EARLY_WAIT").is_some());
-+        if matches!(status, Ok(false)) && gate {
-+            // SAFETY: same live fence as above. A timeout invalidates this lab run.
-+            waited = if unsafe { vk_dev.wait_for_fences(&[fence], true, 100_000_000) }.is_ok() { 1 } else { -1 };
++        let mut reject = external < 0 || status.is_err();
++        if matches!(status, Ok(false)) && gate && !reject {
++            let inject = std::env::var_os("TM_TIMEOUT_TEST").is_some();
++            // A process-wide one-shot must not rearm on ring recreation.
++            static ONCE: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
++            let stop = std::env::var_os("TM_REJECT_TEST").is_some()
++                || (std::env::var_os("TM_REJECT_ONCE").is_some()
++                    && !ONCE.swap(true, std::sync::atomic::Ordering::Relaxed));
++            let first = if inject || stop { 0 } else { 2_000_000 };
++            // SAFETY: release is submitted. Both waits hold the producer slot,
++            // without holding the submit queue or publishing the exported fd.
++            let mut result = unsafe { vk_dev.wait_for_fences(&[fence], true, first) };
++            waited = 1;
++            if result == Err(vk::Result::TIMEOUT) {
++                let retry = if stop { 0 } else { 12_000_000 };
++                result = unsafe { vk_dev.wait_for_fences(&[fence], true, retry) };
++                let rec = format!("tmretry {idx} {}\n", result.is_ok() as u8);
++                unsafe { libc::write(2, rec.as_ptr().cast(), rec.len()); }
++            }
++            reject = result.is_err();
++        }
++        if reject {
++            // No release callback or consumer owns this frame. Keep submitted_release
++            // set so ring teardown drains pending work before freeing the slot.
++            if acquire_fence >= 0 {
++                // SAFETY: export returned a fresh fd which has not been transferred.
++                drop(unsafe { OwnedFd::from_raw_fd(acquire_fence) });
++            }
++            self.retire();
++            return if self.device.is_lost() { Present::Nothing } else { Present::Unshown };
 +        }
 +        let tm_end = mono_ns();
 +        let signalled = match status { Ok(true) => 1, Ok(false) => 0, Err(_) => -1 };

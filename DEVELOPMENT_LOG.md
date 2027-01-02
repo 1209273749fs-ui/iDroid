@@ -7620,3 +7620,10 @@ CameraLink仅Duo handler记录旧客户端、空裁剪、重复、未激活、�
 12 组共 9 组完整 576 帧，3 组中止，另有 7 帧确认。主对照见 tests/host/tianmen/relay_362.csv。基于 5.361 四槽全尺寸预热、TM_HOLD TM_STRIP TM_MARK TM_SIGNALS TM_CLOCKS，不设 TM_STREAM，交付 1 ms。频率采样关时等待/关/关/等待，开时关/等待。失败帧序 2、2、3，均外部已可读、内部未完成、x24 为全零标色，事后原图 2073600 像素无误。TM_EARLY_WAIT 仅槽 1～3 首用共 9 次探测含等待 1316～3115 微秒。额外两个全图、流式条带、双导入、绘制先等、双导入加早等均完整。实验未覆盖真机 UI，失败不能归因特定驱动。下一步独立实现超时不交付、保留所有权后安全回收，并测连续失效和恢复。
 
 手机 APK 与本地 v2.4.0-c4ea001a SHA256 一致，实际映射 libreims_vgpu.so 与包内一致。实验构建另用 69866b67 和 519247da 准备树各应用 ahb_timing.diff 和 submit_timing.diff，均核过锁定祖先与反向应用。TM_CLOCKS 用双时钟锚点，tmfreq 为 uptime 前后、Hz、电流、电压，仅整段看，不映射单帧。7 组完整带频率，驱动提交调用最长 2207 微秒，运行时未区分上传类型，未复现先前 30～50 毫秒慢帧，电流常为零，不能估功耗。分析器 7 项、历史 9 项通过，失败三组会拒绝不完整日志。排除现场 1798873672～1798873836，末温 21.6℃，PSI full 0，三级保护一致，推送 1/0，iOS 前台进程未换。
+
+
+## 5.363 天门离屏改为超时重试、仍未完成则拒交并退役缓冲环。单次拒交后同进程恢复两组各 64 帧。持续故障 1 帧后停止。UniXNU 的 O1 实现可参考，O3 驱动不可直接替代。
+
+实机设备树 XiaoMi,Xring_o3-q18-phone，Mali-G2-Ultra-NX 16 核 r0p1，6.18.21，Root 可读 mali、dma_fence、gpu_mem 事件目录和 19 档频率，未启用跟踪、改频或写寄存器。UniXNU c2ed8a26 devices.toml 仅见 dijun/violin XRING O1，未见 lhasa O3。Lw5959 的 iOS 仓访问失败。可读 https://github.com/ayyy7128/UniXNU-dijun/blob/f84a91bfaf457ca168066613d3bf373af2b4dfdf/drivers/XringMaliCsf/JinghuMaliCsf.cpp#L1022 按子队列核对完成值，G925 macOS。https://github.com/UniXNU/GopFramebuffer/blob/9c23b508716d5aef18e2cbc319fcb7c8c1e00444/NativeGOPPresenter.cpp#L271 校验序号后摘除映射，锁外释放。只参考所有权规则，不移植板级地址或代码。
+
+5.362 四槽预热非流式 TM_EARLY_WAIT。实验补丁等待预算 2+12 毫秒，仍失败则关闭未交付 fd，保留 submitted_release 供退出清理，退役后交回重建。普通 64 条带，TM_TIMEOUT_TEST 首等为 0 的条带与全图各 64，6 次重试成功。后者条带第 40 帧调度观察至 GPU 开始 48561 微秒。TM_REJECT_TEST 双零等待持续故障 5 次拒交，1 ack 后 CLIENT=15，HOST=0。第二次编译增加 TM_REJECT_ONCE，条带和全图各一次拒交，槽 0 后换环，均 0～63 连续且 CLIENT/HOST=0，无像素错。普通计时器按设计拒绝三组有拒交的日志，另核帧序。不等于 GPU 真挂死恢复，析构仍有无限等待，旧 quiesced 限制仍在，下一步测重复重建时映射回收。分析器 8 测试、历史 9 过。现场排除 1798873912～1798874137，末温 21.3℃，PSI full 0，前台未换，推送 1/0，无整机功耗结论。未发包。

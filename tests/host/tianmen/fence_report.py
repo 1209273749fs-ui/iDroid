@@ -7,9 +7,15 @@ import sys
 def report(lines):
     exports, frames, slots, vk = [], [], [], []
     clocks, calls, kernels, freqs = [], [], {}, []
+    retries = 0
     draws, parts = [], []
     pending, spans = {}, {}
     for line in lines:
+        if line.startswith("tmretry "):
+            slot, recovered = map(int, line.split()[1:])
+            if not 0 <= slot < 8 or recovered != 1:
+                raise ValueError("release rejected, exclude from normal timing")
+            retries += 1
         if line.startswith("tmclock "):
             clocks.append(tuple(map(int, line.split()[1:])))
         elif line.startswith("tmcall "):
@@ -45,6 +51,8 @@ def report(lines):
             slots.append(tuple(map(int, line.split()[1:])))
         elif line.startswith("signals "):
             frames.append(tuple(map(int, line.split()[1:])))
+    if retries:
+        print("release_retries_completed", retries)
     if not frames or len(exports) != len(frames):
         raise ValueError("incomplete trace or paused draws without matching exports")
     if kernels:
