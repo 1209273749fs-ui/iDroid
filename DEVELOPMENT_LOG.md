@@ -7410,3 +7410,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.320 天门开发入口
 - tianmen 独立 Android Activity、矢量图标、JNI 目录和窗口、scripts/build_tianmen.py。JDK21、SDK37、NDK r29，min29 arm64，实验包 dev.tianmen.duo.lab。输出 result/tianmen-dev1/Tianmen-dev1.apk，V3验签通过，证书 f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4，APK 21b252efff221e738fbbf95245ff1063cc93a184febd3d9bdfb80da703491fe7。独立本机测试密钥，未上传。未修改旧应用构建。
 - lhasa 普通 shell，测试替身加载签名包的实际原生库，独占、二次占用拒绝、软链接拒绝、释放重开及四种BufferQueue尺寸通过。临时已清。adb install 返回 USER_RESTRICTED。手机 Download/Tianmen-dev1.apk 摘要一致，正常安装器一次性允许来源，未记住，进入受保护确认界面后未完成；未注册包。禁止盲点、重复安装或绕保护。未验证真实窗口、双包共存，未迁移数据。已回 iDroid 前台，原进程、就绪标记相同，三级保护恢复，图标68六项仍散，apsd一次无transport。
+
+### 5.321 天门下一版目录互斥
+- gate.cpp 改用 kernel/one_system.h 的 take，只接受 kYes，不抢锁。按目录 fd 解析路径，取锁前后核对设备与 inode。仅限可信空目录；没有解决跨进程移交或绑定挂载问题。候选测试新增两个旁路锁文件为软链接的拒绝与恢复。只在专用临时目录运行，收尾清理测试目录旁 .in-use、.in-use.turn。旧 dev1 的库没有这些功能。
+- NDK r29 C++17 API29 未剥离与剥离版本均在手机普通 shell 临时目录通过 JNI 争用、软链接、恢复和四种尺寸测试。未打包，未重复申请安装。上游d7fa558f为macOS监听选项及旧iOS18.6.2扩展支持，未移植。

@@ -5,13 +5,14 @@ package dev.tianmen.duo.lab;
 
 import android.graphics.SurfaceTexture;
 import android.view.Surface;
+import android.system.Os;
 
 public final class Gate {
     private static native int claim(String path);
     private static native void release(int fd);
     private static native long extent(Surface surface);
 
-    public static void main(String[] args) {
+    public static void main(String[] args) throws Exception {
         System.load(args[0]);
         int first = claim(args[1]);
         if (first < 0 || claim(args[1]) >= 0 || claim(args[2]) >= 0)
@@ -20,6 +21,21 @@ public final class Gate {
         int reopened = claim(args[1]);
         if (reopened < 0) throw new AssertionError("reopen");
         release(reopened);
+        String probe = java.nio.file.Files.createTempDirectory(
+                java.nio.file.Paths.get(args[1]), "sibling").toString();
+        for (String suffix : new String[]{".in-use", ".in-use.turn"}) {
+            String path = probe + suffix;
+            new java.io.File(path).delete();
+            Os.symlink(args[1], path);
+            if (claim(probe) >= 0) throw new AssertionError("unsafe sibling lock");
+            Os.remove(path);
+            int retry = claim(probe);
+            if (retry < 0) throw new AssertionError("lock recovery");
+            release(retry);
+        }
+        Os.remove(probe + ".in-use");
+        Os.remove(probe + ".in-use.turn");
+        Os.remove(probe);
         SurfaceTexture queue = new SurfaceTexture(false);
         Surface surface = new Surface(queue);
         try {

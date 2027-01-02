@@ -41,3 +41,7 @@ python3 scripts/build_tianmen.py --jdk "$JAVA_HOME/bin" --bt "$BT" --jar "$ANDRO
 ```
 
 tests/host/tianmen/Gate.java 单独编译成测试 dex，用普通 Android shell 的 app_process 加载包内提取的 libtianmen.so。三个参数依次为库的绝对路径、临时私有空目录和指向它的软链接。不得把替身 Gate 编入 APK。这个测试只验证原生调用，后续检查真实 UID、应用私有目录、生命周期与后台回切。独立安装成功也不表示已能运行 iOS。
+
+### 5.321 天门下一版目录互斥
+- gate.cpp 改用 kernel/one_system.h 的 take，只接受 kYes，不抢锁。按目录 fd 解析路径，取锁前后核对设备与 inode。仅限可信空目录；没有解决跨进程移交或绑定挂载问题。候选测试新增两个旁路锁文件为软链接的拒绝与恢复。只在专用临时目录运行，收尾清理测试目录旁 .in-use、.in-use.turn。旧 dev1 的库没有这些功能。
+- NDK r29 C++17 API29 未剥离与剥离版本均在手机普通 shell 临时目录通过 JNI 争用、软链接、恢复和四种尺寸测试。未打包，未重复申请安装。上游d7fa558f为macOS监听选项及旧iOS18.6.2扩展支持，未移植。

@@ -22,9 +22,9 @@ def build(a):
             '-d', out, SRC/'Gate.java')
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
             '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
-        run(a.clang, '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
-            '-Wall', '-Wextra', '-Werror', '-Wl,-z,max-page-size=16384',
-            SRC/'gate.c', '-landroid', '-o', 'libtianmen.so')
+        run(a.clang, '--driver-mode=g++', '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
+            '-Wall', '-Wextra', '-Werror', '-Wl,-z,max-page-size=16384', '-Wl,--exclude-libs,ALL', '-Wl,--strip-all',
+            SRC/'gate.cpp', '-landroid', '-o', 'libtianmen.so')
         with zipfile.ZipFile(out/'base.apk', 'a', compression=zipfile.ZIP_DEFLATED) as z:
             z.write(out/'classes.dex', 'classes.dex')
             z.write(out/'libtianmen.so', 'lib/arm64-v8a/libtianmen.so')
