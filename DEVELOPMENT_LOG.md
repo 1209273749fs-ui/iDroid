@@ -7183,3 +7183,8 @@ DisplayBacklog 要两帧完成后才可能从3降至2，不能倒追回收之前
 上游416b5ad4。tests/host/test_gpu_unconfirmed_swap.py 新增离线回归，抽取实际 show_swaps 直送调用和信号交接，使用真实 present、swap_surface、event_wait、event_signal，替换底层通信及窗口。首张返回 Held 后，接下来的两张都发独立 kEventWait，参数1000ms；旧信号保持至下一次呈现返回。下一张确认复制才释放上一张和自己，再下一张回合并，由主机发送信号，无重复释放。Held 是主机仍需要表面，不是回信丢失的 Unconfirmed。
 gpu-host.cpp kEventWait 在 FrameTrace 构造之外，独立呈现只给50ms复制预算，先前的1000ms等待不在这50ms里。085514 的1050/50/50与该路径相容，尚无独立等待实际耗时或结果，不能报成三次事件超时。下一步离线对 display_wait 的成功、超时、peer 退出做时钟替身验证，并审查现有日志能否拆开等待与锁耗时。保持释放时序。
 NDK r29 C++17 -Wall -Wextra -Werror 构建，新旧两份独立测试二进制在非root shell通过，无显示操作，无真实GPU或压力测试。未跑Linux全套消毒器。手机仍前台，22.3℃，三级4928MiB，未发起安装或CI。
+
+### 5.273 显示等待边界与天门资源验证
+
+697b19f 提取 display_wait 实际方法，以可控时钟、锁外唤醒和模拟端口验证成功、虚假唤醒、导入失败、超时、对端退出、事件移除。模拟初始导入73ms后才开始1000ms预算，1073ms超时；回退轮询200ms一次；恰在截止时值已达标仍成功。初始锁和导入等待、唤醒重获锁不受此预算硬约束，实际调用耗时无法用预算反推。kEventWait无独立分段日志。NDK r29严格编译，非root运行三个隔离二进制通过，未跑完整Linux消毒器，未复开压力回放。
+天门另行提交 scripts/check_tianmen_resources.py。aapt2 37链接两份临时资源APK并反查二进制清单、快捷方式及R路径。原始资源和清单不改，试验身份 test.tianmen.offline 只作占位。六个authority和两项非空任务归属隔离，快捷方式包名不同，设置类仍为原类。非完整APK，未验证DEX、JNI、运行时URI和共存，未安装。下一步离线沿用原编译链核对上述项目。
