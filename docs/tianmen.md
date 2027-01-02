@@ -85,3 +85,7 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 
 ### 5.334 真实同步栅栏和断线重连
 - 5.333 编译命令再链接 -lEGL -lGLESv2。两端分别生成 EGL_ANDROID_native_fence_sync，来自独立离屏 GL 清空操作，未与 CPU 写图绑定。直接路径接收 acquire，异步路径发送端先等。每帧回传 release，子进程等到信号再复用。第32帧已归还后注入缺描述符回包，确认断线、同一父子重新连接、重新注册两块 AHB。真机各64帧像素、重复/乱序释放、退出均通过。未覆盖仍在扫描时断线、真实换窗。未换包，iDroid 前台，21.8℃，PSI full 0。
+
+### 5.335 玄戒实机 GPU 写入与未归还帧断线
+- display_link.cpp 改为 GLES 着色器直接写 AHB，acquire 覆盖实际写入。另一进程缓存导入，每帧 glReadPixels 核对。5.334 命令另加 TM_GPU_ONLY=1 测不申请 CPU 读取的分配。首次把线性步长检查套到纯 GPU 缓冲导致测试断言退出，改为只在 CPU 映射前要求。纯 GPU 两路 stride=0 仍正确，CPU 可读组 stride=64。不能拿 GPU 步长推算内存大小。
+- 直接与异步各跑两类分配，每组64帧均过。第32帧错误回包重连，第48帧故意保留两张未归还图并断线。真实 DisplayOut 退役、替换 ImageReader，Vulkan 重新绑定由替身确认，新环继续交付，旧两帧到最后逐像素不变。每组正常归还62、废弃2。驱动有忽略编译选项警告。仍含测试读回，释放栅栏不代表真实扫描结束，不能推断整机性能。旧 iDroid PID 24474 前台，21.8℃、full 0、transport 0。下一步把接收端接进实际合成路径。

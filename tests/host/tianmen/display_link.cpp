@@ -8,6 +8,7 @@
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
 #include <GLES2/gl2.h>
+#include <GLES2/gl2ext.h>
 #include <sys/un.h>
 #include "display_link.h"
 static char endpoint[80];
@@ -17,13 +18,16 @@ static char endpoint[80];
 #define IDROID_COMPANION_DISPLAY_NAME endpoint
 #include "display_out.hpp"
 
-// The test never replaces the Vulkan swapchain.
-extern "C" bool rvg_android_replace_native_window(void*) { _exit(88); }
+// DisplayOut replaces its real ImageReader. Only Vulkan reattachment is stubbed.
+static std::atomic<unsigned> replacements{0}, discarded{0};
+extern "C" bool rvg_android_replace_native_window(void* window) {
+    assert(window && discarded.load() == 2 && ++replacements == 1);
+    return true;
+}
 static void log_line(const char*, ...) {}
 static std::atomic<unsigned> returned{0};
 static std::atomic<bool> busy[2]{};
-// Real sync_file descriptors, independent of the CPU-written test pattern.
-static int native_fence() {
+static EGLDisplay context() {
     static EGLDisplay d = EGL_NO_DISPLAY;
     if (d == EGL_NO_DISPLAY) {
         d = eglGetDisplay(EGL_DEFAULT_DISPLAY);
@@ -38,11 +42,15 @@ static int native_fence() {
         auto ctx = eglCreateContext(d, config, EGL_NO_CONTEXT, version);
         assert(surface && ctx && eglMakeCurrent(d, surface, surface, ctx));
     }
+    return d;
+}
+static int native_fence() {
+    EGLDisplay d = context();
     static auto create = (PFNEGLCREATESYNCKHRPROC)eglGetProcAddress("eglCreateSyncKHR");
     static auto duplicate = (PFNEGLDUPNATIVEFENCEFDANDROIDPROC)eglGetProcAddress("eglDupNativeFenceFDANDROID");
     static auto destroy = (PFNEGLDESTROYSYNCKHRPROC)eglGetProcAddress("eglDestroySyncKHR");
     assert(create && duplicate && destroy);
-    glClear(GL_COLOR_BUFFER_BIT);
+
     EGLSyncKHR sync = create(d, EGL_SYNC_NATIVE_FENCE_ANDROID, nullptr);
     assert(sync);
     glFlush();
@@ -50,15 +58,75 @@ static int native_fence() {
     assert(fd >= 0 && destroy(d, sync));
     return fd;
 }
+// Import once per slot. The acquire fence covers the actual GPU writes.
+struct Target {
+    GLuint texture{}, fbo{};
+    void attach(AHardwareBuffer* buffer) {
+        EGLDisplay d = context();
+        auto client = (PFNEGLGETNATIVECLIENTBUFFERANDROIDPROC)eglGetProcAddress("eglGetNativeClientBufferANDROID");
+        auto create = (PFNEGLCREATEIMAGEKHRPROC)eglGetProcAddress("eglCreateImageKHR");
+        auto destroy = (PFNEGLDESTROYIMAGEKHRPROC)eglGetProcAddress("eglDestroyImageKHR");
+        auto bind = (PFNGLEGLIMAGETARGETTEXTURE2DOESPROC)eglGetProcAddress("glEGLImageTargetTexture2DOES");
+        assert(client && create && destroy && bind);
+        EGLint attrs[] = {EGL_IMAGE_PRESERVED_KHR, EGL_TRUE, EGL_NONE};
+        auto image = create(d, EGL_NO_CONTEXT, EGL_NATIVE_BUFFER_ANDROID, client(buffer), attrs);
+        assert(image);
+        glGenTextures(1, &texture);
+        glBindTexture(GL_TEXTURE_2D, texture);
+        bind(GL_TEXTURE_2D, image);
+        assert(destroy(d, image));
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        assert(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE && !glGetError());
+    }
+    void drop() {
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &texture);
+    }
+};
+static void draw(GLuint fbo, unsigned index) {
+    static GLuint program;
+    if (!program) {
+        program = glCreateProgram();
+        auto shader = [](GLenum type, const char* src) {
+            GLuint id = glCreateShader(type);
+            glShaderSource(id, 1, &src, nullptr);
+            glCompileShader(id);
+            glAttachShader(program, id);
+            glDeleteShader(id);
+        };
+        shader(GL_VERTEX_SHADER, "attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}");
+        shader(GL_FRAGMENT_SHADER, "precision highp float; uniform float frame;"
+               "void main(){gl_FragColor=vec4(floor(gl_FragCoord.xy),frame,255.)/255.;}");
+        glBindAttribLocation(program, 0, "pos");
+        glLinkProgram(program);
+        GLint ok;
+        glGetProgramiv(program, GL_LINK_STATUS, &ok);
+        assert(ok);
+        glUseProgram(program);
+        glDisable(GL_DITHER);
+        glViewport(0, 0, 64, 32);
+        static const GLfloat triangle[] = {-1,-1, 3,-1, -1,3};
+        glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, triangle);
+        glEnableVertexAttribArray(0);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glUniform1f(glGetUniformLocation(program, "frame"), float(index));
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    assert(!glGetError());
+}
 static void wait_fence(int fd) {
     pollfd event{fd, POLLIN, 0};
     assert(fd >= 0 && poll(&event, 1, 2000) == 1 && event.revents == POLLIN);
     close(fd);
 }
-static bool async_path;
+static bool async_path, gpu_only;
 static void released(void* ctx, int fence, bool abandoned) {
-    assert(!abandoned);
-    wait_fence(fence);
+    if (abandoned) {
+        assert(fence == -1);
+        ++discarded;
+    } else wait_fence(fence);
     ++returned;
     assert(static_cast<std::atomic<bool>*>(ctx)->exchange(false));
 }
@@ -76,28 +144,36 @@ static void producer() {
     AHardwareBuffer_Desc d{};
     d.width = 64; d.height = 32; d.layers = 1;
     d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-    d.usage = AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN | AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN |
+    d.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | (gpu_only ? 0ULL : AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN) |
               AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
     for (auto& b : ring) assert(!AHardwareBuffer_allocate(&d, &b));
+    Target targets[2];
+    for (unsigned i = 0; i < 2; ++i) targets[i].attach(ring[i]);
     for (unsigned i = 0; i < count; ++i) {
         if (i == 32) {
             while (returned.load() != i || display.showing()) usleep(100);
             while (!display.showing()) usleep(100);
         }
+        if (i == 48) {
+            while (!replacements.load() || !display.showing()) usleep(100);
+            assert(discarded.load() == 2);
+            sink.retire_ring(sink.ctx, ring);
+            for (unsigned j = 0; j < 2; ++j) {
+                targets[j].drop();
+                AHardwareBuffer_release(ring[j]);
+                assert(!AHardwareBuffer_allocate(&d, &ring[j]));
+                targets[j].attach(ring[j]);
+            }
+        }
         auto& slot = busy[i % 2];
         while (slot.exchange(true)) usleep(100);
         auto b = ring[i % 2];
-        AHardwareBuffer_describe(b, &d);
-        void* ptr = nullptr;
-        assert(!AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_WRITE_OFTEN, -1, nullptr, &ptr));
-        for (unsigned y = 0; y < 32; ++y)
-            for (unsigned x = 0; x < 64; ++x)
-                static_cast<uint32_t*>(ptr)[y*d.stride+x] = 0xff000000 | (i<<16) | (y<<8) | x;
-        assert(!AHardwareBuffer_unlock(b, nullptr));
+        draw(targets[i % 2].fbo, i);
         sink.present(sink.ctx, ring, b, native_fence(), 0, released, &slot);
     }
     while (busy[0].load() || busy[1].load()) usleep(100);
     sink.retire_ring(sink.ctx, ring);
+    for (auto& t : targets) t.drop();
     for (auto b : ring) AHardwareBuffer_release(b);
     _exit(returned.load() == count ? 0 : 1);
 }
@@ -106,6 +182,8 @@ static void tell(int fd, DisplayPacket p) {
 }
 static void return_frame(int fd, uint32_t seq) {
     DisplayPacket p{kDisplayReleased, seq, kDisplayReleaseFence, 0, 0};
+    context();
+    glClear(GL_COLOR_BUFFER_BIT);
     int fence = native_fence();
     alignas(cmsghdr) char bytes[CMSG_SPACE(sizeof(int))]{};
     iovec iov{&p, sizeof p};
@@ -122,6 +200,7 @@ static void return_frame(int fd, uint32_t seq) {
 int main() {
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
+    gpu_only = getenv("TM_GPU_ONLY") != nullptr;
     alarm(15);
     snprintf(endpoint, sizeof endpoint, "tianmen.test.%d", getpid());
     sockaddr_un addr{};
@@ -144,6 +223,28 @@ int main() {
     };
     int fd = connect_session();
     std::map<uint64_t, AHardwareBuffer*> cache;
+    std::map<unsigned, AHardwareBuffer*> retained;
+    std::map<AHardwareBuffer*, Target> imports;
+    auto verify = [&](AHardwareBuffer* b, unsigned index) {
+        auto& input = imports[b];
+        if (!input.fbo) input.attach(b);
+        glBindFramebuffer(GL_FRAMEBUFFER, input.fbo);
+        uint32_t pixels[64 * 32];
+        glReadPixels(0, 0, 64, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        assert(!glGetError());
+        for (unsigned y = 0; y < 32; ++y)
+            for (unsigned x = 0; x < 64; ++x)
+                assert(pixels[y*64+x] == (0xff000000 | (index<<16) | (y<<8) | x));
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    };
+    auto clear_cache = [&] {
+        for (auto& e : cache) {
+            imports.at(e.second).drop();
+            imports.erase(e.second);
+            AHardwareBuffer_release(e.second);
+        }
+        cache.clear();
+    };
     for (unsigned i = 0; i < count;) {
         DisplayPacket p{};
         alignas(cmsghdr) char bytes[CMSG_SPACE(sizeof(int))]{};
@@ -173,14 +274,28 @@ int main() {
         auto b = cache.at(id);
         AHardwareBuffer_Desc d{};
         AHardwareBuffer_describe(b, &d);
-        assert(d.width == 64 && d.height == 32 && d.layers == 1 && d.stride >= 64 &&
+        assert(d.width == 64 && d.height == 32 && d.layers == 1 && (gpu_only || d.stride >= 64) &&
                d.format == AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM);
-        void* ptr = nullptr;
-        assert(!AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &ptr));
-        for (unsigned y = 0; y < 32; ++y)
-            for (unsigned x = 0; x < 64; ++x)
-                assert(static_cast<uint32_t*>(ptr)[y*d.stride+x] == (0xff000000 | (i<<16) | (y<<8) | x));
-        assert(!AHardwareBuffer_unlock(b, nullptr));
+        if (i == 0) printf("stride=%u cpu_map=%d\n", d.stride, !gpu_only);
+        if (!gpu_only) {
+            void* ptr = nullptr;
+            assert(!AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &ptr));
+            for (unsigned y = 0; y < 32; ++y)
+                for (unsigned x = 0; x < 64; ++x)
+                    assert(static_cast<uint32_t*>(ptr)[y*d.stride+x] == (0xff000000 | (i<<16) | (y<<8) | x));
+            assert(!AHardwareBuffer_unlock(b, nullptr));
+        }
+        verify(b, i);
+        if (i == 46 || i == 47) {
+            AHardwareBuffer_acquire(b);
+            retained.emplace(i, b);
+            if (++i == 48) {
+                close(fd); // both images still owned by the receiver
+                clear_cache();
+                fd = connect_session();
+            }
+            continue;
+        }
         if (i == 0) tell(fd, {kDisplayReleased, 9999, 0, 0, 0}); // unknown
         if (i == 5) usleep(20000);
         if (i != 4) return_frame(fd, p.c);
@@ -195,8 +310,7 @@ int main() {
             assert(recv(fd, &byte, 1, 0) == 0);
             close(fd);
             assert(cache.size() == 2);
-            for (auto& e : cache) AHardwareBuffer_release(e.second);
-            cache.clear();
+            clear_cache();
             fd = connect_session();
         }
     }
@@ -205,6 +319,14 @@ int main() {
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
     close(fd);
     assert(cache.size() == 2);
-    for (auto& e : cache) AHardwareBuffer_release(e.second);
-    puts("DisplayOut: 2 sessions, 64 frames verified and released with native fences");
+    clear_cache();
+    assert(retained.size() == 2);
+    for (auto& e : retained) {
+        verify(e.second, e.first); // no writes to abandoned images after reconnect
+        imports.at(e.second).drop();
+        imports.erase(e.second);
+        AHardwareBuffer_release(e.second);
+    }
+    assert(imports.empty());
+    puts("DisplayOut: 3 sessions, 64 GPU frames, 62 released, 2 abandoned and intact");
 }
