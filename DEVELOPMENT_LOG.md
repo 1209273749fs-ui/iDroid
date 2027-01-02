@@ -7419,3 +7419,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 - 用户手动安装后，已装 APK 字节摘要分别匹配 5.320 和 c4ea001a，天门 V3 证书复核一致。不同 UID 和不同 0700 目录。天门冷启动、返回、仅结束天门再冷启动，am start -W 分别 159/61/117ms（Activity 时间，不代表动画结束）。三次均 root=true window=true 2364x1672。首屏目视通过，结果图在 result/tianmen-dev1/first-launch.png，未进仓库。无天门 guest 目录。
 - 三次返回 iDroid 为58/75/80ms，iDroid 原进程、就绪时间不变。两次离开第1点三级保护清零，三次返回第1/2/1点恢复。收尾前台 SpringBoard，68项六项组外，无新注册变化；24.8℃，三级各1792MiB，apsd一次无transport。未动授权、未迁移、未重启手机或换包。
 - 另用 f2328bd 候选库、临时 shell 进程、独立合成目录，装机 c4ea001a 中 libikernel.so 摘要 bbbdc888ed8236d0f9a829fee579147871a01ef94551a013a1b90f14564cd736。JNI 持有 blank.in-use 时，真实 ikernel --root 指向该空目录，/sbin/launchd 分支收到占用提示、退出3、目录仍空。释放重开、锁软链接拒绝和恢复、四种尺寸均过。清理手机临时文件。未验证跨UID、锁交接、实际启动系统。不要混淆 dev1 与候选。
+
+### 5.323 合成目录跨exec
+- tianmenlocktest 真实one_system锁，父进程保留原CLOEXEC描述符，子进程单独复制跨exec；接收端核对设备、inode、普通文件和锁，重设CLOEXEC再回执。父端关闭后第三次取锁失败，子进程退出后成功。exec失败无回执时父锁仍在。NDK r29 API29 -Werror，真机普通shell临时目录三轮通过，临时文件清理，iDroid原进程前台。仅测试替身，未将继承描述符当成真实授权，未给ikernel新增入口。
+- 上游e5342d98两路AAAA、8efe5583蓝牙。DNS整补丁检查在架构文档、bsd_sysctl、guest测试冲突，未直接套用。应先离线验证IPv4回归和IPv6。无证据与apsd联网前停顿相关。
