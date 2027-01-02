@@ -147,6 +147,12 @@ int main() {
   SurfaceBlock& b = h.surfaces_[7];
   b.written = true;
   h.surface_writes_.add(b.writes, kQueue, 6);
+  // Strict compose locks must leave a timed-out write intact for a later retry.
+  b.deferred = true;
+  const auto pending_writes = b.writes;
+  assert(h.surface_lock(-1, 7, true, true) == kIOReturnTimeout);
+  assert(b.written && b.deferred && !b.syncing && b.writes == pending_writes);
+  assert(h.posted_types_.empty() && !h.surface_downloads_);
   std::atomic<bool> done{false};
   std::thread cpu([&] { assert(h.surface_lock(-1, 7, true) == kIOReturnSuccess); done = true; });
   for (bool syncing = false; !syncing;) {
@@ -164,6 +170,8 @@ int main() {
   const bool in_time = within(1500);
   cpu.join();
   assert(in_time && "a CPU lock slept on after the write it waits for had retired");
+  assert(!b.written && !b.deferred && !b.syncing && b.writes.empty());
+  assert(h.surface_downloads_ == 1);
   // A late retire takes nothing back.
   c.queues[0].completed = 9;
   assert(h.retire(c, kQueue, 8) == kIOReturnSuccess && c.queues[0].completed == 9);
