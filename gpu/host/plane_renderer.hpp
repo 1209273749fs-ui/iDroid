@@ -5,6 +5,9 @@
 #include <GLES3/gl3.h>
 #include <GLES2/gl2ext.h>
 #include <android/hardware_buffer.h>
+#ifdef TIANMEN_LAB_INPUT
+#include <fcntl.h>
+#endif
 #include <poll.h>
 #include <unistd.h>
 #include <atomic>
@@ -214,6 +217,21 @@ void main() {
 
 #ifdef TIANMEN_LAB_INPUT
   AHardwareBuffer* immutable_ = nullptr;
+  int ready_fd_ = -1; // borrowed for render(), including an in-place retry
+  bool order_input() {
+    if (ready_fd_ < 0) return true;
+    auto wait = reinterpret_cast<PFNEGLWAITSYNCKHRPROC>(eglGetProcAddress("eglWaitSyncKHR"));
+    if (!sync_ || !unsync_ || !wait) return false;
+    int copy = fcntl(ready_fd_, F_DUPFD_CLOEXEC, 0);
+    if (copy < 0) return false;
+    // EGL owns the duplicated descriptor once eglCreateSyncKHR is called.
+    EGLint attrs[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, copy, EGL_NONE};
+    EGLSyncKHR sync = sync_(display_, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs);
+    if (!sync) return false;
+    bool ordered = wait(display_, sync, 0) == EGL_TRUE;
+    unsync_(display_, sync);
+    return ordered;
+  }
   bool import_failed_ = false;
 #endif
 
@@ -301,10 +319,13 @@ void main() {
   unsigned active(unsigned display) const { return panels_[display].active; }
 
 #ifdef TIANMEN_LAB_INPUT
-  // Lab only. Caller waits for the producer and supplies immutable storage,
-  // never a recyclable swapchain image. GL owns the sibling after import.
+  // Lab only. The caller keeps the current input immutable across all
+  // deltas. Reuse requires BOTH replacement and the final sampling fence.
+  // Failed submissions are not permission to reuse any input.
+  void (*sampled)(void*, int) = nullptr;
+  void* sampled_ctx = nullptr;
   bool render_immutable(const Frame& f, const void* ram, uint64_t size, DisplayOut& out,
-                        bool* busy, AHardwareBuffer* buffer) {
+                        bool* busy, AHardwareBuffer* buffer, int ready_fd = -1) {
     if (!buffer || !busy || !f.count || !(f.changed & 1) || !idroid::planes::valid(f, size))
       return false;
     const auto& base = f.layers[0];
@@ -315,9 +336,12 @@ void main() {
         d.format != AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM ||
         !(d.usage & AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE) ||
         (d.usage & AHARDWAREBUFFER_USAGE_PROTECTED_CONTENT)) return false;
+    if (ready_fd < -1) return false;
+    ready_fd_ = ready_fd;
     immutable_ = buffer;
     bool ok = render(f, ram, size, out, busy);
     immutable_ = nullptr;
+    ready_fd_ = -1;
     return ok;
   }
 #endif
@@ -447,6 +471,9 @@ void main() {
       EGLDisplay d;
       ~Unbind() { eglMakeCurrent(d, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT); }
     } unbind{display_};
+#ifdef TIANMEN_LAB_INPUT
+    if (!order_input()) return false;
+#endif
     if (!program_ && !link()) { failed_ = true; return false; }
     // Never carry a partially uploaded or deleted texture across a reset.
     c.active &= active & ~f.changed & ~missing;
@@ -581,6 +608,14 @@ void main() {
       }
     }
     if (fence < 0) glFinish();
+#ifdef TIANMEN_LAB_INPUT
+    if (sampled) {
+      // Includes overlay-only draws that sampled the cached input again.
+      int copy = fence < 0 ? -1 : fcntl(fence, F_DUPFD_CLOEXEC, 0);
+      if (copy < 0 && fence >= 0) glFinish();
+      sampled(sampled_ctx, copy);
+    }
+#endif
     slot->state.store(-2);
     out.note_presented(f.swap, f.not_before_ns, color);
     out.note_drawn(f.swap);

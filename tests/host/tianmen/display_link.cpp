@@ -154,10 +154,94 @@ static uint32_t expected(unsigned i, unsigned x, unsigned y) {
     return 0xff000000 | (i<<16) | (y<<8) | x;
 }
 
+// Two slots per geometry. No producer write may touch the currently
+// sampled layer, even if its last fence signalled while the video paused.
+struct InputPool {
+    struct Slot {
+        AHardwareBuffer* buffer = nullptr;
+        Target target;
+        int last = -1;
+    } slots[4];
+    Slot *current = nullptr, *candidate = nullptr;
+    unsigned allocations = 0, reuses = 0, draws = 0, fences = 0, waits = 0;
+
+    static void sampled(void* ctx, int fence) {
+        auto& pool = *static_cast<InputPool*>(ctx);
+        pool.current = pool.candidate;
+        ++pool.draws;
+        if (!pool.current) {
+            if (fence >= 0) close(fence);
+            return;
+        }
+        // One ordered compositor context. The newest fence covers all its
+        // preceding draws, including repeated reads of a paused frame.
+        if (pool.current->last >= 0) close(pool.current->last);
+        pool.current->last = fence;
+        if (fence >= 0) ++pool.fences;
+    }
+    void order_write(int fd) {
+        if (fd < 0) return;
+        auto d = context();
+        auto create = (PFNEGLCREATESYNCKHRPROC)eglGetProcAddress("eglCreateSyncKHR");
+        auto destroy = (PFNEGLDESTROYSYNCKHRPROC)eglGetProcAddress("eglDestroySyncKHR");
+        auto wait = (PFNEGLWAITSYNCKHRPROC)eglGetProcAddress("eglWaitSyncKHR");
+        assert(create && destroy && wait);
+        EGLint attrs[] = {EGL_SYNC_NATIVE_FENCE_FD_ANDROID, fd, EGL_NONE};
+        auto sync = create(d, EGL_SYNC_NATIVE_FENCE_ANDROID, attrs);
+        assert(sync && wait(d, sync, 0) && destroy(d, sync));
+        ++waits;
+    }
+    AHardwareBuffer* produce(unsigned turn, unsigned index, int& ready) {
+        Slot* s = slots + 2*(turn & 1);
+        if (s == current) ++s;
+        assert(s != current);
+        candidate = s;
+        if (!s->buffer) {
+            AHardwareBuffer_Desc d{};
+            d.width = turn & 1 ? 32 : 64;
+            d.height = 2048 / d.width;
+            d.layers = 1;
+            d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+            d.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+            assert(!AHardwareBuffer_allocate(&d, &s->buffer));
+            s->target.attach(s->buffer);
+            ++allocations;
+        } else {
+            order_write(s->last);
+            s->last = -1;
+            ++reuses;
+        }
+        context();
+        draw(s->target.fbo, index, turn);
+        ready = native_fence();
+        return s->buffer;
+    }
+    void finish() {
+        context();
+        for (auto& s : slots) {
+            if (!s.buffer) continue;
+            if (s.last >= 0) wait_fence(s.last);
+            s.target.drop();
+            AHardwareBuffer_release(s.buffer);
+        }
+        assert(draws == count && allocations <= 4 && reuses + allocations == 47);
+        assert(fences == 63 && waits == reuses);
+        printf("pool: %u allocated %u reused %u fences %u GPU waits\n",
+               allocations, reuses, fences, waits);
+        fflush(stdout);
+    }
+};
+
 // Limit the fixture to two submissions at a time without changing the actual
 // release protocol. Only DisplayOut releases PlaneRenderer slots.
 static void compose_frames(DisplayOut& display) {
     PlaneRenderer renderer;
+    InputPool pool;
+    bool pooled = getenv("TM_POOL") && getenv("TM_IMPORT");
+    if (pooled) {
+        renderer.sampled = InputPool::sampled;
+        renderer.sampled_ctx = &pool;
+    }
     AHardwareBuffer* previous = nullptr;
     idroid::planes::Frame f{};
     f.width = 64; f.height = 32; f.count = 4;
@@ -175,7 +259,7 @@ static void compose_frames(DisplayOut& display) {
             assert(replacements.load() == unsigned(i == 48));
         }
         // Encode the same expected output into all four input orientations.
-        unsigned turn = i == 33 ? 0 : i % 4, w = turn & 1 ? 32 : 64, h = 2048/w;
+        unsigned turn = i == 33 ? 0 : (i >= 36 ? (i / 2) % 4 : i % 4), w = turn & 1 ? 32 : 64, h = 2048/w;
         f.layers[0] = {{0,w,h,w*4},{},{0,0,w,h},{0,0,64,32},0,turn,0x52474241,0,1};
         for (unsigned y = 0; y < 32; ++y) {
             for (unsigned x = 0; x < 64; ++x) {
@@ -198,18 +282,23 @@ static void compose_frames(DisplayOut& display) {
             f.versions[1] = 33;
             ram[2048] = 0xff0000ff;
         }
+        pool.candidate = (f.changed & 1) ? nullptr : pool.current;
+        int ready = -1;
         AHardwareBuffer* input = nullptr;
         if (getenv("TM_IMPORT") && (f.changed & 1) && i != 33) {
-            AHardwareBuffer_Desc desc{};
-            desc.width = w; desc.height = h; desc.layers = 1;
-            desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
-            desc.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
-            assert(!AHardwareBuffer_allocate(&desc, &input));
-            Target target;
-            target.attach(input);
-            draw(target.fbo, i, turn);
-            wait_fence(native_fence());
-            target.drop();
+            if (pooled) input = pool.produce(turn, i, ready);
+            else {
+                AHardwareBuffer_Desc desc{};
+                desc.width = w; desc.height = h; desc.layers = 1;
+                desc.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
+                desc.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+                assert(!AHardwareBuffer_allocate(&desc, &input));
+                Target target;
+                target.attach(input);
+                draw(target.fbo, i, turn);
+                wait_fence(native_fence());
+                target.drop();
+            }
             std::fill_n(ram, 2048, 0xff000000);
         }
         bool blocked = false;
@@ -223,16 +312,18 @@ static void compose_frames(DisplayOut& display) {
             bad = f;
             bad.changed &= ~1u;
             assert(!renderer.render_immutable(bad, ram, sizeof ram, display, &blocked, input));
+            assert(!renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input, -2));
             assert(!renderer.active(0));
         }
         do {
-            if (input) assert(renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input));
+            if (input) assert(renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input, ready));
             else assert(renderer.render(f, ram, sizeof ram, display, &blocked));
             assert(!renderer.resets() && !renderer.allocation_failed());
             if (blocked) usleep(500);
         } while (blocked);
+        if (ready >= 0) assert(!close(ready));
         if (i == 32) previous = input;
-        else if (input) AHardwareBuffer_release(input);
+        else if (input && !pooled) AHardwareBuffer_release(input);
         if (i == 33 && previous) {
             // Same geometry, now a CPU upload. It must not overwrite frame 32.
             Target check;
@@ -241,7 +332,7 @@ static void compose_frames(DisplayOut& display) {
             glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
             assert(!glGetError() && pixel == 0xff200000);
             check.drop();
-            AHardwareBuffer_release(previous);
+            if (!pooled) AHardwareBuffer_release(previous);
             previous = nullptr;
         }
         // Any later use of the producer's expired overlays would paint black.
@@ -251,6 +342,7 @@ static void compose_frames(DisplayOut& display) {
             assert(read(cadence[0], &done, 1) == 1 && done == i+1);
         }
     }
+    if (pooled) pool.finish();
     while (display.showing()) usleep(100);
     _exit(0);
 }
