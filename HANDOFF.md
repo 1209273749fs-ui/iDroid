@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 5.304 Test 53234799132 成功。在机已回退 2.3.14 / 1.37，六项同组同序恢复。5.303 停测维持，参考 HackiOS 分阶段记录启动与缓存。
+> 5.305 用户确认 v2.4.0 转圈后正常进入。当前已退到 2.3.14 / 1.37。启动转圈或旧参照不匹配只暂停手势、观察进度，不据此退版。下一批复用已验签候选，不重复打包，压力回放仍停。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。
