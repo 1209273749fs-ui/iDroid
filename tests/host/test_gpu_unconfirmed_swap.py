@@ -461,7 +461,94 @@ int main() {
 '''
 
 
+def late_program(source):
+    # The completion branch and the timeout bookkeeping are production code.
+    # Inject a ring message while the next wait has released the event mutex.
+    start = source.index('    const CopyState state = pending->second;')
+    end = source.index('    copies_.erase(pending);', start) + len('    copies_.erase(pending);')
+    completion = function(source, 'if (h.type == kPresentCopied)')
+    prefix = wait_program(source).split('int main()')[0]
+    return prefix + r"""
+struct CopyHost : Host {
+  enum class CopyState { kPending, kDrawn, kRefused };
+  std::map<uint64_t,CopyState> copies_;
+  std::mutex present_lock_;
+  LateCopyTrace late_copies_;
+  unsigned wakes=0;
+  void finish(uint64_t seqno, FrameTrace* frame) {
+    std::lock_guard<std::mutex> hold(present_lock_);
+    auto pending=copies_.find(seqno);
+    assert(pending!=copies_.end());
+""" + source[start:end] + r"""
+  }
+  void ack(uint64_t seq) {
+    constexpr int kPresentCopied=1;
+    struct {int type; uint64_t seqno;} h{kPresentCopied,seq};
+    bool copied=false;
+    auto flush_control=[&]{++wakes;};
+    do {
+""" + completion + r"""
+    } while(false);
+  }
+};
+int main() {
+  using State=CopyHost::CopyState;
+  constexpr uint64_t old=UINT64_MAX;
+  for(bool trace:{false,true}) for(int mode=0;mode<4;++mode) {
+    CopyHost h;
+    PeerWatcher::Watch peer;
+    last.clear(); clocks=0;
+    g_trace_frames=trace;
+    FrameTrace ledger(say,record_now_ns,"swap",7,0);
+    h.copies_[old]=State::kPending;
+    h.finish(old,trace?&ledger:nullptr);
+    h.copies_[1]=State::kPending;
+    const auto before=clocks;
+    auto late=[&]{
+      h.ack(old);
+      assert(h.copies_.at(1)==State::kPending && !h.wakes && h.events_.at(1).value==0);
+      assert(trace ? last.find("late-copy: ns=")==0 && clocks==before+1 :
+                     last.empty() && clocks==before);
+      last.clear();
+      h.ack(old);
+      assert(last.empty());
+    };
+    if(mode==0) late();
+    h.events_changed_.step=[&](Time end){
+      if(mode==1 || mode==2) late();
+      if(mode==2) peer.gone=true;
+      if(mode==0) h.events_.at(1).value=5;
+      h.t=end;
+    };
+    uint64_t now=0;
+    const auto status=h.display_wait(7,&peer,1,5,1000,&now);
+    assert(status==(mode==0?kIOReturnSuccess:mode==2?kIOReturnAborted:kIOReturnTimeout));
+    if(mode==3) late();
+    assert(h.t==Time{}+1000ms);
+    h.ack(1);
+    assert(h.copies_.at(1)==State::kDrawn && h.wakes==1);
+    h.finish(1,trace?&ledger:nullptr);
+    h.ack(1);
+    assert(last.empty() && h.wakes==1);
+  }
+  // New host, new ring. Sequence numbers can recur; no old trace may survive.
+  {
+    CopyHost previous;
+    FrameTrace ledger(say,record_now_ns,"swap",7,0);
+    previous.copies_[old]=State::kPending;
+    previous.finish(old,&ledger);
+  }
+  CopyHost fresh;
+  fresh.ack(old);
+  assert(last.empty() && !fresh.wakes);
+}
+"""
+
+
 class UnconfirmedSwap(unittest.TestCase):
+    def test_late_copy_does_not_complete_next_wait(self):
+        self.run_fixture(late_program(HOST))
+
     def test_display_deadline_after_import_and_peer_loss(self):
         self.run_fixture(wait_program(HOST))
 
