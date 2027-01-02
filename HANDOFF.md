@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 在机 v2.3.13 / v1.37，未重开。5.273 显示等待离线测试及天门两套资源包静态检查通过。下一步查 DEX、JNI 和运行时固定标识。
+> 在机 v2.3.13 / v1.37，未重开。5.274 两个离线 APK 样本均1444类、22个JNI导出吻合。未验证共存。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。

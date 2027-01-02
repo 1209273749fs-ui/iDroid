@@ -21,3 +21,7 @@
 ## 离线资源检查
 
 运行 `python scripts/check_tianmen_resources.py <aapt2路径> <android.jar路径>`。在临时目录用原清单和试验清单分别链接，检查编译后的包名、六个提供方、任务归属和快捷入口，保留 Java 类及 R 的命名空间。test.tianmen.offline 只用于静态检查，正式包名未定。资源包随检查结束删除，不含 DEX 和运行核心，不安装，不接触用户数据。后续要核对运行时 URI、DEX、JNI、目录和会话隔离。
+
+## 离线 DEX 和 JNI 检查
+
+运行 `python scripts/check_tianmen_dex.py <JDK的bin目录> <aapt2> <android.jar> <d8.jar> <dexdump> <llvm-nm> <libidroidpanel.so>`。使用同版已核验的面板库。脚本在临时副本中只调整四个固定提供方标识和 MacDesktop 的安装包常量，不改 Java 类名。按现有脚本编译 Java 8、D8 最低 API 26，回读两个未签名 APK 中的 DEX 和面板库。检查类集合、原生方法声明与导出名称、四个固定提供方字符串及隐藏接口桩。未验证 JNI 调用约定、动态 URI 或服务间实际通信。样本不带 Guest 运行核心，不安装。
