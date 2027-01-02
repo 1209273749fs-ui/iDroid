@@ -469,8 +469,13 @@ void main() {
     // premultiplied RGB. Grade that texel directly, without a full-size FBO.
     const auto& base = f.layers[0];
     const bool adjust = color.applied && !is_identity(color);
+    // Rotation is applied to UVs in the vertex shader. At 1:1 every output
+    // pixel still samples one texel, so grade in place even on quarter turns.
+    // Keep the intermediate for filtering, video conversion and layer blending.
+    const bool sideways = (base.turn & 1) != 0;
     const bool fuse = adjust && f.count == 1 && !idroid::planes::video(base.format) &&
-                      !base.turn && base.src[2] == base.dst[2] && base.src[3] == base.dst[3];
+                      base.src[2] == base.dst[sideways ? 3 : 2] &&
+                      base.src[3] == base.dst[sideways ? 2 : 3];
     const bool grade = adjust && !fuse;
     if (adjust) glUniform3fv(loc("rows[0]"), 3, color.matrix);
     if (grade) {

@@ -83,6 +83,49 @@ int main(int argc, char** argv) {
   PlaneRenderer renderer;
   DisplayOut out;
   Frame f{};
+  if (argc == 2 && (!strcmp(argv[1], "grade") || !strcmp(argv[1], "gradecheck"))) {
+    // 1:1 rotated BGRA, padded rows, non-identity display matrix.
+    out.bench = true;
+    f.width = 2007;
+    f.height = 2853;
+    f.count = f.changed = 1;
+    f.layers[0] = {{0,2853,2007,2864*4},{},{0,0,2853,2007},{0,0,2007,2853},0,1,0x42475241,0,1};
+    std::vector<uint32_t> data(2864 * 2007);
+    for (unsigned i = 0; i < data.size(); ++i) data[i] = 0xff000000 | (i * 2654435761u >> 8);
+    DisplayColorState tint;
+    tint.applied = true;
+    tint.matrix[4] = .85f;
+    tint.matrix[8] = .6f;
+    if (!strcmp(argv[1], "gradecheck")) {
+      out.bench = false;
+      for (unsigned turn : {1u, 3u}) {
+        f.layers[0].turn = turn;
+        for (unsigned format : {0x42475241u, 0x52474241u, 32u}) {
+          f.layers[0].format = format;
+          ++f.serial;
+          assert(renderer.render(f, data.data(), data.size()*4, out, nullptr, tint));
+          assert(out.pixels.size() == f.width*f.height);
+          // Compare synthetic pixel buffers across renderer builds
+          // via a digest, without saving screen contents.
+          uint64_t hash = 14695981039346656037ull;
+          for (auto pixel : out.pixels) hash = (hash ^ pixel) * 1099511628211ull;
+          printf("turn %u format %x pixels %016llx\n", turn, format, (unsigned long long)hash);
+        }
+      }
+      return 0;
+    }
+    std::vector<double> samples;
+    for (int i = 0; i < 48; ++i) {
+      f.previous = f.serial++;
+      const auto t = std::chrono::steady_clock::now();
+      if (!renderer.render(f, data.data(), data.size()*4, out, nullptr, tint)) return 2;
+      const auto dt = std::chrono::steady_clock::now() - t;
+      if (i >= 8) samples.push_back(std::chrono::duration<double,std::milli>(dt).count());
+    }
+    std::sort(samples.begin(), samples.end());
+    printf("grade 40 samples: p50 %.2f ms, p95 %.2f ms\n", samples[19], samples[37]);
+    return 0;
+  }
   if (argc == 2 && !strcmp(argv[1], "bench")) {
     // Serial wall time through a signalled output fence, excluding guest rendering,
     // Vulkan readback, the display socket and the system compositor.
@@ -134,6 +177,29 @@ int main(int argc, char** argv) {
   swap_rb.applied = true;
   swap_rb.matrix[0] = swap_rb.matrix[8] = 0;
   swap_rb.matrix[2] = swap_rb.matrix[6] = 1;
+  // Cropped 3x2 in padded rows. Verify all 16 output pixels including the
+  // black border, premultiplied red, and swapped destination axes.
+  {
+    auto original = f.layers[0];
+    uint32_t src[18] = {};
+    const uint32_t input[] = {red, green, blue, white, 0x80000080, 0};
+    const uint32_t expected[] = {blue, green, red, white, 0xff800000, 0xff000000};
+    for (unsigned i = 0; i < 6; ++i) src[7 + i%3 + i/3*6] = input[i];
+    for (unsigned turn = 0; turn < 4; ++turn) {
+      f.layers[0] = {{0,5,3,24},{},{1,1,3,2},{1,1,turn&1 ? 2u : 3u,turn&1 ? 3u : 2u},
+                     0,turn,0x52474241,0,1};
+      ++f.serial;
+      assert(renderer.render(f, src, sizeof src, out, &busy, swap_rb) && !busy);
+      std::vector<uint32_t> want(16, 0xff000000);
+      for (unsigned i = 0; i < 6; ++i) {
+        unsigned x = i%3, y = i/3;
+        unsigned dx[] = {x, y, 2-x, 1-y}, dy[] = {y, 2-x, 1-y, x};
+        want[5 + dx[turn] + 4*dy[turn]] = expected[i];
+      }
+      assert(out.pixels == want);
+    }
+    f.layers[0] = original;
+  }
   f.layers[0].turn = 0;
   f.layers[0].dst[2] = f.layers[0].dst[3] = 2;
   ram[0] = 0x80000080;
