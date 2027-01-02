@@ -7584,3 +7584,10 @@ parts微秒列为索引、预热尾段、提交、提交后输入栅栏剩余等
 时段1798871821～1798871962，末次24474、22.2℃、PSI full 0、推送启动1连接0。NDK独立接收端严格构建及正式host语法通过。仅实验宏。TM_MARK绿色清屏，底图全零标洋红。TM_STRIP 32x2抽查，动态i=3及CPU固定结束后动态i=6，在x16,y0读到ffff007f，恰为洋红叠半透明蓝；source_bad均0/2073600，只证事后。TM_CPU_FIXED增加CPU写用途，无法保证内存布局同源；TM_VK_FIXED等首帧栅栏并保持不归还，未等整队列空闲。两种各64次静态抽查通过。TM_TWIN保留第一输出，原输入不归还、未读回即二次导入重绘。预热及冷启动1ms各64对抽查通过，预热64对全图通过。可能改变时序，不能默认双画。下一步同一提交内比较采样与帧缓冲读出，按缓冲槽与信号相对时序分类，长帧与错图分案。
 
 只读参考 1xmxl/xiaomi15-dada-ios26@c5de49b3，current/en3f-audio21/kernel/iokit/Kernel/MiniIOSurface.cpp 保存像素副本并同步snapshotSeed，versions/dada-port116/work/scene114.h/.m 失败合并及250至5000ms退避。参考版本管理及桌面重激活风暴诊断，不移植骁龙驱动。oosexgang/xnu-hackios-userland@64576934，components/screen/inject_screen.c 区分面板比例和桌面规格，components/camera/src/inject_camera_app.c 区分预览层与主拍摄区；本地guest/camera/preview-layer.m侧重像素格式。外屏下一步同一坐标系比对可见预览、主拍摄矩形和命中范围，不能凭对方零尺寸修正认定底行原因。未复制代码，未出包。
+
+
+## 5.357 真机4/8输入槽六组384帧过（320抽查+64全图）。首次非首帧34/34在导出记录前就绪，复用0/344，不能断言错因。相机增加Duo丢弃原因，未出包。
+
+排除1798872066～1798872334。实验宏TM_FOUR_SLOTS、TM_SPACED（前8次归还后间隔50ms）、TM_SIGNALS记录输入与输出本地槽号和次数。冷暖4/8槽、间隔8槽抽查32x2，8槽1ms组TM_RAW全图8 pending全过。首张6次均在导出记录后才信号。既往m356、cpu356错图末次信号也比记录早约47、61us，但无槽号且退出有额外导出，不能按帧序列强行配对。检查ahb_swapchain.rs首次drawable_acquired与复用FOREIGN回收的不同，下一步取首次vkQueueSubmit2前后时间和release_done_fence，对照信号早到是否因首次提交耗时。fence_report旧日志和6份新日志通过，漏槽、错代拒绝。末次前台24474、21.6℃、full 0、推送1连接0。
+
+CameraLink仅Duo handler记录旧客户端、空裁剪、重复、未激活、无会话、闪光灯六类跳过，每客户端上限80，不记额外坐标。未覆盖handler前或Duo尚未初始化。CameraMeteringTest新增128命令×16方向2048个有效区域检查，JDK21过。相机全组+TorchLink和VideoEncoderLink用Android37及旧j230/out依赖编译过；单独sourcepath缺R、Shizuku等，非整包编译。未实测底行，勿将有效指令范围测试当作命中成功。

@@ -5,10 +5,12 @@ import sys
 
 
 def report(lines):
-    exports, frames = [], []
+    exports, frames, slots = [], [], []
     for line in lines:
         if line.startswith("export_ns "):
             exports.append(int(line.split()[1]))
+        elif line.startswith("slots "):
+            slots.append(tuple(map(int, line.split()[1:])))
         elif line.startswith("signals "):
             frames.append(tuple(map(int, line.split()[1:])))
     if not frames or len(exports) != len(frames):
@@ -23,6 +25,22 @@ def report(lines):
         # A producer may finish before export. Do not invent a negative wait.
         samples.append((max(0, ready - queued), max(0, ready - submitted),
                         observed - max(ready, submitted), finished - observed))
+    if slots:
+        if len(slots) != len(samples):
+            raise ValueError("missing slot records")
+        seen = {}
+        groups = {"initial": [], "new": [], "reuse": []}
+        for n, (index, slot, use, dst) in enumerate(slots):
+            if index != n or not 0 <= slot < 8 or dst < 0 or use != seen.get(slot, 0) + 1:
+                raise ValueError("unexpected slot history")
+            seen[slot] = use
+            group = "initial" if not n else "new" if use == 1 else "reuse"
+            # Signed offset to the record taken after export, not a duration.
+            groups[group].append(frames[n][2] - exports[n])
+        for group, offsets in groups.items():
+            if offsets:
+                print(group, len(offsets), "already_signalled", sum(t <= 0 for t in offsets),
+                      "signed_offset_us", round(statistics.median(offsets) / 1000))
     print("frames", len(samples))
     for name, column in zip(("export_to_ready", "input_pending", "observation_lag",
                              "remaining_output_wait"), zip(*samples)):

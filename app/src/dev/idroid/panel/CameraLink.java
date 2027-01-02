@@ -80,6 +80,7 @@ final class CameraLink implements Closeable {
         // Camera handler only. Each shutter byte needs its own frame on a preview-only stream.
         final CameraMetering.Point point = new CameraMetering.Point();
         int bias;
+        int skippedPoints;
         boolean scanning;
         int rotation;
         // Camera handler only. Tracks preview-only plain and flashed still captures independently.
@@ -939,21 +940,41 @@ final class CameraLink implements Closeable {
         return CaptureRequest.SCALER_ROTATE_AND_CROP_NONE;
     }
 
+    // Camera handler only. No point coordinates, app names or image data.
+    private void skippedPoint(Client client, String reason) {
+        if (!duoLiveFold || client.skippedPoints >= 80) return;
+        Log.i("iDroidCamera", "metering skipped " + reason + " count " + (++client.skippedPoints));
+        if (client.skippedPoints == 80) Log.i("iDroidCamera", "metering skip trace limit reached");
+    }
+
     private void meter(Client client, int command, int width, int height) {
-        if (current != client) return;
+        if (current != client) {
+            if (command >= 128) skippedPoint(client, "old-client");
+            return;
+        }
         boolean clear = command == CameraMetering.CLEAR_POINT;
         if (clear || command >= 128) {
-            if (!clear && (width == 0 || height == 0)) return;
+            if (!clear && (width == 0 || height == 0)) {
+                skippedPoint(client, "empty-crop");
+                return;
+            }
             if (duoLiveFold && !clear && client.scanning && activeClient == client && session != null
                     && activeFlashCaptureMode == 0 && client.point.repeating(command, width, height,
-                            client.rotation, SystemClock.uptimeMillis())) return;
+                            client.rotation, SystemClock.uptimeMillis())) {
+                skippedPoint(client, "repeat");
+                return;
+            }
             client.point.update(command, width, height);
             client.point.rotation = client.rotation;
             // Whether a tap of iOS's came at all is what a picture that stays as it was does not say.
             Log.i("iDroidCamera", "metering point " + Integer.toHexString(command) + " of " + width + "x" + height
                     + ", turned " + client.rotation);
         } else client.bias = command;
-        if (activeClient != client || session == null || activeFlashCaptureMode != 0) return;
+        if (activeClient != client || session == null || activeFlashCaptureMode != 0) {
+            if (command >= 128) skippedPoint(client, activeClient != client ? "inactive" :
+                    session == null ? "no-session" : "flash");
+            return;
+        }
         if (clear && client.scanning) {
             handler.removeCallbacks(releaseFocus);
             releaseFocus.run();

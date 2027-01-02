@@ -254,6 +254,9 @@ class DisplayOut {
   }
 
   static int32_t ring_images() {
+#ifdef TIANMEN_LAB_DRAIN
+    if (getenv("TM_FOUR_SLOTS")) return 4;
+#endif
     const long pages = sysconf(_SC_PHYS_PAGES);
     const long page_size = sysconf(_SC_PAGESIZE);
     if (pages > 0 && page_size > 0) {

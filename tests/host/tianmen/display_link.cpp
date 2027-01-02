@@ -572,6 +572,9 @@ int main(int argc, char** argv) {
     std::map<uint64_t, AHardwareBuffer*> cache;
     std::map<unsigned, AHardwareBuffer*> retained;
     std::map<AHardwareBuffer*, Target> imports;
+    std::map<uint64_t, unsigned> slot_ids;
+    std::map<AHardwareBuffer*, unsigned> output_ids;
+    unsigned slot_uses[8]{};
     auto verify = [&](AHardwareBuffer* b, unsigned index, bool raw = false, AHardwareBuffer* source = nullptr) {
         auto& input = imports[b];
         if (!input.fbo) input.attach(b);
@@ -588,6 +591,7 @@ int main(int argc, char** argv) {
                 uint32_t want = raw ? (0xff000000u | (index<<16) | ((y&255)<<8) | (x&255))
                                     : expected(index, x, y);
                 if (pixels[y*width+x] != want) {
+                    fprintf(stderr,"mismatch x24=%08x\n",pixels[24]);
                     fprintf(stderr, "mismatch input=%d frame=%u xy=%u,%u got=%08x want=%08x strip=%d\n",
                             raw,index,x,y,pixels[y*width+x],want,strip);
                     if (source) {
@@ -685,6 +689,7 @@ int main(int argc, char** argv) {
             AHardwareBuffer* b = nullptr;
             assert(!AHardwareBuffer_recvHandleFromUnixSocket(fd, &b) && b);
             cache.emplace(id, b);
+            if (bridge) slot_ids.emplace(id, slot_ids.size());
             continue;
         }
         assert(p.magic == kDisplayFrame && cache.count(id) && p.c == i+1 && p.d == (kDisplayReleaseFences | (async_path ? 0u : kDisplayAcquireFence)));
@@ -789,6 +794,10 @@ int main(int argc, char** argv) {
                     auto ns = [](auto t) {
                         return std::chrono::duration_cast<std::chrono::nanoseconds>(t.time_since_epoch()).count();
                     };
+                    const unsigned slot = slot_ids.at(id);
+                    assert(slot < 8);
+                    const unsigned dst = output_ids.emplace(output.buffer,output_ids.size()).first->second;
+                    fprintf(stderr,"slots %u %u %u %u\n", index, slot, ++slot_uses[slot], dst);
                     fprintf(stderr, "signals %u %lld %lld %lld %lld %lld\n", index,
                             (long long)ns(submitted), (long long)in, (long long)ns(acquired),
                             (long long)out, (long long)ns(finished));
@@ -876,6 +885,8 @@ int main(int argc, char** argv) {
         if (relay) {
             return_frame(fd, p.c);
             ++i;
+            // Only space initial submissions, after returning the input to the host.
+            if (i < 9 && getenv("TM_SPACED")) usleep(50000);
             int ack = open("ack", O_WRONLY | O_APPEND | O_CREAT, 0600);
             assert(ack >= 0 && write(ack, "x", 1) == 1);
             close(ack);

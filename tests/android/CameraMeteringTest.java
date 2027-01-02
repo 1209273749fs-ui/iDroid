@@ -12,6 +12,19 @@ public final class CameraMeteringTest {
     }
 
     public static void main(String[] args) {
+        // All 16 x 8 positions emitted by the provider, including bottom corners,
+        // before and after folding with a stream of the original orientation.
+        for (int wire = 0; wire < 360; wire += 90)
+            for (int live = 0; live < 360; live += 90)
+                for (int cmd = 128; cmd <= 255; ++cmd) {
+                    boolean vertical = wire % 180 != 0;
+                    CameraMetering b = CameraMetering.fitted(4096, 3072, 1920, 1080, wire, live,
+                            vertical ? 1080 : 1440, vertical ? 1440 : 1080, cmd);
+                    if (b.size <= 0 || b.left < 0 || b.top < 0 ||
+                            b.left + b.size > 4096 || b.top + b.size > 3072)
+                        throw new AssertionError("point outside sensor " + wire + "/" + live + "/" + cmd);
+                }
+
         // onConfigured reuses this same client state after pause/resume.
         CameraMetering.Point tap = new CameraMetering.Point();
         tap.update(255, 1920, 1080);
