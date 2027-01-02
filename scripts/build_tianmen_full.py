@@ -110,6 +110,13 @@ def build(a):
             for f in sorted((out/'dex').glob('*.dex')):
                 z.write(f, f.name)
             have = set()
+            # Libraries built here go in place of the engine's own of the same name.
+            for f in sorted(a.libs.glob('lib*.so')) if a.libs else ():
+                name = 'lib/arm64-v8a/'+f.name
+                if name not in engine.namelist():
+                    raise ValueError('not a library of the engine: '+f.name)
+                have.add(name)
+                z.write(f, name)
             for src in (engine, lab):
                 for item in src.infolist():
                     if item.filename.startswith(('lib/', 'assets/')) and item.filename not in have:
@@ -136,6 +143,7 @@ if __name__ == '__main__':
     path = lambda s: Path(s).resolve()
     for name in ('source', 'engine', 'lab', 'jdk', 'bt', 'jar'):
         parser.add_argument('--'+name, required=True, type=path)
+    parser.add_argument('--libs', type=path)
     parser.add_argument('--code', required=True, type=int)
     parser.add_argument('--name', required=True)
     parser.add_argument('--check-only', action='store_true')
