@@ -64,7 +64,27 @@ public final class Lifecycle {
         }
     }
 
+    static void testTile() throws IOException {
+        byte[] tile = new byte[1024];
+        for (int i = 0; i < 256; i++) {
+            tile[4*i] = (byte)(i * 8);
+            tile[4*i+1] = (byte)((i / 32) * 32);
+            tile[4*i+2] = 73;
+            tile[4*i+3] = -1;
+        }
+        check(GuestTrial.decode(new ByteArrayInputStream(tile), 73)[33] == 0xff082049);
+        for (int n : new int[]{0, 1023, 1025, 1024}) {
+            byte[] bad = java.util.Arrays.copyOf(tile, n);
+            if (n == 1024) bad[511] ^= 1;
+            try {
+                GuestTrial.decode(new ByteArrayInputStream(bad), 73);
+                throw new AssertionError("accepted malformed tile");
+            } catch (IOException expected) { }
+        }
+    }
+
     public static void main(String[] args) throws Exception {
+        testTile();
         for (int n = 0; n < 10; n++) { run(false); run(true); }
         System.out.println("20 cancellation/timeout/recreation cycles OK");
     }

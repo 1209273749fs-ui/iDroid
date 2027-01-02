@@ -43,13 +43,26 @@ final class GuestTrial {
         return false;
     }
 
-    static boolean run(File parent, File kernel, File apkFile) throws IOException {
+    static int[] decode(InputStream stream, int status) throws IOException {
+        int[] pixels = new int[32 * 8];
+        for (int i = 0; i < pixels.length; ++i) {
+            int r = stream.read(), g = stream.read(), b = stream.read(), a = stream.read();
+            if (r != (i % 32) * 8 || g != (i / 32) * 32 || b != status || a != 255)
+                throw new IOException("bad guest pixel");
+            pixels[i] = (a << 24) | (r << 16) | (g << 8) | b;
+        }
+        if (stream.read() != -1) throw new IOException("extra guest output");
+        return pixels;
+    }
+
+    static int[] run(File parent, File kernel, File apkFile) throws IOException {
         Path base = Files.createTempDirectory(parent.toPath(), "guest-");
         try (ZipFile apk = new ZipFile(apkFile)) {
             Path root = base.resolve("root");
             Path scratch = Files.createDirectory(base.resolve("scratch"));
             extract(apk, "dyld", root.resolve("usr/lib/dyld"));
             extract(apk, "cache", root.resolve("System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e"));
+            int[] frame = null;
             for (int status : new int[]{42, 73}) {
                 String name = "hello" + status;
                 extract(apk, name, root.resolve(name));
@@ -57,11 +70,17 @@ final class GuestTrial {
                         "--root", root.toString(), "--scratch", scratch.toString(), "/" + name);
                 pb.directory(base.toFile());
                 pb.environment().clear();
-                pb.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
-                if (Thread.currentThread().isInterrupted() || !await(pb.start(), status))
-                    return false;
+                // Fixed 1 KiB payload fits the Android pipe. Wait with the existing
+                // deadline before reading so a stuck writer cannot block cleanup.
+                pb.redirectError(new File("/dev/null"));
+                if (Thread.currentThread().isInterrupted()) return null;
+                Process child = pb.start();
+                try (InputStream out = new java.io.BufferedInputStream(child.getInputStream())) {
+                    if (!await(child, status)) return null;
+                    frame = decode(out, status);
+                }
             }
-            return true;
+            return frame;
         } finally {
             // The generated directory is private. Never descend through links.
             Files.walkFileTree(base, new java.nio.file.SimpleFileVisitor<Path>() {

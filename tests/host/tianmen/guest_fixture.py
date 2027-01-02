@@ -23,6 +23,14 @@ def build(directory, status):
     # Our linker stub: load the executable header from the Darwin initial
     # stack, advance by our fixed entry offset, branch to the program.
     stub = struct.pack('<3I', 0xf94003e9, 0x91400529, 0xd61f0120)
+    # Compute a 32x8 RGBA tile on the guest stack, no embedded image.
+    # w3 = pixel index, w4 = blue, w5 = packed pixel, w6 = green.
+    tile = struct.pack('<20I',
+        0xd11003ff, 0x910003e1, 0x52800003, 0x52800004 | (status << 5),
+        0x12001065, 0x531d70a5, 0x53057c66, 0x531b68c6,  # x*8, y*32
+        0x2a0620a5, 0x2a0440a5, 0x32081ca5, 0xb8237825,  # pack and store
+        0x11000463, 0x7104007f, 0x54fffec1,  # ++index until 256
+        0xd2800020, 0xd2808002, 0xd2800090, 0xd4001001, 0x911003ff)  # write(1, sp, 1024), restore sp
     # mov w0, #status; mov x16, #1 (Darwin exit); svc #0x80
     program = struct.pack('<3I', 0x52800000 | (status << 5), 0xd2800030, 0xd4001001)
     # One empty, read-only cache mapping, no framework images.
@@ -32,7 +40,7 @@ def build(directory, status):
     struct.pack_into('<QQQII', cache, 512, 0x180000000, PAGE, 0, 1, 1)
     (directory/'cache').write_bytes(cache)
     (directory/'dyld').write_bytes(image(7, stub))
-    (directory/'hello').write_bytes(image(2, program))
+    (directory/'hello').write_bytes(image(2, tile + program))
 
 
 if __name__ == '__main__':

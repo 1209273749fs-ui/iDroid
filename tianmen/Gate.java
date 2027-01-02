@@ -17,6 +17,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private static final TrialQueue trials = new TrialQueue();
     private final Object ticket = new Object();
     private String kernelStatus;
+    private Bitmap tile;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
     private int fd = -1;
@@ -43,7 +44,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                     kernelStatus = "正在核对内核目录锁";
                     schedule();
                 });
-                boolean ok = false;
+                int[] pixels = null;
                 try {
                     File trusted = new File(test.getParentFile().getCanonicalFile(), "handoff");
                     String dir = trusted.getAbsolutePath();
@@ -51,21 +52,23 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                         int lock = claim(dir);
                         if (lock >= 0) {
                             try {
-                                ok = trials.current(ticket) && checkKernel(lock, dir, kernel.getAbsolutePath()) &&
-                                        trials.current(ticket) &&
-                                        GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir));
+                                if (trials.current(ticket) && checkKernel(lock, dir, kernel.getAbsolutePath()) &&
+                                        trials.current(ticket))
+                                    pixels = GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir));
                             } finally {
                                 release(lock);
                             }
                         }
                     }
                 } catch (java.io.IOException | RuntimeException e) {
-                    ok = false;
+                    pixels = null;
                 }
-                final boolean accepted = ok;
+                final int[] verified = pixels;
+                final boolean accepted = verified != null;
                 runOnUiThread(() -> {
                     if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
-                    kernelStatus = accepted ? "内核已运行两个测试程序" : "内核或测试程序检查失败";
+                    if (accepted) tile = Bitmap.createBitmap(verified, 32, 8, Bitmap.Config.ARGB_8888);
+                    kernelStatus = accepted ? "两个测试程序的像素已核对" : "内核或测试程序检查失败";
                     Log.i("TianmenGate", "kernel=" + accepted);
                     schedule();
                 });
@@ -130,6 +133,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             line(c,"天   门",16,32,0xfff3f7fd);
             line(c,"T I A N M E N    /    0.1.0   DEV 2",44,10,0xff8aa7b7);
             if (t == 1) {
+                if (tile != null) c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
                 boolean ok = match && fd >= 0;
                 line(c,ok ? "独立目录与显示窗口已就绪" : "目录或显示窗口检查未通过",
                         103,14,ok ? 0xff80e2cf : 0xffffab8a);

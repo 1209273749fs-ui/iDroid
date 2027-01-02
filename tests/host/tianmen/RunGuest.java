@@ -11,7 +11,8 @@ public class RunGuest {
         for (int i = 2; i < args.length; ++i) {
             boolean ok;
             try {
-                ok = GuestTrial.run(parent, new File(args[1]), new File(args[i]));
+                int[] frame = GuestTrial.run(parent, new File(args[1]), new File(args[i]));
+                ok = frame != null && frame[0] == 0xff000049 && frame[255] == 0xfff8e049;
             } catch (IOException ex) {
                 ok = false;
             }
