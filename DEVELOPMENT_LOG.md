@@ -7284,3 +7284,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.292 同包重开复现六应用回归
 用户授权单次重开 iDroid，未重启手机、未改布局。读 SpringBoard 的 iconLists 和 buttonBar（递归），重开前实际 62、期望 68，重开后均 68。恰好补齐 AppleAuth importer、Irisin、Fila、Inspector、iGhostVT、Xrash，均在文件夹外，第 2 页序号 23/24、第 3 页 14～17（列表顺序）。前后文件夹内均 7 项。shown 25395ms，前台保留。布局条目缺失已证实，未验证像素，旧文件夹已不存在，尚不能证明何时丢失。
 下一次升级前后按阶段对照 LaunchServices 注册、包刷新和两份布局。核实在机 guest 与 GuestIrisinInstaller+Packages.swift 对应关系。先修缺席窗口，禁止直接覆盖活跃布局或硬编码归类。
+
+### 5.293 文件夹基准
+- 10:52 布局变化后两次只读确认实际 68，文件夹内共 14，目标六项均在文件夹内。DesiredIconState 已不在，不能依赖其长期存在。未操作手机界面，未确认同一文件夹。
+- tools/xring-ksu-module/layout_counts.py 参数为已核对的 adb transport id。双读不一致拒绝，缺预期表只报实际值。真机和 XML/二进制混合、嵌套、重复、移出、缺席、读中变化模拟通过。下一批升级前、就绪、稳定后对比，禁止拿旧表覆盖。
+- 在机 idroid-daemon 有两条 bootstrap 注册日志模板，当前和上一份内核日志未见对应输出，不能证实刷新时序或精确源码版本。源码 watch 启动后异步刷新。未出包。
