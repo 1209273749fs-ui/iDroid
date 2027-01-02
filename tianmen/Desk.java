@@ -8,8 +8,8 @@ import android.os.*;
 import android.view.*;
 import android.widget.*;
 
-// The client owns the physical window and input. Only a Surface and touch events
-// cross the process boundary. Never open the iOS volume from this UID.
+// The client owns the physical window and input. Android embeds a remote view
+// using this window token and routes touches directly. Never open the iOS volume from this UID.
 public final class Desk extends Activity implements SurfaceHolder.Callback {
     private static final String HOST="dev.idroid.panel";
     private final Handler ui=new Handler(Looper.getMainLooper());
@@ -35,6 +35,10 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         getWindow().setAttributes(attrs);
         FrameLayout root=new FrameLayout(this);
         screen=new SurfaceView(this);
+        // InputDispatcher must hit the embedded input channel before the
+        // activity window. A normal SurfaceView hole only changes drawing.
+        screen.setZOrderOnTop(true);
+        screen.getHolder().setFormat(android.graphics.PixelFormat.TRANSLUCENT);
         root.addView(screen);
         state=new TextView(this);
         state.setTextColor(Color.WHITE);
@@ -44,16 +48,6 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         state.setText("天门正在连接 iOS…");
         root.addView(state);
         screen.getHolder().addCallback(this);
-        screen.setOnTouchListener((v,event)->{
-            Session current=session;
-            if(current!=null && current.active && resumed && event.isFromSource(
-                    InputDevice.SOURCE_TOUCHSCREEN)) {
-                MotionEvent touch=MotionEvent.obtain(event);
-                try { current.send(Message.obtain(null,2,touch)); }
-                finally { touch.recycle(); }
-            }
-            return true;
-        });
         setContentView(root);
     }
 
@@ -66,8 +60,13 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         Messenger remote;
         Session(Surface s,int w,int h) { surface=s; width=w; height=h; }
         boolean answer(Message message) {
-            if(session!=this) return true;
-            if(message.what==4) {
+            if(session!=this) {
+                if (message.obj instanceof SurfaceControlViewHost.SurfacePackage)
+                    ((SurfaceControlViewHost.SurfacePackage)message.obj).release();
+                return true;
+            }
+            if(message.what==4 && message.obj instanceof SurfaceControlViewHost.SurfacePackage) {
+                screen.setChildSurfacePackage((SurfaceControlViewHost.SurfacePackage)message.obj);
                 ui.removeCallbacks(timeout);
                 active=true;
                 state.setVisibility(View.GONE);
@@ -83,7 +82,11 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             if(session!=this || !surface.isValid()) return;
             remote=new Messenger(binder);
-            send(Message.obtain(null,1,width,height,surface));
+            IBinder token=screen.getHostToken();
+            if (token==null) { fail("窗口尚未就绪"); return; }
+            Message start=Message.obtain(null,6,width,height);
+            start.getData().putBinder("window",token);
+            send(start);
         }
         @Override public void onServiceDisconnected(ComponentName name) {
             if(session==this) fail("服务已退出");
@@ -111,7 +114,7 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         state.setVisibility(View.VISIBLE);
         try {
             next.bound=bindService(new Intent().setClassName(HOST,HOST+".TianmenBridge"),
-                    next,BIND_AUTO_CREATE|BIND_ALLOW_ACTIVITY_STARTS);
+                    next,BIND_AUTO_CREATE);
             if(next.bound) ui.postDelayed(next.timeout,16000);
             else fail("未找到配套服务");
         } catch(SecurityException e) { fail("签名或服务权限不匹配"); }
@@ -127,6 +130,7 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
     private void fail(String reason) {
         failed=true;
         disconnect();
+        screen.setVisibility(View.GONE);
         state.setText(reason+"\n请返回天门重试");
         state.setVisibility(View.VISIBLE);
         android.util.Log.w("TianmenDesk",reason);
