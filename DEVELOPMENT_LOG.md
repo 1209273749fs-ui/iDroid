@@ -7531,3 +7531,10 @@ NDK API33 静态编译 tests/host/tianmen/service.cpp 和 kernel/gpu.cpp，同 5
 ## 5.347 天门真实提交队列已接入，直接写延迟缓存被后端拒绝。保留负例，下一步走纹理。
 
 service.cpp 额外带 -DTM_BLIT 和 reims-vgpu-graphics/include。普通 BUFFER_OVER_PAGES 不适用，改 BUFFER_OVER_SURFACE_PAGES。Submit 回序号5，不是状态5。完成环有72字节但 completed_seqno 为0，改按 CB_COMPLETE 收取再 retire，避免等5秒。带 SURFACE_USE WRITES/REFILL 仍报 status3 error1 与 rt-shape-lacking-named，客户端退出28，首字节127未变，四步清理后释放成功。上游 surface_shapes.rs:3290 说明真实 bundle 不直接命名未分配显存的缓存。切换为 guest/bundle/src/RgfxSerializer.cpp 的线性纹理及缓冲到纹理 blit，勿绕开检查。无宏原四层回归32帧核对，提交中位1534/399微秒，尚无真实下载。前台24474，22.2℃，full 0，推送1启动0传输。未打包。
+
+
+## 5.348 天门 dev3 外出试用版已装，借原版进入 iOS，独立内核仍只自检。户外采集中，用户确认返家前自动轮次只做电脑离线工作。
+
+手机 lhasa 上 dev2 同证书 v3 覆盖为 0.1.0-dev3，E:/idroid/result/tianmen-dev3/Tianmen-dev3.apk SHA256 fcbca351e1f768b64d89f202bc51ec22c00c6faad2816c9d0fef24f7a4ecf6fd。包内为实验 ik343 内核，未改变生产 iDroid v2.4.0 c4ea001a 或模块。入口 .Gate 保留，.Lab 不导出，iDroid 证书固定核对。带和不带内核临时构建、验签、设备摘要、三个电脑测试通过。天门冷启170ms，屏幕确认有采样和实时统计。系统拒绝 input tap，未绕过。用同样 MAIN LAUNCHER 0x10200000 切回原任务95ms，PID24474 未换，三级保护切离全0返回均恢复。未实点入口、标记、停止或新版自检，未迁移。
+
+手机 /data/adb/tm-field 限时脚本运行，初版29点已停，正式 field-1798869220.csv 头14点133秒288帧，日志汇总无丢帧，充电中；非外出实测。末28℃、full 0，推送启动1传输0。监测无网络、无开机项、不阻止休眠。停止可在天门确认，或 root 在专用目录 touch stop。返家先按 docs/tianmen.md 读数，不得联网获取消息。已更新自动任务，用户明确返家前只做离线研发。

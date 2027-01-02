@@ -120,3 +120,11 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 ### 5.342 上游节电与 Rust C 接口
 - 上游 e02e8ba0 是关于页链接。e689ddd8 包含多个节电改动，19文件中9个上下文不同；本次仅移植 kevent.cpp 和对应两组测试。NDK r29 独立编译，lhasa 普通 shell keventactive 全过，keventidle 首次17秒超时，改90秒上限后约20秒全过。30秒计时器在2.2秒内无周期唤醒，短定时能打断，合并、紧急与后台标志通过。不能推断整机续航。原 iDroid PID 24474 前台，21.8℃，full 0，transport 0。下一批单独核 IPC 定时、ADPF 隐藏、交换基线和自旋，保留本地 Duo 压力保护。
 - 在隔离 rust341 用 Git Bash sh 配置 tikv-jemalloc-sys，NDK 压缩包提取 make.exe，强制重建 lib/libjemalloc.a，CC=clang.exe --target=aarch64-linux-android33，DUMP_SYMS=llvm-nm.exe -a，SHELL=C:/Progra~1/Git/usr/bin/sh.exe。核对私有符号头和 _rjem_malloc。JEMALLOC_OVERRIDE 指向 rust341/libjemalloc.a，目标 CC 与 linker 均为 NDK aarch64-linux-android33-clang.cmd，cargo check -p reims-vgpu-c --target aarch64-linux-android --locked 通过。window 仍73条警告。仅开发检查，未正式链接或替换手机库。
+
+## dev3 外出试用
+
+入口保留 .Gate。进入 iOS 使用原 iDroid 的桌面启动参数，交给已有任务。仅限本机使用的已核对签名。天门不接管原数据。独立内核自检仍在自己的沙箱运行。
+
+本次外出单次监测脚本为 tools/tianmen/field_once.sh，手机专用目录 /data/adb/tm-field 为 root 0700。约每十秒一次，不保活屏幕。上限十四小时或 5040 点，到 44℃、电量不高于 10%、收到停止标记、重启时停止。安卓仍可能提前结束它。无开机项。按钮在应用自身 no_backup 写 stop-field，下一次检查结束。仪表盘在前台时只收最近一段的帧数、丢帧、最长耗时和秒数，广播限本包、动态接收、要求发送方 DUMP。标记只含时间与 lag 或 display。
+
+用户确认已经回来后，核对设备，再取 current 所指的 field-数字.csv（本次 field-1798869220.csv，勿混入试跑）和可选的 /data/data/dev.tianmen.duo.lab/no_backup/marks.csv。只读取这些数字记录，保存在仓库外，执行 python tools/tianmen/report.py 文件.csv，可选 --marks marks.csv。忽略不完整尾行，明确列出间隔缺失和截断。关联标记前 90 秒。单个采样区间的最慢一帧与逐帧统计有别，长帧窗口次数不能当作卡帧总数。adj=0 与有帧作为活跃的近似，手机放电功率为全机瞬时估算。没有来自具体应用的操作轨迹。日志跨行拆分可能漏计，传输计数不说明通知送达。收尾不自动重装或启动采集。
