@@ -25,3 +25,7 @@
 ## 离线 DEX 和 JNI 检查
 
 运行 `python scripts/check_tianmen_dex.py <JDK的bin目录> <aapt2> <android.jar> <d8.jar> <dexdump> <llvm-nm> <libidroidpanel.so>`。使用同版已核验的面板库。脚本在临时副本中只调整四个固定提供方标识和 MacDesktop 的安装包常量，不改 Java 类名。按现有脚本编译 Java 8、D8 最低 API 26，回读两个未签名 APK 中的 DEX 和面板库。检查类集合、原生方法声明与导出名称、四个固定提供方字符串及隐藏接口桩。未验证 JNI 调用约定、动态 URI 或服务间实际通信。样本不带 Guest 运行核心，不安装。
+
+## 双进程准备阶段模拟
+
+`tests/host/tianmenlocktest.cpp` 使用 kernel/one_system.h 的真实锁，准备逻辑仅是测试模型。先确认目标与预期目录的设备和 inode 一致，再按真实路径取锁。两条路径指向同一目录时，不能分别按字符串在旁边建锁。只有 kYes 才允许模型写入。两个不同目录可独立更新，准备中断保留原文件。这里假设测试目录和父级稳定可信，不代表已覆盖路径替换、绑定挂载、跨 UID、真实启动进程交接或 APK 共存。正式入口还需验证 UID、包名和根目录，并确保准备阶段到内核接手没有无锁窗口。
