@@ -46,6 +46,14 @@ function stages(op,state, i,k,dt) {
   if (state=="pending" || t[5]-t[0]>=300000000)
     printf "slow_op=%s state=%s swap_us=%.0f start_us=%.0f post_us=%.0f notified_us=%.0f\n",op,state,t[0]/1000,t[1]/1000,t[4]/1000,t[5]/1000
   if (state=="pending") return
+  # Classify each slow request separately. Independent maxima can refer
+  # to different frames. "Before" includes event waits for separate RPCs.
+  if (t[5]-t[0]>=32000000) {
+    slow[op]++
+    if (2*(t[1]-t[0])>t[5]-t[0]) before[op]++
+    else if (2*(t[5]-t[4])>t[5]-t[0]) notify[op]++
+    else mixed[op]++
+  }
   frames[op]++
   for(i=1;i<=7;i++){
     k=op SUBSEP i
@@ -56,6 +64,7 @@ function stages(op,state, i,k,dt) {
 }
 function summary(op, i,k) {
   if(!frames[op]) return
+  if (slow[op]) printf "slow32_op=%s count=%d before_majority=%d notify_majority=%d other=%d\n",op,slow[op],before[op],notify[op],mixed[op]
   split("before_start to_ready to_lock to_post to_notify to_return to_end",names," ")
   for(i=1;i<=7;i++){
     k=op SUBSEP i

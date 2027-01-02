@@ -60,3 +60,14 @@ echo "$actual" | grep -qx 'slow_op=swap state=pending swap_us=1000 start_us=2000
 echo "$actual" | grep -qx 'slow_op=present state=drawn swap_us=1000 start_us=2102000 post_us=2103000 notified_us=2109000'
 [ "$(echo "$actual" | grep -c '^op=swap ' || :)" = 0 ]
 echo slow-PASS
+
+echo "$actual" | grep -qx 'slow32_op=present count=1 before_majority=1 notify_majority=0 other=0'
+actual=$(awk -f "${1:-cc_pending.awk}" <<EOF
+${frame}18000000,18000000,18000000,18000000,33000000,33000000,33000000
+${frame}16000000,16000000,16000000,16000000,33000000,33000000,33000000
+${frame}17000000,17000000,17000000,17000000,33000000,33000000,33000000
+${frame}18000000,18000000,18000000,18000000,32999999,33000000,33000000
+EOF
+)
+echo "$actual" | grep -qx 'slow32_op=swap count=3 before_majority=1 notify_majority=1 other=1'
+echo same-frame-PASS
