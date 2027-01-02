@@ -7591,3 +7591,10 @@ parts微秒列为索引、预热尾段、提交、提交后输入栅栏剩余等
 排除1798872066～1798872334。实验宏TM_FOUR_SLOTS、TM_SPACED（前8次归还后间隔50ms）、TM_SIGNALS记录输入与输出本地槽号和次数。冷暖4/8槽、间隔8槽抽查32x2，8槽1ms组TM_RAW全图8 pending全过。首张6次均在导出记录后才信号。既往m356、cpu356错图末次信号也比记录早约47、61us，但无槽号且退出有额外导出，不能按帧序列强行配对。检查ahb_swapchain.rs首次drawable_acquired与复用FOREIGN回收的不同，下一步取首次vkQueueSubmit2前后时间和release_done_fence，对照信号早到是否因首次提交耗时。fence_report旧日志和6份新日志通过，漏槽、错代拒绝。末次前台24474、21.6℃、full 0、推送1连接0。
 
 CameraLink仅Duo handler记录旧客户端、空裁剪、重复、未激活、无会话、闪光灯六类跳过，每客户端上限80，不记额外坐标。未覆盖handler前或Duo尚未初始化。CameraMeteringTest新增128命令×16方向2048个有效区域检查，JDK21过。相机全组+TorchLink和VideoEncoderLink用Android37及旧j230/out依赖编译过；单独sourcepath缺R、Shizuku等，非整包编译。未实测底行，勿将有效指令范围测试当作命中成功。
+
+
+## 5.358 天门真机离屏七组 448 帧通过。外部已就绪而 Vulkan 完成栅栏仍未就绪集中在新缓冲 45/52，复用 0/396。未复现黑底，保持单层默认，未发包。
+
+1920×1080 跨进程合成，带 poll 的版本每组 64 帧。预热八槽无等待条带、选择等待全图，四槽首次全等条带。冷启 --present-wait-ms 1 无等待和选择等待各全图，再反序 TM_SPACED=1 各条带。共全图 192、条带 256。每组首块两边均未就绪，其他新块都先报外部就绪。TM_EARLY_WAIT=1 三组各拦 7 次，预热全图探测含等待中位 2320 微秒，冷启全图 3392 微秒，最长约 6262 微秒。交付等待参数不限制生产端耗时。不同信号范围可能解释时差，不能证明像素未完成。无等待也过，下一步用独立消费端缩短采样前间隔，验证首次采样，超时需隔离未完成缓冲。
+
+仅实验目录 ../work/src341/reims-vgpu 在 69866b67 准备树应用 tests/host/tianmen/ahb_timing.diff，非自动补丁。原库备份 ../work/ik349，新库在 rust341/target。TM_SIGNALS=1 配合 TM_EARLY_WAIT、TM_FIRST_WAIT 或 TM_RELEASE_WAIT 三选一，禁用详细跟踪防混行。超时仍交付且记录无效，仅限合成数据。退出 quiesced 不算完整清理。报告单测 3 过，旧记录检查 9 过。排除现场采样 1798872529–1798872846，末温 21.4℃，PSI full 0，三级保护一致，iOS 前台进程未换，推送启动 1 传输 0。

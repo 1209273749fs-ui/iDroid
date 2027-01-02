@@ -1,0 +1,45 @@
+import contextlib
+import io
+from pathlib import Path
+import runpy
+import unittest
+
+
+report = runpy.run_path(str(Path(__file__).parent / "tianmen" / "fence_report.py"))["report"]
+
+
+class FenceReport(unittest.TestCase):
+    trace = [
+        "tmvk 3 1 1000 2000 3000 4000 5000 0 1 6000 1",
+        "export_ns 5000", "signals 0 7000 4500 7500 8000 8500", "slots 0 0 1 0",
+        "tmvk 3 0 9000 10000 11000 12000 13000 0 0 13100 0",
+        "export_ns 13000", "signals 1 14000 14500 15000 16000 17000", "slots 1 0 2 1",
+    ]
+
+    def read(self, lines):
+        with contextlib.redirect_stdout(io.StringIO()) as output:
+            report(lines)
+        return output.getvalue()
+
+    def test_selective(self):
+        result = self.read(self.trace)
+        self.assertIn("first external_before_internal 1", result)
+        self.assertIn("reuse external_before_internal 0", result)
+        self.assertIn("reuse 1 signalled 0 waited 0", result)
+
+    def test_legacy(self):
+        self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
+
+    def test_invalid(self):
+        for index, replacement in [
+            (0, ""), (0, self.trace[0][:-2]), (0, self.trace[0] + " 0"),
+            (0, self.trace[0].replace("6000", "8000")),
+            (0, self.trace[0].replace(" 1 6000", " -1 6000")),
+            (4, self.trace[4].replace("3 0", "3 1")),
+            (4, self.trace[4].replace("3 0", "4 1")),
+            (7, "slots 1 1 1 1"),
+        ]:
+            lines = self.trace.copy()
+            lines[index] = replacement
+            with self.subTest(record=replacement), self.assertRaises(ValueError):
+                self.read(lines)

@@ -1,0 +1,71 @@
+diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
+index 4e9265b..cb76ebe 100644
+--- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
++++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
+@@ -1121,6 +1121,7 @@ impl RtAhbSwapchain {
+         slot.acquired = false;
+
+         let began = long_waits::begin();
++        let tm_start = mono_ns();
+         let scheduled = raw.wait_until_scheduled();
+         began.end("window-scheduled");
+         if scheduled.is_err() || raw.status() == rt::CommandBufferStatus::Error {
+@@ -1151,6 +1152,8 @@ impl RtAhbSwapchain {
+         let mut called = 0u64;
+         let mut call_returned = 0u64;
+         let vk_dev = &self.vk;
++        let tm_lock = mono_ns();
++        let (mut tm_enter, mut tm_leave) = (0, 0);
+         let fence = slot.release_done_fence;
+         let submitted = self.device.rt().with_present_queue(|queue| {
+             if counted {
+@@ -1158,7 +1161,9 @@ impl RtAhbSwapchain {
+             }
+             // SAFETY: `slot.ready_sem` has a pending signal from the scheduled draw CB;
+             // `slot.release_cb`, `slot.export_sem`, and `fence` are idle.
++            tm_enter = mono_ns();
+             let r = unsafe { vk_dev.queue_submit2(queue, &submit_info, fence) };
++            tm_leave = mono_ns();
+             if counted {
+                 call_returned = trace::now();
+             }
+@@ -1176,6 +1181,7 @@ impl RtAhbSwapchain {
+             };
+         }
+
++        let tm_first = !slot.in_foreign;
+         slot.in_foreign = true;
+         slot.submitted_release = true;
+
+@@ -1199,6 +1205,31 @@ impl RtAhbSwapchain {
+         };
+
+         let queued_ns = mono_ns();
++        // Lab-only. Observe the fence, never reset or consume it here.
++        let mut poll = libc::pollfd { fd: acquire_fence, events: libc::POLLIN, revents: 0 };
++        // SAFETY: the descriptor is still ours until sink.present, poll does not consume it.
++        let polled = unsafe { libc::poll(&mut poll, 1, 0) };
++        let external = match (acquire_fence, polled, poll.revents) {
++            (-1, _, _) => 2,
++            (_, 1, libc::POLLIN) => 1,
++            (_, 0, _) => 0,
++            _ => -1,
++        };
++        // SAFETY: no reset or reuse until this slot is returned by the consumer.
++        let status = unsafe { vk_dev.get_fence_status(fence) };
++        let mut waited = 0;
++        let gate = std::env::var_os("TM_RELEASE_WAIT").is_some()
++            || (tm_first && std::env::var_os("TM_FIRST_WAIT").is_some())
++            || (external > 0 && std::env::var_os("TM_EARLY_WAIT").is_some());
++        if matches!(status, Ok(false)) && gate {
++            // SAFETY: same live fence as above. A timeout invalidates this lab run.
++            waited = if unsafe { vk_dev.wait_for_fences(&[fence], true, 100_000_000) }.is_ok() { 1 } else { -1 };
++        }
++        let tm_end = mono_ns();
++        let signalled = match status { Ok(true) => 1, Ok(false) => 0, Err(_) => -1 };
++        let record = format!("tmvk {idx} {} {tm_start} {tm_lock} {tm_enter} {tm_leave} {queued_ns} {signalled} {waited} {tm_end} {external}\n", tm_first as u8);
++        // SAFETY: record stays alive throughout this single diagnostic write.
++        unsafe { libc::write(2, record.as_ptr().cast(), record.len()); }
+         let ahb = slot.ahb;
+         let ring_token = Arc::as_ptr(&self.ring).cast::<c_void>();
+         let release_ctx = Box::into_raw(Box::new(ReleaseCtx {
