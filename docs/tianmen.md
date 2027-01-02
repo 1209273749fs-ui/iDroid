@@ -128,3 +128,13 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 本次外出单次监测脚本为 tools/tianmen/field_once.sh，手机专用目录 /data/adb/tm-field 为 root 0700。约每十秒一次，不保活屏幕。上限十四小时或 5040 点，到 44℃、电量不高于 10%、收到停止标记、重启时停止。安卓仍可能提前结束它。无开机项。按钮在应用自身 no_backup 写 stop-field，下一次检查结束。仪表盘在前台时只收最近一段的帧数、丢帧、最长耗时和秒数，广播限本包、动态接收、要求发送方 DUMP。标记只含时间与 lag 或 display。
 
 用户确认已经回来后，核对设备，再取 current 所指的 field-数字.csv（本次 field-1798869220.csv，勿混入试跑）和可选的 /data/data/dev.tianmen.duo.lab/no_backup/marks.csv。只读取这些数字记录，保存在仓库外，执行 python tools/tianmen/report.py 文件.csv，可选 --marks marks.csv。忽略不完整尾行，明确列出间隔缺失和截断。关联标记前 90 秒。单个采样区间的最慢一帧与逐帧统计有别，长帧窗口次数不能当作卡帧总数。adj=0 与有帧作为活跃的近似，手机放电功率为全机瞬时估算。没有来自具体应用的操作轨迹。日志跨行拆分可能漏计，传输计数不说明通知送达。收尾不自动重装或启动采集。
+
+## dev6 独立客体上屏
+
+从天门选择「独立内核与四层显示」。系统版本 36 以上使用 libtmpanel，低版本和未携带该库时保留兼容显示。开发机也可用具备 DUMP 权限的 shell 通过 `am start -W -n dev.tianmen.duo.lab/.DisplayTrial -f 0x14000000` 重建此页。此别名不接收自定义路径。日常「进入 iOS」仍由已验签的 iDroid 承载。
+
+构建时在原隔离构建参数上加 `--lab-kernel <TIANMEN_LAB 内核> --gpu-include <准备好的 reims-vgpu/crates/reims-vgpu-c/include>`。NDK r29 用 API 33 链接，运行时检查 API 36 的带归还回调接口。开发 APK 只使用 reims 的缓冲接口定义，未装入实验用 Rust 库。
+
+独立 Darwin 程序向共享页写 32×8 的双缓冲图和三个固定色块。Java 核对每帧内容并保留兼容显示所需数据。GLES 从已通知的槽直接上传，首帧全量、后续只上传更新层，输出 512×160 硬件缓冲。原生事务完成且有正的 latch 时间后，工作线程才请求发下一帧，等待上限 150 毫秒。单独的归还回调与释放栅栏决定何时能复用输出。当前末帧留在窗口中，稳定时 16 次提交和接收、15 次归还。150 毫秒等待只用于按帧确认的小型独立客体，不能照搬到交互式系统。
+
+前后台切换只释放预览目录锁，实际运行目录锁一直保持至子进程回收。页面重建取消排队任务，旧画面回调按窗口和批次隔离。独立四层显示仍需验证外屏、真实 iOS 帧和 Vulkan 输入。

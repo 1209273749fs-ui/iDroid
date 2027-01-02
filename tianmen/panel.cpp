@@ -8,6 +8,7 @@
 #include <jni.h>
 #include <mutex>
 #include <memory>
+#include <future>
 #include <algorithm>
 #include <cstdio>
 #include <unistd.h>
@@ -37,6 +38,10 @@ struct Image {
     int ready{-1};
     RvgAndroidAhbReleaseFn release{};
     void* key{};
+};
+struct Presentation {
+    std::shared_ptr<Counts> counts;
+    std::promise<bool> latched;
 };
 struct Receipt { RvgAndroidAhbReleaseFn release; void* key; std::shared_ptr<Counts> stats; };
 
@@ -109,7 +114,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
         usleep(1000);
     }
     if (!image.buffer) return false;
-    std::lock_guard<std::mutex> hold(lock);
+    std::unique_lock<std::mutex> hold(lock);
     if (!panel || generation != id) {
         image.release(image.key,image.ready,false);
         return false;
@@ -129,14 +134,23 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
             ++r->stats->returns;
             delete r;
         });
-    ASurfaceTransaction_setOnComplete(t,new std::shared_ptr<Counts>(counts),[](void* ctx,ASurfaceTransactionStats* stats) {
-        auto c = static_cast<std::shared_ptr<Counts>*>(ctx);
-        if (ASurfaceTransactionStats_getLatchTime(stats)>0) ++(*c)->latched;
-        delete c;
+    // Never wait on the UI thread or with the surface lock held. A late
+    // callback owns its own promise and cannot satisfy another frame.
+    auto completion = new Presentation{counts, {}};
+    auto result = completion->latched.get_future();
+    ASurfaceTransaction_setOnComplete(t,completion,[](void* ctx,ASurfaceTransactionStats* stats) {
+        std::unique_ptr<Presentation> pending(static_cast<Presentation*>(ctx));
+        bool accepted = ASurfaceTransactionStats_getLatchTime(stats) > 0;
+        if (accepted) ++pending->counts->latched;
+        pending->latched.set_value(accepted);
     });
     ASurfaceTransaction_apply(t);
     ASurfaceTransaction_delete(t);
-    return true;
+    hold.unlock();
+    if (result.wait_for(std::chrono::milliseconds(150)) != std::future_status::ready ||
+        !result.get()) return false;
+    hold.lock();
+    return panel && generation == id;
 }
 extern "C" JNIEXPORT jlong JNICALL Java_dev_tianmen_duo_lab_Panel_stats(JNIEnv*,jclass) {
     std::lock_guard<std::mutex> hold(lock);

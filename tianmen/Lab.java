@@ -39,21 +39,28 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         if (!started && fd >= 0) schedule();
     }
 
-    // Worker waits only for submission to the surface, never for physical scanout.
+    // Native completion is per transaction. Only the Canvas fallback needs
+    // a second UI traversal to submit a bitmap.
     private boolean present(long epoch, java.nio.ByteBuffer page, int[] atlas, int index) {
         long id = panel;
         if (epoch != run || Thread.currentThread().isInterrupted()) return false;
         boolean gpu = id != 0 && Panel.draw(id, page, index, width, height);
+        if (epoch != run || Thread.currentThread().isInterrupted()) return false;
         Bitmap next = gpu ? null : Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
         java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
         runOnUiThread(() -> {
             if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
             if (epoch != run || !resumed || panel != id) return;
-            if (!gpu && id != 0) detach();
-            if (gpu) ++composed;
+            if (gpu) {
+                ++composed;
+                ++posted;
+                receipt.countDown();
+                return;
+            }
+            if (id != 0) detach();
             pending = receipt;
             tile = next;
-            kernelStatus = (gpu ? "四层合成  " : "共享缓冲  ") + (index + 1) + " / 16";
+            kernelStatus = "兼容显示  " + (index + 1) + " / 16";
             schedule();
         });
         try { return receipt.await(2, java.util.concurrent.TimeUnit.SECONDS); }
@@ -144,6 +151,10 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                     if (!accepted) { tile = null; detach(); }
                     kernelStatus = accepted ? "已提交 16 帧，轻触重测" : "检查失败，轻触重试";
                     Log.i("TianmenGate", "kernel=" + accepted + " posted=" + posted);
+                    if (accepted && composed != 16) {
+                        kernelStatus = "兼容显示  ·  四层确认 " + composed + " / 16";
+                        Log.i("TianmenGate","canvas=true planes=" + composed);
+                    }
                     if (accepted && composed == 16) {
                         final long sequence = run;
                         final long current = panel;
@@ -198,7 +209,18 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         attach();
         schedule();
     }
-    public void surfaceDestroyed(SurfaceHolder h) { detach(); holder = null; schedule(); }
+    public void surfaceDestroyed(SurfaceHolder h) {
+        if (holder != h) return;
+        if (resumed) {
+            ++run;
+            trials.cancel(ticket);
+            started = busy = false;
+            pending = null;
+        }
+        detach();
+        holder = null;
+        schedule();
+    }
 
     private void line(Canvas canvas, String text, float y, float size, int color) {
         p.setTextSize(size);
@@ -236,7 +258,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
             p.setColor(0xffedffff);
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
-            line(c,"T I A N M E N    /    0.1.0   DEV 5",44,10,0xff8aa7b7);
+            line(c,"T I A N M E N    /    0.1.0   DEV 6",44,10,0xff8aa7b7);
             if (tile != null)
                 c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
             if (t == 1) {
