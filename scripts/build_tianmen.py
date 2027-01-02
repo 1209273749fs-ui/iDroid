@@ -36,7 +36,7 @@ def build(a):
                 '-Wall', '-Wextra', '-Werror', '-Wl,-z,defs', '-Wl,-z,max-page-size=16384',
                 '-Wl,--exclude-libs,ALL', '-Wl,--strip-all', '-I', a.gpu_include,
                 '-I', SRC.parent/'kernel', '-I', SRC.parent/'gpu/host',
-                SRC/'panel.cpp', '-landroid', '-ldl', '-lEGL', '-lGLESv3', '-o', 'libtmpanel.so')
+                SRC/'panel.cpp', '-landroid', '-ldl', '-lEGL', '-lGLESv3', '-lvulkan', '-o', 'libtmpanel.so')
         with zipfile.ZipFile(out/'base.apk', 'a', compression=zipfile.ZIP_DEFLATED) as z:
             z.write(out/'classes.dex', 'classes.dex')
             z.write(out/'libtianmen.so', 'lib/arm64-v8a/libtianmen.so')

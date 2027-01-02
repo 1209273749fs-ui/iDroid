@@ -23,11 +23,14 @@ struct DisplayOut {
     void note_drawn(uint32_t) {}
 };
 }
+#include "guest_upload.hpp"
+#define TIANMEN_LAB_INPUT 1
 #include "plane_renderer.hpp"
 
 namespace {
 // Stable across surface generations. A late release only touches its own slot.
-PlaneRenderer renderer;
+PlaneRenderer renderer, vkRenderer;
+GuestUpload source;
 std::mutex lock;
 ASurfaceControl* panel;
 jlong generation;
@@ -79,7 +82,7 @@ extern "C" JNIEXPORT void JNICALL Java_dev_tianmen_duo_lab_Panel_close(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
-        JNIEnv* env, jclass, jlong id, jobject page, jint frame, jint w, jint h) {
+        JNIEnv* env, jclass, jlong id, jobject page, jint frame, jint w, jint h, jboolean vulkan) {
     if (!page || frame < 0 || frame >= 16 || env->GetDirectBufferCapacity(page) != 16384 ||
         w <= 0 || h <= 0 || w > 16384 || h > 16384) return false;
     auto ram = static_cast<const uint8_t*>(env->GetDirectBufferAddress(page));
@@ -107,12 +110,30 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
     sink.present=[](void* ctx,const void*,void* buf,int fence,int64_t,RvgAndroidAhbReleaseFn cb,void* key) {
         *static_cast<Image*>(ctx)={static_cast<AHardwareBuffer*>(buf),fence,cb,key};
     };
+    // A separate cache keeps the ordinary upload path usable even if a
+    // foreign image cannot be imported. Always replace the sampled base.
+    int ready = -1;
+    AHardwareBuffer* input = nullptr;
+    if (vulkan) {
+        input = source.prepare(ram + offset, ready);
+        if (!input) return false;
+        f.layers[0]={{offset,32,8,128},{},{0,0,32,8},{0,0,512,128},0,0,0x52474241,0,2};
+        f.layers[1]={{2048,1,1,4},{},{0,0,1,1},{0,128,512,32},1,0,0x52474241,0,1};
+        f.changed = frame ? 1 : 15;
+        f.versions[0]=frame+1;
+        f.versions[1]=1;
+        vkRenderer.sampled = GuestUpload::complete;
+        vkRenderer.sampled_ctx = &source;
+    }
     bool busy=false;
     for (int n=0; n<12; ++n) {
-        if (renderer.render(f,ram,16384,out,&busy)) break;
-        if (!busy) return false;
+        bool ok = vulkan
+            ? vkRenderer.render_immutable(f,ram,16384,out,&busy,input,ready)
+            : renderer.render(f,ram,16384,out,&busy);
+        if (ok || !busy) break;
         usleep(1000);
     }
+    if (ready >= 0) close(ready);
     if (!image.buffer) return false;
     std::unique_lock<std::mutex> hold(lock);
     if (!panel || generation != id) {

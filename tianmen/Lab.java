@@ -21,7 +21,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private volatile long panel;
     private volatile int width, height;
     private volatile long run;
-    private boolean started;
+    private boolean started, vulkan;
 
     private void detach() {
         long id = panel;
@@ -44,7 +44,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private boolean present(long epoch, java.nio.ByteBuffer page, int[] atlas, int index) {
         long id = panel;
         if (epoch != run || Thread.currentThread().isInterrupted()) return false;
-        boolean gpu = id != 0 && Panel.draw(id, page, index, width, height);
+        boolean gpu = id != 0 && Panel.draw(id, page, index, width, height, vulkan);
         if (epoch != run || Thread.currentThread().isInterrupted()) return false;
         Bitmap next = gpu ? null : Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
         java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
@@ -77,6 +77,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        vulkan = getIntent().getBooleanExtra("vk", false);
         createScreen();
     }
 
@@ -163,8 +164,8 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                             long stats = Panel.stats();
                             long latch = stats >>> 32;
                             long freed = stats & 0xffffffffL;
-                            kernelStatus = "四层合成 16 帧  ·  已接收 " + latch + "  ·  归还 " + freed;
-                            Log.i("TianmenGate","planes=16 latch=" + latch + " release=" + freed);
+                            kernelStatus = (vulkan ? "Vulkan" : "GLES") + " 16 帧  ·  已接收 " + latch + "  ·  归还 " + freed;
+                            Log.i("TianmenGate","vk=" + vulkan + " planes=16 latch=" + latch + " release=" + freed);
                             schedule();
                         }, 350);
                     }
@@ -258,7 +259,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
             p.setColor(0xffedffff);
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
-            line(c,"T I A N M E N    /    0.1.0   DEV 6",44,10,0xff8aa7b7);
+            line(c,"T I A N M E N    /    0.1.0   DEV 7",44,10,0xff8aa7b7);
             if (tile != null)
                 c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
             if (t == 1) {

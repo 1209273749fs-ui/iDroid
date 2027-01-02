@@ -144,3 +144,8 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 单独复制已按 gpu/sources.lock 和项目补丁准备的 reims-vgpu 与 metal2vulkan 两个干净仓库。运行 `python scripts/prepare_tianmen_gpu.py <副本父目录>` 检查，加 `--apply` 才写副本。不与 tests/host/tianmen 的计时及故障补丁叠用。只编译这个独立目录的 reims-vgpu-c，使用独立 CARGO_TARGET_DIR。此步骤不会更改常规 iDroid 构建或 dev6 的 GLES 显示入口。
 
 候选四槽固定。每块 AHB 首次交接确认内部完成栅栏，复用时只在外部已就绪或没有待等信号时确认。首等 2 ms，超时再等 12 ms。失败不移交 fd，保留未完成工作到退役时排空。退役仍有无期限等待，不保证硬件挂死后能恢复。
+
+
+## dev7 真机四层输入
+
+选择「Vulkan 四层显示实验」或给 DisplayTrial 加 `--ez vk true`。默认 GLES。独立 Darwin 测试程序每帧产生 32×8 RGBA，仍复制 1 KiB，Vulkan 更新硬件缓冲后用同步文件交给 GLES，合成输出交安卓。四个槽位按回调同步复用，失败隔离至进程退出。未接完整 iOS 桌面，未嵌入 Rust 库。
