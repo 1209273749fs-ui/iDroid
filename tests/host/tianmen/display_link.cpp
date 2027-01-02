@@ -4,6 +4,7 @@
 #error Build this device test with -UNDEBUG
 #endif
 #include <cassert>
+#include <thread>
 #include <algorithm>
 #include <cstdio>
 #include <EGL/egl.h>
@@ -547,6 +548,7 @@ int main(int argc, char** argv) {
         return client;
     };
     int fd = relay ? atoi(argv[1]) : connect_session();
+    const auto relay_started = std::chrono::steady_clock::now();
     if (relay) tell(fd, {kDisplayShowing, 1, 1, kDisplayVersion, 0});
     std::map<uint64_t, AHardwareBuffer*> cache;
     std::map<unsigned, AHardwareBuffer*> retained;
@@ -572,7 +574,7 @@ int main(int argc, char** argv) {
         int fence{-1};
         RvgAndroidAhbReleaseFn release{};
         void* ctx{};
-    } output;
+    } output, held;
     RvgAndroidAhbSink capture{};
     capture.struct_size = sizeof capture;
     capture.width = W; capture.height = H;
@@ -588,6 +590,27 @@ int main(int argc, char** argv) {
     static PlaneRenderer compositor;
     static DisplayOut unused(log_line);
     compositor.capture = &capture;
+    std::thread warm;
+    if (bridge && getenv("TM_WARM")) {
+        // Compile and exercise one draw concurrently with the producer.
+        // This private output is never sent to the display or counted as a frame.
+        warm = std::thread([&] {
+            auto begin = std::chrono::steady_clock::now();
+            uint32_t pixel = 0xff00ff00;
+            idroid::planes::Frame f{};
+            f.width = W; f.height = H; f.count = f.changed = 1;
+            f.serial = f.versions[0] = 1;
+            f.layers[0] = {{0,1,1,4},{},{0,0,1,1},{0,0,W,H},0,0,0x52474241,0,1};
+            bool busy = false;
+            assert(compositor.render(f,&pixel,sizeof pixel,unused,&busy) && !busy);
+            assert(output.buffer && output.release);
+            if (output.fence >= 0) wait_fence(output.fence);
+            output.release(output.ctx, -1, false);
+            output = {};
+            auto elapsed = std::chrono::steady_clock::now()-begin;
+            fprintf(stderr,"warm_us=%lld\n",(long long)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+        });
+    }
     auto clear_cache = [&] {
         for (auto& e : cache) {
             if (!bridge) imports.at(e.second).drop();
@@ -654,6 +677,7 @@ int main(int argc, char** argv) {
             f.changed = i ? 1 : 15;
             bool busy = false;
             auto start = std::chrono::steady_clock::now();
+            if (warm.joinable()) warm.join(); // Include any remaining warm-up in first-frame time.
             assert(compositor.render_immutable(f,ram,sizeof ram,unused,&busy,b,ready) && !busy);
             if (ready >= 0) close(ready);
             auto check = [&](unsigned index) {
@@ -661,9 +685,22 @@ int main(int argc, char** argv) {
                 if (output.fence >= 0) wait_fence(output.fence);
                 auto dt = std::chrono::steady_clock::now()-start;
                 fprintf(stderr,"%s_us=%lld\n",paused ? "paused" : "bridge",(long long)std::chrono::duration_cast<std::chrono::microseconds>(dt).count());
+                if (!index) {
+                    auto elapsed = std::chrono::steady_clock::now()-relay_started;
+                    fprintf(stderr,"startup_us=%lld\n",(long long)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+                }
                 context();
+                if (held.buffer) {
+                    assert(held.buffer != output.buffer);
+                    verify(held.buffer, index-1);
+                    held.release(held.ctx, native_fence(), false);
+                    held = {};
+                }
                 verify(output.buffer, index);
-                output.release(output.ctx, native_fence(), false);
+                if (getenv("TM_HOLD") && index+1 < (relay_count == 16 ? 32u : relay_count))
+                    held = output;
+                else
+                    output.release(output.ctx, native_fence(), false);
                 output = {};
             };
             check(i);
