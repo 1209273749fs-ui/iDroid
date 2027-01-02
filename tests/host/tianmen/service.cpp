@@ -4,6 +4,10 @@
 #include <sys/stat.h>
 
 using namespace idroid;
+#if defined(TM_TEXTURE_COPY)
+#define TM_BLIT 1
+#include "texture_probe.hpp"
+#endif
 #ifdef TM_BLIT
 #include "reims_graphics_wire.h"
 static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t length, uint8_t* data) {
@@ -33,6 +37,27 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   buffer.block_size = 16384;
   buffer.length = length;
   if (!call(0x105,{},&buffer,sizeof buffer)) return 23;
+#ifdef TM_TEXTURE_COPY
+  if (length != tmprobe::allocation) return 29;
+  auto* source = data + length + 3 * tmprobe::block;
+  for (size_t i = 0; i < length; ++i) source[i] = tmprobe::pattern(i);
+  iosurface::texture_source = true;
+  const uint64_t args[] = {length + 4 * tmprobe::block, length, tmprobe::block, 1, 15, 1};
+  uint64_t pages[5]{};
+  if (gpu::method(gpu::kBundleClient, 0x109, args, "", 0, pages, bytes) ||
+      pages[1] != tmprobe::block || !pages[4] || pages[0] == offset) return 30;
+  gpu::surface_publish(15);
+  auto src = buffer;
+  src.obj_id = queue + 2;
+  src.block_offset = pages[0];
+  if (!call(0x105,{},&src,sizeof src)) return 31;
+  auto resource = call(0x106,{});
+  if (!resource || resource >= RGFX_RESOURCE_ID_LIMIT) return 32;
+  const auto from = tmprobe::texture(queue+3, resource, src.obj_id, 15);
+  const auto to = tmprobe::texture(queue+4, resource+1, buffer.obj_id, 11);
+  if (!call(0x105,{},&from,sizeof from) || !call(0x105,{},&to,sizeof to)) return 33;
+  auto pkt = tmprobe::copy(queue, pages[0], offset);
+#else
   struct Packet {
     RgfxCommandBuffer cb;
     RgfxOpHeader use;
@@ -53,12 +78,13 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   pkt.fill.range_length = length;
   pkt.fill.value = 0x53;
   pkt.end = {RGFX_OP_ENCODER_END,0,8};
+#endif
   uint64_t writes[] = {queue,1,1,offset,11};
   call(0x10c,{},writes,sizeof writes,false);
   memcpy((uint8_t*)ring+RGFX_RING_HEADER_SIZE,&pkt,sizeof pkt);
   __atomic_store_n(&ring->producer,sizeof pkt,__ATOMIC_RELEASE);
   call(0,{submit},nullptr,0,false);
-  // Control case for a directly named deferred cache without a texture shape.
+  // Require the completion record, even when completed_seqno has not changed.
   // Keep the failed completion distinguishable from any pixel validation.
   bool rejected = false;
   bool complete = false;
@@ -66,6 +92,7 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
     if (j == 2000) return 25;
     auto produced = __atomic_load_n(&done->producer,__ATOMIC_ACQUIRE);
     while (done->consumer < produced) {
+      if (produced > 65536 || produced-done->consumer < sizeof(RgfxMsgHeader)) return 26;
       auto* pos = reinterpret_cast<uint8_t*>(done)+RGFX_RING_HEADER_SIZE+done->consumer;
       RgfxMsgHeader h{};
       memcpy(&h,pos,sizeof h);
@@ -87,13 +114,38 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   gpu::surface_lock(11,true);
   printf("consumed=%llu first=%u\n",(unsigned long long)__atomic_load_n(&ring->consumer,__ATOMIC_ACQUIRE),data[0]);
   bool valid = true;
+#ifdef TM_TEXTURE_COPY
+  for (size_t i=0; i<length; ++i) {
+    uint8_t expected = i < tmprobe::visible ? tmprobe::pattern(i) : 127;
+    if (data[i] != expected || source[i] != tmprobe::pattern(i)) {
+      fprintf(stderr, "texture mismatch at %zu: got %u expected %u\n", i, data[i], expected);
+      valid = false;
+      break;
+    }
+  }
+#else
   for (size_t i=0; i<length; ++i) if (data[i] != pkt.fill.value) valid = false;
+#endif
   RgfxObjectDestroy destroy{};
   destroy.header.type = RGFX_CMD_OBJECT_DESTROY;
   destroy.header.size = sizeof destroy;
+#ifdef TM_TEXTURE_COPY
+  for (auto id : {to.texture.obj_id, from.texture.obj_id, src.obj_id}) {
+    destroy.obj_id = id;
+    call(0x105,{},&destroy,sizeof destroy);
+  }
+#endif
   destroy.obj_id = buffer.obj_id;
   call(0x105,{},&destroy,sizeof destroy);
   call(0x104,{queue},nullptr,0,false);
+#ifdef TM_TEXTURE_COPY
+  const uint32_t held[] = {15};
+  call(8,{pages[0]},nullptr,0,false);
+  for (unsigned n=0; !gpu::released_surfaces(held); ++n) {
+    if (n >= 100) return 34;
+    usleep(10000);
+  }
+#endif
   return rejected ? 28 : valid ? 0 : 24;
 }
 #endif
@@ -107,7 +159,10 @@ int main(int argc, char** argv) {
   bool polling = false;
   if (!gpu::surface_ram(&fd, &size, &polling) || fd < 0 || size < 32768 || !polling) return 3;
   constexpr size_t length = 1920 * 1088 * 4;  // padded to whole 16 KiB pages
-  const size_t mapped = length + 3 * 16384;
+  size_t mapped = length + 3 * 16384;
+#ifdef TM_TEXTURE_COPY
+  mapped += length;
+#endif
   if (size < mapped + 16384) return 12;
   iosurface::mock_page_bytes = length;
   auto* data = static_cast<uint8_t*>(mmap(nullptr, mapped, PROT_READ | PROT_WRITE, MAP_SHARED, fd, 16384));

@@ -74,10 +74,15 @@ void release_texture_token(uint32_t) {}
 std::atomic<bool> mock_may_defer{false};
 uint64_t mock_page_bytes = 16384;
 bool separate_controls = false;
+bool texture_source = false;
 bool pages_for_gpu(uint32_t id, uint64_t, uint64_t, uint64_t* at, uint64_t* bytes, bool* may_defer) {
   *at = 16384;
   *bytes = mock_page_bytes;
   if (may_defer) *may_defer = mock_may_defer.load(std::memory_order_acquire);
+  if (texture_source && id == 15) {
+    *at += mock_page_bytes + 3 * 16384;
+    return true;
+  }
   if (separate_controls && id >= 12 && id <= 14) {
     *at += mock_page_bytes + (id - 12) * 16384;
     *bytes = 16384;

@@ -7538,3 +7538,8 @@ service.cpp 额外带 -DTM_BLIT 和 reims-vgpu-graphics/include。普通 BUFFER_
 手机 lhasa 上 dev2 同证书 v3 覆盖为 0.1.0-dev3，E:/idroid/result/tianmen-dev3/Tianmen-dev3.apk SHA256 fcbca351e1f768b64d89f202bc51ec22c00c6faad2816c9d0fef24f7a4ecf6fd。包内为实验 ik343 内核，未改变生产 iDroid v2.4.0 c4ea001a 或模块。入口 .Gate 保留，.Lab 不导出，iDroid 证书固定核对。带和不带内核临时构建、验签、设备摘要、三个电脑测试通过。天门冷启170ms，屏幕确认有采样和实时统计。系统拒绝 input tap，未绕过。用同样 MAIN LAUNCHER 0x10200000 切回原任务95ms，PID24474 未换，三级保护切离全0返回均恢复。未实点入口、标记、停止或新版自检，未迁移。
 
 手机 /data/adb/tm-field 限时脚本运行，初版29点已停，正式 field-1798869220.csv 头14点133秒288帧，日志汇总无丢帧，充电中；非外出实测。末28℃、full 0，推送启动1传输0。监测无网络、无开机项、不阻止休眠。停止可在天门确认，或 root 在专用目录 touch stop。返家先按 docs/tianmen.md 读数，不得联网获取消息。已更新自动任务，用户明确返家前只做离线研发。
+
+
+## 5.349 天门真纹理复制候选已离线编译，568 字节协议比对通过。未连手机，外出保护继续。
+
+修正 5.347 预案。对照 RgfxSerializer.cpp createTextureFromIOSurface 和 surface_shapes.rs，模拟来宾应使用 TEXTURE_FROM_IOSURFACE 携带独立表面编号与事实尾部。没有把普通线性缓冲当作已生成纹理。新增 -DTM_TEXTURE_COPY（同 5.347 头路径），以两张独立注册表面和 GPU 队列复制 1920×1080，检查源、目标和尾部哨兵，按完成事件退役再下载。无宏、TM_BLIT 负例、TM_TEXTURE_COPY 均通过 NDK 33 C++20 严格静态编译链接。tests/host/tianmen/check_texture_wire.py 参数为 clang++ 和 reims-vgpu-graphics/include，直接提取目标对象与独立编码比较。真实显卡是否接受、回写是否正确均待返家验证，不能据此宣称已解决。当前只做本地提交，返家同步分支并补推。
