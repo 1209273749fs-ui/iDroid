@@ -7516,3 +7516,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ## 5.344 本地 Rust 安卓库与 gpu-host 已链接，玄戒隔离启动确认监听。RPC 2048 次和两组显示测试通过，未换包。
 
 沿用 work/src341 和 rust341。普通 dev 构建留下 AArch64 原子符号，改 cargo rustc -p reims-vgpu-c --target aarch64-linux-android --locked --lib -- -C link-arg=<NDK r29 lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a> -C link-arg=-Wl,-z,defs 后，C++17 O2 严格编译链接通过。仅调试库，仍有依赖警告。文件套接字权限拒绝，改官方支持的随机抽象地址。0/16/32 MiB 均限时4秒退出124，32确认 listening，终止时 quiesced (not clean)，未测正常关机。未接客户或读取用户数据。独立线程测试覆盖可见切换、慢回复、序号和环形回绕、断线，非真实服务收发。另跑主机颜色和内核顺序。前台 PID24474，21.8℃，full 最高采样1.83%，收尾0.45%，推送启动1传输0。下一步独立客户端接入实际服务并正常退出，再验证表面导出。
+
+
+## 5.345 天门独立客户已连上真实 gpu-host 和 Rust 后端。三次重连，1920×1088 合成测试页 384 次 CPU 读写一致，未验证 GPU 像素。
+
+NDK API33 静态编译 tests/host/tianmen/service.cpp 和 kernel/gpu.cpp，同 5.344 独立服务 --surface-ram 32 @tm345.随机名。模拟 IOSurface 授权、内存窗口和锁，实际握手、共享文件映射、注册、释放。16 KiB 和 8355840 字节各三进程各128次。错误把像素长度当映射头时拒绝 e00002c7，改回头16 KiB。持有时拒绝复用，释放后均重查一次收回。gpulocktest 全过。客户和服务退出0，SIGTERM 仍报 not clean，rt_platform.rs 的 parked 和存活设备数需拆查。无显示中继，读写同一 CPU 映射不证明 GPU 采样正确。下步接真实上传与下载证据。PID24474 前台，21.8～21.9℃，full 0，推送启动1传输0。临时文件清理，未换包。
