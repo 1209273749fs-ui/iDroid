@@ -6,9 +6,11 @@ import sys
 
 def report(lines):
     exports, frames, slots, vk = [], [], [], []
-    draws = []
+    draws, parts = [], []
     pending, spans = {}, {}
     for line in lines:
+        if line.startswith("parts "):
+            parts.append(tuple(map(int, line.split()[1:])))
         if line.startswith("tmdraw "):
             draws.append(tuple(map(int, line.split()[1:])))
         if line.startswith("tmvk "):
@@ -31,6 +33,14 @@ def report(lines):
             frames.append(tuple(map(int, line.split()[1:])))
     if not frames or len(exports) != len(frames):
         raise ValueError("incomplete trace or paused draws without matching exports")
+    if parts:
+        if len(parts) != len(frames) or any(
+                len(row) != 7 or row[0] != i or min(row[1:]) < 0
+                for i, row in enumerate(parts)):
+            raise ValueError("incomplete or invalid relay stage times")
+        print("first_join_us", parts[0][1], "first_render_submit_us", parts[0][2])
+        if len(parts) > 1:
+            print("later_render_submit_median_us", statistics.median(x[2] for x in parts[1:]))
     samples = []
     for expected, (queued, frame) in enumerate(zip(exports, frames)):
         index, submitted, ready, observed, done, finished = frame

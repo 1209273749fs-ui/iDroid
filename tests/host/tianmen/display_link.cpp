@@ -644,9 +644,13 @@ int main(int argc, char** argv) {
             auto begin = std::chrono::steady_clock::now();
             uint32_t pixel = 0xff00ff00;
             idroid::planes::Frame f{};
-            f.width = W; f.height = H; f.count = f.changed = 1;
+            // Separate context/shader warm-up from panel-sized allocation.
+            const bool tiny = getenv("TM_WARM_TINY") != nullptr;
+            f.width = tiny ? 1 : W;
+            f.height = tiny ? 1 : H;
+            f.count = f.changed = 1;
             f.serial = f.versions[0] = 1;
-            f.layers[0] = {{0,1,1,4},{},{0,0,1,1},{0,0,W,H},0,0,0x52474241,0,1};
+            f.layers[0] = {{0,1,1,4},{},{0,0,1,1},{0,0,f.width,f.height},0,0,0x52474241,0,1};
             bool busy = false;
             assert(compositor.render(f,&pixel,sizeof pixel,unused,&busy) && !busy);
             assert(output.buffer && output.release);

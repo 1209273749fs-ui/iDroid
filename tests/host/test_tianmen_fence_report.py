@@ -41,6 +41,15 @@ class FenceReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.read(self.trace + draws[:1] + bad)
 
+    def test_first_render(self):
+        parts = ["parts 0 20 900 2 3 4 5", "parts 1 0 60 1 2 3 4"]
+        result = self.read(self.trace + parts)
+        self.assertIn("first_join_us 20 first_render_submit_us 900", result)
+        self.assertIn("later_render_submit_median_us 60", result)
+        for invalid in [parts[:1], parts[::-1], parts[:1] + ["parts 1 0 -1 1 2 3 4"]]:
+            with self.assertRaises(ValueError):
+                self.read(self.trace + invalid)
+
     def test_legacy(self):
         self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
 
