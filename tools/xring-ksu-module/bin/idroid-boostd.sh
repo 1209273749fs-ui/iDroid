@@ -1,5 +1,6 @@
 #!/system/bin/sh
-# iDroid XRING O3 Boost Daemon v1.37 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# iDroid XRING O3 Boost Daemon v1.39 for Xiaomi 18 Fold (lhasa / HyperOS 4.0)
+# v1.39: looks after whichever of iDroid and Tianmen, each with an iOS of its own, is in front.
 # v1.37: leave part of large groups reclaimable before a PSI spike.
 # v1.36: extra short-burst headroom only with at least 3 GiB available.
 # v1.35: finish bounded startup cleanup before enabling memory.low.
@@ -151,7 +152,7 @@
 # - Adds lightweight in-foreground thermal + battery Watt + top-CPU process profiler
 #   (/data/local/tmp/idroid-thermal.log) sampled once a minute while iDroid is on screen.
 
-PKG="dev.idroid.panel"
+PKG="${PKG:-dev.idroid.panel}"  # the app whose iOS this looks after; follow_front changes it
 PIDFILE="/data/local/tmp/idroid-boostd.pid"
 LOGFILE="/data/local/tmp/idroid-boost.log"
 THERMALLOG="/data/local/tmp/idroid-thermal.log"
@@ -872,6 +873,28 @@ find_idroid_pid() {
   return 1
 }
 
+# Two apps can each hold an iOS of their own, iDroid and Tianmen. Everything here is about one of
+# them, so where the other comes to the front this starts again as its daemon, in the same process.
+# Not before what was done for the first is undone.
+follow_front() {
+  local other p
+  [ "$BOOSTED" -eq 0 ] || return
+  case "$PKG" in
+    dev.idroid.panel) other=dev.tianmen.duo.lab ;;
+    dev.tianmen.duo.lab) other=dev.idroid.panel ;;
+    *) return ;;
+  esac
+  [ -d "/data/data/$other/files/duo/root" ] || return
+  for p in $(pidof "$other" 2>/dev/null); do
+    grep -qx "$p" /dev/cpuset/top-app/cgroup.procs 2>/dev/null || continue
+    log "最前面是 $other，改为照看它的 iOS"
+    fast_ios
+    leave_boost
+    trap - TERM INT EXIT
+    PKG=$other exec /system/bin/sh "$0"
+  done
+}
+
 is_idroid_foreground() {
   [ -z "$IDROID_PID" ] && return 1
   if [ -r /dev/cpuset/top-app/cgroup.procs ]; then
@@ -1305,7 +1328,7 @@ protect_memory() {
        # Never open an app-controlled path as root. A lost update expires
        # after ten seconds. No polling process and no writes while healthy.
        if [ "$PROC" = /proc ]; then
-         /system/bin/run-as dev.idroid.panel /system/bin/touch files/duo/.xring-pressure 2>/dev/null || :
+         /system/bin/run-as "$PKG" /system/bin/touch files/duo/.xring-pressure 2>/dev/null || :
        fi;;
     1) LOW_MISSING=0;;
     0) LOW_STALLED=0; LOW_MISSING=0;;
@@ -1706,7 +1729,7 @@ heal_hold
 release_low
 find_own
 fast_ios  # what a daemon that was killed left slow
-log "idroid-boostd v1.37 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
+log "idroid-boostd v1.39 启动成功 (小米 18 Fold / 玄戒 O3, 初始可用内存 $(kb_to_gb "$(mem_avail_kb)") GB)"
 
 while true; do
   find_idroid_pid || { [ "$BOOSTED" -eq 0 ] && choose_lru; }
@@ -1762,6 +1785,7 @@ while true; do
     elif [ $((AWAY_TICKS % 15)) -eq 0 ]; then
       give_gestures
     fi
+    follow_front
   fi
   nap
 done

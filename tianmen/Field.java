@@ -68,6 +68,12 @@ public abstract class Field extends Activity {
         host.addView(b,lp);
         return b;
     }
+    /** The engine's screen where it is in this app (scripts/build_tianmen_full.py), or null. */
+    private static final Class<?> OWN = own();
+    private static Class<?> own() {
+        try { return Class.forName(PANEL+".MainActivity"); }
+        catch (ClassNotFoundException e) { return null; }
+    }
     private boolean trusted() { return trusted(this); }
     static boolean trusted(Context context) {
         byte[] digest = new byte[32];
@@ -116,9 +122,9 @@ public abstract class Field extends Activity {
         scroll.addView(box);
         label(box,"T I A N M E N     /     "+version(),12,MINT,0);
         label(box,"天门",35,WHITE,6).setTypeface(Typeface.DEFAULT_BOLD);
-        label(box,"真实 iOS 会话   ·   沿用 iDroid 的系统和数据",14,SUB,4);
-        launch = action(box,"天门进入 iOS",true,v -> startActivity(new Intent(this,Desk.class)));
-        action(box,"打开原版 iDroid",false,v -> enter());
+        label(box,OWN!=null ? "独立运行   ·   自带引擎和数据" : "真实 iOS 会话   ·   沿用 iDroid 的系统和数据",14,SUB,4);
+        launch = action(box,"天门进入 iOS",true,v -> startActivity(new Intent(this,OWN!=null ? OWN : Desk.class)));
+        if (OWN==null) action(box,"打开原版 iDroid",false,v -> enter());
         metrics = label(box,"",18,WHITE,22);
         state = label(box,"",14,MINT,12);
         recent = label(box,"",13,SUB,6);
@@ -171,7 +177,7 @@ public abstract class Field extends Activity {
             registerReceiver(sampler,f,"android.permission.DUMP",null,Context.RECEIVER_EXPORTED);
         else registerReceiver(sampler,f,"android.permission.DUMP",null);
         listening = true;
-        launch.setText(trusted() ? "天门进入 iOS" : "检查 iDroid 安装");
+        launch.setText(OWN!=null || trusted() ? "天门进入 iOS" : "检查 iDroid 安装");
         update();
     }
     @Override protected void onStop() {
