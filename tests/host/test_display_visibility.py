@@ -55,7 +55,7 @@ static void tell_java(int method){ (void)method; if(g_lock) ++errors; ++notifica
 """ + callback + r"""
 int run(void){
   int failed=0;
-  struct Layer a={1}, b={2};
+  static struct Layer a={1}, b={2};
   for(unsigned mask=0;mask<256;mask++){
     g_generation=7; g_visibility_epoch=13; g_layer=&a;
     g_on_screen=1; g_layer_shown=g_hidden=0;

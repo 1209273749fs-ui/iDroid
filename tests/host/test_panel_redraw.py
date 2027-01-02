@@ -21,7 +21,15 @@ class Resize {
     int surfaceWidth, surfaceHeight, settleFrames, splashStart;
     final int SETTLE_FRAMES;
     Object frame;
-    interface SurfaceHolder {}
+    boolean duo;
+    int retries;
+    interface SurfaceHolder { Object getSurface(); }
+    static class DisplayLink {
+        static void retryLocal(Resize v, Object surface) {
+            if (surface != v) throw new AssertionError("surface");
+            v.retries++;
+        }
+    }
     SurfaceHolder externalHolder;
     final Runnable settle = this::settleSurface;
     Runnable pending;
@@ -46,7 +54,9 @@ class Resize {
     void check(int firstSuccess, int expected, boolean destroy) {
         draws = 0;
         succeedsAt = firstSuccess;
-        surfaceChanged(null, 0, 2400, 1080);
+        int before = retries;
+        surfaceChanged(() -> this, 0, 2400, 1080);
+        if (retries != before + (duo ? 1 : 0)) throw new AssertionError("Duo resize");
         if (destroy) surfaceReady = false;
         while (pending != null) {
             Runnable r = pending;
@@ -61,6 +71,7 @@ class Resize {
         for (int frames : new int[]{1, 2}) {
             Resize panel = new Resize(frames);
             panel.check(1, frames + 1, false);                   // normal path unchanged
+            panel.duo = true;
             panel.check(frames + 2, frames + 2, false);         // failed final post
             panel.check(frames + 2, frames + 2, false);         // rotate back
             panel.check(Integer.MAX_VALUE, frames + 2, false);  // bounded on permanent failure
