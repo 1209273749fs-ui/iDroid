@@ -24,15 +24,24 @@ def build(a):
         run(a.bt/'aapt2', 'link', '-o', 'base.apk', '-I', a.jar, '--manifest',
             SRC/'AndroidManifest.xml', 'res.zip')
         run(a.jdk/'javac', '--release', '8', '-encoding', 'UTF-8', '-cp', a.jar,
-            '-d', out, SRC/'Lab.java', SRC/'Field.java', SRC/'Gate.java', SRC/'GuestTrial.java', SRC/'TrialQueue.java')
+            '-d', out, SRC/'Panel.java', SRC/'Lab.java', SRC/'Field.java', SRC/'Gate.java', SRC/'GuestTrial.java', SRC/'TrialQueue.java')
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
             '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
         run(a.clang, '--driver-mode=g++', *(['-DTIANMEN_LAB=1'] if a.lab_kernel else []), '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
             '-Wall', '-Wextra', '-Werror', '-Wl,-z,max-page-size=16384', '-Wl,--exclude-libs,ALL', '-Wl,--strip-all',
             SRC/'gate.cpp', '-landroid', '-o', 'libtianmen.so')
+        if a.gpu_include:
+            run(a.clang, '--driver-mode=g++', '-std=c++17', '-static-libstdc++',
+                '--target=aarch64-linux-android33', '-O2', '-fPIC', '-shared',
+                '-Wall', '-Wextra', '-Werror', '-Wl,-z,defs', '-Wl,-z,max-page-size=16384',
+                '-Wl,--exclude-libs,ALL', '-Wl,--strip-all', '-I', a.gpu_include,
+                '-I', SRC.parent/'kernel', '-I', SRC.parent/'gpu/host',
+                SRC/'panel.cpp', '-landroid', '-ldl', '-lEGL', '-lGLESv3', '-o', 'libtmpanel.so')
         with zipfile.ZipFile(out/'base.apk', 'a', compression=zipfile.ZIP_DEFLATED) as z:
             z.write(out/'classes.dex', 'classes.dex')
             z.write(out/'libtianmen.so', 'lib/arm64-v8a/libtianmen.so')
+            if a.gpu_include:
+                z.write(out/'libtmpanel.so', 'lib/arm64-v8a/libtmpanel.so')
             if a.lab_kernel:
                 z.writestr('lib/arm64-v8a/libtmkernel.so', data)
                 import runpy
@@ -62,6 +71,7 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ('jdk', 'bt', 'jar', 'clang'):
         parser.add_argument('--'+name, required=True, type=lambda s: Path(s).resolve())
+    parser.add_argument('--gpu-include', type=lambda s: Path(s).resolve(), help='prepared reims-vgpu-c/include')
     parser.add_argument('--lab-kernel', type=Path, help='trusted local TIANMEN_LAB build only')
     parser.add_argument('--check-only', action='store_true', help='temporary unsigned build only')
     for name in ('signer', 'key', 'output'):

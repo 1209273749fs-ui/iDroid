@@ -17,17 +17,41 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private String kernelStatus;
     private Bitmap tile;
     private java.util.concurrent.CountDownLatch pending;
-    private int posted;
+    private int posted, composed;
+    private volatile long panel;
+    private volatile int width, height;
+    private long baseline, run;
+    private boolean started;
+
+    private void detach() {
+        long id = panel;
+        panel = 0;
+        if (id != 0) Panel.close(id);
+    }
+    private void attach() {
+        if (!resumed || holder == null || !holder.getSurface().isValid()) return;
+        Rect bounds = holder.getSurfaceFrame();
+        if (bounds.isEmpty()) return;
+        width = bounds.width();
+        height = bounds.height();
+        if (panel == 0 && Panel.available) panel = Panel.open(holder.getSurface());
+        if (!started) beginTrial();
+    }
 
     // Worker waits only for submission to the surface, never for physical scanout.
     private boolean present(int[] atlas, int index) {
-        Bitmap next = Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
+        long id = panel;
+        boolean gpu = id != 0 && Panel.draw(id, atlas, index, width, height);
+        Bitmap next = gpu ? null : Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
         java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
         runOnUiThread(() -> {
             if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+            if (!resumed || panel != id) return;
+            if (!gpu && id != 0) detach();
+            if (gpu) ++composed;
             pending = receipt;
             tile = next;
-            kernelStatus = "共享缓冲  " + (index + 1) + " / 16";
+            kernelStatus = (gpu ? "四层合成  " : "共享缓冲  ") + (index + 1) + " / 16";
             schedule();
         });
         try { return receipt.await(2, java.util.concurrent.TimeUnit.SECONDS); }
@@ -55,13 +79,19 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         SurfaceView screen = new SurfaceView(this);
         screen.getHolder().addCallback(this);
         screen.setOnClickListener(v -> {
-            if (resumed && !busy && !isFinishing() && !isDestroyed()) beginTrial();
+            if (resumed && !busy && holder != null && !isFinishing() && !isDestroyed()) {
+                attach();
+                if (!busy) beginTrial();
+            }
         });
         setContentView(screen);
-        beginTrial();
     }
 
     private void beginTrial() {
+        started = true;
+        ++run;
+        composed = 0;
+        baseline = Panel.available ? Panel.stats() : 0;
         File kernel = new File(getApplicationInfo().nativeLibraryDir, "libtmkernel.so");
         if (fd >= 0 && android.os.Build.VERSION.SDK_INT >= 33 && kernel.isFile()) {
             busy = true;
@@ -100,9 +130,22 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                     if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
                     busy = false;
                     pending = null;
-                    if (!accepted) tile = null;
+                    if (!accepted) { tile = null; detach(); }
                     kernelStatus = accepted ? "已提交 16 帧，轻触重测" : "检查失败，轻触重试";
                     Log.i("TianmenGate", "kernel=" + accepted + " posted=" + posted);
+                    if (accepted && composed == 16) {
+                        final long before = baseline, sequence = run;
+                        final long current = panel;
+                        getWindow().getDecorView().postDelayed(() -> {
+                            if (!trials.current(ticket) || sequence != run || busy || panel != current || current == 0) return;
+                            long stats = Panel.stats();
+                            long latch = (stats >>> 32) - (before >>> 32);
+                            long freed = (stats - before) & 0xffffffffL;
+                            kernelStatus = "四层合成 16 帧  ·  已接收 " + latch + "  ·  归还 " + freed;
+                            Log.i("TianmenGate","planes=16 latch=" + latch + " release=" + freed);
+                            schedule();
+                        }, 350);
+                    }
                     schedule();
                 });
             });
@@ -115,15 +158,16 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         clock.removeFrameCallback(this);
         if (resumed && holder != null) clock.postFrameCallback(this);
     }
-    @Override public void onResume() { super.onResume(); resumed = true; start = 0; schedule(); }
-    @Override public void onPause() { resumed = false; schedule(); super.onPause(); }
-    @Override public void onDestroy() { trials.cancel(ticket); release(fd); fd = -1; super.onDestroy(); }
+    @Override public void onResume() { super.onResume(); resumed = true; start = 0; attach(); schedule(); }
+    @Override public void onPause() { resumed = false; detach(); schedule(); super.onPause(); }
+    @Override public void onDestroy() { trials.cancel(ticket); detach(); release(fd); fd = -1; super.onDestroy(); }
     public void surfaceCreated(SurfaceHolder h) { holder = h; }
     public void surfaceChanged(SurfaceHolder h, int format, int width, int height) {
         start = 0;
+        attach();
         schedule();
     }
-    public void surfaceDestroyed(SurfaceHolder h) { holder = null; schedule(); }
+    public void surfaceDestroyed(SurfaceHolder h) { detach(); holder = null; schedule(); }
 
     private void line(Canvas canvas, String text, float y, float size, int color) {
         p.setTextSize(size);
@@ -161,7 +205,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
             p.setColor(0xffedffff);
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
-            line(c,"T I A N M E N    /    0.1.0   DEV 3",44,10,0xff8aa7b7);
+            line(c,"T I A N M E N    /    0.1.0   DEV 4",44,10,0xff8aa7b7);
             if (tile != null)
                 c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
             if (t == 1) {
