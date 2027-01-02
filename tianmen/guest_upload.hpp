@@ -4,13 +4,16 @@
 #include <vulkan/vulkan.h>
 
 #include <vector>
+#include <cstring>
 #include <poll.h>
 #include <unistd.h>
 
 // The serial guest worker owns one fixed-size pool for the app process.
 // A failure quarantines the pool instead of destroying in-flight images.
 // No commands reference the shared guest page after vkCmdUpdateBuffer.
-class GuestUpload {
+template<uint32_t W, uint32_t H, bool Mapped=false>
+class SizedUpload {
+    static_assert(W && H && W <= 4096 && H <= 4096);
     bool stopped = false;
     uint64_t next = 0;
     VkInstance instance{};
@@ -34,6 +37,7 @@ class GuestUpload {
         VkCommandBuffer cmd{};
         VkSemaphore ready{}, reuse{};
         VkFence done{};
+        void* mapped{};
         bool used{};
     } images[4];
 
@@ -84,8 +88,8 @@ class GuestUpload {
 
     bool attach(Image& s) {
         AHardwareBuffer_Desc desc{};
-        desc.width=32;
-        desc.height=8;
+        desc.width=W;
+        desc.height=H;
         desc.layers=1;
         desc.format=AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
         desc.usage=AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
@@ -135,15 +139,19 @@ class GuestUpload {
         vkGetBufferMemoryRequirements(device, s.source, &req);
         VkPhysicalDeviceMemoryProperties types{};
         vkGetPhysicalDeviceMemoryProperties(physical, &types);
+        constexpr VkMemoryPropertyFlags need = Mapped
+            ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT
+            : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT;
         uint32_t index = 0;
         while (index < types.memoryTypeCount && (!(req.memoryTypeBits & (1u << index)) ||
-               !(types.memoryTypes[index].propertyFlags & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT))) ++index;
+               (types.memoryTypes[index].propertyFlags & need) != need)) ++index;
         if (index >= types.memoryTypeCount) return false;
         alloc.pNext = nullptr;
         alloc.allocationSize = req.size;
         alloc.memoryTypeIndex = index;
         if (vkAllocateMemory(device, &alloc, nullptr, &s.backing) != VK_SUCCESS) return false;
         if (vkBindBufferMemory(device, s.source, s.backing, 0) != VK_SUCCESS) return false;
+        if (Mapped && vkMapMemory(device,s.backing,0,bc.size,0,&s.mapped)!=VK_SUCCESS) return false;
         VkCommandBufferAllocateInfo ca{};
         ca.sType = VK_STRUCTURE_TYPE_COMMAND_BUFFER_ALLOCATE_INFO;
         ca.commandPool = pool;
@@ -197,13 +205,24 @@ class GuestUpload {
         barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
         vkCmdPipelineBarrier(s.cmd, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                              0, 0, nullptr, 0, nullptr, 1, &barrier);
-        vkCmdUpdateBuffer(s.cmd, s.source, 0, 1024, pixels);
-        VkMemoryBarrier filled{};
-        filled.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
-        filled.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        filled.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        vkCmdPipelineBarrier(s.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             0, 1, &filled, 0, nullptr, 0, nullptr);
+        if constexpr (Mapped) {
+            // The slot fence above covers prior reads. Queue submission makes
+            // coherent host writes available to the transfer operation.
+            std::memcpy(s.mapped,pixels,W*H*4);
+        } else {
+            // Vulkan limits each inline update to 64 KiB. Keep the tail aligned.
+            constexpr uint32_t bytes = W * H * 4;
+            for (uint32_t pos = 0; pos < bytes; pos += 65536)
+                vkCmdUpdateBuffer(s.cmd, s.source, pos,
+                    bytes - pos < 65536 ? bytes - pos : 65536,
+                    static_cast<const uint8_t*>(pixels) + pos);
+            VkMemoryBarrier filled{};
+            filled.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+            filled.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            filled.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            vkCmdPipelineBarrier(s.cmd, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 1, &filled, 0, nullptr, 0, nullptr);
+        }
         VkBufferImageCopy region{};
         region.bufferRowLength = s.pitch;
         region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
@@ -258,8 +277,10 @@ class GuestUpload {
         return src.buffer;
     }
     static void complete(void* ctx, int fence) {
-        auto self = static_cast<GuestUpload*>(ctx);
+        auto self = static_cast<SizedUpload*>(ctx);
         self->images[self->next++ % 4].sampled = fence;
         self->stopped = false;
     }
 };
+
+using GuestUpload = SizedUpload<32, 8>;
