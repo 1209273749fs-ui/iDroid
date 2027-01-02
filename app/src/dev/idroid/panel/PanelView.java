@@ -3226,6 +3226,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
                     android.util.Log.i("iDroid", "bottom swipe: Android cancelled the contact");
             }
         }
+        if (duo) statusPull(e);
         noteEdge(e);  // before the pose: the edge is this screen's, not the turned panel's
         android.graphics.Matrix back = null;
         if (hasPoseSource && canPose()) {  // the GPU's layer lies flat, whatever the pose was when it came
@@ -3332,6 +3333,34 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
         super.onPointerCaptureChange(captured);
         if (captured) updateMouseCapture();
         else mice.reset();
+    }
+
+    private final StatusPull pull = new StatusPull();
+    private String switchPipe;  // ikernel makes it beside panel.sock
+
+    /** Says "e" for a pull of Control Center from beside the status icons, as ikernel does for one over the edge. */
+    private void statusPull(MotionEvent e) {
+        int action = e.getActionMasked();
+        float w = Math.max(1, getWidth()), h = Math.max(1, getHeight());
+        boolean tell = false;
+        if (action == MotionEvent.ACTION_DOWN) {
+            if (showsIos()) pull.down(e.getX() / w, e.getY() / h); else pull.end();
+        } else if (action == MotionEvent.ACTION_MOVE) tell = pull.move(e.getX() / w, e.getY() / h);
+        else if (action != MotionEvent.ACTION_POINTER_UP) tell = pull.end();
+        if (!tell) return;
+        if (switchPipe == null) switchPipe = new java.io.File(Device.DUO.home(getContext()), "switch.fifo").getPath();
+        java.io.FileDescriptor fd = null;
+        try {  // never waits: no reader is ENXIO
+            fd = android.system.Os.open(switchPipe, android.system.OsConstants.O_WRONLY
+                    | android.system.OsConstants.O_NONBLOCK | android.system.OsConstants.O_NOFOLLOW
+                    | android.system.OsConstants.O_CLOEXEC, 0);
+            if (android.system.OsConstants.S_ISFIFO(android.system.Os.fstat(fd).st_mode))
+                android.system.Os.write(fd, new byte[]{'e', '\n'}, 0, 2);
+        } catch (android.system.ErrnoException | java.io.IOException nobody) {
+            // no helper, or it has enough to go by
+        } finally {
+            if (fd != null) try { android.system.Os.close(fd); } catch (android.system.ErrnoException done) { }
+        }
     }
 
     private boolean bottomContact;
