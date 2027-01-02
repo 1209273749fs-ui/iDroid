@@ -29,13 +29,15 @@ import java.util.function.BooleanSupplier;
  * The message and the handler are Android's own (ViewRootImpl), found by name; where they are not
  * as expected, all stays as it was.
  */
-final class BarsAway {
+public final class BarsAway {  // (Tianmen builds it in too, for its own window)
     private static final String TAG = "iDroid";
+
+    private static final String SOME_ARGS = "com.android.internal.os.SomeArgs";
 
     private BarsAway() {}
 
     /** From now on `decor`'s window shows no system bar that it did not ask for, while `away` says so. */
-    static boolean install(View decor, BooleanSupplier away) {
+    public static boolean install(View decor, BooleanSupplier away) {
         try {
             Object root = null;
             for (Executable m : HiddenApiBypass.getDeclaredMethods(View.class))
@@ -52,26 +54,77 @@ final class BarsAway {
                 return false;
             }
             int what = show.getInt(null);
+            // Android 17 packs the types into the message's object, and its arg1 is 0.
+            Field packed = packedTypes();
             Handler handler = (Handler) queue.get(root);
             if (handler == null) return false;
             // Some vendor windows already have a callback. Keep it for every message we pass.
             Handler.Callback previous = (Handler.Callback) before.get(handler);
-            before.set(handler, new Handler.Callback() {
+            Handler.Callback ours = new Handler.Callback() {
                 private boolean told;
 
                 @Override public boolean handleMessage(Message m) {
-                    if (!drops(m.what == what, m.arg1) || !away.getAsBoolean())
+                    boolean show = m.what == what;
+                    int types = show ? types(m, packed) : 0;
+                    if (!drops(show, types) || !away.getAsBoolean()) {
+                        if (show) Log.i(TAG, "system bars: shown, types " + types + (away.getAsBoolean() ? "" : ", iOS is not in front"));
                         return previous != null && previous.handleMessage(m);
+                    }
                     if (!told) Log.i(TAG, "system bars: a swipe over the edge asked for them, and they stay away");
                     told = true;
                     return true;
                 }
-            });
-            Log.i(TAG, "system bars: kept away from iOS's screen");
+            };
+            if (!put(before, handler, ours)) {
+                Log.w(TAG, "system bars: this Android's window takes no callback, a swipe over the edge shows them");
+                return false;
+            }
+            Log.i(TAG, "system bars: kept away from iOS's screen (message " + what + (packed == null ? ")" : ", packed)"));
             return true;
         } catch (Throwable e) {  // another Android's: as it was
             Log.w(TAG, "system bars: cannot be kept away", e);
             return false;
+        }
+    }
+
+    /**
+     * Sets a handler's callback. On Android 17 the library finds fields through a second copy of their
+     * class: they read well, but their type is the copy's, and set() refuses every value as not of it.
+     * Then it is written at the field's place, after a handler of our own has shown that to be right.
+     */
+    private static boolean put(Field field, Handler handler, Handler.Callback value) throws Exception {
+        try {
+            field.set(handler, value);
+        } catch (IllegalArgumentException | IllegalAccessException refused) {
+            Class<?> type = Class.forName("sun.misc.Unsafe");
+            Field the = type.getDeclaredField("theUnsafe");
+            the.setAccessible(true);
+            Object unsafe = the.get(null);
+            long at = (Long) type.getMethod("objectFieldOffset", Field.class).invoke(unsafe, field);
+            Handler.Callback known = m -> false;
+            Handler probe = new Handler(handler.getLooper(), known);
+            if (type.getMethod("getObject", Object.class, long.class).invoke(unsafe, probe, at) != known) return false;
+            type.getMethod("putObject", Object.class, long.class, Object.class).invoke(unsafe, handler, at, value);
+        }
+        return field.get(handler) == value;
+    }
+
+    private static Field packedTypes() {
+        try {
+            return named(HiddenApiBypass.getInstanceFields(Class.forName(SOME_ARGS)), "arg1");
+        } catch (Throwable e) {
+            return null;
+        }
+    }
+
+    /** The insets types a "show" message is about; 0 if it does not say. */
+    private static int types(Message m, Field packed) {
+        if (m.arg1 != 0 || packed == null || m.obj == null || !m.obj.getClass().getName().equals(SOME_ARGS)) return m.arg1;
+        try {
+            Object types = packed.get(m.obj);
+            return types instanceof Integer ? (Integer) types : 0;
+        } catch (IllegalAccessException e) {
+            return 0;
         }
     }
 
