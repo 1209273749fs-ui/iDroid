@@ -32,7 +32,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             }
         }
         File kernel = new File(getApplicationInfo().nativeLibraryDir, "libtmkernel.so");
-        if (fd >= 0 && kernel.isFile()) {
+        if (fd >= 0 && android.os.Build.VERSION.SDK_INT >= 33 && kernel.isFile()) {
             kernelStatus = "正在核对内核目录锁";
             File test = new File(getNoBackupFilesDir(), "handoff");
             new Thread(() -> {
@@ -44,19 +44,20 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                         int lock = claim(dir);
                         if (lock >= 0) {
                             try {
-                                ok = checkKernel(lock, dir, kernel.getAbsolutePath());
+                                ok = checkKernel(lock, dir, kernel.getAbsolutePath()) &&
+                                        GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir));
                             } finally {
                                 release(lock);
                             }
                         }
                     }
-                } catch (java.io.IOException e) {
+                } catch (java.io.IOException | RuntimeException e) {
                     ok = false;
                 }
                 final boolean accepted = ok;
                 runOnUiThread(() -> {
                     if (isFinishing() || isDestroyed()) return;
-                    kernelStatus = accepted ? "内核已确认目录锁" : "内核目录锁检查失败";
+                    kernelStatus = accepted ? "内核已运行两个测试程序" : "内核或测试程序检查失败";
                     Log.i("TianmenGate", "kernel=" + accepted);
                     schedule();
                 });

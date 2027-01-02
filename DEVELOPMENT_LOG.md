@@ -7432,3 +7432,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 - 用 tests/host/tianmen/guest_fixture.py 新目录 42 或 73 生成自写 arm64 Mach-O、读取初始栈并跳到程序入口的极小加载桩、单页空缓存。均为合成数据。首次缺缓存目录失败退出134，按加载器要求补一页只读空映射后通过。未改加载器。
 - 复现仅用单独临时目录，放 hello 到 root/hello，dyld 到 root/usr/lib/dyld，cache 到 root/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e，另建空 scratch。普通 Android shell 运行实验 ikernel --root "$PWD/root" --scratch "$PWD/scratch" --log load /hello。真实内核分别报告客体退出0x2a00、0x4900，外层状态42、73。全部临时目录已清。原主进程仍前台。
 - 这是独立测试程序走正常客体装载和退出路径，未使用苹果框架，不是iOS启动，也未经过安装版Activity。下一步把测试夹具放入隔离的开发构建内，由安卓入口拉起并检查退出结果，绝不指向用户系统目录。
+
+### 5.326 开发入口加载两个合成客体
+- 提供实验内核时，构建脚本加入自写合成夹具，API33以上入口在握手后从自身 APK 解出固定四个文件，临时子目录内走普通 --scratch /hello42、/hello73，分别要求42、73。没有动态指定程序或目录的入口。握手子进程先退出，两个单程序进程另起，尚非同一内核会话。
+- 带实验内核、不带内核临时构建通过，拒绝普通内核。真机普通shell的 app_process 用 RunGuest 与实际 GuestTrial、实验内核，在独立临时目录测试正确、第二程序返回错误、缓存缺失三组，结果和清理均通过。没有在安装应用 UID 下验证，不能宣称 Activity 已经启动客体。未为测试单独出包。dev1 摘要未变，原系统前台，22.1℃，保护一致，未迁移。

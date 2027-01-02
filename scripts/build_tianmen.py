@@ -24,7 +24,7 @@ def build(a):
         run(a.bt/'aapt2', 'link', '-o', 'base.apk', '-I', a.jar, '--manifest',
             SRC/'AndroidManifest.xml', 'res.zip')
         run(a.jdk/'javac', '--release', '8', '-encoding', 'UTF-8', '-cp', a.jar,
-            '-d', out, SRC/'Gate.java')
+            '-d', out, SRC/'Gate.java', SRC/'GuestTrial.java')
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
             '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
         run(a.clang, '--driver-mode=g++', *(['-DTIANMEN_LAB=1'] if a.lab_kernel else []), '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
@@ -35,6 +35,14 @@ def build(a):
             z.write(out/'libtianmen.so', 'lib/arm64-v8a/libtianmen.so')
             if a.lab_kernel:
                 z.writestr('lib/arm64-v8a/libtmkernel.so', data)
+                import runpy
+                generate = runpy.run_path(str(SRC.parent/'tests/host/tianmen/guest_fixture.py'))['build']
+                for status in (42, 73):
+                    folder = out/str(status)
+                    generate(folder, status)
+                    z.write(folder/'hello', 'assets/trial/hello'+str(status))
+                for item in ('cache', 'dyld'):
+                    z.write(folder/item, 'assets/trial/'+item)
         if a.check_only:
             run(a.bt/'aapt2', 'dump', 'badging', 'base.apk')
             return

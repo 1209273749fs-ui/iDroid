@@ -1,4 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
+> 5.326 dev2 候选入口已接双客体，手机普通 shell 执行 Java 加载类三组通过。仅合成自检，未单独出包，保留 dev1。
 > 5.325 真机普通shell中实验 ikernel 已运行独立合成 Mach-O，42/73退出均匹配。未接入天门 Activity，未启动iOS。
 > 5.324 天门 dev2 候选打通真实实验 ikernel 锁确认。真机 shell 三轮七项及 JNI 通过，两种临时构建通过。未启动 guest，未换在机 dev1。
 > 5.323 天门合成目录跨exec交接与失败回退真机普通shell三轮通过，未接入正式启动。上游新增双路径AAAA解析，需独立验证。
