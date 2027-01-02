@@ -44,7 +44,11 @@
     <uses-permission android:name="android.permission.READ_PHONE_STATE" />
     <uses-permission android:name="moe.shizuku.manager.permission.API_V23" />
 
+    <permission android:name="dev.idroid.panel.TIANMEN"
+        android:protectionLevel="signature|knownSigner"
+        android:knownCerts="F1497C79E951DA95222672936EB060DF5DE6C76CBFC8D844EB2E5647C21F61D4" />
     <queries>
+        <package android:name="dev.tianmen.duo.lab" />
         <package android:name="moe.shizuku.privileged.api" />
         <!-- The phone's own Home app, to go back to (AndroidHome). -->
         <intent>
@@ -61,6 +65,12 @@
         android:extractNativeLibs="true"
         android:enableOnBackInvokedCallback="true"
         android:theme="@style/Panel">
+        <service android:name=".TianmenBridge" android:exported="true"
+            android:permission="dev.idroid.panel.TIANMEN" />
+        <activity android:name=".TianmenBridge$Screen" android:exported="false"
+            android:taskAffinity="" android:excludeFromRecents="true"
+            android:resizeableActivity="true" android:windowSoftInputMode="adjustNothing|stateHidden"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation" />
         <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity
             android:name=".MainActivity"
