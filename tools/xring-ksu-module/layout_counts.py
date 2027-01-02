@@ -59,6 +59,24 @@ def retained(current, ids, baseline):
     return group_order(current, ids) == baseline
 
 
+def import_group_state(before, staged, source_recheck, ids):
+    """Offline Tianmen preflight on three actual IconState byte snapshots.
+
+    The caller must keep the source locked. A byte recheck can reject visible
+    changes but is not a substitute for holding that lock through publication.
+    """
+    if len(ids) != 6 or any(not isinstance(k, str) or not k for k in ids):
+        raise ValueError("expected six group members")
+    if not all(isinstance(raw, bytes) and raw for raw in (before, staged, source_recheck)):
+        raise ValueError("missing snapshot")
+    if before != source_recheck:
+        return "source-changed"
+    order = group_order(layout(before), ids)
+    if order is None:
+        return "source-not-grouped"
+    return retention_state(layout(staged), None, ids, order)
+
+
 def retention_state(current, desired, ids, baseline):
     if retained(current, ids, baseline):
         return "retained"

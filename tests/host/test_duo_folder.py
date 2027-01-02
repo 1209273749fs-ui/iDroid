@@ -18,6 +18,31 @@ def check(*folders, loose=(), expected=BASE):
 
 
 class Folder(unittest.TestCase):
+    def test_tianmen_staged_layout(self):
+        def fixture(*groups, dock=(), fmt=plistlib.FMT_BINARY):
+            folders = [dict(iconLists=[[dict(displayIdentifier=k) for k in group[:2]],
+                                       list(group[2:])]) for group in groups]
+            return plistlib.dumps(dict(iconLists=[folders], buttonBar=list(dock)), fmt=fmt)
+
+        verify = api['import_group_state']
+        order = IDS[2:] + IDS[:2]
+        before = fixture(order)
+        staged = fixture(order, fmt=plistlib.FMT_XML)
+        self.assertEqual(verify(before, staged, before, IDS), 'retained')
+        for candidate, reason in [
+            (fixture(order[:-1]), 'missing-no-plan'),
+            (fixture(order[:3], order[3:]), 'outside-or-split'),
+            (fixture(IDS), 'reordered'),
+            (fixture(order, dock=[IDS[0]]), 'duplicate'),
+        ]:
+            self.assertEqual(verify(before, candidate, before, IDS), reason)
+        self.assertEqual(verify(before, staged, fixture(IDS), IDS), 'source-changed')
+        loose = fixture(dock=IDS)
+        self.assertEqual(verify(loose, staged, loose, IDS), 'source-not-grouped')
+        for bad in (None, b'', b'partial'):
+            with self.assertRaises((ValueError, plistlib.InvalidFileException)):
+                verify(before, bad, before, IDS)
+
     def test_order(self):
         for order in itertools.permutations(IDS):
             self.assertEqual(check(order), list(order) == IDS)
