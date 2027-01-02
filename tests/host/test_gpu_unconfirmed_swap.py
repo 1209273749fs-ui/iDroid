@@ -54,7 +54,7 @@ int swap_display_of(uint32_t){return 0;}
 constexpr int kDisplays=2;
 struct Displays{std::atomic<int> shown{0};};
 Displays* g_displays=nullptr;
-namespace identity {struct Device{unsigned panel2_width=0;}; Device get(){return {};}}
+namespace identity {struct Device{unsigned panel2_width=0;}; Device device; Device get(){return device;}}
 unsigned panel_width(int){return 2007;}
 unsigned panel_height(int){return 2853;}
 """ + next(line for line in IOKIT.splitlines() if line.startswith("constexpr uint32_t kSwapWaitMs =")) + r"""
@@ -89,7 +89,7 @@ int32_t display_call(uint32_t op,std::initializer_list<uint64_t> args,uint64_t* 
   assert(args.size()==2);
   releases.push_back(args.begin()[1]);return 0;
  }
- assert(args.size()==10 && args.begin()[8]==17 && args.begin()[9]==123456);
+ assert(args.size()==(identity::device.panel2_width?11u:10u) && args.begin()[8]==17 && args.begin()[9]==123456);
  assert(op==gpulink::kSwap);*out=answer_value;if(out1)*out1=answer_out1;return answer_status;
 }
 bool present_surface(uint32_t surface,bool* copied=nullptr,uint64_t=0,uint64_t=0,uint32_t=0,uint64_t=0,uint64_t=0,bool* hidden=nullptr,bool=false){
@@ -310,12 +310,14 @@ def held_program(source):
     return kernel_program(source)[:-len(KERNEL_TESTS)] + r'''
 std::atomic<bool> g_display_hidden{false};
 std::vector<SwapEvent> shown;
+bool rejected[kDisplays]{};
+constexpr int disp=0;
 void send(unsigned value) {
   Swap swap;
   swap.signals.front().value=value;
   swap.surface=value;
   uint64_t not_before_ns=123456;
-  bool hidden=false,copied=false;
+  bool hidden=false,copied=false,delivered=true;
 ''' + call + '\n' + release + r'''
 }
 int main() {
@@ -340,6 +342,64 @@ int main() {
   answer_value=static_cast<uint64_t>(gpulink::SwapResult::Released);
   send(11);
   assert(waits==3 && view_posts==3 && releases.size()==4 && shown.empty());
+}
+'''
+
+
+def failed_program(source):
+    return held_program(source).split('int main()')[0] + r'''
+int main() {
+  using R=gpulink::SwapResult;
+  identity::device.panel2_width=1;
+  for(bool combine:{false,true}) for(unsigned prior:{0u,7u,8u}) {
+    g_front_on_host=true;
+    answer_status=combine?0:kIOReturnUnsupported;
+    g_front.id=prior; g_front.picture.surface=prior; shared_front=prior;
+    iosurface::holds.clear();
+    if(prior) iosurface::holds[prior]=1;
+    waits=hides=view_posts=scans=scanouts=0;
+    wait_ok=false; separate_ok=true; separate_drawn=true;
+    answer_value=static_cast<uint64_t>(R::WaitFailed);
+    releases.clear();
+    send(7);
+    assert(!view_posts && !hides && !scanouts && !scans && !shared_front && !g_front.id &&
+           "failed producer must not publish without an earlier pending release");
+    assert(waits==unsigned(!combine) && shown.size()==1 && releases.empty());
+    assert(!iosurface::holds[7] && !iosurface::holds[8]);
+    hostlink::Picture picture{};
+    assert(!front_lock(&picture) && !shared_front_lock(&picture));
+    wait_ok=true;
+    send(8);
+    assert(shared_front==8 && view_posts==1 && shown.empty());
+    assert((releases==std::vector<uint64_t>{7,8}));
+    retire_front();
+  }
+  g_front_on_host=true;
+  wait_ok=false; releases.clear(); view_posts=0;
+  for (unsigned i=10;i<310;++i) {
+    send(i);
+    assert(!view_posts && !shared_front && !iosurface::holds[i]);
+    assert(shown.size()==1 && shown.front().value==i && releases.size()==i-10);
+    if(i>10) assert(releases.back()==i-1);
+  }
+  wait_ok=true;
+  send(310);
+  assert(shown.empty() && releases.size()==301 && releases.back()==310 && !rejected[0]);
+  retire_front();
+  Swap multi;
+  multi.waits.push_back({9,10});
+  bool delivered=true; waits=view_posts=0; wait_ok=false;
+  assert(!present(17,7,&multi,true,123456,nullptr,false,false,&delivered));
+  assert(!delivered && waits==2 && !view_posts && !shared_front && !iosurface::holds[7]);
+  for(bool duo:{false,true}) {
+    identity::device.panel2_width=duo;
+    g_front_on_host=!duo;
+    separate_ok=false; separate_drawn=false; view_posts=0;
+    delivered=true;
+    assert(!present(17,7,&multi,false,123456,nullptr,false,false,&delivered));
+    assert(delivered && view_posts==1 && shared_front==7 && !g_front_on_host.load());
+    retire_front();
+  }
 }
 '''
 
@@ -551,6 +611,9 @@ class UnconfirmedSwap(unittest.TestCase):
 
     def test_display_deadline_after_import_and_peer_loss(self):
         self.run_fixture(wait_program(HOST))
+
+    def test_failed_producer_without_pending_release(self):
+        self.run_fixture(failed_program(IOKIT))
 
     def test_held_swaps_wait_separately_until_copy_recovers(self):
         self.run_fixture(held_program(IOKIT))

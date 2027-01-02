@@ -12,7 +12,7 @@ print(source.replace(stub, 'unsigned failed=0; void wait_failed(uint32_t,const S
 print(r"""
 #include <cstdio>
 int main(int argc,char**){
- g_front_on_host=true; separate_ok=true;
+ identity::device.panel2_width=1; g_front_on_host=true; separate_ok=true;
  wait_ok=false;
  if(argc==1){
    answer_value=static_cast<uint64_t>(gpulink::SwapResult::Held);

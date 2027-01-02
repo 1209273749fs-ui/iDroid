@@ -22,7 +22,8 @@ REV=v2.2.6
 [ "${0##*/}" = v2312.sh ] && REV=v2.3.12
 [ "${0##*/}" = v2313.sh ] && REV=v2.3.13
 [ "${0##*/}" = v2314.sh ] && REV=v2.3.14
-allocation_events() { [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
+[ "${0##*/}" = v2315.sh ] && REV=v2.3.15
+allocation_events() { [ "$REV" = v2.3.15 ] || [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
 recent_slabs() { [ "$REV" = v2.3.10 ] || allocation_events; }
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
@@ -33,7 +34,7 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13 v2.3.14; do
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13 v2.3.14 v2.3.15; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"

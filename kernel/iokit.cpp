@@ -3342,7 +3342,7 @@ bool shared_front_lock(hostlink::Picture* out) {
 }
 
 void wait_failed(uint32_t id, const SwapEvent& e) {
-  ILOG(kMissing, "framebuffer: swap %u is shown before its event %llu reached %llu", id,
+  ILOG(kMissing, "framebuffer: swap %u wait failed for event %llu target %llu", id,
        (unsigned long long)e.name, (unsigned long long)e.value);
 }
 
@@ -3351,7 +3351,8 @@ void wait_failed(uint32_t id, const SwapEvent& e) {
 // the swap. `not_before_ns`: the time the screen is not to show the picture
 // before (0: none; kernel/frame_pace.h).
 bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool combine = false,
-             uint64_t not_before_ns = 0, bool* hidden = nullptr, bool pace_hidden = false) {
+             uint64_t not_before_ns = 0, bool* hidden = nullptr, bool pace_hidden = false,
+             bool prior_pending = false, bool* delivered = nullptr) {
   using Result = gpulink::SwapResult;
   if (hidden) *hidden = false;
   const bool changed = surface_id != g_front.id;
@@ -3400,11 +3401,29 @@ bool present(uint32_t swap_id, uint32_t surface_id, Swap* swap = nullptr, bool c
       }
     }
   }
+  bool failed = result == Result::WaitFailed;
   if (swap && result == Result::Separate) {
-    for (const SwapEvent& e : swap->waits)
-      if (!gpu::event_wait(e.name, e.value, kSwapWaitMs)) wait_failed(swap_id, e);
+    for (const SwapEvent& e : swap->waits) {
+      if (gpu::event_wait(e.name, e.value, kSwapWaitMs)) continue;
+      failed = true;
+      wait_failed(swap_id, e);
+    }
   }
   if (!valid) return false;
+  // Without a previous release to hand off, a failed wait needs no
+  // replacement present. Leave the host's existing copy on screen, but
+  // never let a panel reader pick up this source (including same-ID reuse).
+  // The normal swap tail retains this release until the following swap.
+  // A prior Held frame still needs a replacement before its signal can fire.
+  // Restrict this to Duo after a host presentation. CPU-only guests can
+  // lack an event service altogether and must retain panel fallback.
+  if (failed && panel && g_front_on_host.load() && !prior_pending) {
+    retire_front();
+    if (changed) iosurface::unhold(surface_id);
+    if (delivered) *delivered = false;
+    frame_info_tell(disp, swap_id, 0, 0);
+    return false;
+  }
   // Both presentation paths have a readable front. Publish it while the new
   // surface is pinned, before releasing the old one. IDNP is per client.
   if (g_shared_front) g_shared_front->store(surface_id);
@@ -3747,6 +3766,9 @@ void* show_swaps(void*) {
   pthread_setname_np(pthread_self(), "display-swap");
   setpriority(PRIO_PROCESS, 0, -8);
   constexpr uint64_t kHiddenRetryIntervalMs = 100;
+  // A rejected direct frame has a deferred release but no display reader.
+  // Keep its FIFO position without forcing the next failed frame onto glass.
+  bool rejected[kDisplays]{};
   std::vector<SwapEvent> on_glass[kDisplays];  // the signals of the swap on each display's glass
   // Resolve deltas only in display order. An unchanged layer names a private GL texture,
   // never pages from an earlier swap (its producer can already be writing them).
@@ -3893,6 +3915,7 @@ void* show_swaps(void*) {
       kept = pace.later();
     }
     if (composed) {
+      rejected[disp] = false;
       // The compositor may wait for the swap before's surface to draw this one: with that one still
       // on the glass its picture is given a moment, and then it is let go of.
       bool whole = true;
@@ -3991,7 +4014,9 @@ void* show_swaps(void*) {
     } else {
       // A previous surface still on the glass must be released first.
       copied = present(swap.id, swap.surface, &swap, shown.empty() && g_front_on_host.load(), not_before_ns, &hidden,
-                       g_display_hidden.load(std::memory_order_acquire));
+                       g_display_hidden.load(std::memory_order_acquire), !shown.empty() && !rejected[disp],
+                       &delivered);
+      rejected[disp] = !delivered;
     }
     if (off_panel && swap.masked) {
       for (const SwapEvent& e : swap.signals) gpu::event_signal(e.name, e.value);
