@@ -44,22 +44,49 @@ def summarize(rows):
         events={k:int(sum(r[k] for r in usable)) for k in
                 ('frames','drops','waits','hint_windows','windows_over33','apsd_start','transport','gl_fault')})
 
+def exclude_trials(rows, spans):
+    # Each counter delta may include the interval since the previous sample.
+    # Pad both ends for coarse device timestamps and the 10 s sampling period.
+    kept = []
+    previous = None
+    for row in rows:
+        end = row['epoch']
+        start = previous if previous is not None else end - 10
+        if not any(min(start,end) <= hi+15 and max(start,end) >= lo-15
+                   for lo,hi in spans):
+            kept.append(row)
+        previous = end
+    return kept
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('csv',type=Path,nargs='+')
     parser.add_argument('--marks',type=Path)
+    parser.add_argument('--exclude', nargs=2, type=int, action='append', default=[],
+                        metavar=('START','END'), help='repeatable experiment epoch seconds, padded by 15 s')
     args = parser.parse_args()
+    if any(a>b for a,b in args.exclude):
+        parser.error('reversed experiment interval')
     rows = sorted((r for path in args.csv for r in read(path)),key=lambda r:r['uptime'])
+    original = rows
+    if args.exclude:
+        rows = exclude_trials(original,args.exclude)
     if not rows:
         raise SystemExit("no complete samples")
     result = summarize(rows)
+    if args.exclude:
+        result['excluded_samples'] = len(original)-len(rows)
     if args.marks:
+        kept = {id(r) for r in rows}
+        removed = [r for r in original if id(r) not in kept]
         events = []
         for line in args.marks.read_text('ascii').splitlines():
             parts = line.split(',')
             if len(parts) != 3 or parts[2] not in ('lag','display') or not parts[1].isdigit():
                 continue
             t = int(parts[1])/1000
+            if args.exclude and any(t-90 <= r['uptime'] <= t+15 for r in removed):
+                continue
             if rows[0]['uptime'] <= t <= rows[-1]['uptime']+15:
                 events.append(dict(kind=parts[2], preceding_90s=summarize(
                     [r for r in rows if t-90 <= r['uptime'] <= t])))

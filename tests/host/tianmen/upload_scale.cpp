@@ -17,18 +17,53 @@ static SizedUpload<W,H,true> pool;
 static SizedUpload<W,H> pool;
 #endif
 static uint32_t pixels[N+3];
+#ifdef TM_STALL
+static unsigned writes;
+#endif
 static void paint(uint32_t* dest,size_t count,const void* ctx) {
+#ifdef TM_STALL
+    ++writes;
+#endif
     const unsigned i=*static_cast<const unsigned*>(ctx);
+#ifdef TM_VERIFY
+    for (size_t k=0;k<count;++k)
+        dest[k]=0xff000000u | ((k*7919u + i*104729u) & 0xffffffu);
+#else
     std::fill_n(dest,count,0xff224400u+i);
     dest[count-1]=0xffab1200u+i;
+#endif
 }
 int main(int argc,char**) {
     using namespace std::chrono;
     using Clock=steady_clock;
+#ifdef TM_STALL
+    // No GPU consumer. A silent pipe models a release that never signals
+    // at the poll gate. It must never reach the Vulkan semaphore import.
+    int ends[2];
+    if(pipe(ends)) return 9;
+    for(unsigned i=0;i<6;++i) {
+        int fd=-1;
+        auto buf=pool.produce(&i,fd,paint);
+        if(fd>=0) close(fd);
+        if(i<4) {
+            if(!buf) return 10;
+            decltype(pool)::complete(&pool,i==0?ends[0]:-1);
+        } else if(buf || writes!=4) return 11;
+    }
+    close(ends[1]);
+    puts("blocked reuse and retry, writes=4");
+    return 0;
+#endif
     auto start=Clock::now();
     std::vector<long> times;
     unsigned width=argc==1?1182:2364, height=argc==1?836:1672;
-    for (unsigned i=0;i<256;++i) {
+#ifdef TM_VERIFY
+    width=W; height=H;
+    constexpr unsigned frames=64;
+#else
+    constexpr unsigned frames=256;
+#endif
+    for (unsigned i=0;i<frames;++i) {
         auto tick=Clock::now();
 #ifndef TM_DIRECT
         paint(pixels,N,&i);
@@ -79,10 +114,10 @@ int main(int argc,char**) {
         AHardwareBuffer_describe(image.buffer,&d);
         void* data=nullptr;
         if(AHardwareBuffer_lock(image.buffer,AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN,-1,nullptr,&data)) return 6;
-        for(unsigned y: {0u,32u,47u,48u,64u,96u,112u,H/2,H-1}) {
-            for(unsigned x: {0u,W/2,W-1}) {
+        for(unsigned y=0;y<H;++y) {
+            for(unsigned x=0;x<W;++x) {
                 auto actual=static_cast<uint32_t*>(data)[d.stride*y+x];
-                auto expected=(y==H-1 && x==W-1 ? 0xffab1200u : 0xff224400u)+i;
+                auto expected=0xff000000u | (((y*W+x)*7919u+i*104729u)&0xffffffu);
                 if(y>=32 && y<112 && y%32<16) expected=pixels[N+y/32-1];
                 if(actual!=expected) {
                     printf("frame=%u xy=%u,%u got=%08x want=%08x\n",i,x,y,actual,expected);
@@ -97,8 +132,12 @@ int main(int argc,char**) {
         times.push_back(duration_cast<microseconds>(Clock::now()-tick).count());
         std::this_thread::sleep_until(start+microseconds((i+1)*16667));
     }
+#ifdef TM_VERIFY
+    printf("verified %u x %u frames=%u pixels=%u\n",W,H,frames,N*frames);
+#else
     auto cold=times.front();
     std::sort(times.begin()+1,times.end());
     printf("width=%u cold=%ld median=%ld p95=%ld max=%ld late=%td\n",width,cold,times[128],times[243],times.back(),
         std::count_if(times.begin()+1,times.end(),[](long t){return t>16667;}));
+#endif
 }
