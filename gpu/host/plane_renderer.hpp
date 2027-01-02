@@ -324,6 +324,8 @@ void main() {
   // Failed submissions are not permission to reuse any input.
   void (*sampled)(void*, int) = nullptr;
   void* sampled_ctx = nullptr;
+  // A relay fixture can capture the output instead of opening a second panel.
+  RvgAndroidAhbSink* capture = nullptr;
   bool render_immutable(const Frame& f, const void* ram, uint64_t size, DisplayOut& out,
                         bool* busy, AHardwareBuffer* buffer, int ready_fd = -1) {
     if (!buffer || !busy || !f.count || !(f.changed & 1) || !idroid::planes::valid(f, size))
@@ -444,7 +446,11 @@ void main() {
 #ifdef TIANMEN_LAB_INPUT
     import_failed_ = false;
 #endif
-    if (failed_ || !ram || !idroid::planes::valid(f, size) || (!f.cache_only && !out.showing())) return false;
+    if (failed_ || !ram || !idroid::planes::valid(f, size)) return false;
+#ifdef TIANMEN_LAB_INPUT
+    if (!capture)
+#endif
+      if (!f.cache_only && !out.showing()) return false;
     auto& c = panels_[f.display];
     unsigned active = 0, missing = 0;
     for (unsigned i = 0; i < f.count; ++i) {
@@ -460,6 +466,9 @@ void main() {
       active |= bit;
     }
     auto sink = out.ahb_sink();
+#ifdef TIANMEN_LAB_INPUT
+    if (capture) sink = *capture;
+#endif
     if (!f.cache_only && !sink.present) return false;
     if (!context_ && !init()) { failed_ = true; return false; }
     if (!eglMakeCurrent(display_, EGL_NO_SURFACE, EGL_NO_SURFACE, context_)) {
@@ -617,8 +626,13 @@ void main() {
     }
 #endif
     slot->state.store(-2);
-    out.note_presented(f.swap, f.not_before_ns, color);
-    out.note_drawn(f.swap);
+#ifdef TIANMEN_LAB_INPUT
+    if (!capture)
+#endif
+    {
+      out.note_presented(f.swap, f.not_before_ns, color);
+      out.note_drawn(f.swap);
+    }
     timespec now{};
     clock_gettime(CLOCK_MONOTONIC, &now);
     sink.present(sink.ctx, slot, slot->buffer, fence, now.tv_sec * 1000000000LL + now.tv_nsec, release, slot);

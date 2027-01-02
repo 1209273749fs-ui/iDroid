@@ -2,17 +2,19 @@
 // Standalone Android shell client. Only use with a disposable host and synthetic pages.
 #include "../gpu_test_stubs.hpp"
 #include <sys/stat.h>
+#include <chrono>
 
 using namespace idroid;
 // Export TM_DIRECT=1 to BOTH the host (relay child) and the TM_TEXTURE_COPY
 // client with TM_RELAY=1. Use a fresh working directory for each run.
 static const bool direct = getenv("TM_DIRECT") != nullptr;
+static const bool upright = direct || getenv("TM_UPRIGHT");
 static void paint_frame(uint32_t* ram, unsigned i) {
   constexpr unsigned W = 1920, H = 1080, N = W * H;
   for (unsigned y = 0; y < H; ++y) {
     for (unsigned x = 0; x < W; ++x) {
       unsigned indices[] = {y*W+x, x*H+H-1-y, (N-1)-y*W-x, (W-1-x)*H+y};
-      ram[indices[direct ? 0 : i%4]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
+      ram[indices[upright ? 0 : i%4]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
     }
   }
 }
@@ -73,7 +75,7 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
   auto generation = [window](uint64_t page) {
     return __atomic_load_n(reinterpret_cast<const uint64_t*>(window + page + 16), __ATOMIC_ACQUIRE);
   };
-  const unsigned rounds = relay ? 16 : 1;
+  const unsigned rounds = direct && getenv("TM_LONG") ? 64 : relay ? 16 : 1;
 #else
   struct Packet {
     RgfxCommandBuffer cb;
@@ -99,7 +101,7 @@ static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t lengt
 #endif
   bool rejected = false, valid = true;
   int display_error = 0;
-  static_assert(sizeof pkt * 16 <= 65536);
+  static_assert(sizeof pkt * 64 <= 65536);
   for (unsigned i=0; i<rounds && valid; ++i) {
     uint64_t seq = i+1;
     pkt.cb.header.seqno = seq;
@@ -264,9 +266,15 @@ int main(int argc, char** argv) {
   auto show = [&](unsigned i) -> int {
     if (direct) {
         bool copied = false;
-        if (!gpu::present_surface(11, &copied, 0, 0, i+1) || !copied) return 36;
+        auto begin = std::chrono::steady_clock::now();
+        if (!gpu::present_surface(11, &copied, 0, 0, i+1)) return 36;
+        auto elapsed = std::chrono::steady_clock::now() - begin;
+        printf("present us=%lld copied=%d\n",
+               (long long)std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count(), copied);
+        // A pending copy still owns the source. Only the relay's checked
+        // acknowledgement permits reuse, even after the host wait expires.
     } else {
-        const unsigned turn = i < 16 ? i%4 : 3;
+        const unsigned turn = upright ? 0 : i < 16 ? i%4 : 3;
         const unsigned w = turn & 1 ? H : W, h = N/w;
         f.layers[0] = {{16384,w,h,w*4},{},{0,0,w,h},{0,0,W,H},0,turn,0x52474241,0,11};
         f.previous = f.serial++;

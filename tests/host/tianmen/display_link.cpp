@@ -152,10 +152,10 @@ static void released(void* ctx, int fence, bool abandoned) {
     assert(static_cast<std::atomic<bool>*>(ctx)->exchange(false));
 }
 constexpr unsigned count = 64;
-static bool direct;
+static bool direct, bridge, paused;
 static uint32_t expected(unsigned i, unsigned x, unsigned y) {
-    if (direct) return 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
-    if (compose && i >= 16 && i < 32) {
+    if (direct && !bridge) return 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
+    if (compose && (!bridge || paused) && i >= 16 && i < 32) {
         if (x < 8 && y < 8) return 0xff000000 | (128+i);
         i = 15; // video paused, change only the first control
     }
@@ -512,6 +512,8 @@ int main(int argc, char** argv) {
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
     direct = relay && getenv("TM_DIRECT");
+    bridge = direct && getenv("TM_BRIDGE");
+    const unsigned relay_count = direct ? (getenv("TM_LONG") ? count : 16u) : 32u;
     compose = relay || getenv("TM_COMPOSE") != nullptr;
     vulkan = compose && getenv("TM_IMPORT") && getenv("TM_POOL") && getenv("TM_VULKAN");
     if (compose) assert(!pipe(cadence));
@@ -558,12 +560,37 @@ int main(int argc, char** argv) {
         assert(!glGetError());
         for (unsigned y = 0; y < H; ++y)
             for (unsigned x = 0; x < W; ++x)
-                assert(pixels[y*W+x] == expected(index, x, y));
+                if (pixels[y*W+x] != expected(index, x, y)) {
+                    fprintf(stderr, "mismatch frame=%u xy=%u,%u got=%08x want=%08x samples=%08x,%08x,%08x\n",
+                            index,x,y,pixels[y*W+x],expected(index,x,y),pixels[0],pixels[1],pixels[W]);
+                    abort();
+                }
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     };
+    struct Output {
+        AHardwareBuffer* buffer{};
+        int fence{-1};
+        RvgAndroidAhbReleaseFn release{};
+        void* ctx{};
+    } output;
+    RvgAndroidAhbSink capture{};
+    capture.struct_size = sizeof capture;
+    capture.width = W; capture.height = H;
+    capture.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+    capture.max_images = 4;
+    capture.ctx = &output;
+    capture.present = [](void* opaque, const void*, void* buffer, int fence, int64_t,
+                         RvgAndroidAhbReleaseFn release, void* ctx) {
+        auto& result = *static_cast<Output*>(opaque);
+        assert(!result.buffer);
+        result = {static_cast<AHardwareBuffer*>(buffer), fence, release, ctx};
+    };
+    static PlaneRenderer compositor;
+    static DisplayOut unused(log_line);
+    compositor.capture = &capture;
     auto clear_cache = [&] {
         for (auto& e : cache) {
-            imports.at(e.second).drop();
+            if (!bridge) imports.at(e.second).drop();
             imports.erase(e.second);
             AHardwareBuffer_release(e.second);
         }
@@ -578,12 +605,13 @@ int main(int argc, char** argv) {
         m.msg_control = bytes; m.msg_controllen = sizeof bytes;
         assert(recvmsg(fd, &m, MSG_CMSG_CLOEXEC) == sizeof p && !(m.msg_flags & (MSG_TRUNC | MSG_CTRUNC)));
         auto h = CMSG_FIRSTHDR(&m);
+        int ready = -1;
         if (p.magic == kDisplayFrame && !async_path) {
             assert(h && h->cmsg_level == SOL_SOCKET && h->cmsg_type == SCM_RIGHTS &&
                    h->cmsg_len == CMSG_LEN(sizeof(int)));
             int acquire;
             memcpy(&acquire, CMSG_DATA(h), sizeof acquire);
-            wait_fence(acquire);
+            if (bridge) ready = acquire; else wait_fence(acquire);
         } else assert(!h);
         uint64_t id = (uint64_t(p.b)<<32) | p.a;
         assert(id);
@@ -609,7 +637,51 @@ int main(int argc, char** argv) {
                     assert(static_cast<uint32_t*>(ptr)[y*d.stride+x] == (0xff000000 | (i<<16) | ((y&255)<<8) | (x&255)));
             assert(!AHardwareBuffer_unlock(b, nullptr));
         }
-        verify(b, i);
+        if (bridge) {
+            // Only overlay pixels live in RAM. A fallback to the black base
+            // would fail the independent readback on the first frame.
+            static uint32_t ram[N+3]{};
+            static idroid::planes::Frame f{};
+            f.width = W; f.height = H; f.count = 4;
+            f.layers[0] = {{0,W,H,W*4},{},{0,0,W,H},{0,0,W,H},0,0,0x52474241,0,1};
+            for (unsigned j=1; j<4; ++j) {
+                f.layers[j] = {{(N-1+j)*4,1,1,4},{},{0,0,1,1},{8*(j-1),0,8,8},j,0,0x52474241,0,j+1};
+                ram[N-1+j] = j == 3 ? 0x80800000 : 0xff000000 | (255u << (8*(j-1)));
+                f.versions[j] = 1;
+            }
+            f.previous = f.serial++;
+            f.swap = f.versions[0] = i+1;
+            f.changed = i ? 1 : 15;
+            bool busy = false;
+            auto start = std::chrono::steady_clock::now();
+            assert(compositor.render_immutable(f,ram,sizeof ram,unused,&busy,b,ready) && !busy);
+            if (ready >= 0) close(ready);
+            auto check = [&](unsigned index) {
+                assert(output.buffer && output.release);
+                if (output.fence >= 0) wait_fence(output.fence);
+                auto dt = std::chrono::steady_clock::now()-start;
+                fprintf(stderr,"%s_us=%lld\n",paused ? "paused" : "bridge",(long long)std::chrono::duration_cast<std::chrono::microseconds>(dt).count());
+                context();
+                verify(output.buffer, index);
+                output.release(output.ctx, native_fence(), false);
+                output = {};
+            };
+            check(i);
+            // Keep ownership of the last video buffer through every paused draw.
+            if (i == 15 && relay_count == 16) {
+                paused = true;
+                for (unsigned j = 16; j < 32; ++j) {
+                    f.previous = f.serial++;
+                    f.swap = f.versions[1] = j+1;
+                    f.changed = 2;
+                    ram[N] = 0xff000000 | (128+j);
+                    start = std::chrono::steady_clock::now();
+                    assert(compositor.render(f,ram,sizeof ram,unused,&busy) && !busy);
+                    check(j);
+                }
+                paused = false;
+            }
+        } else verify(b, i);
         if (relay) {
             return_frame(fd, p.c);
             ++i;
@@ -617,7 +689,7 @@ int main(int argc, char** argv) {
             assert(ack >= 0 && write(ack, "x", 1) == 1);
             close(ack);
             fprintf(stderr, "verified=%u\n", i);
-            if (i == (direct ? 16u : 32u)) {
+            if (i == relay_count) {
                 clear_cache();
                 pollfd end{fd, POLLIN, 0};
                 poll(&end, 1, 5000);
