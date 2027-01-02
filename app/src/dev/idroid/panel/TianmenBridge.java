@@ -14,6 +14,8 @@ import android.view.*;
 public final class TianmenBridge extends Service {
     private static final String CLIENT = "dev.tianmen.duo.lab";
     private static final String CERT = "f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4";
+    // Told with the view. 1: takes 7, a new size in place, and tells 8, whether to stay upright.
+    private static final int PROTOCOL = 1;
     private final Handler main = new Handler(Looper.getMainLooper(), this::receive);
     private final Messenger endpoint = new Messenger(main);
     private volatile Messenger owner;
@@ -24,6 +26,8 @@ public final class TianmenBridge extends Service {
     private AudioLink audio;
     private HomeReady ready;
     private MotionLink motion;
+    private DuoOrientationLock lock;
+    private int orientation = -1;
     private int uid = -1;
 
     private boolean trusted(int id) {
@@ -41,11 +45,14 @@ public final class TianmenBridge extends Service {
     private boolean receive(Message m) {
         if(m.replyTo==null) return true;
         if(m.what==3 && m.sendingUid==uid && m.replyTo.equals(owner)) stopSession(false);
+        if(m.what==7 && m.sendingUid==uid && m.replyTo.equals(owner) && host!=null && fits(m.arg1,m.arg2)) {
+            resize(m.arg1,m.arg2);
+            return true;
+        }
         if(m.what!=6 || !trusted(m.sendingUid)) return true;
         try {
             IBinder token=m.getData().getBinder("window");
-            if(token==null || m.arg1<320 || m.arg2<320 || m.arg1>4096 || m.arg2>4096 ||
-                    (long)m.arg1*m.arg2>5000000 || Device.current(this)!=Device.DUO ||
+            if(token==null || !fits(m.arg1,m.arg2) || Device.current(this)!=Device.DUO ||
                     getSharedPreferences("panel",MODE_PRIVATE).getBoolean(LockScreen.LOCK_PREF,false)) {
                 m.replyTo.send(Message.obtain(null,5));
                 return true;
@@ -62,6 +69,29 @@ public final class TianmenBridge extends Service {
         } catch(RemoteException | RuntimeException e) { failure(e); }
         return true;
     }
+    private static boolean fits(int width, int height) {
+        return width>=320 && height>=320 && width<=4096 && height<=4096 && (long)width*height<=5000000;
+    }
+    // A turn or a fold: what MainActivity does in onConfigurationChanged.
+    private void resize(int width, int height) {
+        host.relayout(width,height);
+        if(link!=null) link.refreshDisplayRotation();
+        if(motion!=null) motion.refreshDisplay(panel.getContext());
+        syncOrientation();
+        panel.syncRotation();
+    }
+    // iOS's lock holds its outer picture upright; the inner panel's window is always free.
+    private void syncOrientation() {
+        if(owner==null || panel==null || lock==null) return;
+        Display display=getSystemService(DisplayManager.class).getDisplay(Display.DEFAULT_DISPLAY);
+        Display.Mode mode=display==null?null:display.getMode();
+        boolean outer=mode!=null && Math.min(mode.getPhysicalWidth(),mode.getPhysicalHeight())<1500;
+        int next=outer && lock.locked()?1:0;
+        if(next==orientation) return;
+        orientation=next;
+        panel.setPortraitLocked(next==1);
+        try { owner.send(Message.obtain(null,8,next,0)); } catch(RemoteException ignored) {}
+    }
     private void attach(Messenger session,IBinder token,int width,int height) {
         if(owner!=session) return;
         try {
@@ -75,7 +105,8 @@ public final class TianmenBridge extends Service {
             link=new PanelLink(panel,themed,new Gamepad(main));
             panel.setLink(link);
             ready=new HomeReady(themed,panel,new GuestShare(themed,Device.DUO.home(themed),
-                    ()->main.post(()->{ if(owner==session) stopSession(true); })));
+                    ()->main.post(()->{ if(owner==session) stopSession(true); })),
+                    ()->main.post(()->{ if(owner==session && lock!=null) lock.onHomeReady(); }));
             panel.setOnTouchListener((v,e)->{
                 if (e.getActionMasked()==MotionEvent.ACTION_DOWN) {
                     android.util.Log.i("TianmenBridge","first touch");
@@ -86,8 +117,9 @@ public final class TianmenBridge extends Service {
             host.setView(panel,width,height);
             SurfaceControlViewHost.SurfacePackage pkg=host.getSurfacePackage();
             if(pkg==null) { stopSession(true); return; }
-            try { session.send(Message.obtain(null,4,pkg)); }
+            try { session.send(Message.obtain(null,4,PROTOCOL,0,pkg)); }
             finally { pkg.release(); }
+            SessionLog.waiting();
             new Thread(()->boot(session),"TianmenBoot").start();
         } catch(RemoteException | RuntimeException e) { failure(e); }
     }
@@ -114,6 +146,9 @@ public final class TianmenBridge extends Service {
                     if(audio==null) audio=new AudioLink();
                     audio.start(app,AudioLink.socketPath(app));
                     motion=MotionLink.start(panel.getContext());
+                    lock=new DuoOrientationLock(TianmenBridge.this,()->{ if(owner==session) syncOrientation(); });
+                    lock.start();
+                    syncOrientation();
                     android.util.Log.i("TianmenBridge","panel connected");
                 } catch(RuntimeException e) { failure(e); }
             });
@@ -133,11 +168,13 @@ public final class TianmenBridge extends Service {
         owner=null;
         death=null;
         uid=-1;
+        if(lock!=null) lock.stop();
         if(ready!=null) ready.stop();
         if(motion!=null) motion.release();
         if(audio!=null && !BackgroundService.keepAudio(audio)) audio.stop();
         if(host!=null) host.release();
         if(link!=null) link.stop();
+        lock=null; orientation=-1;
         ready=null; motion=null; audio=null; host=null; panel=null; link=null;
     }
     @Override public boolean onUnbind(Intent i) { stopSession(false); return false; }

@@ -36,6 +36,10 @@ public abstract class Field extends Activity {
         }
     };
     private int dp(int n) { return Math.round(n * getResources().getDisplayMetrics().density); }
+    private String version() {
+        try { return getPackageManager().getPackageInfo(getPackageName(),0).versionName.toUpperCase(Locale.ROOT); }
+        catch (PackageManager.NameNotFoundException e) { return ""; }
+    }
     private TextView label(LinearLayout host, String text, int size, int color, int gap) {
         TextView t = new TextView(this);
         t.setText(text);
@@ -110,7 +114,7 @@ public abstract class Field extends Activity {
         int x = Math.max(dp(22),(getResources().getDisplayMetrics().widthPixels-dp(460))/2);
         box.setPadding(x,dp(24),x,dp(24));
         scroll.addView(box);
-        label(box,"T I A N M E N     /     DEV 11",12,MINT,0);
+        label(box,"T I A N M E N     /     "+version(),12,MINT,0);
         label(box,"天门",35,WHITE,6).setTypeface(Typeface.DEFAULT_BOLD);
         label(box,"真实 iOS 会话   ·   沿用 iDroid 的系统和数据",14,SUB,4);
         launch = action(box,"天门进入 iOS",true,v -> startActivity(new Intent(this,Desk.class)));

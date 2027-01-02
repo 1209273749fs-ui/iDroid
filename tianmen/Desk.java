@@ -15,7 +15,13 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
     private final Handler ui=new Handler(Looper.getMainLooper());
     private SurfaceView screen;
     private TextView state;
+    private static final int RETRIES=3;
+    private static final int SETTLE_MS=150;      // a turn or a fold passes through other sizes
+    private static final int STEADY_MS=10000;    // shown for this long, a later loss counts anew
+    private final Runnable reconnect=this::connect;
+    private final Runnable steady=()->retries=0;
     private boolean resumed, failed;
+    private int retries;
     private Session session;
 
     @Override protected void onCreate(Bundle saved) {
@@ -32,6 +38,8 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
                 | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         WindowManager.LayoutParams attrs=getWindow().getAttributes();
         attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+        // iOS's own rotation is the one animation.
+        attrs.rotationAnimation=WindowManager.LayoutParams.ROTATION_ANIMATION_JUMPCUT;
         getWindow().setAttributes(attrs);
         FrameLayout root=new FrameLayout(this);
         screen=new SurfaceView(this);
@@ -52,11 +60,11 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
     }
 
     private final class Session implements ServiceConnection {
-        final int width,height;
+        int width,height;
         final Surface surface;
         final Messenger reply=new Messenger(new Handler(Looper.getMainLooper(),this::answer));
-        boolean bound,active;
-        final Runnable timeout=()->{ if(session==this && !active) fail("等待连接超时"); };
+        boolean bound,active,resizes;
+        final Runnable timeout=()->{ if(session==this && !active) lost("等待连接超时"); };
         Messenger remote;
         Session(Surface s,int w,int h) { surface=s; width=w; height=h; }
         boolean answer(Message message) {
@@ -69,15 +77,21 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
                 screen.setChildSurfacePackage((SurfaceControlViewHost.SurfacePackage)message.obj);
                 ui.removeCallbacks(timeout);
                 active=true;
+                resizes=message.arg1>=1;
                 state.setVisibility(View.GONE);
+                ui.removeCallbacks(steady);
+                ui.postDelayed(steady,STEADY_MS);
                 android.util.Log.i("TianmenDesk","connected "+width+"x"+height);
             } else if(message.what==5) fail("显示会话未能启动");
+            else if(message.what==8) setRequestedOrientation(message.arg1==1
+                    ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+                    : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
             return true;
         }
         void send(Message message) {
             message.replyTo=reply;
             try { remote.send(message); }
-            catch(RemoteException e) { if(session==this) fail("连接已断开"); }
+            catch(RemoteException e) { if(session==this) lost("连接已断开"); }
         }
         @Override public void onServiceConnected(ComponentName name, IBinder binder) {
             if(session!=this || !surface.isValid()) return;
@@ -89,10 +103,10 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
             send(start);
         }
         @Override public void onServiceDisconnected(ComponentName name) {
-            if(session==this) fail("服务已退出");
+            if(session==this) lost("服务已退出");
         }
         @Override public void onBindingDied(ComponentName name) {
-            if(session==this) fail("请重新进入");
+            if(session==this) lost("连接已失效");
         }
         @Override public void onNullBinding(ComponentName name) {
             if(session==this) fail("服务不可用");
@@ -105,6 +119,12 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         Surface surface=holder.getSurface();
         if(!surface.isValid() || w<320 || h<320) return;
         if(session!=null && session.width==w && session.height==h) return;
+        if(session!=null && session.active && session.resizes) {
+            session.width=w;
+            session.height=h;
+            session.send(Message.obtain(null,7,w,h));
+            return;
+        }
         disconnect();
         if(Build.VERSION.SDK_INT<34 || !Field.trusted(this)) {
             fail("需要已验证的配套 iDroid"); return;
@@ -126,8 +146,20 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         session=null;
         if(old==null) return;
         ui.removeCallbacks(old.timeout);
+        ui.removeCallbacks(steady);
         if(old.remote!=null) old.send(Message.obtain(null,3));
         if(old.bound) unbindService(old);
+    }
+    // The host's process ended or went silent. iOS runs on without it, so ask again, a few times.
+    private void lost(String reason) {
+        if(retries>=RETRIES) { fail(reason); return; }
+        int wait=500<<retries++;
+        android.util.Log.w("TianmenDesk",reason+", retry "+retries);
+        disconnect();
+        state.setText("天门正在重新连接 iOS…");
+        state.setVisibility(View.VISIBLE);
+        ui.removeCallbacks(reconnect);
+        ui.postDelayed(reconnect,wait);
     }
     private void fail(String reason) {
         failed=true;
@@ -138,10 +170,14 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         android.util.Log.w("TianmenDesk",reason);
     }
     @Override protected void onResume() { super.onResume(); resumed=true; connect(); }
-    @Override protected void onPause() { resumed=false; super.onPause(); }
+    @Override protected void onPause() { resumed=false; ui.removeCallbacks(reconnect); super.onPause(); }
     @Override protected void onStop() { disconnect(); super.onStop(); }
-    @Override protected void onDestroy() { disconnect(); super.onDestroy(); }
+    @Override protected void onDestroy() { disconnect(); ui.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public void surfaceCreated(SurfaceHolder h) { connect(); }
-    @Override public void surfaceChanged(SurfaceHolder h,int fmt,int w,int height) { connect(); }
+    @Override public void surfaceChanged(SurfaceHolder h,int fmt,int w,int height) {
+        if(session==null && retries>0) return;  // about to ask again
+        ui.removeCallbacks(reconnect);
+        ui.postDelayed(reconnect,SETTLE_MS);
+    }
     @Override public void surfaceDestroyed(SurfaceHolder h) { disconnect(); }
 }
