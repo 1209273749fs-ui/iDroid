@@ -33,6 +33,12 @@ static void paint(uint32_t* dest,size_t count,const void* ctx) {
     dest[count-1]=0xffab1200u+i;
 #endif
 }
+#ifdef TM_PEER
+#if !defined(TM_DIRECT)
+#error TM_PEER requires TM_DIRECT
+#endif
+#include "upload_peer.hpp"
+#endif
 int main(int argc,char**) {
     using namespace std::chrono;
     using Clock=steady_clock;
@@ -63,6 +69,12 @@ int main(int argc,char**) {
 #else
     constexpr unsigned frames=256;
 #endif
+#ifdef TM_PEER
+    Peer peer;
+    // Standalone argv: full [early | drop receiver | stale release tag].
+    bool early=argc==3;
+    if(!peer.start(frames,early)) return 12;
+#endif
     for (unsigned i=0;i<frames;++i) {
         auto tick=Clock::now();
 #ifndef TM_DIRECT
@@ -91,6 +103,26 @@ int main(int argc,char**) {
             *static_cast<Image*>(ctx)={static_cast<AHardwareBuffer*>(buf),fence,cb,key};
         };
         int fd=-1;
+#ifdef TM_PEER
+        if(!peer.transfer(true,i,fd)) return 20;
+        peer.frame=i;
+        peer.returned=false;
+        AHardwareBuffer* input=nullptr;
+        if(AHardwareBuffer_recvHandleFromUnixSocket(peer.sock,&input) || !peer.transfer(false,i,fd)) return 13;
+        if(early && i==8 && !peer.finish()) return 14;
+        if(argc==4 && i==8) {
+            if(fd>=0) close(fd);
+            AHardwareBuffer_release(input);
+            close(peer.sock);
+            peer.sock=-1;
+            if(!peer.finish(22)) return 18;
+            puts("consumer disconnected; producer rejected missing release");
+            return 0;
+        }
+        peer.stale=argc==5 && i==8;
+        vkRenderer.sampled=Peer::release;
+        vkRenderer.sampled_ctx=&peer;
+#else
 #ifdef TM_DIRECT
         auto input=pool.produce(&i,fd,paint);
 #else
@@ -99,6 +131,7 @@ int main(int argc,char**) {
         if(!input) {printf("prepare failed %u\n",i);return 2;}
         vkRenderer.sampled=decltype(pool)::complete;
         vkRenderer.sampled_ctx=&pool;
+#endif
         bool busy=false;
         bool ok=vkRenderer.render_immutable(f,reinterpret_cast<uint8_t*>(pixels),sizeof pixels,out,&busy,input,fd);
         if(fd>=0) close(fd);
@@ -129,9 +162,26 @@ int main(int argc,char**) {
         if(AHardwareBuffer_unlock(image.buffer,nullptr)) return 8;
 #endif
         image.release(image.key,-1,false);
+#ifdef TM_PEER
+        AHardwareBuffer_release(input);
+        if(early && i==8) {
+            if(peer.returned) return 15;
+            puts("verified final frame after producer exit; release rejected");
+            return 0;
+        }
+        if(!peer.returned) return 16;
+        if(peer.stale) {
+            if(!peer.finish(22)) return 19;
+            puts("producer rejected stale release");
+            return 0;
+        }
+#endif
         times.push_back(duration_cast<microseconds>(Clock::now()-tick).count());
         std::this_thread::sleep_until(start+microseconds((i+1)*16667));
     }
+#ifdef TM_PEER
+    if(!peer.finish()) return 17;
+#endif
 #ifdef TM_VERIFY
     printf("verified %u x %u frames=%u pixels=%u\n",W,H,frames,N*frames);
 #else
