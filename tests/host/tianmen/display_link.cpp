@@ -17,11 +17,15 @@ static char endpoint[80];
 #define IDROID_DISPLAY_LINK_NAME endpoint
 #define IDROID_COMPANION_DISPLAY_NAME endpoint
 #include "display_out.hpp"
+#include "plane_renderer.hpp"
+
+static bool compose;
+static int cadence[2];
 
 // DisplayOut replaces its real ImageReader. Only Vulkan reattachment is stubbed.
 static std::atomic<unsigned> replacements{0}, discarded{0};
 extern "C" bool rvg_android_replace_native_window(void* window) {
-    assert(window && discarded.load() == 2 && ++replacements == 1);
+    assert(window && (compose || discarded.load() == 2) && ++replacements == 1);
     return true;
 }
 static void log_line(const char*, ...) {}
@@ -131,6 +135,76 @@ static void released(void* ctx, int fence, bool abandoned) {
     assert(static_cast<std::atomic<bool>*>(ctx)->exchange(false));
 }
 constexpr unsigned count = 64;
+static uint32_t expected(unsigned i, unsigned x, unsigned y) {
+    if (compose && i >= 16 && i < 32) {
+        if (x < 8 && y < 8) return 0xff000000 | (128+i);
+        i = 15; // video paused, change only the first control
+    }
+    if (compose && y < 8 && x < 16) return 0xff000000 | (255u << (8*(x/8)));
+    if (compose && y < 8 && x < 24)
+        return 0xff000000 | ((128+(i*127+127)/255)<<16) | (((y*127+127)/255)<<8) | ((x*127+127)/255);
+    return 0xff000000 | (i<<16) | (y<<8) | x;
+}
+
+// Limit the fixture to two submissions at a time without changing the actual
+// release protocol. Only DisplayOut releases PlaneRenderer slots.
+static void compose_frames(DisplayOut& display) {
+    PlaneRenderer renderer;
+    idroid::planes::Frame f{};
+    f.width = 64; f.height = 32; f.count = 4;
+    uint32_t ram[2048+3]{};
+    f.layers[0] = {{0,64,32,256},{},{0,0,64,32},{0,0,64,32},0,0,0x52474241,0,1};
+    for (unsigned j = 1; j < 4; ++j) {
+        f.layers[j] = {{(2047+j)*4,1,1,4},{},{0,0,1,1},{8*(j-1),0,8,8},j,0,0x52474241,0,j+1};
+        ram[2047+j] = 0xff000000 | (255u << (8*(j-1)));
+        if (j == 3) ram[2050] = 0x80800000; // premultiplied blue
+        f.versions[j] = 1;
+    }
+    for (unsigned i = 0; i < count; ++i) {
+        if (i == 32 || i == 48) {
+            while (!display.showing()) usleep(100);
+            assert(replacements.load() == unsigned(i == 48));
+        }
+        // Encode the same expected output into all four input orientations.
+        unsigned turn = i % 4, w = turn & 1 ? 32 : 64, h = 2048/w;
+        f.layers[0] = {{0,w,h,w*4},{},{0,0,w,h},{0,0,64,32},0,turn,0x52474241,0,1};
+        for (unsigned y = 0; y < 32; ++y) {
+            for (unsigned x = 0; x < 64; ++x) {
+                unsigned offsets[] = {y*64+x, x*32+31-y, 2047-y*64-x, (63-x)*32+y};
+                ram[offsets[turn]] = 0xff000000 | (i<<16) | (y<<8) | x;
+            }
+        }
+        f.previous = f.serial++;
+        f.versions[0] = i + 1;
+        f.changed = i ? 1 : 15;
+        if (i >= 16 && i < 32) {
+            f.layers[0] = {{0,32,64,128},{},{0,0,32,64},{0,0,64,32},0,3,0x52474241,0,1};
+            f.versions[0] = 16;
+            f.changed = 2;
+            f.versions[1] = i+1;
+            std::fill_n(ram, 2048, 0xff000000);
+            ram[2048] = 0xff000000 | (128+i);
+        } else if (i == 32) {
+            f.changed = 3;
+            f.versions[1] = 33;
+            ram[2048] = 0xff0000ff;
+        }
+        bool blocked = false;
+        do {
+            assert(renderer.render(f, ram, sizeof ram, display, &blocked));
+            assert(!renderer.resets() && !renderer.allocation_failed());
+            if (blocked) usleep(500);
+        } while (blocked);
+        // Any later use of the producer's expired overlays would paint black.
+        ram[2048] = ram[2049] = ram[2050] = 0xff000000;
+        if (i & 1) {
+            unsigned char done = 0;
+            assert(read(cadence[0], &done, 1) == 1 && done == i+1);
+        }
+    }
+    while (display.showing()) usleep(100);
+    _exit(0);
+}
 static void producer() {
     alarm(12);
     setenv("IDROID_DISPLAY_DIRECT", "1", 1);
@@ -138,6 +212,7 @@ static void producer() {
     assert(display.start(64, 32, "/unused/libidroidrelay.so"));
     for (int n = 0; n < 2000 && !display.showing(); ++n) usleep(1000);
     assert(display.showing());
+    if (compose) compose_frames(display);
     auto sink = display.ahb_sink();
     assert(sink.present);
     AHardwareBuffer* ring[2]{};
@@ -200,7 +275,9 @@ static void return_frame(int fd, uint32_t seq) {
 int main() {
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
-    gpu_only = getenv("TM_GPU_ONLY") != nullptr;
+    compose = getenv("TM_COMPOSE") != nullptr;
+    if (compose) assert(!pipe(cadence));
+    gpu_only = compose || getenv("TM_GPU_ONLY") != nullptr;
     alarm(15);
     snprintf(endpoint, sizeof endpoint, "tianmen.test.%d", getpid());
     sockaddr_un addr{};
@@ -211,7 +288,11 @@ int main() {
             offsetof(sockaddr_un, sun_path) + 1 + strlen(endpoint)) && !listen(server, 1));
     pid_t pid = fork();
     assert(pid >= 0);
-    if (!pid) { close(server); producer(); _exit(2); }
+    if (!pid) { close(server); if (compose) close(cadence[1]); producer(); _exit(2); }
+    if (compose) close(cadence[0]);
+    auto done = [](unsigned char n) {
+        if (compose && !(n & 1)) assert(write(cadence[1], &n, 1) == 1);
+    };
     auto connect_session = [&] {
         int client = accept(server, nullptr, nullptr);
         ucred cred{};
@@ -234,7 +315,7 @@ int main() {
         assert(!glGetError());
         for (unsigned y = 0; y < 32; ++y)
             for (unsigned x = 0; x < 64; ++x)
-                assert(pixels[y*64+x] == (0xff000000 | (index<<16) | (y<<8) | x));
+                assert(pixels[y*64+x] == expected(index, x, y));
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     };
     auto clear_cache = [&] {
@@ -264,7 +345,7 @@ int main() {
         uint64_t id = (uint64_t(p.b)<<32) | p.a;
         assert(id);
         if (p.magic == kDisplayBuffer) {
-            assert(!cache.count(id) && cache.size() < 2 && p.c == 64 && p.d == 32);
+            assert(!cache.count(id) && cache.size() < (compose ? 8 : 2) && p.c == 64 && p.d == 32);
             AHardwareBuffer* b = nullptr;
             assert(!AHardwareBuffer_recvHandleFromUnixSocket(fd, &b) && b);
             cache.emplace(id, b);
@@ -293,6 +374,7 @@ int main() {
                 close(fd); // both images still owned by the receiver
                 clear_cache();
                 fd = connect_session();
+                done(i);
             }
             continue;
         }
@@ -309,16 +391,18 @@ int main() {
             char byte;
             assert(recv(fd, &byte, 1, 0) == 0);
             close(fd);
-            assert(cache.size() == 2);
+            assert(cache.size() >= 2);
             clear_cache();
             fd = connect_session();
         }
+        if (compose && i == count) tell(fd, {kDisplayShowing, 0, 1, kDisplayVersion, kDisplayShowingHidden});
+        done(i);
     }
     close(server);
     int status = 0;
     assert(waitpid(pid, &status, 0) == pid && WIFEXITED(status) && !WEXITSTATUS(status));
     close(fd);
-    assert(cache.size() == 2);
+    assert(cache.size() >= 2);
     clear_cache();
     assert(retained.size() == 2);
     for (auto& e : retained) {
