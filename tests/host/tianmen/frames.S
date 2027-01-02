@@ -18,6 +18,16 @@
     svc #0x80
     b.cs failed
     mov x19, x0
+    // Immutable RGBA layer colors after the two 1 KiB slots.
+    mov w8, #0x0503
+    movk w8, #0xff09, lsl #16
+    str w8, [x19, #2048]
+    mov w8, #0x3120
+    movk w8, #0xff42, lsl #16
+    str w8, [x19, #2052]
+    mov w8, #0xe280
+    movk w8, #0xffcf, lsl #16
+    str w8, [x19, #2056]
     mov w20, #0
     mov w21, #0
     sub sp, sp, #16

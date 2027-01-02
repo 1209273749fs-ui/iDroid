@@ -20,7 +20,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private int posted, composed;
     private volatile long panel;
     private volatile int width, height;
-    private long baseline, run;
+    private volatile long run;
     private boolean started;
 
     private void detach() {
@@ -35,18 +35,20 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         width = bounds.width();
         height = bounds.height();
         if (panel == 0 && Panel.available) panel = Panel.open(holder.getSurface());
-        if (!started) beginTrial();
+        // Submit the parent Canvas before publishing a child buffer.
+        if (!started && fd >= 0) schedule();
     }
 
     // Worker waits only for submission to the surface, never for physical scanout.
-    private boolean present(int[] atlas, int index) {
+    private boolean present(long epoch, java.nio.ByteBuffer page, int[] atlas, int index) {
         long id = panel;
-        boolean gpu = id != 0 && Panel.draw(id, atlas, index, width, height);
+        if (epoch != run || Thread.currentThread().isInterrupted()) return false;
+        boolean gpu = id != 0 && Panel.draw(id, page, index, width, height);
         Bitmap next = gpu ? null : Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
         java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
         runOnUiThread(() -> {
             if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
-            if (!resumed || panel != id) return;
+            if (epoch != run || !resumed || panel != id) return;
             if (!gpu && id != 0) detach();
             if (gpu) ++composed;
             pending = receipt;
@@ -68,6 +70,10 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        createScreen();
+    }
+
+    private void acquireLab() {
         File root = new File(getNoBackupFilesDir(), "lab");
         if ("dev.tianmen.duo.lab".equals(getPackageName()) && (root.mkdir() || root.isDirectory())) {
             fd = claim(root.getPath());
@@ -76,6 +82,9 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                 if (other >= 0) { release(other); release(fd); fd = -1; }
             }
         }
+    }
+
+    private void createScreen() {
         SurfaceView screen = new SurfaceView(this);
         screen.getHolder().addCallback(this);
         screen.setOnClickListener(v -> {
@@ -91,7 +100,6 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         started = true;
         ++run;
         composed = 0;
-        baseline = Panel.available ? Panel.stats() : 0;
         File kernel = new File(getApplicationInfo().nativeLibraryDir, "libtmkernel.so");
         if (fd >= 0 && android.os.Build.VERSION.SDK_INT >= 33 && kernel.isFile()) {
             busy = true;
@@ -100,9 +108,10 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
             kernelStatus = "正在核对内核目录锁";
             schedule();
             File test = new File(getNoBackupFilesDir(), "handoff");
+            final long epoch = run;
             boolean queued = trials.submit(ticket, () -> {
                 runOnUiThread(() -> {
-                    if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+                    if (epoch != run || !trials.current(ticket) || isFinishing() || isDestroyed()) return;
                     kernelStatus = "正在核对内核目录锁";
                     schedule();
                 });
@@ -110,13 +119,15 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                 try {
                     File trusted = new File(test.getParentFile().getCanonicalFile(), "handoff");
                     String dir = trusted.getAbsolutePath();
-                    if (test.mkdir() || test.isDirectory()) {
+                    if (epoch == run && (test.mkdir() || test.isDirectory())) {
                         int lock = claim(dir);
                         if (lock >= 0) {
                             try {
                                 if (trials.current(ticket) && checkKernel(lock, dir, kernel.getAbsolutePath()) &&
                                         trials.current(ticket))
-                                    pixels = GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir), this::present);
+                                    pixels = GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir),
+                                            (GuestTrial.Mapped) (page, atlas, i) ->
+                                                    present(epoch, page, atlas, i));
                             } finally {
                                 release(lock);
                             }
@@ -127,20 +138,20 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                 }
                 final boolean accepted = pixels != null;
                 runOnUiThread(() -> {
-                    if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+                    if (epoch != run || !trials.current(ticket) || isFinishing() || isDestroyed()) return;
                     busy = false;
                     pending = null;
                     if (!accepted) { tile = null; detach(); }
                     kernelStatus = accepted ? "已提交 16 帧，轻触重测" : "检查失败，轻触重试";
                     Log.i("TianmenGate", "kernel=" + accepted + " posted=" + posted);
                     if (accepted && composed == 16) {
-                        final long before = baseline, sequence = run;
+                        final long sequence = run;
                         final long current = panel;
                         getWindow().getDecorView().postDelayed(() -> {
                             if (!trials.current(ticket) || sequence != run || busy || panel != current || current == 0) return;
                             long stats = Panel.stats();
-                            long latch = (stats >>> 32) - (before >>> 32);
-                            long freed = (stats - before) & 0xffffffffL;
+                            long latch = stats >>> 32;
+                            long freed = stats & 0xffffffffL;
                             kernelStatus = "四层合成 16 帧  ·  已接收 " + latch + "  ·  归还 " + freed;
                             Log.i("TianmenGate","planes=16 latch=" + latch + " release=" + freed);
                             schedule();
@@ -158,8 +169,28 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
         clock.removeFrameCallback(this);
         if (resumed && holder != null) clock.postFrameCallback(this);
     }
-    @Override public void onResume() { super.onResume(); resumed = true; start = 0; attach(); schedule(); }
-    @Override public void onPause() { resumed = false; detach(); schedule(); super.onPause(); }
+    @Override public void onResume() {
+        super.onResume();
+        acquireLab();
+        resumed = true;
+        start = 0;
+        attach();
+        schedule();
+    }
+    @Override public void onPause() {
+        resumed = false;
+        // This is the empty preview lock only. The worker still owns the
+        // independent handoff lock until the guest has been reaped.
+        trials.cancel(ticket);
+        ++run;
+        started = busy = false;
+        pending = null;
+        detach();
+        release(fd);
+        fd = -1;
+        schedule();
+        super.onPause();
+    }
     @Override public void onDestroy() { trials.cancel(ticket); detach(); release(fd); fd = -1; super.onDestroy(); }
     public void surfaceCreated(SurfaceHolder h) { holder = h; }
     public void surfaceChanged(SurfaceHolder h, int format, int width, int height) {
@@ -205,7 +236,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
             p.setColor(0xffedffff);
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
-            line(c,"T I A N M E N    /    0.1.0   DEV 4",44,10,0xff8aa7b7);
+            line(c,"T I A N M E N    /    0.1.0   DEV 5",44,10,0xff8aa7b7);
             if (tile != null)
                 c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
             if (t == 1) {
@@ -217,6 +248,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                 line(c,"基于 iDroid    /    GPL-3.0-or-later",190,10,0xff8191a0);
             }
         } finally { holder.unlockCanvasAndPost(c); }
+        if (!started && match && fd >= 0) beginTrial();
         if (pending != null && match && trials.current(ticket)) {
             ++posted;
             pending.countDown();

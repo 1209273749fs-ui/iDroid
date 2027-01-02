@@ -149,6 +149,14 @@ public final class Lifecycle {
     public static void main(String[] args) throws Exception {
         testTile();
         testExchange();
+        Producer producer = new Producer();
+        int[] mapped = GuestTrial.exchange(producer, producer.page.asReadOnlyBuffer(),
+                1000000000L, (GuestTrial.Mapped) (page, atlas, i) -> {
+                    check(page.isReadOnly() && producer.ack == i);
+                    check((page.get((i & 1) * 1024 + 2) & 255) == i * 16);
+                    return true;
+                });
+        check(mapped != null && producer.reaped && producer.ack == 16);
         for (int n = 0; n < 10; n++) { run(false); run(true); }
         System.out.println("20 cancellation/timeout/recreation cycles OK");
     }

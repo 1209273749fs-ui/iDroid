@@ -74,6 +74,12 @@ final class GuestTrial {
         boolean post(int[] atlas, int index) throws IOException;
     }
 
+    interface Mapped extends Consumer {
+        // Synchronous read only. Do not retain the mapping beyond this call.
+        boolean postPage(java.nio.ByteBuffer page, int[] atlas, int index) throws IOException;
+        default boolean post(int[] atlas, int index) { return false; }
+    }
+
     static int[] exchange(Process child, java.nio.ByteBuffer page, long budget,
                           Consumer consumer) throws IOException {
         boolean reaped = false;
@@ -93,7 +99,9 @@ final class GuestTrial {
                 }
                 if (Thread.currentThread().isInterrupted() || ready.read() != i) return null;
                 copySlot(page, i, atlas);
-                if (!consumer.post(atlas, i) || Thread.currentThread().isInterrupted()) return null;
+                boolean posted = consumer instanceof Mapped
+                        ? ((Mapped) consumer).postPage(page, atlas, i) : consumer.post(atlas, i);
+                if (!posted || Thread.currentThread().isInterrupted()) return null;
                 release.write(i);
                 release.flush();
             }

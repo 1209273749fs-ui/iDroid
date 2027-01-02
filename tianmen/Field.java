@@ -109,7 +109,7 @@ public abstract class Field extends Activity {
         int x = Math.max(dp(22),(getResources().getDisplayMetrics().widthPixels-dp(460))/2);
         box.setPadding(x,dp(24),x,dp(24));
         scroll.addView(box);
-        label(box,"T I A N M E N     /     DEV 4",12,MINT,0);
+        label(box,"T I A N M E N     /     DEV 5",12,MINT,0);
         label(box,"天门",35,WHITE,6).setTypeface(Typeface.DEFAULT_BOLD);
         label(box,"显示开发版   ·   沿用 iDroid 的 iOS 和数据",14,SUB,4);
         launch = action(box,"进入 iOS",true,v -> enter());

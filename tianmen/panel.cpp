@@ -7,6 +7,7 @@
 #include <reims_vgpu.h>
 #include <jni.h>
 #include <mutex>
+#include <memory>
 #include <algorithm>
 #include <cstdio>
 #include <unistd.h>
@@ -29,14 +30,15 @@ PlaneRenderer renderer;
 std::mutex lock;
 ASurfaceControl* panel;
 jlong generation;
-std::atomic<unsigned> returns{}, latched{};
+struct Counts { std::atomic<unsigned> returns{}, latched{}; };
+std::shared_ptr<Counts> counts;
 struct Image {
     AHardwareBuffer *buffer{};
     int ready{-1};
     RvgAndroidAhbReleaseFn release{};
     void* key{};
 };
-struct Receipt { RvgAndroidAhbReleaseFn release; void* key; };
+struct Receipt { RvgAndroidAhbReleaseFn release; void* key; std::shared_ptr<Counts> stats; };
 
 using Submit = void(*)(ASurfaceTransaction*, ASurfaceControl*, AHardwareBuffer*,
                        int, void*, ASurfaceTransaction_OnBufferRelease);
@@ -72,26 +74,24 @@ extern "C" JNIEXPORT void JNICALL Java_dev_tianmen_duo_lab_Panel_close(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
-        JNIEnv* env, jclass, jlong id, jintArray atlas, jint frame, jint w, jint h) {
-    if (!atlas || frame < 0 || frame >= 16 || env->GetArrayLength(atlas) != 4096 ||
+        JNIEnv* env, jclass, jlong id, jobject page, jint frame, jint w, jint h) {
+    if (!page || frame < 0 || frame >= 16 || env->GetDirectBufferCapacity(page) != 16384 ||
         w <= 0 || h <= 0 || w > 16384 || h > 16384) return false;
-    uint32_t ram[259];
-    env->GetIntArrayRegion(atlas, frame*256, 256, reinterpret_cast<jint*>(ram));
-    if (env->ExceptionCheck()) return false;
-    for (int i=0; i<256; ++i) {
-        auto x = ram[i];
-        ram[i] = (x & 0xff00ff00) | ((x & 255)<<16) | ((x>>16)&255);
-    }
-    ram[256] = 0xff090503;
-    ram[257] = 0xff423120;
-    ram[258] = 0xffcfe280;
+    auto ram = static_cast<const uint8_t*>(env->GetDirectBufferAddress(page));
+    if (!ram) return false;
+    // Guest owns two alternating slots. GL uploads the signalled one before
+    // Java returns its receipt. No GL pixel unpack buffer is bound.
+    const uint32_t offset = (frame & 1) * 1024u;
     idroid::planes::Frame f{};
-    f.width=512; f.height=160; f.count=4; f.changed=15;
+    f.width=512; f.height=160; f.count=4; f.changed=frame ? 2 : 15;
+    f.previous=frame;
+    f.versions[0]=f.versions[2]=f.versions[3]=1;
+    f.versions[1]=frame+1;
     f.serial=f.swap=frame+1;
-    f.layers[0]={{1024,1,1,4},{},{0,0,1,1},{0,0,512,160},0,0,0x52474241,0,1};
-    f.layers[1]={{0,32,8,128},{},{0,0,32,8},{0,0,512,128},1,0,0x52474241,0,2};
-    f.layers[2]={{1028,1,1,4},{},{0,0,1,1},{0,144,512,8},2,0,0x52474241,0,3};
-    f.layers[3]={{1032,1,1,4},{},{0,0,1,1},{0,144,32u*unsigned(frame+1),8},3,0,0x52474241,0,4};
+    f.layers[0]={{2048,1,1,4},{},{0,0,1,1},{0,0,512,160},0,0,0x52474241,0,1};
+    f.layers[1]={{offset,32,8,128},{},{0,0,32,8},{0,0,512,128},1,0,0x52474241,0,2};
+    f.layers[2]={{2052,1,1,4},{},{0,0,1,1},{0,144,512,8},2,0,0x52474241,0,3};
+    f.layers[3]={{2056,1,1,4},{},{0,0,1,1},{0,144,32u*unsigned(frame+1),8},3,0,0x52474241,0,4};
     Image image;
     DisplayOut out;
     auto& sink=out.sink;
@@ -104,7 +104,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
     };
     bool busy=false;
     for (int n=0; n<12; ++n) {
-        if (renderer.render(f,ram,sizeof ram,out,&busy)) break;
+        if (renderer.render(f,ram,16384,out,&busy)) break;
         if (!busy) return false;
         usleep(1000);
     }
@@ -114,6 +114,7 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
         image.release(image.key,image.ready,false);
         return false;
     }
+    if (frame == 0 || !counts) counts = std::make_shared<Counts>();
     auto t=ASurfaceTransaction_create();
     float unit=std::min(w/360.f,h/480.f);
     ASurfaceTransaction_setPosition(t,panel,w*.5f-64*unit,h*.5f+51*unit);
@@ -122,19 +123,22 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
     ASurfaceTransaction_setEnableBackPressure(t,panel,true);
     ASurfaceTransaction_setVisibility(t,panel,ASURFACE_TRANSACTION_VISIBILITY_SHOW);
     submit(t,panel,image.buffer,image.ready,
-        new Receipt{image.release,image.key}, [](void* ctx,int fence) {
+        new Receipt{image.release,image.key,counts}, [](void* ctx,int fence) {
             auto r=static_cast<Receipt*>(ctx);
             r->release(r->key,fence,false);
+            ++r->stats->returns;
             delete r;
-            ++returns;
         });
-    ASurfaceTransaction_setOnComplete(t,nullptr,[](void*,ASurfaceTransactionStats* stats) {
-        if (ASurfaceTransactionStats_getLatchTime(stats)>0) ++latched;
+    ASurfaceTransaction_setOnComplete(t,new std::shared_ptr<Counts>(counts),[](void* ctx,ASurfaceTransactionStats* stats) {
+        auto c = static_cast<std::shared_ptr<Counts>*>(ctx);
+        if (ASurfaceTransactionStats_getLatchTime(stats)>0) ++(*c)->latched;
+        delete c;
     });
     ASurfaceTransaction_apply(t);
     ASurfaceTransaction_delete(t);
     return true;
 }
 extern "C" JNIEXPORT jlong JNICALL Java_dev_tianmen_duo_lab_Panel_stats(JNIEnv*,jclass) {
-    return (jlong(latched.load())<<32) | returns.load();
+    std::lock_guard<std::mutex> hold(lock);
+    return counts ? (jlong(counts->latched.load())<<32) | counts->returns.load() : 0;
 }

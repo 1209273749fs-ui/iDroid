@@ -7637,3 +7637,8 @@ CameraLink仅Duo handler记录旧客户端、空裁剪、重复、未激活、�
 ## 5.365 天门 dev4 已实装，独立客体画面首次经 PlaneRenderer 四层合成和 SurfaceControl 上屏。快速重建有一次目录锁冲突，一组 latch=15/16。
 
 E:/idroid/result/tianmen-dev4/Tianmen-dev4.apk SHA256 014918361acd52f7fb2f4a8a1360ae335abb22f8bd6498a712b7c35af2121ae1。沿用实验密钥 v3 验签，ADB 覆盖 dev3，设备摘要一致。构建 scripts/build_tianmen.py 增加 --gpu-include ../work/src341/reims-vgpu/crates/reims-vgpu-c/include。API36 回调归还，失败仍可走 Canvas。临时 DUMP 授权别名 .DisplayTrial 仅拉起固定 Lab，不接收路径。20 轮生命周期测试过。内屏 2364×1672 见独立合成图层与进度条。当前仍是测试客体，进入 iOS 沿用原任务，未集成 Vulkan 生产端。排除采样 1798874840～1798874969，原进程未换，切离保护归零、回前台恢复，末温 21.7℃。
+
+
+## 5.366 天门 dev5 覆盖实装，共享页直接给 GLES 上传，静态三层复用，连续五轮拿锁并完成。80 帧提交，79 次正 latch，仍需逐帧确认。
+
+E:/idroid/result/tianmen-dev5/Tianmen-dev5.apk SHA256 903b95e1799961ae309c3aba390d16e40b6097dac3221fe69320557845536d8f，v3 同证书，手机摘要一致。GuestTrial 同步借只读页给 JNI，不跨回执保存指针，Java 仍做像素校验与 Canvas 兜底。父窗口先交首帧，空目录锁改为前后台持有，独立 handoff 锁仍到回收后才归还，计数按批隔离。生命周期 20 轮和共享页交替测试通过。冷启加四次重建 latch 16/16/16/15/16，均 15 次归还，末帧仍显示。系统每轮只有一个 Tianmen.Guest。最后客体图与进度条区域 444×131 和 dev4 像素逐点一致。排除 1798875106～1798875129，原 iOS 进程未换，后台归零返回恢复，温度 21.6℃，PSI full 0，推送 1/0。仍是独立小型客体，不能推断整机 iOS。
