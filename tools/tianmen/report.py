@@ -71,13 +71,19 @@ def main():
     original = rows
     if args.exclude:
         rows = exclude_trials(original,args.exclude)
-    if not rows:
+    if not original:
         raise SystemExit("no complete samples")
     result = summarize(rows)
+    kept = {id(r) for r in rows}
+    pairs = list(zip(original,original[1:]))
+    result['gaps_over_25s'] = sum(b['uptime']-a['uptime']>25 for a,b in pairs)
+    result['clean_coverage_s'] = sum(
+        b['uptime']-a['uptime'] for a,b in pairs
+        if id(a) in kept and id(b) in kept and not b['partial']
+        and 0 < b['uptime']-a['uptime'] <= 25)
     if args.exclude:
         result['excluded_samples'] = len(original)-len(rows)
     if args.marks:
-        kept = {id(r) for r in rows}
         removed = [r for r in original if id(r) not in kept]
         events = []
         for line in args.marks.read_text('ascii').splitlines():
@@ -85,11 +91,17 @@ def main():
             if len(parts) != 3 or parts[2] not in ('lag','display') or not parts[1].isdigit():
                 continue
             t = int(parts[1])/1000
-            if args.exclude and any(t-90 <= r['uptime'] <= t+15 for r in removed):
+            if not original[0]['uptime'] <= t <= original[-1]['uptime']+15:
                 continue
-            if rows[0]['uptime'] <= t <= rows[-1]['uptime']+15:
-                events.append(dict(kind=parts[2], preceding_90s=summarize(
-                    [r for r in rows if t-90 <= r['uptime'] <= t])))
+            window = [r for r in rows if t-90 <= r['uptime'] <= t]
+            if any(t-90 <= r['uptime'] <= t+15 for r in removed):
+                events.append(dict(kind=parts[2], status='excluded'))
+            elif (not window or window[0]['uptime']>t-75 or window[-1]['uptime']<t-15
+                  or any(r['partial'] for r in window)
+                  or any(b['uptime']-a['uptime']>25 for a,b in zip(window,window[1:]))):
+                events.append(dict(kind=parts[2], status='insufficient'))
+            else:
+                events.append(dict(kind=parts[2], status='ok', preceding_90s=summarize(window)))
         result['markers'] = events
     print(json.dumps(result,indent=2,allow_nan=False))
 

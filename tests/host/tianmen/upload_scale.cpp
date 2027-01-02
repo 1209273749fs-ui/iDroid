@@ -66,6 +66,8 @@ int main(int argc,char**) {
 #ifdef TM_VERIFY
     width=W; height=H;
     constexpr unsigned frames=64;
+#elif defined(TM_LONG)
+    constexpr unsigned frames=1536;
 #else
     constexpr unsigned frames=256;
 #endif
@@ -107,8 +109,9 @@ int main(int argc,char**) {
         if(!peer.transfer(true,i,fd)) return 20;
         peer.frame=i;
         peer.returned=false;
-        AHardwareBuffer* input=nullptr;
-        if(AHardwareBuffer_recvHandleFromUnixSocket(peer.sock,&input) || !peer.transfer(false,i,fd)) return 13;
+        auto input=peer.receive(i);
+        if(!input) return 13;
+        if(!peer.transfer(false,i,fd)) { AHardwareBuffer_release(input); return 13; }
         if(early && i==8 && !peer.finish()) return 14;
         if(argc==4 && i==8) {
             if(fd>=0) close(fd);
@@ -177,17 +180,27 @@ int main(int argc,char**) {
         }
 #endif
         times.push_back(duration_cast<microseconds>(Clock::now()-tick).count());
+#if defined(TM_LONG) && defined(TM_PEER)
+        if(i==63 || (i+1)%256==0) {
+            Peer::stats("rx",getpid(),i+1);
+            if(i+1<frames) Peer::stats("tx",peer.child,i+1);
+        }
+#endif
         std::this_thread::sleep_until(start+microseconds((i+1)*16667));
     }
 #ifdef TM_PEER
     if(!peer.finish()) return 17;
+    peer.clear();
+#ifdef TM_LONG
+    Peer::stats("clear",getpid(),frames);
+#endif
 #endif
 #ifdef TM_VERIFY
     printf("verified %u x %u frames=%u pixels=%u\n",W,H,frames,N*frames);
 #else
     auto cold=times.front();
     std::sort(times.begin()+1,times.end());
-    printf("width=%u cold=%ld median=%ld p95=%ld max=%ld late=%td\n",width,cold,times[128],times[243],times.back(),
+    printf("width=%u cold=%ld median=%ld p95=%ld max=%ld late=%td\n",width,cold,times[frames/2],times[((frames-1)*95+99)/100],times.back(),
         std::count_if(times.begin()+1,times.end(),[](long t){return t>16667;}));
 #endif
 }

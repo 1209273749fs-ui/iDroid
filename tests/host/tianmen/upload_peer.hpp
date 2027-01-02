@@ -3,6 +3,7 @@
 #include <sys/socket.h>
 #include <sys/wait.h>
 #include <signal.h>
+#include <dirent.h>
 
 struct Peer {
     int sock=-1;
@@ -10,7 +11,55 @@ struct Peer {
     unsigned frame=0;
     bool returned=false;
     bool stale=false;
+    AHardwareBuffer* slots[4]{};
+    void clear() {
+        for(auto& slot:slots) {
+            if(slot) AHardwareBuffer_release(slot);
+            slot=nullptr;
+        }
+    }
+    static bool fresh(unsigned i) {
+#ifdef TM_CACHE
+        return i<4;
+#else
+        (void)i;
+        return true;
+#endif
+    }
+    AHardwareBuffer* receive(unsigned i) {
+        auto& slot=slots[i%4];
+        if(fresh(i)) {
+            if(slot) AHardwareBuffer_release(slot);
+            slot=nullptr;
+            if(AHardwareBuffer_recvHandleFromUnixSocket(sock,&slot)) return nullptr;
+        }
+        auto result=slot;
+#ifdef TM_CACHE
+        if(slot) AHardwareBuffer_acquire(slot);
+#else
+        slot=nullptr;
+#endif
+        return result;
+    }
+    static void stats(const char* who,pid_t pid,unsigned n) {
+        char path[64];
+        snprintf(path,sizeof path,"/proc/%d/fd",pid);
+        DIR* dir=opendir(path);
+        int count=0;
+        if(dir) {
+            while(auto e=readdir(dir)) if(e->d_name[0]!='.') ++count;
+            closedir(dir);
+        }
+        snprintf(path,sizeof path,"/proc/%d/statm",pid);
+        long pages=-1;
+        if(auto f=fopen(path,"r")) {
+            if(fscanf(f,"%*d %ld",&pages)!=1) pages=-1;
+            fclose(f);
+        }
+        printf("%s %u fd=%d rssKB=%ld\n",who,n,count,pages*(sysconf(_SC_PAGESIZE)/1024));
+    }
     ~Peer() {
+        clear();
         if(sock>=0) close(sock);
         if(child>0) { kill(child,SIGKILL); waitpid(child,nullptr,0); }
     }
@@ -54,7 +103,7 @@ struct Peer {
             // Match single-process timing: do not render during pacing sleep.
             if(!transfer(false,i,fd) || fd>=0) return 23;
             auto buf=pool.produce(&i,fd,paint);
-            if(!buf || AHardwareBuffer_sendHandleToUnixSocket(buf,sock) ||
+            if(!buf || (fresh(i) && AHardwareBuffer_sendHandleToUnixSocket(buf,sock)) ||
                !transfer(true,i,fd)) return 21;
             if(early && i==8) return 0;
             fd=-1;
