@@ -1,0 +1,42 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+import itertools
+from pathlib import Path
+import plistlib
+import runpy
+import unittest
+
+api = runpy.run_path(str(Path(__file__).resolve().parents[2] /
+                         'tools/xring-ksu-module/layout_counts.py'))
+IDS = ['fixture.' + c for c in 'abcdef']
+BASE = list(range(1, 7))
+
+
+def check(*folders, loose=(), expected=BASE):
+    items = [dict(iconLists=[list(f[:3]), list(f[3:])]) for f in folders]
+    doc = dict(iconLists=[[*items, *loose]], buttonBar=['fixture.dock'])
+    return api['retained'](api['layout'](plistlib.dumps(doc)), IDS, expected)
+
+
+class Folder(unittest.TestCase):
+    def test_order(self):
+        for order in itertools.permutations(IDS):
+            self.assertEqual(check(order), list(order) == IDS)
+        self.assertTrue(check(['other', *IDS]))
+        self.assertTrue(check(IDS[::-1], expected=BASE[::-1]))
+
+    def test_loss_duplicate_or_escape(self):
+        for i, key in enumerate(IDS):
+            rest = IDS[:i] + IDS[i + 1:]
+            self.assertFalse(check(rest))
+            self.assertFalse(check(rest, loose=[key]))
+            self.assertFalse(check(IDS, loose=[key]))
+            self.assertFalse(check(IDS + [key]))
+            self.assertFalse(check(rest, [key]))
+
+    def test_bad_baseline_or_racing_read(self):
+        for bad in [[], BASE[:-1], [1] * 6]:
+            with self.assertRaises(ValueError):
+                check(IDS, expected=bad)
+        reads = iter([b'old', b'MISSING', b'new'])
+        with self.assertRaisesRegex(ValueError, 'changed'):
+            api['sample'](lambda _: next(reads))

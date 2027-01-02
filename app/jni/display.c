@@ -1669,7 +1669,7 @@ static void* listen_main(void* arg) {
 }
 
 // The surface the layer lies on (null: none), from the panel's view.
-JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env, jclass cls, jobject surface,
+JNIEXPORT jboolean JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env, jclass cls, jobject surface,
                                                                    jobject parent, jboolean companion) {
   if (g_vm == NULL) (*env)->GetJavaVM(env, &g_vm);
   if (g_display_link == NULL) g_display_link = (jclass)(*env)->NewGlobalRef(env, cls);
@@ -1781,8 +1781,8 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
     memcpy(g_told_baked_color, kIdentityColor, sizeof g_told_baked_color);
     if (new_parent) {
       ASurfaceControl* control = ASurfaceControl_create(new_parent, "iDroid panel");
-      if (control) {
-        g_layer = calloc(1, sizeof *g_layer);
+      if (control) g_layer = calloc(1, sizeof *g_layer);
+      if (g_layer) {
         atomic_fetch_add(&g_layer_number, 1);
         g_layer->control = control;
         g_layer->holds = 1;
@@ -1798,6 +1798,7 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
           ASurfaceTransaction_delete(t);
         }
       } else {
+        if (control) ASurfaceControl_release(control);
         ASurfaceControl_release(new_parent);
         if (new_window) ANativeWindow_release(new_window);
       }
@@ -1822,7 +1823,10 @@ JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_setSurface(JNIEnv* env,
                    companion ? IDROID_COMPANION_DISPLAY_NAME : IDROID_DISPLAY_LINK_NAME);
     pthread_attr_destroy(&attr);
   }
+  // Surface availability and actual child-layer creation are distinct.
+  const jboolean attached = g_layer != NULL ? JNI_TRUE : JNI_FALSE;
   pthread_mutex_unlock(&g_lock);
+  return attached;
 }
 
 JNIEXPORT void JNICALL Java_dev_idroid_panel_DisplayLink_onPress(JNIEnv* env, jclass cls, jlong period_ns) {

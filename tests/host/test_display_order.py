@@ -18,7 +18,7 @@ def harness(source):
     methods = source[start:end]
     return r"""
 public class Replay {
-    static class Surface {}
+    static class Surface { boolean valid=true; boolean isValid(){return valid;} }
     static class SurfaceControl { boolean isValid(){return true;} }
     static class SurfaceView { SurfaceControl getSurfaceControl(){return null;} }
     static class PanelView extends SurfaceView {}
@@ -28,7 +28,12 @@ public class Replay {
     static int width, cases, errors;
     static float opacity;
     static boolean powered;
-    static void setSurface(Surface s, SurfaceControl p, boolean c){}
+    static int attempts;
+    static boolean fail;
+    static boolean setSurface(Surface s, SurfaceControl p, boolean c){
+        ++attempts;
+        return s!=null && !fail;
+    }
     static void setAlpha(float a){opacity=a;}
     static void setPanel(int l,int t,int w,int h,int q,boolean on){width=w; powered=on;}
 """ + fields + methods + r"""
@@ -59,6 +64,31 @@ public class Replay {
         }
     }
     public static void main(String[] args){
+        Surface s=new Surface();
+        surface(v,v,s);
+        retryLocal(v,s);
+        if(attempts!=1) throw new AssertionError("healthy");
+        fail=true;
+        surface(v,v,s);
+        retryLocal(new PanelView(),s);
+        s.valid=false;
+        retryLocal(v,s);
+        if(attempts!=2) throw new AssertionError("invalid");
+        s.valid=true;
+        retryLocal(v,s);
+        retryLocal(v,s);
+        if(attempts!=3) throw new AssertionError("unbounded");
+        surface(v,new SurfaceView(),s);
+        retryLocal(v,s);
+        surface(v,v,s);
+        surface(v,v,null);
+        retryLocal(v,s);
+        if(attempts!=6) throw new AssertionError("external or detached");
+        surface(v,v,s);
+        fail=false;
+        retryLocal(v,s);
+        retryLocal(v,s);
+        if(attempts!=8 || retryLocalAttach) throw new AssertionError("recovery");
         visit(new int[5],0,0);
         System.out.println("orders="+cases+" wrong="+errors);
         if(cases!=30 || errors!=0) throw new AssertionError("stale panel snapshot");
@@ -79,6 +109,7 @@ class DisplayOrderTest(unittest.TestCase):
     @unittest.skipUnless(shutil.which("java") and shutil.which("javac"), "requires JDK")
     def test_snapshot_order(self):
         source = (PANEL / 'PanelView.java').read_text()
+        self.assertIn('if (duo && width > 0 && height > 0) DisplayLink.retryLocal(this, holder.getSurface());', source)
         self.assertEqual(source.count('order = ++layerOrder;'), 2)
         self.assertEqual(source.count('DisplayLink.alpha(this, order,'), 2)
         self.assertIn('DisplayLink.panel(this, order,', source)

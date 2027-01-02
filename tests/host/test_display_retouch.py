@@ -37,6 +37,7 @@ static int64_t now=1000000000, waited_until, not_before_ns;
 static int wait_calls, queued;
 static int64_t mono_ns(void){return now;}
 static int next_is_frame(int fd){(void)fd;return queued;}
+#define pthread_cond_timedwait_monotonic_np fixture_timedwait
 static int pthread_cond_timedwait_monotonic_np(pthread_cond_t* cv,pthread_mutex_t* mutex,
                                              const struct timespec* until){
  (void)cv;(void)mutex;

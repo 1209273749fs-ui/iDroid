@@ -834,6 +834,7 @@ final class PanelView extends SurfaceView implements SurfaceHolder.Callback, Pan
             if (hasExternal) trackpadDrawn = false;
         }
         if (!hasExternal) {
+            if (duo && width > 0 && height > 0) DisplayLink.retryLocal(this, holder.getSurface());
             if (!watch && !mac && getWidth() > 0 && getHeight() > 0) layoutScreen(getWidth(), getHeight());
             else layoutScreen(width, height);
         }

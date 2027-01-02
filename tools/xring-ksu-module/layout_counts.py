@@ -42,7 +42,24 @@ def compare(current, desired):
                 foldered=sum(None not in v for v in current.values()))
 
 
-def sample(read):
+def group_order(current, ids):
+    """Return relative positions only when each target occurs once in one folder."""
+    if not ids or len(set(ids)) != len(ids):
+        raise ValueError("invalid targets")
+    if any(len(current.get(k, [])) != 1 or current[k][0] is None for k in ids):
+        return None
+    if len({current[k][0] for k in ids}) != 1:
+        return None
+    return [ids.index(k) + 1 for k in current if k in ids]
+
+
+def retained(current, ids, baseline):
+    if sorted(baseline) != list(range(1, len(ids) + 1)):
+        raise ValueError("invalid baseline")
+    return group_order(current, ids) == baseline
+
+
+def sample(read, baseline=None):
     a, b = read("IconState"), read("DesiredIconState")
     if a != read("IconState") or b != read("DesiredIconState"):
         raise ValueError("layout changed during read")
@@ -51,12 +68,13 @@ def sample(read):
     ids.append("dev.idroid.ext.appleauth.importer")
     group = set(ids)
     # Each folder node has its own identity, even without a listIdentifier.
-    together = (all(len(current.get(k, [])) == 1 and current[k][0] is not None for k in ids)
-                and len({current[k][0] for k in ids}) == 1)
+    order = group_order(current, ids)
     counts = dict(group_present=len(group & current.keys()),
                   group_foldered=sum(None not in current[k] for k in group & current.keys()))
-    counts["group_together"] = together
-    counts["group_order"] = [ids.index(k) + 1 for k in current if k in group] if together else None
+    counts["group_together"] = order is not None
+    counts["group_order"] = order
+    if baseline is not None:
+        counts["retained"] = retained(current, ids, baseline)
     if b == b"MISSING":
         return dict(**counts, current=len(current), desired=None,
                     foldered=sum(None not in v for v in current.values()))
@@ -101,14 +119,22 @@ echo done
 if __name__ == "__main__":
     def fetch(name):
         path = BASE + name + ".plist"
-        return subprocess.check_output(["adb", "-t", str(int(sys.argv[1])), "exec-out",
+        return subprocess.check_output(["adb", "-t", str(args.transport), "exec-out",
                                         f"su -mm -c 'if test -e {path}; then cat {path}; else printf MISSING; fi'"], timeout=8)
     try:
-        result = sample(fetch)
-        if "--registry" in sys.argv[2:]:
+        import argparse
+        parser = argparse.ArgumentParser()
+        parser.add_argument("transport", type=int)
+        parser.add_argument("--registry", action="store_true")
+        parser.add_argument("--expect", help="six digits from the pre-upgrade group_order")
+        args = parser.parse_args()
+        result = sample(fetch, list(map(int, args.expect)) if args.expect is not None else None)
+        if args.registry:
             result["registry"] = cache_stats(lambda cmd: subprocess.check_output(
-                ["adb", "-t", str(int(sys.argv[1])), "exec-out", "su -mm -c '" + cmd + "'"],
+                ["adb", "-t", str(args.transport), "exec-out", "su -mm -c '" + cmd + "'"],
                 timeout=10))
         print(json.dumps(result))
+        if result.get("retained") is False:
+            sys.exit(2)
     except Exception:
         sys.exit("布局无法稳定读取，此次无效")

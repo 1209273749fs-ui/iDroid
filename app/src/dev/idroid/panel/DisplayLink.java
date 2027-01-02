@@ -18,6 +18,7 @@ final class DisplayLink {
     // The native display presents one panel. A previous Activity can destroy its surface
     // after the replacement has attached (for example after installing an update).
     private static volatile PanelView owner;
+    private static boolean retryLocalAttach;
     // placeLayer and draw snapshot under the view lock, then race for this
     // monitor. A newer fade must not discard an outstanding geometry update.
     private static long alphaOrder, panelOrder;
@@ -52,7 +53,17 @@ final class DisplayLink {
         // Parent the GPU layer to the target view alongside the canvas, not inside that crop.
         SurfaceControl parent = surface != null && target != null && Build.VERSION.SDK_INT >= 34
                 ? target.getSurfaceControl() : null;
-        setSurface(surface, parent != null && parent.isValid() ? parent : null, WatchActivity.companion);
+        boolean attached = setSurface(surface, parent != null && parent.isValid() ? parent : null,
+                WatchActivity.companion);
+        retryLocalAttach = !attached && surface != null && target == view;
+    }
+
+    // A parent or child allocation can fail during creation. Retry once at
+    // the first valid resize, without reparenting a healthy or external layer.
+    static synchronized void retryLocal(PanelView view, Surface surface) {
+        if (!retryLocalAttach || view != owner || surface == null || !surface.isValid()) return;
+        surface(view, view, surface);
+        retryLocalAttach = false;
     }
 
     /** The panel's rectangle on that surface, its quarter-turn rotation from portrait, and whether it is on. */
@@ -207,7 +218,7 @@ final class DisplayLink {
 
     private static native void setPacing(long periodNanos, long durationNanos, boolean drag);
 
-    private static native void setSurface(Surface surface, SurfaceControl parent, boolean companion);
+    private static native boolean setSurface(Surface surface, SurfaceControl parent, boolean companion);
 
     private static native void setFrameRate(float hz, float guestHz);
 
