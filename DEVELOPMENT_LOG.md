@@ -7406,3 +7406,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.319 天门离线布局验收
 - layout_counts.import_group_state 对源、暂存、源复读三份实际布局字节检查。顺序从源分组取得，拒绝源已散开、源改变、暂存缺项、拆组、重复、重排或无效数据。未使用期望表。只检目标相对顺序和分组，不证明文件夹身份、全布局一致或注册完成。不能替代发布前持续持锁。尚未接入安装、真实数据或自动还原。
 - test_duo_folder 五项通过，含720排列及新二进制/XML合成导入场景。上游61453bd4两项macOS鼠标/触摸板，无移植。保留原分支和真机版本。
+
+### 5.320 天门开发入口
+- tianmen 独立 Android Activity、矢量图标、JNI 目录和窗口、scripts/build_tianmen.py。JDK21、SDK37、NDK r29，min29 arm64，实验包 dev.tianmen.duo.lab。输出 result/tianmen-dev1/Tianmen-dev1.apk，V3验签通过，证书 f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4，APK 21b252efff221e738fbbf95245ff1063cc93a184febd3d9bdfb80da703491fe7。独立本机测试密钥，未上传。未修改旧应用构建。
+- lhasa 普通 shell，测试替身加载签名包的实际原生库，独占、二次占用拒绝、软链接拒绝、释放重开及四种BufferQueue尺寸通过。临时已清。adb install 返回 USER_RESTRICTED。手机 Download/Tianmen-dev1.apk 摘要一致，正常安装器一次性允许来源，未记住，进入受保护确认界面后未完成；未注册包。禁止盲点、重复安装或绕保护。未验证真实窗口、双包共存，未迁移数据。已回 iDroid 前台，原进程、就绪标记相同，三级保护恢复，图标68六项仍散，apsd一次无transport。

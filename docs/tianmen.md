@@ -29,3 +29,15 @@
 ## 双进程准备阶段模拟
 
 `tests/host/tianmenlocktest.cpp` 使用 kernel/one_system.h 的真实锁，准备逻辑仅是测试模型。先确认目标与预期目录的设备和 inode 一致，再按真实路径取锁。两条路径指向同一目录时，不能分别按字符串在旁边建锁。只有 kYes 才允许模型写入。两个不同目录可独立更新，准备中断保留原文件。这里假设测试目录和父级稳定可信，不代表已覆盖路径替换、绑定挂载、跨 UID、真实启动进程交接或 APK 共存。正式入口还需验证 UID、包名和根目录，并确保准备阶段到内核接手没有无锁窗口。
+
+## 0.1.0-dev1 独立窗口
+
+开发身份 dev.tianmen.duo.lab。独立源目录 tianmen，黑底竖光打开动画，硬件 Canvas 和 ANativeWindow 尺寸核对，无额外 Android 权限。仅使用 noBackupFilesDir/lab，目录锁仅供本入口自检，不可用于真实 iOS 数据交接。未包含固件、翻译层、ikernel 或原应用资源。旧的 test.tianmen.offline 继续只作离线替身。
+
+用单独的实验密钥库，密码走环境变量 TIANMEN_STORE_PASS，禁止复用正式密钥。JDK 和 SDK 参数分别指向 JDK 的 bin 以及 Build Tools 目录。输出须为新路径。
+
+```sh
+python3 scripts/build_tianmen.py --jdk "$JAVA_HOME/bin" --bt "$BT" --jar "$ANDROID_JAR" --clang "$CLANG" --signer "$BT/lib/apksigner.jar" --key "$LAB_STORE" --output "$LAB_OUTPUT"
+```
+
+tests/host/tianmen/Gate.java 单独编译成测试 dex，用普通 Android shell 的 app_process 加载包内提取的 libtianmen.so。三个参数依次为库的绝对路径、临时私有空目录和指向它的软链接。不得把替身 Gate 编入 APK。这个测试只验证原生调用，后续检查真实 UID、应用私有目录、生命周期与后台回切。独立安装成功也不表示已能运行 iOS。
