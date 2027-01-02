@@ -7526,3 +7526,8 @@ NDK API33 静态编译 tests/host/tianmen/service.cpp 和 kernel/gpu.cpp，同 5
 ## 5.346 玄戒真实 gpu-host 四层合成，独立接收进程核对 32 帧 1080p 全像素通过，尚未接 iOS。
 
 沿用 5.345 编译客户，重编 display_link.cpp 带 TM_LARGE 为 relay。临时目录空 ack，服务加 --trace-frames --display ./relay --mode 1920x1080，客户 TM_RELAY=1。先同一块四区域，再四块独立注册，最后四块带计时。每组32帧校验，前16帧四方向轮换，后16帧破坏原底图仅更新控件，检查静止层与半透明混合。实际 kCompose、GLES、AHB、获取和归还围栏，输出逐像素核对后才发确认。四块全部释放。计时组扣除首帧，底图更新15帧 render+submit 中位1583µs 最大6983µs，控件16帧中位421.5µs 最大1479µs。合成输入仍为 CPU 测试图，下载0，不代表真实 Metal 帧或端到端帧率。既有独立 Vulkan 两路各64帧回归通过。服务退出仍 not clean。PID24474 前台，21.9℃，full 0，推送1启动0传输。未换包。下一步让真实后端写入表面，验证下载及同步。
+
+
+## 5.347 天门真实提交队列已接入，直接写延迟缓存被后端拒绝。保留负例，下一步走纹理。
+
+service.cpp 额外带 -DTM_BLIT 和 reims-vgpu-graphics/include。普通 BUFFER_OVER_PAGES 不适用，改 BUFFER_OVER_SURFACE_PAGES。Submit 回序号5，不是状态5。完成环有72字节但 completed_seqno 为0，改按 CB_COMPLETE 收取再 retire，避免等5秒。带 SURFACE_USE WRITES/REFILL 仍报 status3 error1 与 rt-shape-lacking-named，客户端退出28，首字节127未变，四步清理后释放成功。上游 surface_shapes.rs:3290 说明真实 bundle 不直接命名未分配显存的缓存。切换为 guest/bundle/src/RgfxSerializer.cpp 的线性纹理及缓冲到纹理 blit，勿绕开检查。无宏原四层回归32帧核对，提交中位1534/399微秒，尚无真实下载。前台24474，22.2℃，full 0，推送1启动0传输。未打包。

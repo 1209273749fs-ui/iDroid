@@ -4,6 +4,100 @@
 #include <sys/stat.h>
 
 using namespace idroid;
+#ifdef TM_BLIT
+#include "reims_graphics_wire.h"
+static int fill(uint64_t context, uint64_t window, uint64_t offset, size_t length, uint8_t* data) {
+  std::vector<uint8_t> bytes;
+  auto call = [&](unsigned op, std::initializer_list<uint64_t> in, const void* body = nullptr, size_t n = 0, bool result = true) {
+    uint64_t out = 0;
+    int rc = gpu::method(gpu::kBundleClient, op, in, n ? std::string((const char*)body,n) : "",
+                         op == 0x105 ? 256 : 0, std::span<uint64_t>(&out, result ? 1 : 0), bytes);
+    printf("method=%x rc=%x out=%llx bytes=%zu\n", op, unsigned(rc), (unsigned long long)out, bytes.size());
+    if (rc) exit(21);
+    return out;
+  };
+  constexpr size_t span = 131072;
+  const uint64_t submit = call(0x101,{2*span,16384});
+  auto* ring = reinterpret_cast<RgfxRingHeader*>(window+submit);
+  memset(ring, 0, 2*span);
+  auto* done = reinterpret_cast<RgfxRingHeader*>(window+submit+span);
+  done->armed = 1;
+  const uint64_t queue = (context << RGFX_CONTEXT_OBJ_ID_SHIFT) | 1;
+  if (call(0x103,{queue,submit,submit+span,65536,65536,0})) return 22;
+  RgfxBufferOverSurfacePages buffer{};
+  buffer.header.type = RGFX_CMD_BUFFER_OVER_SURFACE_PAGES;
+  buffer.header.size = sizeof buffer;
+  buffer.obj_id = queue+1;
+  printf("block=%llx size=%zu\n",(unsigned long long)offset,length);
+  buffer.block_offset = offset;
+  buffer.block_size = 16384;
+  buffer.length = length;
+  if (!call(0x105,{},&buffer,sizeof buffer)) return 23;
+  struct Packet {
+    RgfxCommandBuffer cb;
+    RgfxOpHeader use;
+    RgfxOpSurfaceUse surface;
+    RgfxOpHeader begin, op;
+    RgfxBlitOpFillBuffer fill;
+    RgfxOpHeader end;
+  } pkt{};
+  pkt.cb.header = {RGFX_CMD_COMMAND_BUFFER,sizeof pkt,1};
+  pkt.cb.queue_obj_id = queue;
+  pkt.cb.cb_obj_id = queue+2;
+  pkt.cb.op_bytes = sizeof pkt - sizeof pkt.cb;
+  pkt.use = {RGFX_OP_SURFACE_USE,0,8+sizeof pkt.surface};
+  pkt.surface = {offset,1,RGFX_SURFACE_USE_WRITES | RGFX_SURFACE_USE_REFILL,0};
+  pkt.begin = {RGFX_OP_ENCODER_BEGIN_BLIT,0,8};
+  pkt.op = {RGFX_OP_BLIT_FILL_BUFFER,0,8+sizeof pkt.fill};
+  pkt.fill.buffer_obj_id = buffer.obj_id;
+  pkt.fill.range_length = length;
+  pkt.fill.value = 0x53;
+  pkt.end = {RGFX_OP_ENCODER_END,0,8};
+  uint64_t writes[] = {queue,1,1,offset,11};
+  call(0x10c,{},writes,sizeof writes,false);
+  memcpy((uint8_t*)ring+RGFX_RING_HEADER_SIZE,&pkt,sizeof pkt);
+  __atomic_store_n(&ring->producer,sizeof pkt,__ATOMIC_RELEASE);
+  call(0,{submit},nullptr,0,false);
+  // Control case for a directly named deferred cache without a texture shape.
+  // Keep the failed completion distinguishable from any pixel validation.
+  bool rejected = false;
+  bool complete = false;
+  for (int j=0; !complete; ++j) {
+    if (j == 2000) return 25;
+    auto produced = __atomic_load_n(&done->producer,__ATOMIC_ACQUIRE);
+    while (done->consumer < produced) {
+      auto* pos = reinterpret_cast<uint8_t*>(done)+RGFX_RING_HEADER_SIZE+done->consumer;
+      RgfxMsgHeader h{};
+      memcpy(&h,pos,sizeof h);
+      if (h.size < sizeof h || h.size > produced-done->consumer) return 26;
+      if (h.type == RGFX_EVT_CB_COMPLETE) {
+        RgfxCbComplete event{};
+        if (h.size < sizeof event) return 27;
+        memcpy(&event,pos,sizeof event);
+        printf("complete status=%u error=%u\n",event.status,event.error_code);
+        if (event.cb_obj_id != pkt.cb.cb_obj_id) return 28;
+        rejected = event.status != 0;
+        complete = true;
+      }
+      __atomic_store_n(&done->consumer,done->consumer+h.size,__ATOMIC_RELEASE);
+    }
+    if (!complete) usleep(500);
+  }
+  call(9,{queue,1},nullptr,0,false);
+  gpu::surface_lock(11,true);
+  printf("consumed=%llu first=%u\n",(unsigned long long)__atomic_load_n(&ring->consumer,__ATOMIC_ACQUIRE),data[0]);
+  bool valid = true;
+  for (size_t i=0; i<length; ++i) if (data[i] != pkt.fill.value) valid = false;
+  RgfxObjectDestroy destroy{};
+  destroy.header.type = RGFX_CMD_OBJECT_DESTROY;
+  destroy.header.size = sizeof destroy;
+  destroy.obj_id = buffer.obj_id;
+  call(0x105,{},&destroy,sizeof destroy);
+  call(0x104,{queue},nullptr,0,false);
+  return rejected ? 28 : valid ? 0 : 24;
+}
+#endif
+
 int main(int argc, char** argv) {
   if (argc != 2 || strncmp(argv[1], "@tm345.", 7)) return 1;
   alarm(12);
@@ -22,6 +116,9 @@ int main(int argc, char** argv) {
   std::vector<uint64_t> out(5);
   std::vector<uint8_t> bytes;
   if (gpu::method(gpu::kBundleClient, 0x100, {}, "", 0, out, bytes)) return 6;
+#ifdef TM_BLIT
+  auto context = out[0], window = out[3];
+#endif
   printf("context=%llu ram=%llu\n", (unsigned long long)out[0], (unsigned long long)size);
   const uint64_t in[] = {0x4000, length, 16384, 1, 11, 1};
   memset(data, 42, length);
@@ -36,7 +133,12 @@ int main(int argc, char** argv) {
     for (unsigned j = 0; j < length; ++j) if (data[j] != i) return 8;
   }
   printf("128 CPU patterns intact\n");
-  const bool relay = getenv("TM_RELAY") != nullptr;
+#ifdef TM_BLIT
+  int err = fill(context,window,out[0],length,data);
+#else
+  int err = 0;
+#endif
+  const bool relay = getenv("TM_RELAY") != nullptr && !err;
   uint64_t offsets[] = {out[0], 0, 0, 0};
   if (relay) {
     iosurface::separate_controls = true;
@@ -113,5 +215,5 @@ int main(int argc, char** argv) {
   printf("%u released after %d retries\n", count, polls);
   gpu::close(gpu::kBundleClient);
   munmap(data, mapped);
-  return 0;
+  return err;
 }
