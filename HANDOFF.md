@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 在机 v2.3.13 / v1.37，未重开。5.277 四层队列故障离线对照 20001/5001ms，尚未合入运行路径；5.276 事件分段待下次随包。
+> 在机 v2.3.13 / v1.37，候选 v2.3.14 多层共享队列截止时间见5.278。单层不变，不重放压力组。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。

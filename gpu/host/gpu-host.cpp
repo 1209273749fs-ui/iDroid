@@ -895,13 +895,8 @@ class Host {
           if (!f.cache_only && g_frame_hint && display_out_->showing()) frame_hint_.notify_resume();
           // Aggregate only changed layers, before taking the presentation lock.
           uint64_t stages[3]{};  // queue wait, attach, download (ns)
-          unsigned failed = 0;
-          for (unsigned i = 0; i < f.count; ++i) {
-            const auto& layer = f.layers[i];
-            if ((f.changed & (1u << layer.slot)) &&
-                surface_lock(fd, layer.surface, true, true, begin ? stages : nullptr) != kIOReturnSuccess)
-              failed |= 1u << layer.slot;
-          }
+          const unsigned failed = lock_planes(fd, f, begin ? stages : nullptr,
+                                              std::chrono::steady_clock::now() + std::chrono::seconds(5));
           const uint64_t surfaces_done = begin ? record_now_ns() : 0;
           std::unique_lock<std::mutex> hold(present_lock_);
           const uint64_t acquired = begin ? record_now_ns() : 0;
@@ -4676,12 +4671,27 @@ class Host {
     return kIOReturnSuccess;
   }
 
+  // One queue deadline per compose. Even after expiry, collect every ready layer
+  // for the cache. Never cancel an in-flight attach/download or a lifecycle wait.
+  unsigned lock_planes(int fd, const planes::Frame& f, uint64_t* stages,
+                       std::chrono::steady_clock::time_point deadline) {
+    unsigned failed = 0;
+    for (unsigned i = 0; i < f.count; ++i) {
+      const auto& layer = f.layers[i];
+      if ((f.changed & (1u << layer.slot)) &&
+          surface_lock(fd, layer.surface, true, true, stages, deadline) != kIOReturnSuccess)
+        failed |= 1u << layer.slot;
+    }
+    return failed;
+  }
+
   // A CPU's lock of a surface (IOSurface's lock, as its device cache's control function hears
   // of it): the command buffers that write the surface are waited for, the device's copy is
   // written to the pages where one of them wrote it since, and a lock to write moves the
   // surface's CPU generation, which has the device read the pages again at their next use.
   int32_t surface_lock(int fd, uint32_t surface, bool read_only, bool strict = false,
-                       uint64_t* stages = nullptr) {
+                       uint64_t* stages = nullptr,
+                       std::chrono::steady_clock::time_point cap = std::chrono::steady_clock::time_point::max()) {
     std::unique_lock<std::mutex> hold(surface_lock_);
     // Record every CPU write lock before checking whether a block exists (or waiting on one):
     // a write lock on an existing clean block can outlive block eviction, and a delayed
@@ -4733,7 +4743,7 @@ class Host {
     if (!writes.empty()) {
       SurfaceWrites::Targets targets;
       for (const auto& w : writes) targets.add(w);
-      const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+      const auto deadline = std::min(cap, std::chrono::steady_clock::now() + std::chrono::seconds(5));
       constexpr auto kQueuePeerCheck = std::chrono::milliseconds(100);
       auto next_qcheck = std::chrono::steady_clock::now() + kQueuePeerCheck;
       std::unique_lock<std::mutex> queues(lock_);
@@ -4744,7 +4754,8 @@ class Host {
         const auto now = std::chrono::steady_clock::now();
         if (now >= deadline) {
           if (++surface_waits_out_ <= 8)
-            say("surface %u: a CPU lock goes on with a command buffer that writes it not complete after 5 s",
+            say(strict ? "planes: delivery stalled at queue deadline, skipping surface %u"
+                       : "surface %u: a CPU lock goes on with a command buffer that writes it not complete after 5 s",
                 surface);
           if (strict) result = kIOReturnTimeout;
           break;

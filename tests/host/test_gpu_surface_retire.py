@@ -46,6 +46,8 @@ PREAMBLE = r"""
 #include <vector>
 #include "gpu/host/queue_waiters.hpp"
 #include "gpu/host/surface_writes.hpp"
+#include "kernel/display_planes.h"
+namespace planes = idroid::planes;
 using idroid::QueueWaiters;
 using idroid::SurfaceWrites;
 constexpr int32_t kIOReturnSuccess = 0, kIOReturnAborted = 1, kIOReturnBadArgument = 2,
@@ -147,6 +149,32 @@ int main() {
   SurfaceBlock& b = h.surfaces_[7];
   b.written = true;
   h.surface_writes_.add(b.writes, kQueue, 6);
+  {
+    planes::Frame frame{};
+    frame.changed = 15;
+    frame.count = 4;
+    for (unsigned i = 0; i < 4; ++i) {
+      auto& layer = frame.layers[i];
+      layer.slot = planes::order[i];
+      layer.surface = 100 + i;
+      auto& x = h.surfaces_[layer.surface];
+      x.written = true;
+      h.surface_writes_.add(x.writes, kQueue, i == 3 ? 4 : 6);
+    }
+    const auto start = std::chrono::steady_clock::now();
+    const unsigned failed = h.lock_planes(-1, frame, nullptr, start + std::chrono::milliseconds(30));
+    const auto elapsed = std::chrono::steady_clock::now() - start;
+    assert(elapsed >= std::chrono::milliseconds(30) && elapsed < std::chrono::seconds(3));
+    assert(failed == 13 && h.surface_downloads_ == 1 && !h.surfaces_[103].written);
+    planes::omit_failed(frame, failed);
+    assert(frame.cache_only && frame.count == 1 && frame.changed == 2 && frame.layers[0].slot == 1);
+    for (unsigned i = 100; i < 103; ++i) {
+      auto& x = h.surfaces_[i];
+      assert(x.written && !x.syncing && !x.writes.empty());
+    }
+    h.posted_types_.clear();
+    h.surface_downloads_ = 0;
+  }
   // Strict compose locks must leave a timed-out write intact for a later retry.
   b.deferred = true;
   const auto pending_writes = b.writes;
@@ -323,7 +351,7 @@ class SurfaceRetire(unittest.TestCase):
                                             '  void note_cpu_written_locked(',
                                             '  std::pair<int32_t, uint32_t> attach_surface_pages('))
         code = (PREAMBLE + '  static constexpr size_t kAheadMost = 1024;\n' + helpers
-                + block('  int32_t surface_lock(int fd,')
+                + block('  unsigned lock_planes(int fd,') + block('  int32_t surface_lock(int fd,')
                 + '\n  int32_t retire(Client& c, uint64_t queue, uint64_t seqno) {\n'
                   '    const uint64_t in[2] = {queue, seqno};\n    const uint32_t n_in = 2;\n'
                   '    switch (kRgfxAccelMethodSurfaceRetire) {\n' + retire + '\n    }\n    return -1;\n  }\n' + TESTS)
