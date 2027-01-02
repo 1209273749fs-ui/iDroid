@@ -538,6 +538,10 @@ final class Kernel {
             if (repair && !panelPrefs.edit().remove(repairKey).commit())
                 Log.w(TAG, "Cannot clear icon rebuild request");
             ExitReport.watch(c, process);
+            if (device == Device.DUO && !safe && !customArgs && program.isEmpty() && homeBefore) {
+                final Process child = process;
+                DuoRegistry.watch(root, () -> child == process && child.isAlive());
+            }
             activeMacPanelSpec = macPanelSpec;
             saveMacPanelSpec(c, macPanelSpec);
             Log.i(TAG, "booted: " + ikernel);

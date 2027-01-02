@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 5.307 弹窗已消失。在机 v2.4.0 c4ea001a / v1.37，桌面已确认。覆盖后 6 项延迟缺席，apps.refresh 免重启恢复但全部在原文件夹外。优先保留分组，禁写活跃布局、盲操作及压力回放。
+> 5.308 Duo 注册库重建后补注册候选已入源码，未上机。当前 v2.4.0 / v1.37，六项已在桌面但未归组。勿覆盖布局、盲点、退版或重开压力测试。合批前核对 Linux Test 和补注册触发条件。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。
