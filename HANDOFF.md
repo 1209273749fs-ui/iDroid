@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> 在机 v2.3.14 / v1.37，5.293 已有六项全在文件夹内的基准。下次正常升级前后运行 layout_counts.py，勿动布局或重开压力回放。
+> 在机 v2.3.14 / v1.37，5.294 已确认六项同文件夹，顺序 652134。下一批正常升级前后比对，不改布局，不重开压力回放。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。

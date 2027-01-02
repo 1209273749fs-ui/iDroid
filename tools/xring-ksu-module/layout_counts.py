@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only Duo SpringBoard comparison. Only aggregate counts leave memory."""
+"""Read-only Duo SpringBoard comparison. Only counts and anonymous group order leave memory."""
 import json
 import plistlib
 import subprocess
@@ -19,7 +19,7 @@ def layout(raw):
             if isinstance(item, list):
                 scan(item, folder)
             elif isinstance(item, dict) and "iconLists" in item:
-                scan(item["iconLists"], item.get("listIdentifier") or True)
+                scan(item["iconLists"], object())
             else:
                 key = item.get("displayIdentifier") if isinstance(item, dict) else item
                 if isinstance(key, str) and key:
@@ -47,10 +47,16 @@ def sample(read):
     if a != read("IconState") or b != read("DesiredIconState"):
         raise ValueError("layout changed during read")
     current = layout(a)
-    group = {"wiki.qaq." + x for x in ("fila", "xrash", "iGhostVT", "irisin", "Inspector")}
-    group.add("dev.idroid.ext.appleauth.importer")
+    ids = ["wiki.qaq." + x for x in ("fila", "xrash", "iGhostVT", "irisin", "Inspector")]
+    ids.append("dev.idroid.ext.appleauth.importer")
+    group = set(ids)
+    # Each folder node has its own identity, even without a listIdentifier.
+    together = (all(len(current.get(k, [])) == 1 and current[k][0] is not None for k in ids)
+                and len({current[k][0] for k in ids}) == 1)
     counts = dict(group_present=len(group & current.keys()),
                   group_foldered=sum(None not in current[k] for k in group & current.keys()))
+    counts["group_together"] = together
+    counts["group_order"] = [ids.index(k) + 1 for k in current if k in group] if together else None
     if b == b"MISSING":
         return dict(**counts, current=len(current), desired=None,
                     foldered=sum(None not in v for v in current.values()))
