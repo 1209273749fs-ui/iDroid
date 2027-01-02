@@ -25,3 +25,17 @@ bad_wait_clock=1
 budget_ms=50 logged=1 previous_alloc_us=456 next_alloc_us=-1
 pending_logs=3 possibly_throttled=1" ]
 echo pending-PASS
+
+frame='gpu-host: frame: op=swap surface=777 swap_ns=1000000 wait=0:0 release=0:0 seq=8 state=drawn result=0 ns='
+good=1010000,1020000,1030000,1040000,1090000,1100000,1110000
+actual=$(awk -f "${1:-cc_pending.awk}" <<EOF
+$frame$good
+${frame}1010000,1020000,1030000,1040000,1050000,1100000,1110000
+${frame}1,2,3,4,5,6,7
+$frame$good SECRET
+EOF
+)
+[ "$(echo "$actual" | grep -c '^op=swap drawn=2 ')" = 7 ]
+echo "$actual" | grep -qx 'op=swap drawn=2 stage=to_notify mean_us=30 max_us=50'
+echo "$actual" | grep -qx 'bad_frame_clock=1'
+echo stages-PASS

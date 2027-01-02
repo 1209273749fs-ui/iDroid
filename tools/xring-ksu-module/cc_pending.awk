@@ -36,3 +36,34 @@ END {
   emit(-1)
   printf "pending_logs=%d possibly_throttled=%d\n", count,(sparse || count>=10)
 }
+
+# Aggregate complete drawn requests only. Before lock includes scheduling;
+# posted-to-notified includes waiting for the host to reacquire its lock.
+function stages(op, i,k,dt) {
+  for(i=1;i<=7;i++) if(t[i]+0<=0 || t[i]+0<t[i-1]+0) { bad_frame++; return }
+  frames[op]++
+  for(i=1;i<=7;i++){
+    k=op SUBSEP i
+    dt=t[i]-t[i-1]
+    total[k]+=dt
+    if(dt>peak[k]) peak[k]=dt
+  }
+}
+function summary(op, i,k) {
+  if(!frames[op]) return
+  split("before_start to_ready to_lock to_post to_notify to_return to_end",names," ")
+  for(i=1;i<=7;i++){
+    k=op SUBSEP i
+    printf "op=%s drawn=%d stage=%s mean_us=%.0f max_us=%.0f\n",op,frames[op],names[i],total[k]/frames[op]/1000,peak[k]/1000
+  }
+}
+/^gpu-host: frame: op=(swap|present) surface=[1-9][0-9]* swap_ns=[1-9][0-9]* wait=[0-9]+:[0-9]+ release=[0-9]+:[0-9]+ seq=[0-9]+ state=drawn result=0 ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
+  split(substr($11,4),t,",")
+  t[0]=substr($5,9)+0
+  stages(substr($3,4))
+}
+END {
+  summary("swap")
+  summary("present")
+  if(bad_frame) printf "bad_frame_clock=%d\n",bad_frame
+}
