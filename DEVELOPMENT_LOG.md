@@ -7414,3 +7414,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.321 天门下一版目录互斥
 - gate.cpp 改用 kernel/one_system.h 的 take，只接受 kYes，不抢锁。按目录 fd 解析路径，取锁前后核对设备与 inode。仅限可信空目录；没有解决跨进程移交或绑定挂载问题。候选测试新增两个旁路锁文件为软链接的拒绝与恢复。只在专用临时目录运行，收尾清理测试目录旁 .in-use、.in-use.turn。旧 dev1 的库没有这些功能。
 - NDK r29 C++17 API29 未剥离与剥离版本均在手机普通 shell 临时目录通过 JNI 争用、软链接、恢复和四种尺寸测试。未打包，未重复申请安装。上游d7fa558f为macOS监听选项及旧iOS18.6.2扩展支持，未移植。
+
+### 5.322 天门 dev1 共存与真实内核拒绝测试
+- 用户手动安装后，已装 APK 字节摘要分别匹配 5.320 和 c4ea001a，天门 V3 证书复核一致。不同 UID 和不同 0700 目录。天门冷启动、返回、仅结束天门再冷启动，am start -W 分别 159/61/117ms（Activity 时间，不代表动画结束）。三次均 root=true window=true 2364x1672。首屏目视通过，结果图在 result/tianmen-dev1/first-launch.png，未进仓库。无天门 guest 目录。
+- 三次返回 iDroid 为58/75/80ms，iDroid 原进程、就绪时间不变。两次离开第1点三级保护清零，三次返回第1/2/1点恢复。收尾前台 SpringBoard，68项六项组外，无新注册变化；24.8℃，三级各1792MiB，apsd一次无transport。未动授权、未迁移、未重启手机或换包。
+- 另用 f2328bd 候选库、临时 shell 进程、独立合成目录，装机 c4ea001a 中 libikernel.so 摘要 bbbdc888ed8236d0f9a829fee579147871a01ef94551a013a1b90f14564cd736。JNI 持有 blank.in-use 时，真实 ikernel --root 指向该空目录，/sbin/launchd 分支收到占用提示、退出3、目录仍空。释放重开、锁软链接拒绝和恢复、四种尺寸均过。清理手机临时文件。未验证跨UID、锁交接、实际启动系统。不要混淆 dev1 与候选。

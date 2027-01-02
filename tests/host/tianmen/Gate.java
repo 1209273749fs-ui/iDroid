@@ -17,6 +17,31 @@ public final class Gate {
         int first = claim(args[1]);
         if (first < 0 || claim(args[1]) >= 0 || claim(args[2]) >= 0)
             throw new AssertionError("root isolation");
+        // Optional real-kernel refusal test. Only use a new, empty root in
+        // this fixture's private scratch directory. Never boot a guest here.
+        if (args.length == 4) {
+            java.io.File blank = new java.io.File(args[1]).getCanonicalFile();
+            if (!blank.getName().equals("blank") || blank.list().length != 0 ||
+                !blank.getParentFile().equals(new java.io.File(".").getCanonicalFile()))
+                throw new AssertionError("expected empty local fixture");
+            Process kernel = new ProcessBuilder(args[3], "--root", blank.getPath(), "/sbin/launchd")
+                    .redirectErrorStream(true).start();
+            try {
+                if (!kernel.waitFor(12, java.util.concurrent.TimeUnit.SECONDS))
+                    throw new AssertionError("kernel timeout");
+                boolean refused = false;
+                try (java.io.BufferedReader in = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(kernel.getInputStream()))) {
+                    for (String line; (line = in.readLine()) != null; )
+                        if (line.contains("not starting another")) refused = true;
+                }
+                if (kernel.exitValue() != 3 || !refused || blank.list().length != 0)
+                    throw new AssertionError("kernel did not refuse held root");
+                System.out.println("Tianmen JNI: ikernel refused the occupied root before writing");
+            } finally {
+                kernel.destroyForcibly();
+            }
+        }
         release(first);
         int reopened = claim(args[1]);
         if (reopened < 0) throw new AssertionError("reopen");
