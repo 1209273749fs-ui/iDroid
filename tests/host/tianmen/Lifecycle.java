@@ -83,24 +83,67 @@ public final class Lifecycle {
         }
     }
 
+    static class Producer extends Process {
+        final java.nio.ByteBuffer page = java.nio.ByteBuffer.allocate(16384);
+        final byte[] ids = new byte[17];
+        int count = 16, ack;
+        boolean killed, reaped;
+        Producer() {
+            for (int i = 0; i < ids.length; ++i) ids[i] = (byte)i;
+            fill(0);
+            fill(1);
+        }
+        void fill(int n) {
+            page.position((n & 1) * 1024);
+            for (int i = 0; i < 256; ++i)
+                page.put((byte)(i * 8)).put((byte)((i / 32) * 32))
+                        .put((byte)(n * 16)).put((byte)255);
+        }
+        public InputStream getInputStream() { return new ByteArrayInputStream(ids, 0, count); }
+        public InputStream getErrorStream() { throw new AssertionError(); }
+        public OutputStream getOutputStream() {
+            return new OutputStream() {
+                public void write(int n) {
+                    check(n == ack++);
+                    if (n < 14) fill(n + 2);
+                }
+            };
+        }
+        public int waitFor() { reaped = true; return exitValue(); }
+        public boolean waitFor(long n, TimeUnit unit) { waitFor(); return true; }
+        public int exitValue() {
+            if (killed) return 92;
+            if (ack < 16) throw new IllegalThreadStateException();
+            return 91;
+        }
+        public void destroy() { killed = true; }
+    }
+
+    static void testExchange() throws IOException {
+        for (int n = 0; n < 8; ++n) {
+            Producer p = new Producer();
+            switch (n) {
+                case 1: p.ids[9] = 8; break;
+                case 2: p.count = 7; break;
+                case 3: p.count = 17; break;
+                case 4: p.page.put(1026, (byte)0); break;
+                case 5: p.page.limit(16383); break;
+                case 6: Thread.currentThread().interrupt(); break;
+                case 7: p.page.put(1023, (byte)0); break;
+            }
+            int[] result = null;
+            try { result = GuestTrial.exchange(p, p.page.asReadOnlyBuffer(), 1000000L); }
+            catch (IOException ex) { check(n == 4 || n == 5 || n == 7); }
+            check(Thread.interrupted() == (n == 6));
+            check(p.reaped && (result != null) == (n == 0));
+            check(p.ack == new int[]{16, 9, 7, 16, 1, 0, 0, 0}[n]);
+            if (result != null) check(result[256] == 0xff000010 && result[4095] == 0xfff8e0f0);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         testTile();
-        java.nio.ByteBuffer page = java.nio.ByteBuffer.allocate(16384);
-        for (int i = 0; i < 4096; ++i) {
-            page.put((byte)(i * 8)).put((byte)((i / 32) * 32))
-                    .put((byte)((i / 256) * 16)).put((byte)255);
-        }
-        page.flip();
-        check(GuestTrial.sequence(page.duplicate())[256] == 0xff000010);
-        for (int pos : new int[]{0, 1024, 8194, 16383, -1}) {
-            java.nio.ByteBuffer copy = java.nio.ByteBuffer.wrap(page.array().clone());
-            if (pos < 0) copy.limit(16383);
-            else copy.put(pos, (byte)(copy.get(pos) ^ 16));
-            try {
-                GuestTrial.sequence(copy);
-                throw new AssertionError("bad or short shared page accepted");
-            } catch (IOException expected) { }
-        }
+        testExchange();
         for (int n = 0; n < 10; n++) { run(false); run(true); }
         System.out.println("20 cancellation/timeout/recreation cycles OK");
     }

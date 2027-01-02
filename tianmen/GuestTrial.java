@@ -55,17 +55,50 @@ final class GuestTrial {
         return pixels;
     }
 
-    static int[] sequence(java.nio.ByteBuffer page) throws IOException {
-        if (page.remaining() != 16384) throw new IOException("wrong page length");
-        int[] atlas = new int[4096];
-        for (int i = 0; i < atlas.length; ++i) {
-            int r = page.get() & 255, g = page.get() & 255, b = page.get() & 255;
-            if (r != (i % 32) * 8 || g != ((i / 32) % 8) * 32 ||
-                    b != (i / 256) * 16 || page.get() != -1)
+    static void copySlot(java.nio.ByteBuffer page, int index, int[] atlas) throws IOException {
+        if (page.limit() != 16384 || index < 0 || index >= 16)
+            throw new IOException("wrong page or index");
+        java.nio.ByteBuffer slot = page.duplicate();
+        slot.position((index & 1) * 1024);
+        for (int i = 0; i < 256; ++i) {
+            int r = slot.get() & 255, g = slot.get() & 255, b = slot.get() & 255;
+            if (r != (i % 32) * 8 || g != (i / 32) * 32 ||
+                    b != index * 16 || slot.get() != -1)
                 throw new IOException("bad frame sequence");
-            atlas[i] = 0xff000000 | (r << 16) | (g << 8) | b;
+            atlas[index * 256 + i] = 0xff000000 | (r << 16) | (g << 8) | b;
         }
-        return atlas;
+    }
+
+    static int[] exchange(Process child, java.nio.ByteBuffer page, long budget) throws IOException {
+        boolean reaped = false;
+        try (InputStream ready = child.getInputStream();
+                java.io.OutputStream release = child.getOutputStream()) {
+            long start = System.nanoTime();
+            int[] atlas = new int[4096];
+            for (int i = 0; i < 16; ++i) {
+                // One reader. Never block waiting for a missing ready byte.
+                while (ready.available() == 0) {
+                    if (!child.isAlive() || System.nanoTime() - start >= budget) return null;
+                    try { Thread.sleep(1); }
+                    catch (InterruptedException ex) {
+                        Thread.currentThread().interrupt();
+                        return null;
+                    }
+                }
+                if (Thread.currentThread().isInterrupted() || ready.read() != i) return null;
+                copySlot(page, i, atlas);
+                release.write(i);
+                release.flush();
+            }
+            boolean ok = await(child, 91);
+            reaped = true;
+            return ok && ready.read() == -1 ? atlas : null;
+        } finally {
+            if (!reaped) {
+                try { child.destroyForcibly(); }
+                finally { await(child, 91); }
+            }
+        }
     }
 
     static int[] run(File parent, File kernel, File apkFile) throws IOException {
@@ -103,10 +136,9 @@ final class GuestTrial {
                         "--root", root.toString(), "--scratch", scratch.toString(), "/sequence");
                 pb.directory(base.toFile());
                 pb.environment().clear();
-                pb.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
-                if (Thread.currentThread().isInterrupted() || !await(pb.start(), 91)) return null;
-                // Read only after producer exit. No concurrent reuse of this page.
-                return sequence(page);
+                pb.redirectError(new File("/dev/null"));
+                if (Thread.currentThread().isInterrupted()) return null;
+                return exchange(pb.start(), page, TimeUnit.SECONDS.toNanos(5));
             }
         } finally {
             // The generated directory is private. Never descend through links.
