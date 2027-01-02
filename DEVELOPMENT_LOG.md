@@ -7511,3 +7511,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ## 5.343 接入上游 e689ddd8 的定时器合并、后台减少空转、隐藏时释放性能会话和 ZRAM 基线。手机四组独立测试通过，未换包。
 
 保留本地实时线程保护和首帧提前提示，连续低频轻帧限制重复提频。交换剩余不足四分之一时按原始用量判断。未改模块和单层默认。NDK r29 API33 天门实验内核 59 个对象静态链接通过，gpu-host 对 reims 头语法通过。玄戒 shell 独立运行 framehint、wait、lock、msgtest --timer-leeway-only 均退出 0，非完整 msgtest。原版前台 PID 24474，21.8℃，full 0，推送启动一次、传输零。没有新版整机功耗或推送结论。后续补显示回调和共享 RPC 集成回归，接续天门真实表面导出。
+
+
+## 5.344 本地 Rust 安卓库与 gpu-host 已链接，玄戒隔离启动确认监听。RPC 2048 次和两组显示测试通过，未换包。
+
+沿用 work/src341 和 rust341。普通 dev 构建留下 AArch64 原子符号，改 cargo rustc -p reims-vgpu-c --target aarch64-linux-android --locked --lib -- -C link-arg=<NDK r29 lib/clang/21/lib/linux/libclang_rt.builtins-aarch64-android.a> -C link-arg=-Wl,-z,defs 后，C++17 O2 严格编译链接通过。仅调试库，仍有依赖警告。文件套接字权限拒绝，改官方支持的随机抽象地址。0/16/32 MiB 均限时4秒退出124，32确认 listening，终止时 quiesced (not clean)，未测正常关机。未接客户或读取用户数据。独立线程测试覆盖可见切换、慢回复、序号和环形回绕、断线，非真实服务收发。另跑主机颜色和内核顺序。前台 PID24474，21.8℃，full 最高采样1.83%，收尾0.45%，推送启动1传输0。下一步独立客户端接入实际服务并正常退出，再验证表面导出。

@@ -121,6 +121,17 @@ int main() {
   const float kWarm2[9] = {1.0f, 0, 0, 0, 0.85f, 0, 0, 0, 0.6f};
   const float kIdentity[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
 
+  {
+    Host h;
+    g_frame_hint = true;
+    for (bool visible : {false, false, true, false, true}) {
+      h.on_display_showing(visible, true);
+      assert(h.display_showing_.load() == visible);
+      assert(h.frame_hint_.visible == visible && h.warm_.visible == visible);
+    }
+    g_frame_hint = false;
+  }
+
   // 1. Mixed-version safety: before any matrix is received (color_have_ == false), GPU must
   // return applied=false, even when defers_color() is true.
   {

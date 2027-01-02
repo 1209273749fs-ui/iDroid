@@ -121,6 +121,7 @@ HOST_TESTS="
   sysctltest
   framehinttest
   gpulocktest
+  gpurpcexchangetest
   frametracetest
   framepacetest
   displaybacklogtest
@@ -348,6 +349,7 @@ if [ -x "$CXX" ]; then
   link_test faultstatetest tests/host/faultstatetest.cpp "$OBJ/darwin.o"
   link_test sysctltest     tests/host/sysctltest.cpp kernel/entry.S
   link_test framehinttest  tests/host/framehinttest.cpp -ldl
+  link_test gpurpcexchangetest tests/host/gpurpcexchangetest.cpp
   link_test gpulocktest    tests/host/gpulocktest.cpp kernel/gpu.cpp
   link_test frametracetest tests/host/frametracetest.cpp
   link_test framepacetest  tests/host/framepacetest.cpp
@@ -639,6 +641,9 @@ fi
 if [ "$TARGET" = local ] && [ ! -x build/host/peerwatchtest ]; then
   "${CXX_HOST:-c++}" -std=gnu++20 -O2 -fno-exceptions -fno-rtti -pthread \
     tests/host/peerwatchtest.cpp -o build/host/peerwatchtest
+fi
+if [ "$TARGET" = local ] && [ ! -x build/host/gpurpcexchangetest ]; then
+  "${CXX_HOST:-c++}" -std=gnu++20 -O2 -pthread tests/host/gpurpcexchangetest.cpp -o build/host/gpurpcexchangetest
 fi
 # The GPU client's lock around a connection handshake, against a mock host in the test.
 if [ "$TARGET" = local ] && [ ! -x build/host/gpulocktest ]; then

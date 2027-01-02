@@ -76,6 +76,7 @@ EXPECTED_HOST_ORDER = [
     "sysctltest",
     "framehinttest",
     "gpulocktest",
+    "gpurpcexchangetest",
     "frametracetest",
     "framepacetest",
     "displaybacklogtest",

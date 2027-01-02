@@ -1,4 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
+> 5.344 本地 Rust 安卓库与 gpu-host 已链接，玄戒隔离启动确认监听。RPC 2048 次和两组显示测试通过，未换包。
 > 5.343 接入上游 e689ddd8 的定时器合并、后台减少空转、隐藏时释放性能会话和 ZRAM 基线。手机四组独立测试通过，未换包。
 > 5.342 上游 e689ddd8 先移植 kevent 长睡眠与合并唤醒，手机两组通过。安卓 reims-vgpu-c 检查已过，未发包。
 > 5.341 实机 Vulkan 纹理与缓冲交替128帧通过。独立 Rust 环境已验证安卓 reims-vgpu 核心，C 包装层缺 jemalloc 构建工具。
