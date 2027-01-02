@@ -6,6 +6,7 @@
 #include <cstdint>
 #include <cstdio>
 
+#include "../../kernel/display_link.h"
 #include "../../kernel/frame_pace.h"
 #include "../../kernel/frame_phase.h"
 #include "../../kernel/gpu_link.h"
@@ -527,6 +528,80 @@ int main() {
     new (&inherited) CommitRate();
     check(inherited.sent(40002, 7, 1 + CommitRate::kWindow).count == 0, "a new process begins at nothing");
     check(is_transaction(40002) && is_transaction(40003) && is_transaction(40004) && is_transaction(40005) && !is_transaction(40001) && !is_transaction(40006), "ids");
+  }
+
+  {
+    // The refreshes between the targets of swaps asked for the given refreshes apart.
+    struct Beat {
+      FramePace pace;
+      uint64_t at = 1000000000ull, before = 0;
+      uint32_t swap = 0;
+      unsigned after(unsigned refreshes) {
+        at += refreshes * k120;
+        const uint64_t target = pace.not_before(++swap, at + k120 + kLead, at, kLead, k120);
+        const unsigned gap = before ? static_cast<unsigned>((target - before + k120 / 2) / k120) : 0;
+        before = target;
+        return gap;
+      }
+    };
+    Beat uneven;
+    for (int i = 0; i < 12; ++i) uneven.after(i % 2 ? 1 : 3);
+    bool even = true;
+    for (int i = 0; i < 40; ++i) even &= uneven.after(i % 2 ? 1 : 3) == 2;
+    check(even, "pictures asked for 1, 3, 1, 3 refreshes apart are shown every second one");
+    const unsigned left = uneven.after(6);
+    check(left >= 5 && left <= 6 && uneven.after(1) == 1, "a pause ends that");
+    Beat slip;
+    for (int i = 0; i < 12; ++i) slip.after(i % 2 ? 1 : 3);
+    unsigned most = 0, least = 9;
+    for (unsigned gap : {3u, 1u, 2u, 3u, 1u, 2u, 2u, 3u, 1u, 3u, 1u, 2u}) {
+      const unsigned shown = slip.after(gap);
+      most = shown > most ? shown : most, least = shown < least ? shown : least;
+    }
+    check(least >= 1 && most <= 3, "a slip of one refresh is passed on");
+    bool kept = slip.after(4) >= 3;
+    for (int i = 0; i < 20; ++i) kept &= slip.after(i % 2 ? 1 : 3) >= 2 || i < 2;
+    check(kept, "a picture late by two does not end it");
+    Beat early;
+    for (int i = 0; i < 12; ++i) early.after(2);
+    bool apart = true;
+    for (unsigned gap : {1u, 2u, 1u, 2u, 2u, 3u, 2u, 1u, 3u, 1u, 2u, 3u}) apart &= early.after(gap) >= 1;
+    check(apart, "no two are given the same refresh");
+    slip.after(1), slip.after(1);
+    bool fast = true;
+    for (int i = 0; i < 10; ++i) fast &= slip.after(1) == 1;
+    check(fast, "pictures at every refresh end it at once");
+    for (unsigned rate : {1u, 2u, 3u}) {
+      Beat steady;
+      bool same = true;
+      steady.after(rate);
+      for (int i = 0; i < 40; ++i) same &= steady.after(rate) == rate;
+      check(same, "an even rate is left as it is");
+    }
+    Beat mixed;
+    bool same = true;
+    mixed.after(1);
+    for (int i = 0; i < 60; ++i) {
+      const unsigned gap = i % 3 ? 1 : 2;
+      same &= mixed.after(gap) == gap;
+    }
+    check(same, "and so is one of 90 a second");
+  }
+
+  {
+    int64_t last = 0, t = 5000000000;
+    int run = 0;
+    const int64_t live = k60;
+    auto fits = [&](int64_t gap) { return display_times_fit(&last, &run, t += gap, live); };
+    for (int i = 0; i < 5; ++i) fits(k60);
+    check(fits(k60) && fits(2 * k60), "a 60 Hz screen keeps times a refresh of its own apart");
+    check(!fits(k120) && !fits(3 * k120) && !fits(k60) && !fits(k60) && fits(k60),
+          "one too close ends it until they fit again");
+    bool any = false;
+    for (int i = 0; i < 40; ++i) any |= fits(k120) != 0;
+    check(!any, "120 a second never fit");
+    for (int i = 0; i < 6; ++i) fits(k60);
+    check(!fits(300000000), "a pause starts anew");
   }
 
   printf("%s\n", failures ? "FAILED" : "done");

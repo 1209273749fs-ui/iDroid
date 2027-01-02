@@ -25,9 +25,14 @@ class FramePace {
   // later, after a phase change, or after a different queue depth was chosen.
   uint64_t not_before(uint32_t swap, uint64_t asked, uint64_t given, uint64_t lead, uint64_t period) {
     if (!period || !asked || !lead) return 0;
-    if (period != period_ || given < given_ || given - given_ >= 120 * period) {
+    const bool anew = period != period_ || given < given_ || given - given_ >= 120 * period;
+    if (anew) {
       *this = {};
       period_ = period;
+    }
+    asked = evened(asked, period);
+    if (anew) {
+      // nothing before it to judge by
     } else if (given - given_ >= 4 * period) {
       // A gap is a cheap opportunity to step down, but only if several
       // preceding frames had room and the earlier target clears the previous
@@ -169,6 +174,35 @@ class FramePace {
   uint64_t gpu_lead_ns() const { return gpu_lead_; }
 
  private:
+  // An app that draws every second refresh (60 a second of 120) is ready a little before or a
+  // little after one of them, and its pictures are then asked for 1, 3, 1, 3 refreshes apart: as
+  // many a second as ever, each second one on the glass for a third of the time of the others.
+  // Once eight were two refreshes apart on average, one that comes a refresh early is kept for
+  // its turn, through the odd late picture, until two in a row come at every refresh or none
+  // comes for five. No other rate is touched, and no picture is kept longer than that.
+  uint64_t evened(uint64_t asked, uint64_t period) {
+    const uint64_t gap = asked_ && asked > asked_ ? (asked - asked_ + period / 2) / period : 0;
+    asked_ = asked;
+    if (gap < 1 || gap > 4) {
+      gaps_ = gap_count_ = 0;
+      even_ = 0;
+      return asked;
+    }
+    gaps_ = gaps_ << 4 | static_cast<uint32_t>(gap);
+    if (gap_count_ < 8) ++gap_count_;
+    unsigned sum = 0;
+    for (unsigned i = 0; i < 8; ++i) sum += gaps_ >> 4 * i & 15;
+    if (even_ ? sum < 13 || (gaps_ & 0xff) == 0x11 : gap_count_ < 8 || sum < 15 || sum > 17) {
+      even_ = 0;
+      return asked;
+    }
+    // Two refreshes after the one before it where that is no more than one late, and one after it
+    // otherwise: never the same refresh, of which the screen would show only one picture.
+    uint64_t turn = even_ ? even_ + 2 * period : asked;
+    if (turn > asked + period + period / 2) turn -= period;
+    even_ = turn > asked + period / 2 ? turn : asked;
+    return even_;
+  }
   void clear_votes() {
     votes_ = spare_ = 0;
     vote_slot_ = 0;
@@ -186,6 +220,8 @@ class FramePace {
   uint64_t issued_ = 0, last_seq_ = 0;
   unsigned next_ = 0, count_ = 0, missing_ = 0, vote_slot_ = 0;
   uint32_t later_ = 0, votes_ = 0, spare_ = 0;
+  uint64_t asked_ = 0, even_ = 0;  // evened()
+  uint32_t gaps_ = 0, gap_count_ = 0;
 };
 
 }  // namespace idroid

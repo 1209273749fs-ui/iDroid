@@ -221,6 +221,18 @@ static inline int display_rate_is_throttled(int64_t guest_period_ns, int64_t liv
   return guest_period_ns > 0 && live_period_ns > guest_period_ns + guest_period_ns / 8;
 }
 
+// Whether the times frames come with are ones a slower screen can keep: the last five no closer
+// together than its refreshes. A 60 Hz screen then shows each of a 120 Hz guest's 60 pictures a
+// second once; without their times two that come close together take one refresh, and the next
+// has none. Times closer than that would only queue up. `last` and `run` are the caller's.
+static inline int display_times_fit(int64_t* last, int* run, int64_t not_before_ns, int64_t live_period_ns) {
+  const int64_t gap = not_before_ns - *last;
+  *last = not_before_ns;
+  *run = live_period_ns > 0 && gap >= live_period_ns - live_period_ns / 8 && gap < 250000000LL
+             ? (*run < 4 ? *run + 1 : 4) : 0;
+  return *run == 4;
+}
+
 // True when a frame with a desired presentation floor is already past that floor and a newer
 // frame is already queued behind it on the socket; dropping it avoids stuffing stale frames.
 static inline int display_should_skip_late_frame(int64_t not_before_ns, int64_t now_ns,

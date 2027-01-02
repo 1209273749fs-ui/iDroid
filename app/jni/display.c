@@ -1341,6 +1341,8 @@ static void serve(int fd) {
   // The time sent ahead of a frame ('IDTM'), and the sequence of the frame it is of.
   uint32_t timed_seq = 0;
   int64_t timed_ns = 0;
+  int64_t last_timed_ns = 0;  // display_times_fit's
+  int timed_run = 0;
   int64_t last_frame_ns = 0;
   // The row-major 3x3 colour matrix baked into subsequent GPU frames ('IDFC').
   float pending_color[9];
@@ -1463,7 +1465,8 @@ static void serve(int fd) {
       const int64_t guest_period_ns = g_guest_period_ns > 0 ? g_guest_period_ns
                                                             : (g_rate > 10.0f ? g_hint_target_ns : 0);
       pthread_mutex_unlock(&g_lock);
-      if (not_before_ns && display_rate_is_throttled(guest_period_ns, live_period_ns)) not_before_ns = 0;
+      const int fits = not_before_ns && display_times_fit(&last_timed_ns, &timed_run, not_before_ns, live_period_ns);
+      if (!fits && not_before_ns && display_rate_is_throttled(guest_period_ns, live_period_ns)) not_before_ns = 0;
       int skip = not_before_ns
                      ? display_should_skip_late_frame(not_before_ns, t0,
                                                       peek_next_frame(fd, &timed_seq, &timed_ns))
