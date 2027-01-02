@@ -257,6 +257,7 @@ struct Record {
 constexpr uint32_t kRecordMagic = 0x56444749;
 
 bool g_verbose = false;
+bool g_direct_planes = true;   // --gl-planes turns it off
 bool g_trace_frames = false;  // --trace-frames: display stages on CLOCK_MONOTONIC
 bool g_trace = false;  // --trace: a line for each command buffer the GPU completed, with what it holds
 bool g_trace_draws = false;  // --trace-draws: --trace, with each render pass's fragment functions
@@ -889,6 +890,7 @@ class Host {
           if (!f.cache_only && !display_out_->showing() &&
               !display_out_->wait_until_showing(std::chrono::milliseconds(f.pace_hidden ? kHiddenSteadyWaitMs : kHiddenPresentWaitMs), &hidden))
             f.cache_only = 1;
+          if (direct_planes(f, epoch, rp)) break;
           // May wait on outstanding Vulkan writes. Never hold the presentation lock here.
           const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
           // Resume before the expensive Vulkan wait and staging copy.
@@ -5215,7 +5217,8 @@ class Host {
     if (!shown_surface_) return false;
     // A release can wait on other GPU work. Clearing an unrelated surface
     // before its window copy would lose the last frame until the next swap.
-    if (releasing && shown_block_ && releasing != shown_block_) return false;
+    if (releasing && shown_block_ && releasing != shown_block_ &&
+        std::find(shown_under_.begin(), shown_under_.end(), releasing) == shown_under_.end()) return false;
     if (why) VERBOSE("the display lets go of surface %u: %s", shown_surface_, why);
     stage.posted(post_present(0));
     return true;
@@ -5373,6 +5376,7 @@ class Host {
     // where a CPU wrote them since it last did.
     bool cached = false;
     shown_block_ = 0;
+    shown_under_.clear();
     if (surface) {
       std::vector<SurfaceReturn> evict;
       {
@@ -5401,6 +5405,108 @@ class Host {
     shown_surface_hint_.store(surface, std::memory_order_relaxed);
     shown_seqno_ = seqno;
     return seqno;
+  }
+
+  // A swap's layers drawn by the device in one pass, from the surfaces themselves: nothing is
+  // read back. False, with nothing shown, where a layer is no texture of the device's, is a video
+  // or the display's colour is changed: PlaneRenderer's copies then do it.
+  bool direct_planes(const planes::Frame& f, uint64_t epoch, gpulink::Reply& rp) {
+    if (!g_direct_planes || f.cache_only || !f.count) return false;
+    for (unsigned i = 0; i < f.count; ++i)
+      if (f.layers[i].format != 0x42475241 && f.layers[i].format != 0x52474241) return false;
+    if (g_frame_hint) frame_hint_.notify_resume();
+    const uint64_t begin = g_trace_frames ? record_now_ns() : 0;
+    std::unique_lock<std::mutex> hold(present_lock_);
+    if (epoch != hide_epoch_.load(std::memory_order_relaxed) || !display_out_->showing()) return false;
+    const auto color = sync_display_color_locked();
+    if (color_pushed_active_) return false;
+    struct {
+      RgfxPresentSurface show;
+      uint8_t none[RGFX_PRESENT_LAYERS_OFFSET - sizeof(RgfxPresentSurface)];
+      RgfxPresentLayers layers;
+    } message = {};
+    static_assert(offsetof(decltype(message), layers) == RGFX_PRESENT_LAYERS_OFFSET, "the layers follow");
+    message.show.header.type = RGFX_CMD_PRESENT_SURFACE;
+    message.show.iosurface_id = f.layers[f.count - 1].surface;
+    message.show.flags = RGFX_PRESENT_LAYERS;
+    message.layers.width = f.width;
+    message.layers.height = f.height;
+    message.layers.count = f.count;
+    std::vector<uint64_t> blocks;
+    uint64_t slots = 0;
+    display_out_->resize(f.width, f.height);
+    if (display_out_->width() != f.width || display_out_->height() != f.height) return false;
+    {
+      std::lock_guard<std::mutex> surfaces(surface_lock_);
+      for (unsigned i = 0; i < f.count; ++i) {
+        const auto& l = f.layers[i];
+        auto it = surfaces_.find(l.surface);
+        if (it == surfaces_.end() || it->second.making || it->second.releasing) return false;
+        auto& to = message.layers.layers[i];
+        to.iosurface_id = l.surface;
+        to.turn = l.turn;
+        to.cpu_gen = it->second.cpu_gen;
+        memcpy(to.src, l.src, sizeof to.src);
+        memcpy(to.dst, l.dst, sizeof to.dst);
+        blocks.push_back(it->second.offset);
+        slots |= 1u << l.slot;
+      }
+      for (unsigned i = 0; i < f.count; ++i) {
+        std::vector<SurfaceReturn> evict;
+        mark_surface_presented_locked(surfaces_[f.layers[i].surface], &evict);
+        present_evictions_.insert(present_evictions_.end(), evict.begin(), evict.end());
+      }
+    }
+    display_out_->note_presented(f.swap, f.not_before_ns, color);
+    message.show.transaction_id = ++present_ids_;
+    uint64_t seqno = 0;
+    post(bytes_of(message), 0, nullptr, &seqno, [] { return false; });
+    const uint32_t surface = message.show.iosurface_id;
+    presents_[seqno] = surface;
+    shown_surface_ = surface;
+    shown_surface_hint_.store(surface, std::memory_order_relaxed);
+    shown_seqno_ = seqno;
+    shown_block_ = blocks.back();
+    blocks.pop_back();
+    shown_under_ = std::move(blocks);
+    auto pending = copies_.emplace(seqno, CopyState::kPending).first;
+    copy_changed_.wait_for(hold, std::chrono::milliseconds(present_drawn_ms_),
+                           [&] { return pending->second != CopyState::kPending; });
+    const CopyState state = pending->second;
+    copies_.erase(pending);
+    std::vector<SurfaceReturn> evict;
+    evict.swap(present_evictions_);
+    if (state == CopyState::kRefused) {
+      // Its topmost surface may be shown by itself yet: only its layers were refused.
+      refused_surface_ = 0;
+      display_out_->forget_presented(f.swap);
+      if (++planes_refused_ <= 10 || planes_refused_ % 256 == 0)
+        say("planes: the device refused %u layers of swap %u (%llu so far)", f.count, f.swap,
+            (unsigned long long)planes_refused_);
+    } else if (state == CopyState::kDrawn) {
+      display_out_->note_drawn(f.swap);
+      if (!planes_direct_++) say("planes: the device draws the layers itself");
+    } else if (++presents_not_drawn_ <= 10 || presents_not_drawn_ % 256 == 0) {
+      say("the display: no copy of swap %u's layers after %d ms", f.swap, present_drawn_ms_);
+    }
+    hold.unlock();
+    if (!evict.empty()) enqueue_surface_releases(std::move(evict), /*allow_sync_fallback=*/false);
+    if (state == CopyState::kRefused) return false;
+    const uint64_t now = record_now_ns();
+    if (begin) say("plane direct: swap %u layers %u took %llu us drawn %d", f.swap, f.count,
+                   (unsigned long long)((now - begin) / 1000), int(state == CopyState::kDrawn));
+    if (f.serial && now > f.serial && now - f.serial < 1000000000ull) {
+      const auto actual = static_cast<int64_t>(now - f.serial);
+      const auto period = g_frame_hint ? display_out_->display_period_ns() : 0;
+      request_placement(actual);
+      if (period) frame_hint_.report(actual, period, state == CopyState::kDrawn, placement_fd_ >= 0);
+    }
+    rp.result = kIOReturnSuccess;
+    rp.scalars_out = 3;
+    rp.out[0] = 0;
+    rp.out[1] = f.serial;
+    rp.out[2] = slots;
+    return true;
   }
 
   // The control ring's answer `seqno`, where it is a present's (the service thread).
@@ -5793,6 +5899,8 @@ class Host {
   uint32_t shown_surface_ = 0;  // the last asked for, 0 for none
   std::atomic<uint32_t> shown_surface_hint_{0};  // lock-free hint for MemWarm surface priority
   uint64_t shown_seqno_ = 0;
+  std::vector<uint64_t> shown_under_;  // the blocks of the layers below the shown surface
+  uint64_t planes_refused_ = 0, planes_direct_ = 0;
   uint64_t shown_block_ = 0;    // its in-place block's offset, 0 if unknown
   uint32_t presents_refused_ = 0;
   bool device_ready_ = false;
@@ -6188,6 +6296,8 @@ int main(int argc, char** argv) {
       g_trace = g_verbose = true;
     } else if (!strcmp(argv[arg], "--trace-draws")) {
       g_trace_draws = g_trace = g_verbose = true;
+    } else if (!strcmp(argv[arg], "--gl-planes")) {
+      g_direct_planes = false;
     } else if (!strcmp(argv[arg], "--trace-frames")) {
       g_trace_frames = true;
     } else if (!strcmp(argv[arg], "--trace-pipelines")) {
@@ -6245,6 +6355,7 @@ int main(int argc, char** argv) {
             "  --trace-draws    --trace, and in each render pass the fragment function of every pipeline\n"
             "                   it sets, with the draws made with it, its scissors and its fragment\n"
             "                   textures; every texture with the low bits of its object\n"
+            "  --gl-planes      put a swap's layers together from copies in memory, not in the device\n"
             "  --trace-frames   display request stages in monotonic ns, including failed copies\n"
             "  --env NAME=VALUE the environment variable, set before the library is loaded\n"
             "  --no-batch       the bundle's creates and destroys one a call, not held and sent together\n"

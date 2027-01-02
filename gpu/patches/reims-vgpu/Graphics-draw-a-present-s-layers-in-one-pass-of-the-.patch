@@ -1,0 +1,890 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+Date: Sat, 2 Jan 2027 21:08:46 +0900
+Subject: [PATCH] Graphics: draw a present's layers in one pass of the window
+
+A PRESENT_SURFACE may carry RgfxPresentLayers, the surfaces a display pipe puts together for a swap, each with its part, its place and its quarter turns. The window's draw samples them where they are, so a host no longer reads the layers back to memory and uploads them again. The holds of the lower layers go with the topmost's.
+
+Signed-off-by: 1209273749fs-ui <356300017+1209273749fs-ui@users.noreply.github.com>
+---
+ .../include/reims_graphics_wire.h             |  40 ++++
+ crates/reims-vgpu-graphics/src/control.rs     |  12 +-
+ crates/reims-vgpu-graphics/src/device.rs      |   8 +
+ crates/reims-vgpu-graphics/src/wire.rs        |  66 ++++++
+ crates/reims-vgpu/src/graphics.rs             | 168 +++++++++++++++-
+ .../src/graphics/decode/surface_cache.rs      |   4 +
+ .../src/graphics/gpu_check/display.rs         |   1 +
+ crates/reims-vgpu/src/graphics/sink.rs        | 188 +++++++++++++++++-
+ 8 files changed, 475 insertions(+), 12 deletions(-)
+
+diff --git a/crates/reims-vgpu-graphics/include/reims_graphics_wire.h b/crates/reims-vgpu-graphics/include/reims_graphics_wire.h
+index c6bb3138eabe9dbe24c62dacdc851d819ba3d850..a1cb09a7eb63444463d38ca6b02a2f21373acdd8 100644
+--- a/crates/reims-vgpu-graphics/include/reims_graphics_wire.h
++++ b/crates/reims-vgpu-graphics/include/reims_graphics_wire.h
+@@ -3249,6 +3249,17 @@
+ // `iosurface_id` is refused [`RGFX_STATUS_INVALID_ARGUMENT`].
+ #define RGFX_PRESENT_KEEP (1 << 0)
+ 
++// [`RgfxPresentSurface::flags`]: the message carries an [`RgfxPresentLayers`] at
++// [`RGFX_PRESENT_LAYERS_OFFSET`]: the surfaces the display puts together for this present, drawn
++// in one pass of the window. `iosurface_id` is the topmost's. The display's colour is not applied.
++#define RGFX_PRESENT_LAYERS (1 << 1)
++
++// Where a `PRESENT_SURFACE` message's [`RgfxPresentLayers`] starts.
++#define RGFX_PRESENT_LAYERS_OFFSET 64
++
++// The most layers a present puts together.
++#define RGFX_PRESENT_LAYER_MAX 4
++
+ // Where a `PRESENT_SURFACE` message's [`RgfxPresentSurfaceGen`] starts: right after its
+ // [`RgfxPresentSurface`]. A message whose `size` is at least
+ // `RGFX_PRESENT_SURFACE_GEN_OFFSET + size_of::<RgfxPresentSurfaceGen>()` carries it.
+@@ -7222,6 +7233,35 @@ typedef struct {
+   uint32_t flags;
+ } RgfxPresentSurfaceWait;
+ 
++// One layer of a present ([`RgfxPresentLayers`]).
++typedef struct {
++  // The IOSurface's global ID.
++  uint32_t iosurface_id;
++  // Quarter turns of the picture, 0 to 3.
++  uint32_t turn;
++  // As [`RgfxPresentSurfaceGen`]'s.
++  uint64_t cpu_gen;
++  // The part of the surface shown: x, y, width and height in its pixels.
++  uint32_t src[4];
++  // Where it shows: x, y, width and height in the present's frame.
++  uint32_t dst[4];
++} RgfxPresentLayer;
++
++// The layers of a present, the lowest first, each premultiplied and drawn over those below it
++// and black.
++typedef struct {
++  // The frame's width, which every `dst` is in.
++  uint32_t width;
++  // The frame's height.
++  uint32_t height;
++  // How many of `layers` are given, 1 to [`RGFX_PRESENT_LAYER_MAX`].
++  uint32_t count;
++  // 0.
++  uint32_t reserved;
++  // The layers.
++  RgfxPresentLayer layers[4];
++} RgfxPresentLayers;
++
+ // `QUEUE_CREATE`: a command queue and its submission+completion ring pair, each
+ // a [`RgfxRingHeader`] followed by a byte ring of the given data size (a power
+ // of two) at the given region offset. The completion ring raises `vector`.
+diff --git a/crates/reims-vgpu-graphics/src/control.rs b/crates/reims-vgpu-graphics/src/control.rs
+index 0c922fdf35b92e7686b3dd40c6ec262619d7b79d..35aca6198d3f33123d1feb44a7168e637acede60 100644
+--- a/crates/reims-vgpu-graphics/src/control.rs
++++ b/crates/reims-vgpu-graphics/src/control.rs
+@@ -669,7 +669,7 @@ fn present(shared: &Shared, message: &Message, epoch: u64) -> Option<Vec<u8>> {
+     let status = match read::<RgfxPresentSurface>(message) {
+         // A bit the wire does not name, or a kept present that names a surface.
+         Some(command)
+-            if command.flags & !RGFX_PRESENT_KEEP != 0
++            if command.flags & !(RGFX_PRESENT_KEEP | RGFX_PRESENT_LAYERS) != 0
+                 || (command.flags & RGFX_PRESENT_KEEP != 0 && command.iosurface_id != 0) =>
+         {
+             RGFX_STATUS_INVALID_ARGUMENT
+@@ -685,6 +685,16 @@ fn present(shared: &Shared, message: &Message, epoch: u64) -> Option<Vec<u8>> {
+                 shared.host.present_keep(command.display, answer);
+                 return None;
+             }
++            if command.flags & RGFX_PRESENT_LAYERS != 0 {
++                let layers = read_at::<RgfxPresentLayers>(message, RGFX_PRESENT_LAYERS_OFFSET);
++                let Some(layers) = layers.filter(|l| l.given(command.iosurface_id).is_some())
++                else {
++                    return Some(complete(seqno, RGFX_STATUS_INVALID_ARGUMENT));
++                };
++                let answer = shared.present_answer(command.display, seqno, epoch);
++                shared.host.present_layers(command.display, &layers, answer);
++                return None;
++            }
+             let wait = read_at::<RgfxPresentSurfaceWait>(message, RGFX_PRESENT_SURFACE_WAIT_OFFSET);
+             let generation =
+                 read_at::<RgfxPresentSurfaceGen>(message, RGFX_PRESENT_SURFACE_GEN_OFFSET)
+diff --git a/crates/reims-vgpu-graphics/src/device.rs b/crates/reims-vgpu-graphics/src/device.rs
+index ae88f90cf0c4bc8624897ef8e077dcc9c06cec75..358e2bf39dd6b5017e0732842d898b01b23be04a 100644
+--- a/crates/reims-vgpu-graphics/src/device.rs
++++ b/crates/reims-vgpu-graphics/src/device.rs
+@@ -1037,6 +1037,14 @@ pub trait Host: Send + Sync + 'static {
+         });
+     }
+ 
++    /// Shows `layers` put together on display `display` ([`RGFX_PRESENT_LAYERS`]), as
++    /// [`Host::present_surface`] shows one surface; refused where the host holds no texture over
++    /// one of them. The default refuses.
++    fn present_layers(&self, display: u32, layers: &RgfxPresentLayers, answer: PresentAnswer) {
++        let _ = (display, layers);
++        answer.answer(RGFX_STATUS_INVALID_ARGUMENT);
++    }
++
+     /// A present that keeps what display `display` shows (`PRESENT_SURFACE` with
+     /// [`RGFX_PRESENT_KEEP`]), on the display's presents' lane, in ring order: the colour staged
+     /// for it since its last present ([`Host::display_color`]) applies as the display shows it, and
+diff --git a/crates/reims-vgpu-graphics/src/wire.rs b/crates/reims-vgpu-graphics/src/wire.rs
+index 348f91e7c4069ccd00a69b3ad9d1288ca7dda09e..73135fafb9071a474c9cb6d69b4b6c93fda5f97b 100644
+--- a/crates/reims-vgpu-graphics/src/wire.rs
++++ b/crates/reims-vgpu-graphics/src/wire.rs
+@@ -2293,6 +2293,69 @@ pub struct RgfxPresentSurface {
+ /// `iosurface_id` is refused [`RGFX_STATUS_INVALID_ARGUMENT`].
+ pub const RGFX_PRESENT_KEEP: u32 = 1 << 0;
+ 
++/// [`RgfxPresentSurface::flags`]: the message carries an [`RgfxPresentLayers`] at
++/// [`RGFX_PRESENT_LAYERS_OFFSET`]: the surfaces the display puts together for this present, drawn
++/// in one pass of the window. `iosurface_id` is the topmost's. The display's colour is not applied.
++pub const RGFX_PRESENT_LAYERS: u32 = 1 << 1;
++
++/// Where a `PRESENT_SURFACE` message's [`RgfxPresentLayers`] starts.
++pub const RGFX_PRESENT_LAYERS_OFFSET: u32 = 64;
++
++/// The most layers a present puts together.
++pub const RGFX_PRESENT_LAYER_MAX: u32 = 4;
++
++/// One layer of a present ([`RgfxPresentLayers`]).
++#[repr(C)]
++#[derive(
++    Clone, Copy, Debug, Default, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout,
++)]
++pub struct RgfxPresentLayer {
++    /// The IOSurface's global ID.
++    pub iosurface_id: u32,
++    /// Quarter turns of the picture, 0 to 3.
++    pub turn: u32,
++    /// As [`RgfxPresentSurfaceGen`]'s.
++    pub cpu_gen: u64,
++    /// The part of the surface shown: x, y, width and height in its pixels.
++    pub src: [u32; 4],
++    /// Where it shows: x, y, width and height in the present's frame.
++    pub dst: [u32; 4],
++}
++
++/// The layers of a present, the lowest first, each premultiplied and drawn over those below it
++/// and black.
++#[repr(C)]
++#[derive(
++    Clone, Copy, Debug, Default, PartialEq, Eq, FromBytes, IntoBytes, Immutable, KnownLayout,
++)]
++pub struct RgfxPresentLayers {
++    /// The frame's width, which every `dst` is in.
++    pub width: u32,
++    /// The frame's height.
++    pub height: u32,
++    /// How many of `layers` are given, 1 to [`RGFX_PRESENT_LAYER_MAX`].
++    pub count: u32,
++    /// 0.
++    pub reserved: u32,
++    /// The layers.
++    pub layers: [RgfxPresentLayer; 4],
++}
++
++impl RgfxPresentLayers {
++    /// The layers given, where the message is one a display can show as of `surface`, its topmost.
++    pub fn given(&self, surface: u32) -> Option<&[RgfxPresentLayer]> {
++        let given = self.layers.get(..usize::try_from(self.count).ok()?)?;
++        let sized = |r: &[u32; 4]| r[2] != 0 && r[3] != 0 && r.iter().all(|&v| v <= 8192);
++        (self.width != 0
++            && self.height != 0
++            && given.last()?.iosurface_id == surface
++            && given.iter().all(|l| {
++                l.iosurface_id != 0 && l.turn <= 3 && sized(&l.src) && sized(&l.dst)
++            }))
++        .then_some(given)
++    }
++}
++
+ /// Where a `PRESENT_SURFACE` message's [`RgfxPresentSurfaceGen`] starts: right after its
+ /// [`RgfxPresentSurface`]. A message whose `size` is at least
+ /// `RGFX_PRESENT_SURFACE_GEN_OFFSET + size_of::<RgfxPresentSurfaceGen>()` carries it.
+@@ -2903,6 +2966,9 @@ const _: () = {
+             == RGFX_PRESENT_SURFACE_WAIT_OFFSET as usize
+     );
+     assert!(size_of::<RgfxPresentSurfaceWait>() == 24);
++    assert!(RGFX_PRESENT_LAYERS_OFFSET == RGFX_PRESENT_SURFACE_WAIT_OFFSET + 24);
++    assert!(size_of::<RgfxPresentLayer>() == 48);
++    assert!(size_of::<RgfxPresentLayers>() == 208);
+     assert!(offset_of!(RgfxBufferOverPages, options) == 64);
+     // Every chunk's ids lie below the limit: the last chunk's last id is CHUNKS * CHUNK.
+     assert!(
+diff --git a/crates/reims-vgpu/src/graphics.rs b/crates/reims-vgpu/src/graphics.rs
+index b1d65ecbf1de26ac7749033509dc00e196b1591b..152576d1b24e98a4e8474d174f99c16e63b8d109 100644
+--- a/crates/reims-vgpu/src/graphics.rs
++++ b/crates/reims-vgpu/src/graphics.rs
+@@ -72,7 +72,7 @@ use reims_vgpu_graphics::open_wait;
+ use reims_vgpu_graphics::ops::RgfxCommandBuffer;
+ use reims_vgpu_graphics::region::Region;
+ use reims_vgpu_graphics::snapshot::DisplaySnapshot;
+-use reims_vgpu_graphics::wire::RgfxPresentSurfaceWait;
++use reims_vgpu_graphics::wire::{RgfxPresentLayer, RgfxPresentLayers, RgfxPresentSurfaceWait};
+ use reims_vgpu_graphics::wire::{
+     RGFX_CMD_ARGUMENT_LAYOUT, RGFX_CMD_BUFFER_OVER_PAGES, RGFX_CMD_COMMAND_BUFFER,
+     RGFX_CMD_COMPUTE_PIPELINE_CREATE, RGFX_CMD_DYNAMIC_LIBRARY_CREATE,
+@@ -2999,7 +2999,7 @@ impl<P: ApiPlatform> GraphicsDevice<P> {
+                     if iosurface_id != 0 {
+                         let generation = decoder.surface_generation(iosurface_id);
+                         let none = PresentAnswer::of_none();
+-                        control.present_surface(display, iosurface_id, generation, None, none);
++                        control.present_surface(display, iosurface_id, generation, None, None, none);
+                     }
+                 }
+             }
+@@ -3478,6 +3478,9 @@ impl HeldBlocks {
+ #[derive(Default)]
+ struct DisplayHoldAnswers {
+     released: Vec<DrainAnswer>,
++    /// The holds of the layers the display puts under this one's texture, which go with it: a
++    /// draw that reads the texture reads them.
++    under: Vec<Arc<DisplayHold>>,
+     #[cfg(target_os = "android")]
+     copied: Option<DrainAnswer>,
+ }
+@@ -3515,6 +3518,33 @@ pub(crate) struct ShownTexture<P: Platform> {
+     view: Arc<ShownView<P>>,
+     /// The hold of the block it lies in.
+     hold: Arc<DisplayHold>,
++    /// Where it shows and what shows under it, for a present of layers.
++    layers: Option<ShownLayers<P>>,
++}
++
++/// A present's layers ([`RgfxPresentLayers`]): the topmost is the [`ShownTexture`]'s own.
++pub(crate) struct ShownLayers<P: Platform> {
++    /// The frame's size, which the places are in.
++    pub(crate) frame: (u32, u32),
++    /// The topmost's place.
++    pub(crate) top: RgfxPresentLayer,
++    /// Those under it, the lowest first, each with its texture and the display's view of it. Their
++    /// blocks' holds are the topmost's ([`DisplayHoldAnswers`]'s `under`).
++    pub(crate) under: Vec<(RgfxPresentLayer, P::Texture, Arc<ShownView<P>>)>,
++}
++
++impl<P: Platform> ShownLayers<P> {
++    fn clone_refs(&self) -> Self {
++        ShownLayers {
++            frame: self.frame,
++            top: self.top,
++            under: (self.under.iter())
++                .map(|(place, texture, view)| {
++                    (*place, Handle::clone_ref(texture), Arc::clone(view))
++                })
++                .collect(),
++        }
++    }
+ }
+ 
+ impl<P: Platform> ShownTexture<P> {
+@@ -3777,6 +3807,7 @@ impl<P: Platform> Presented<P> {
+             texture,
+             view,
+             hold,
++            layers: None,
+         }
+     }
+ 
+@@ -4013,6 +4044,7 @@ impl<P: Platform> Presented<P> {
+             texture,
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold::of_no_block()),
++            layers: None,
+         });
+         let showing_copy = next.is_some();
+         let mut shown = self.texture.lock();
+@@ -4053,12 +4085,13 @@ impl<P: Platform> Presented<P> {
+             texture,
+             view,
+             hold,
++            layers,
+         } = old;
+         // Before the look the window is asked for: a plane that still shows the texture takes it
+         // off at that look, whether or not the window draws, so its hold goes within the route's
+         // bound (`direct`, "A surface the display let go of").
+         hold.handed.store(true, Ordering::Release);
+-        let_go.submit(offset, (texture, view, kept, unused), then);
++        let_go.submit(offset, (texture, view, layers, kept, unused), then);
+         drop(hold);
+         let window = self.window.lock().clone();
+         if let Some(window) = window {
+@@ -4159,10 +4192,19 @@ impl<P: Platform> Presented<P> {
+         }
+         let shown = std::mem::replace(&mut *self.texture.lock(), texture);
+         let (shown, hold) = shown
+-            .map(|s| ((s.texture, s.view, s.hold.span), s.hold))
++            .map(|s| ((s.texture, s.view, s.hold.span, s.layers), s.hold))
+             .unzip();
+-        if let Some((texture, view, span)) = shown {
+-            self.retired.lock().push(RetiredTexture {
++        if let Some((texture, view, span, layers)) = shown {
++            let mut retired = self.retired.lock();
++            for (place, texture, view) in layers.into_iter().flat_map(|layers| layers.under) {
++                retired.push(RetiredTexture {
++                    id: place.iosurface_id,
++                    texture,
++                    view,
++                    span: None,
++                });
++            }
++            retired.push(RetiredTexture {
+                 id: previous,
+                 texture,
+                 view,
+@@ -4230,7 +4272,9 @@ impl<P: Platform> Presented<P> {
+         let previous = self.surface_id.swap(0, Ordering::AcqRel);
+         let shown = self.texture.lock().take();
+         self.changed();
+-        let (shown, hold) = shown.map(|s| ((s.texture, s.view), s.hold)).unzip();
++        let (shown, hold) = shown
++            .map(|s| ((s.texture, s.view, s.layers), s.hold))
++            .unzip();
+         if let Err(refusal) =
+             reims_vgpu_vulkan::core::raise::refusals::refusing(move || drop(shown))
+         {
+@@ -4297,6 +4341,20 @@ impl<P: Platform> Presented<P> {
+         })
+     }
+ 
++    /// [`Self::shown`], with the layers it is put together with, where the present gave some.
++    pub(crate) fn shown_layers(&self) -> Option<(ShownRefs<P>, ShownLayers<P>)> {
++        (self.texture.lock().as_ref()).and_then(|s| {
++            let layers = s.layers.as_ref()?.clone_refs();
++            let texture = Handle::clone_ref(&s.texture);
++            Some(((texture, Arc::clone(&s.view), Arc::clone(&s.hold)), layers))
++        })
++    }
++
++    /// Whether the display puts layers together.
++    pub(crate) fn has_layers(&self) -> bool {
++        (self.texture.lock().as_ref()).is_some_and(|s| s.layers.is_some())
++    }
++
+     /// A refresh of the device's display, on its refresh thread, its grid's period `period`: the
+     /// presents it now shows are answered, then the textures it showed before them are let go of
+     /// (`retired`).
+@@ -7558,6 +7616,7 @@ impl<P: ApiPlatform> GraphicsControl<P> {
+         iosurface_id: u32,
+         generation: Option<u64>,
+         wait: Option<RgfxPresentSurfaceWait>,
++        layers: Option<&RgfxPresentLayers>,
+         answer: PresentAnswer,
+     ) {
+         let (Some(presented), Some(staging)) =
+@@ -7584,10 +7643,37 @@ impl<P: ApiPlatform> GraphicsControl<P> {
+                 texture,
+                 view,
+                 span,
+-                writers,
++                mut writers,
+                 owner,
+                 queued,
+             }) => {
++                let fits = |at: &RgfxPresentLayer, texture: &P::Texture| {
++                    let end = |k: usize| u64::from(at.src[k]) + u64::from(at.src[k + 2]);
++                    end(0) <= texture.width() && end(1) <= texture.height()
++                };
++                // The layers under it, each found before anything changes: one the decoder holds
++                // no texture of refuses the present, as the surface itself would.
++                let mut under = Vec::new();
++                if let Some(layers) = layers {
++                    let given = layers.given(iosurface_id).unwrap_or_default();
++                    let found = given.split_last().is_some_and(|(top, below)| {
++                        fits(top, &texture)
++                            && below.iter().all(|at| {
++                                match decoder.surface_present(at.iosurface_id) {
++                                    Some(found) if fits(at, &found.texture) => {
++                                        under.push((*at, found));
++                                        true
++                                    }
++                                    _ => false,
++                                }
++                            })
++                    });
++                    if !found {
++                        present_without_texture(display, iosurface_id);
++                        answer.answer(RGFX_STATUS_INVALID_ARGUMENT);
++                        return;
++                    }
++                }
+                 // The process that made the texture over the surface the display shows owns the
+                 // scanout (WindowServer): its compiles go first.
+                 self.pool.favour(owner);
+@@ -7600,7 +7686,28 @@ impl<P: ApiPlatform> GraphicsControl<P> {
+                 // surface's cache, too: from then on the cache moves no image under the texture,
+                 // and the fill waits for the copy of a move made before
+                 // (`decode::surface_cache::shapes`, "A surface the display holds").
+-                let shown = presented.hold(texture, view, span, queued);
++                let mut shown = presented.hold(texture, view, span, queued);
++                if let Some((layers, top)) =
++                    layers.and_then(|l| Some((l, *l.given(iosurface_id)?.last()?)))
++                {
++                    let mut below = Vec::with_capacity(under.len());
++                    for (at, layer) in &mut under {
++                        let held = presented.hold(
++                            Handle::clone_ref(&layer.texture),
++                            Arc::clone(&layer.view),
++                            layer.span,
++                            layer.queued,
++                        );
++                        shown.hold.answers.lock().under.push(Arc::clone(&held.hold));
++                        writers.append(&mut layer.writers);
++                        below.push((*at, held.texture, held.view));
++                    }
++                    shown.layers = Some(ShownLayers {
++                        frame: (layers.width, layers.height),
++                        top,
++                        under: below,
++                    });
++                }
+                 // The pages as of the present's generation, where the surface has a device cache:
+                 // the fill is committed here, and the present waits for it in the present queue.
+                 let fill = generation.and_then(|generation| {
+@@ -7616,6 +7723,27 @@ impl<P: ApiPlatform> GraphicsControl<P> {
+                         None
+                     })
+                 });
++                let mut fills: Vec<_> = (under.iter())
++                    .filter_map(|(at, _)| {
++                        entry::run(|| {
++                            decoder.fill_presented(&self.device, at.iosurface_id, at.cpu_gen)
++                        })
++                        .unwrap_or_else(|raise| {
++                            log::warn!(
++                                kind:% = raise;
++                                "IOSurface {}: the platform raised at its device cache's fill for \
++                                 a present of layers ({raise:?})", at.iosurface_id
++                            );
++                            None
++                        })
++                    })
++                    .collect();
++                let fill = if fills.is_empty() {
++                    fill
++                } else {
++                    fills.extend(fill);
++                    Some(decode::FillWait::All(fills))
++                };
+                 drop(decoder);
+                 #[cfg(target_os = "android")]
+                 {
+@@ -7931,7 +8059,27 @@ impl<P: ApiPlatform> Host for CallbackHost<P> {
+     ) {
+         stepped(|| {
+             self.control
+-                .present_surface(display as usize, iosurface_id, generation, wait, answer);
++                .present_surface(display as usize, iosurface_id, generation, wait, None, answer);
++        });
++    }
++
++    fn present_layers(&self, display: u32, layers: &RgfxPresentLayers, answer: PresentAnswer) {
++        let top = usize::try_from(layers.count)
++            .ok()
++            .and_then(|count| layers.layers.get(count.checked_sub(1)?));
++        let Some(top) = top else {
++            answer.answer(RGFX_STATUS_INVALID_ARGUMENT);
++            return;
++        };
++        stepped(|| {
++            self.control.present_surface(
++                display as usize,
++                top.iosurface_id,
++                Some(top.cpu_gen),
++                None,
++                Some(layers),
++                answer,
++            );
+         });
+     }
+ 
+diff --git a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+index 40717f39388259da54f53a3ba1814d298903d37f..dae0f5d2096b676744537ac3c0c64b6f2beaf7c5 100644
+--- a/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
++++ b/crates/reims-vgpu/src/graphics/decode/surface_cache.rs
+@@ -3377,6 +3377,8 @@ pub(crate) enum FillWait {
+     /// A fill asked while command buffers it follows were begun and not finished, made in the
+     /// finish of the last of them ([`SurfaceCaches::run_deferred`]).
+     Deferred(Arc<DeferredFill>),
++    /// The fills of a present's layers.
++    All(Vec<FillWait>),
+ }
+ 
+ impl FillWait {
+@@ -3385,6 +3387,7 @@ impl FillWait {
+         match self {
+             FillWait::At { fills, value } => fills.reached(*value),
+             FillWait::Deferred(filled) => filled.done(),
++            FillWait::All(fills) => fills.iter().all(FillWait::done),
+         }
+     }
+ 
+@@ -3399,6 +3402,7 @@ impl FillWait {
+                 Some(None) => true,
+                 None => false,
+             },
++            FillWait::All(fills) => fills.iter().all(|fill| fill.wait(&mut *over)),
+         }
+     }
+ }
+diff --git a/crates/reims-vgpu/src/graphics/gpu_check/display.rs b/crates/reims-vgpu/src/graphics/gpu_check/display.rs
+index 9c67a3fcc335026e6d67098bd4842a34c8662eed..423f9b505cd1bcddb32ab531d44f7679da54c3fb 100644
+--- a/crates/reims-vgpu/src/graphics/gpu_check/display.rs
++++ b/crates/reims-vgpu/src/graphics/gpu_check/display.rs
+@@ -89,6 +89,7 @@ fn draw(gpu: &Gpu, format: u64, surface: &[u32]) -> Result<Vec<u32>, NoWords> {
+     let region = Region::new(REGION).ok_or("the host refused the memory")?;
+     let presented = Arc::new(Presented::new(Box::new(MonoTime::default), 0));
+     *presented.texture.lock() = Some(ShownTexture {
++        layers: None,
+         texture: picture.clone_ref(),
+         view: Arc::default(),
+         hold: Arc::new(DisplayHold::of_no_block()),
+diff --git a/crates/reims-vgpu/src/graphics/sink.rs b/crates/reims-vgpu/src/graphics/sink.rs
+index 3be4d37c99319deb677bd31f312dbdced1d9e606..cb6f2cebcc137223e4f49a6e5ed001f71bc5e295 100644
+--- a/crates/reims-vgpu/src/graphics/sink.rs
++++ b/crates/reims-vgpu/src/graphics/sink.rs
+@@ -355,6 +355,8 @@ pub(crate) struct ScanoutDraw<P: Platform> {
+     /// What draws the window's overlay (the module doc): its image's texture, made at its first
+     /// use.
+     overlay: Mutex<CursorPass<P>>,
++    /// The layers' texture coordinates by their bits ([`Self::coordinates_of`]).
++    layer_coordinates: Mutex<Vec<([u32; 8], P::Buffer)>>,
+     /// For the tests: every colour takes the pass, with no table.
+     #[cfg(test)]
+     tables_off: AtomicBool,
+@@ -748,6 +750,48 @@ const STRIP_POSITIONS: [f32; 16] = [
+     -1.0, -1.0, 0.0, 1.0, -1.0, 1.0, 0.0, 1.0, 1.0, -1.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0,
+ ];
+ const STRIP_COORDINATES: [f32; 8] = [0.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0];
++/// How many layers' texture coordinates the sink keeps buffers of.
++const LAYER_COORDINATES: usize = 16;
++
++/// The texture coordinates of the strip's corners for the layer `at` of a texture of `size`.
++#[expect(clippy::as_conversions, reason = "pixel counts far below 2^24")]
++fn layer_coordinates(at: &reims_vgpu_graphics::wire::RgfxPresentLayer, size: (u64, u64)) -> [f32; 8] {
++    let [x, y, width, height] = at.src.map(|v| v as f32);
++    let size = (size.0 as f32, size.1 as f32);
++    let (corners, _) = STRIP_COORDINATES.as_chunks::<2>();
++    let mut out = [0.0; 8];
++    for (to, &[u, v]) in out.as_chunks_mut::<2>().0.iter_mut().zip(corners) {
++        let (u, v) = match at.turn {
++            1 => (1.0 - v, u),
++            2 => (1.0 - u, 1.0 - v),
++            3 => (v, 1.0 - u),
++            _ => (u, v),
++        };
++        *to = [(x + u * width) / size.0, (y + v * height) / size.1];
++    }
++    out
++}
++
++/// The viewport of the layer `at` of a `frame` scaled over `image`.
++#[expect(clippy::as_conversions, reason = "pixel counts far below 2^52")]
++fn layer_viewport(
++    at: &reims_vgpu_graphics::wire::RgfxPresentLayer,
++    frame: (u32, u32),
++    image: PixelRect,
++) -> MtlViewport {
++    let per_x = image.width as f64 / f64::from(frame.0);
++    let per_y = image.height as f64 / f64::from(frame.1);
++    let [x, y, width, height] = at.dst.map(f64::from);
++    MtlViewport {
++        origin_x: image.x as f64 + x * per_x,
++        origin_y: image.y as f64 + y * per_y,
++        width: width * per_x,
++        height: height * per_y,
++        znear: 0.0,
++        zfar: 1.0,
++    }
++}
++
+ /// `MTLPrimitiveTypeTriangleStrip`.
+ const TRIANGLE_STRIP: u64 = 4;
+ 
+@@ -954,6 +998,7 @@ impl<P: ApiPlatform> ScanoutDraw<P> {
+             ramps: Mutex::default(),
+             cursor: Mutex::new(CursorPass::cursor()),
+             overlay: Mutex::new(CursorPass::overlay()),
++            layer_coordinates: Mutex::default(),
+             #[cfg(test)]
+             tables_off: AtomicBool::new(false),
+         }
+@@ -1634,6 +1679,24 @@ impl<P: ApiPlatform> ScanoutDraw<P> {
+         }
+         let color = self.presented.color();
+         let color = (!color.1.is_identity()).then_some(&color);
++        if let Some(((surface, view, hold), layers)) = self.presented.shown_layers() {
++            let (from, to) = (surface.pixel_format(), texture.pixel_format());
++            self.presented.seen_format(from, to);
++            let command_buffer = self.new_command_buffer(before_encode)?;
++            let drawn = self.encode_layers(
++                &command_buffer,
++                (&surface, &view),
++                &layers,
++                texture,
++                image,
++                recorded,
++            );
++            if drawn.is_none() {
++                self.presented.refuse_draw(from, to);
++                return None;
++            }
++            return Some((command_buffer, Some(hold)));
++        }
+         if let Some((surface, view, hold)) = self.presented.shown() {
+             let (from, to) = (surface.pixel_format(), texture.pixel_format());
+             self.presented.seen_format(from, to);
+@@ -2123,6 +2186,88 @@ impl<P: ApiPlatform> ScanoutDraw<P> {
+         Some(())
+     }
+ 
++    /// The layers of a present ([`super::ShownLayers`]), `top` the topmost's texture, drawn into
++    /// `texture` in one pass, over black: each through the display's view of it and blended by its
++    /// alpha, its frame scaled over `image`. The turned and cut part of a layer is in its texture
++    /// coordinates, so a pixel is sampled once. `None` where the platform refuses a part of it.
++    fn encode_layers(
++        &self,
++        command_buffer: &P::CommandBuffer,
++        top: (&P::Texture, &super::ShownView<P>),
++        layers: &super::ShownLayers<P>,
++        texture: &P::Texture,
++        image: PixelRect,
++        recorded: &mut Encoded,
++    ) -> Option<()> {
++        let converter = self.converter()?;
++        let pipeline = converter.pipeline(&self.device, Drawn::Overlay, texture.pixel_format())?;
++        let under = (layers.under.iter()).map(|(at, surface, view)| (at, (surface, &**view)));
++        let mut draws = Vec::with_capacity(layers.under.len() + 1);
++        for (at, (surface, view)) in under.chain([(&layers.top, top)]) {
++            let coordinates = layer_coordinates(at, (surface.width(), surface.height()));
++            draws.push((
++                layer_viewport(at, layers.frame, image),
++                view.of(surface)?,
++                self.coordinates_of(coordinates)?,
++            ));
++        }
++        let Some(encoder) = self.open_pass(command_buffer, texture, LOAD_ACTION_CLEAR) else {
++            fold(recorded, Encoded::REFUSED);
++            return None;
++        };
++        let encoder = Open::new(encoder, end_render::<P>);
++        for cmd in [
++            RenderCmd::SetRenderPipelineState {
++                pipeline_state: Some(&pipeline),
++            },
++            RenderCmd::SetVertexBuffer {
++                buffer: Some(&converter.positions),
++                offset: 0,
++                index: 0,
++            },
++        ] {
++            fold(recorded, encoder.get().encode(cmd));
++        }
++        for (viewport, read, coordinates) in &draws {
++            for cmd in [
++                RenderCmd::SetViewport {
++                    viewport: *viewport,
++                },
++                RenderCmd::SetVertexBuffer {
++                    buffer: Some(coordinates),
++                    offset: 0,
++                    index: 1,
++                },
++                RenderCmd::SetFragmentTexture {
++                    texture: Some(*read),
++                    index: 0,
++                },
++                RenderCmd::primitives(TRIANGLE_STRIP, 0, 4),
++            ] {
++                fold(recorded, encoder.get().encode(cmd));
++            }
++        }
++        encoder.end();
++        Some(())
++    }
++
++    /// The buffer of a layer's texture `coordinates`, kept for the next frames, which are laid out
++    /// alike; `None` where the platform refuses it.
++    fn coordinates_of(&self, coordinates: [f32; 8]) -> Option<P::Buffer> {
++        let mut kept = self.layer_coordinates.lock();
++        let key = coordinates.map(f32::to_bits);
++        if let Some((_, buffer)) = kept.iter().find(|(k, _)| *k == key) {
++            return Some(buffer.clone_ref());
++        }
++        let bytes: Vec<u8> = coordinates.iter().flat_map(|f| f.to_le_bytes()).collect();
++        let buffer = self.buffer_of(&bytes)?;
++        if kept.len() >= LAYER_COORDINATES {
++            kept.remove(0);
++        }
++        kept.push((key, buffer.clone_ref()));
++        Some(buffer)
++    }
++
+     /// The encoder of a render pass of `command_buffer` that stores into `texture`, with load
+     /// action `load_action`, a clear's to opaque black; `None` where the platform refuses it.
+     fn open_pass(
+@@ -2221,7 +2366,8 @@ impl<P: ApiPlatform> ScanoutDraw<P> {
+         };
+         let now = answers.now().as_nanos();
+         let refresh = u64::try_from(refresh.as_nanos()).unwrap_or(u64::MAX);
+-        let shown = self.presented.shown().filter(|_| !self.shown.asleep());
++        let shown = (self.presented.shown())
++            .filter(|_| !self.shown.asleep() && !self.presented.has_layers());
+         let exported = (shown.as_ref())
+             .and_then(|(surface, _, _)| P::exported_plane(surface).map(|e| (surface, e)));
+         let file = || (shown.as_ref()).and_then(|(surface, _, _)| P::exported_file(surface));
+@@ -2402,6 +2548,7 @@ mod tests {
+         });
+         let weak = Arc::downgrade(&hold);
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::default(),
+             hold,
+@@ -2444,6 +2591,30 @@ mod tests {
+     /// block goes once the draw has finished, not before, past its scheduling (the testkit's
+     /// commit), whether every write of the surface is the platform's work, where the answers the
+     /// draw holds go at its scheduling, or not (`DrawnPresents::after`)
++    /// A layer's corners are where the other compositor's shader puts them: a turned one reads the
++    /// whole of its part, each corner once.
++    #[test]
++    fn a_layers_coordinates_turn_and_cut() {
++        let mut at = reims_vgpu_graphics::wire::RgfxPresentLayer {
++            src: [10, 20, 30, 40],
++            dst: [5, 0, 50, 100],
++            ..Default::default()
++        };
++        // Bottom left, top left, bottom right, top right of the screen.
++        let of = |at: &_| super::layer_coordinates(at, (100, 100));
++        assert_eq!(of(&at), [0.1, 0.6, 0.1, 0.2, 0.4, 0.6, 0.4, 0.2]);
++        at.turn = 1;
++        assert_eq!(of(&at), [0.1, 0.2, 0.4, 0.2, 0.1, 0.6, 0.4, 0.6]);
++        at.turn = 2;
++        assert_eq!(of(&at), [0.4, 0.2, 0.4, 0.6, 0.1, 0.2, 0.1, 0.6]);
++        at.turn = 3;
++        assert_eq!(of(&at), [0.4, 0.6, 0.1, 0.6, 0.4, 0.2, 0.1, 0.2]);
++        let image = super::PixelRect { x: 2, y: 0, width: 200, height: 400 };
++        let shown = super::layer_viewport(&at, (100, 200), image);
++        assert_eq!((shown.origin_x, shown.origin_y), (12.0, 0.0));
++        assert_eq!((shown.width, shown.height), (100.0, 200.0));
++    }
++
+     #[test]
+     fn on_the_runtimes_device_the_surface_s_block_goes_with_the_draw() {
+         for queued in [true, false] {
+@@ -2552,6 +2723,7 @@ mod tests {
+         let surface = texture(&draw, 80);
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -3398,6 +3570,7 @@ mod tests {
+         };
+         let surface = texture(&draw, 94);
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::default(),
+             hold: Arc::new(DisplayHold {
+@@ -3591,6 +3764,7 @@ mod tests {
+         let surface = texture(&draw, 80);
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -3939,6 +4113,7 @@ mod tests {
+         let show = |surface: &<FakePlatform as Platform>::Texture| {
+             let view = Arc::<ShownView<FakePlatform>>::default();
+             *presented.texture.lock() = Some(ShownTexture {
++                layers: None,
+                 texture: surface.clone_ref(),
+                 view: Arc::clone(&view),
+                 hold: Arc::new(DisplayHold {
+@@ -4073,6 +4248,7 @@ mod tests {
+         assert_eq!(surface.resource_index(), 7);
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -4113,6 +4289,7 @@ mod tests {
+         let surface = texture(&draw, 70);
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -4468,6 +4645,7 @@ mod tests {
+             let surface = texture(&draw, format);
+             let view = Arc::<ShownView<FakePlatform>>::default();
+             *presented.texture.lock() = Some(ShownTexture {
++                layers: None,
+                 texture: surface.clone_ref(),
+                 view: Arc::clone(&view),
+                 hold: Arc::new(DisplayHold {
+@@ -4557,6 +4735,7 @@ mod tests {
+         let surface = texture_sized(&draw, 80, (32, 16));
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -4611,6 +4790,7 @@ mod tests {
+         let invert: Table = Arc::from(vec![[1.0, 1.0, 1.0, 0.0], [0.0, 0.0, 0.0, 0.0]]);
+         for surface in [false, true] {
+             *presented.texture.lock() = surface.then(|| ShownTexture {
++                layers: None,
+                 texture: texture(&draw, 80),
+                 view: Arc::default(),
+                 hold: Arc::new(DisplayHold {
+@@ -4672,6 +4852,7 @@ mod tests {
+         let surface = texture_sized(&draw, 80, (80, 40));
+         let view = Arc::<ShownView<FakePlatform>>::default();
+         *presented.texture.lock() = Some(ShownTexture {
++            layers: None,
+             texture: surface.clone_ref(),
+             view: Arc::clone(&view),
+             hold: Arc::new(DisplayHold {
+@@ -4859,6 +5040,7 @@ mod tests {
+         };
+         let show = |texture: &P::Texture| {
+             *presented.texture.lock() = Some(ShownTexture {
++                layers: None,
+                 texture: texture.clone_ref(),
+                 view: Arc::default(),
+                 hold: Arc::new(DisplayHold {
+@@ -5074,6 +5256,7 @@ mod tests {
+                     )
+                     .go_on();
+                 ShownTexture {
++                    layers: None,
+                     texture,
+                     view: Arc::default(),
+                     hold: Arc::new(DisplayHold {
+@@ -5269,6 +5452,7 @@ mod tests {
+                     ("the scanout", 2),
+                 ] {
+                     *presented.texture.lock() = (source == "the surface").then(|| ShownTexture {
++                        layers: None,
+                         texture: Handle::clone_ref(&surface),
+                         view: Arc::default(),
+                         hold: Arc::new(DisplayHold {
+@@ -5435,6 +5619,7 @@ mod tests {
+         };
+         for source in ["the scanout", "the surface"] {
+             *presented.texture.lock() = (source == "the surface").then(|| ShownTexture {
++                layers: None,
+                 texture: Handle::clone_ref(&surface),
+                 view: Arc::default(),
+                 hold: Arc::new(DisplayHold {
+@@ -5592,6 +5777,7 @@ mod tests {
+         .flat_map(|source| DRAWABLES.map(|size| (source, size)))
+         {
+             *presented.texture.lock() = format.map(|format| ShownTexture {
++                layers: None,
+                 texture: surface(format),
+                 view: Arc::default(),
+                 hold: Arc::new(DisplayHold {

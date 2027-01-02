@@ -81,3 +81,4 @@ Take-ring-0-s-messages-on-the-doorbell-s-thread.patch
 Graphics-put-the-passes-of-one-target-together-so-th.patch
 Graphics-tell-the-platform-which-queues-draw-the-dis.patch
 Graphics-sample-download-phase-times-on-request.patch
+Graphics-draw-a-present-s-layers-in-one-pass-of-the-.patch
