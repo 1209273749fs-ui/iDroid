@@ -411,6 +411,9 @@ case $1 in
       fi
       : > "$D/$2.pad"
       if allocation_events; then
+        if [ -r "$HERE/cc_pending.awk" ]; then
+          awk -f "$HERE/cc_pending.awk" "$F/gpu-host.log" > "$D/$2.pending" || echo unavailable > "$D/$2.pending"
+        fi
         grep -aE '^m2v-alloc [0-9]+ [0-9]+ [0-9]+ [0-9]+ [012]$' "$F/gpu-host.log" > "$D/$2.alloc" || :
       fi
       need_exact=0
