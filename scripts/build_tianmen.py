@@ -24,7 +24,7 @@ def build(a):
         run(a.bt/'aapt2', 'link', '-o', 'base.apk', '-I', a.jar, '--manifest',
             SRC/'AndroidManifest.xml', 'res.zip')
         run(a.jdk/'javac', '--release', '8', '-encoding', 'UTF-8', '-cp', a.jar,
-            '-d', out, SRC/'Gate.java', SRC/'GuestTrial.java')
+            '-d', out, SRC/'Gate.java', SRC/'GuestTrial.java', SRC/'TrialQueue.java')
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
             '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
         run(a.clang, '--driver-mode=g++', *(['-DTIANMEN_LAB=1'] if a.lab_kernel else []), '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',

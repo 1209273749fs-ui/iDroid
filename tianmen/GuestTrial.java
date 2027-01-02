@@ -22,6 +22,27 @@ final class GuestTrial {
         }
     }
 
+    static boolean await(Process child, int status) {
+        boolean interrupted = false;
+        try {
+            if (child.waitFor(10, TimeUnit.SECONDS)) return child.exitValue() == status;
+        } catch (InterruptedException ex) {
+            interrupted = true;
+        }
+        try { child.destroyForcibly(); }
+        catch (RuntimeException ignored) { /* Still await exit before cleanup. */ }
+        for (;;) {
+            try {
+                child.waitFor();
+                break;
+            } catch (InterruptedException ex) {
+                interrupted = true;
+            }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
+        return false;
+    }
+
     static boolean run(File parent, File kernel, File apkFile) throws IOException {
         Path base = Files.createTempDirectory(parent.toPath(), "guest-");
         try (ZipFile apk = new ZipFile(apkFile)) {
@@ -37,20 +58,8 @@ final class GuestTrial {
                 pb.directory(base.toFile());
                 pb.environment().clear();
                 pb.redirectErrorStream(true).redirectOutput(new File("/dev/null"));
-                Process child = pb.start();
-                try {
-                    if (!child.waitFor(10, TimeUnit.SECONDS) || child.exitValue() != status)
-                        return false;
-                } catch (InterruptedException ex) {
-                    Thread.currentThread().interrupt();
+                if (Thread.currentThread().isInterrupted() || !await(pb.start(), status))
                     return false;
-                } finally {
-                    if (child.isAlive()) {
-                        child.destroyForcibly();
-                        try { child.waitFor(); }
-                        catch (InterruptedException ex) { Thread.currentThread().interrupt(); }
-                    }
-                }
             }
             return true;
         } finally {

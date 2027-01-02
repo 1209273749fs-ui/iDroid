@@ -14,6 +14,8 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private static native void release(int fd);
     private static native long extent(Surface surface);
     private static native boolean checkKernel(int lock, String root, String binary);
+    private static final TrialQueue trials = new TrialQueue();
+    private final Object ticket = new Object();
     private String kernelStatus;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
@@ -35,7 +37,12 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
         if (fd >= 0 && android.os.Build.VERSION.SDK_INT >= 33 && kernel.isFile()) {
             kernelStatus = "正在核对内核目录锁";
             File test = new File(getNoBackupFilesDir(), "handoff");
-            new Thread(() -> {
+            boolean queued = trials.submit(ticket, () -> {
+                runOnUiThread(() -> {
+                    if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+                    kernelStatus = "正在核对内核目录锁";
+                    schedule();
+                });
                 boolean ok = false;
                 try {
                     File trusted = new File(test.getParentFile().getCanonicalFile(), "handoff");
@@ -44,7 +51,8 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                         int lock = claim(dir);
                         if (lock >= 0) {
                             try {
-                                ok = checkKernel(lock, dir, kernel.getAbsolutePath()) &&
+                                ok = trials.current(ticket) && checkKernel(lock, dir, kernel.getAbsolutePath()) &&
+                                        trials.current(ticket) &&
                                         GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir));
                             } finally {
                                 release(lock);
@@ -56,12 +64,13 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 }
                 final boolean accepted = ok;
                 runOnUiThread(() -> {
-                    if (isFinishing() || isDestroyed()) return;
+                    if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
                     kernelStatus = accepted ? "内核已运行两个测试程序" : "内核或测试程序检查失败";
                     Log.i("TianmenGate", "kernel=" + accepted);
                     schedule();
                 });
-            }, "TianmenCheck").start();
+            });
+            if (queued) kernelStatus = "等待上次任务退出";
         }
         SurfaceView screen = new SurfaceView(this);
         screen.getHolder().addCallback(this);
@@ -75,7 +84,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     }
     @Override public void onResume() { super.onResume(); resumed = true; start = 0; schedule(); }
     @Override public void onPause() { resumed = false; schedule(); super.onPause(); }
-    @Override public void onDestroy() { release(fd); fd = -1; super.onDestroy(); }
+    @Override public void onDestroy() { trials.cancel(ticket); release(fd); fd = -1; super.onDestroy(); }
     public void surfaceCreated(SurfaceHolder h) { holder = h; }
     public void surfaceChanged(SurfaceHolder h, int format, int width, int height) {
         start = 0;
