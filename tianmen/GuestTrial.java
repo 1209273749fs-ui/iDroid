@@ -69,7 +69,13 @@ final class GuestTrial {
         }
     }
 
-    static int[] exchange(Process child, java.nio.ByteBuffer page, long budget) throws IOException {
+    interface Consumer {
+        // Only the completed region may be copied. Do not retain the atlas.
+        boolean post(int[] atlas, int index) throws IOException;
+    }
+
+    static int[] exchange(Process child, java.nio.ByteBuffer page, long budget,
+                          Consumer consumer) throws IOException {
         boolean reaped = false;
         try (InputStream ready = child.getInputStream();
                 java.io.OutputStream release = child.getOutputStream()) {
@@ -87,6 +93,7 @@ final class GuestTrial {
                 }
                 if (Thread.currentThread().isInterrupted() || ready.read() != i) return null;
                 copySlot(page, i, atlas);
+                if (!consumer.post(atlas, i) || Thread.currentThread().isInterrupted()) return null;
                 release.write(i);
                 release.flush();
             }
@@ -101,7 +108,7 @@ final class GuestTrial {
         }
     }
 
-    static int[] run(File parent, File kernel, File apkFile) throws IOException {
+    static int[] run(File parent, File kernel, File apkFile, Consumer consumer) throws IOException {
         Path base = Files.createTempDirectory(parent.toPath(), "guest-");
         try (ZipFile apk = new ZipFile(apkFile)) {
             Path root = base.resolve("root");
@@ -138,7 +145,7 @@ final class GuestTrial {
                 pb.environment().clear();
                 pb.redirectError(new File("/dev/null"));
                 if (Thread.currentThread().isInterrupted()) return null;
-                return exchange(pb.start(), page, TimeUnit.SECONDS.toNanos(5));
+                return exchange(pb.start(), page, TimeUnit.SECONDS.toNanos(5), consumer);
             }
         } finally {
             // The generated directory is private. Never descend through links.

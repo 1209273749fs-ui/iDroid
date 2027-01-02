@@ -120,7 +120,7 @@ public final class Lifecycle {
     }
 
     static void testExchange() throws IOException {
-        for (int n = 0; n < 8; ++n) {
+        for (int n = 0; n < 9; ++n) {
             Producer p = new Producer();
             switch (n) {
                 case 1: p.ids[9] = 8; break;
@@ -131,12 +131,17 @@ public final class Lifecycle {
                 case 6: Thread.currentThread().interrupt(); break;
                 case 7: p.page.put(1023, (byte)0); break;
             }
+            final boolean reject = n == 8;
             int[] result = null;
-            try { result = GuestTrial.exchange(p, p.page.asReadOnlyBuffer(), 1000000L); }
+            try { result = GuestTrial.exchange(p, p.page.asReadOnlyBuffer(), 1000000L,
+                    (atlas, index) -> {
+                        check(p.ack == index && atlas[index * 256] == (0xff000000 | index * 16));
+                        return !reject || index != 6;
+                    }); }
             catch (IOException ex) { check(n == 4 || n == 5 || n == 7); }
             check(Thread.interrupted() == (n == 6));
             check(p.reaped && (result != null) == (n == 0));
-            check(p.ack == new int[]{16, 9, 7, 16, 1, 0, 0, 0}[n]);
+            check(p.ack == new int[]{16, 9, 7, 16, 1, 0, 0, 0, 6}[n]);
             if (result != null) check(result[256] == 0xff000010 && result[4095] == 0xfff8e0f0);
         }
     }

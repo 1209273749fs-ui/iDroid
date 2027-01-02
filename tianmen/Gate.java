@@ -18,7 +18,26 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private final Object ticket = new Object();
     private String kernelStatus;
     private Bitmap tile;
-    private long playback;
+    private java.util.concurrent.CountDownLatch pending;
+    private int posted;
+
+    // Worker waits only for submission to the surface, never for physical scanout.
+    private boolean present(int[] atlas, int index) {
+        Bitmap next = Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
+        java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(() -> {
+            if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
+            pending = receipt;
+            tile = next;
+            kernelStatus = "共享缓冲  " + (index + 1) + " / 16";
+            schedule();
+        });
+        try { return receipt.await(2, java.util.concurrent.TimeUnit.SECONDS); }
+        catch (InterruptedException ex) {
+            Thread.currentThread().interrupt();
+            return false;
+        }
+    }
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
     private int fd = -1;
@@ -55,7 +74,7 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                             try {
                                 if (trials.current(ticket) && checkKernel(lock, dir, kernel.getAbsolutePath()) &&
                                         trials.current(ticket))
-                                    pixels = GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir));
+                                    pixels = GuestTrial.run(trusted, kernel, new File(getApplicationInfo().sourceDir), this::present);
                             } finally {
                                 release(lock);
                             }
@@ -64,13 +83,13 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 } catch (java.io.IOException | RuntimeException e) {
                     pixels = null;
                 }
-                final int[] verified = pixels;
-                final boolean accepted = verified != null;
+                final boolean accepted = pixels != null;
                 runOnUiThread(() -> {
                     if (!trials.current(ticket) || isFinishing() || isDestroyed()) return;
-                    if (accepted) tile = Bitmap.createBitmap(verified, 32, 128, Bitmap.Config.ARGB_8888);
+                    pending = null;
+                    if (!accepted) tile = null;
                     kernelStatus = accepted ? "共享缓冲已核对 16 帧" : "内核或测试程序检查失败";
-                    Log.i("TianmenGate", "kernel=" + accepted);
+                    Log.i("TianmenGate", "kernel=" + accepted + " posted=" + posted);
                     schedule();
                 });
             });
@@ -133,14 +152,9 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
             line(c,"T I A N M E N    /    0.1.0   DEV 2",44,10,0xff8aa7b7);
+            if (tile != null)
+                c.drawBitmap(tile, null, new RectF(-64, 51, 64, 83), null);
             if (t == 1) {
-                if (tile != null) {
-                    if (playback == 0) playback = now;
-                    int index = (int)Math.min(15L, (now - playback) / 66666667L);
-                    int y = index * 8;
-                    c.drawBitmap(tile, new Rect(0, y, 32, y + 8), new RectF(-64, 51, 64, 83), null);
-                    if (index < 15) schedule();
-                }
                 boolean ok = match && fd >= 0;
                 line(c,ok ? "独立目录与显示窗口已就绪" : "目录或显示窗口检查未通过",
                         103,14,ok ? 0xff80e2cf : 0xffffab8a);
@@ -149,8 +163,13 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 line(c,"基于 iDroid    /    GPL-3.0-or-later",190,10,0xff8191a0);
             }
         } finally { holder.unlockCanvasAndPost(c); }
+        if (pending != null && match && trials.current(ticket)) {
+            ++posted;
+            pending.countDown();
+            pending = null;
+        }
         if (t < 1) schedule();
-        else if (tile == null || now - playback >= 15 * 66666667L) Log.i("TianmenGate","root="+(fd>=0)+" window="+match+" size="+
+        else Log.i("TianmenGate","root="+(fd>=0)+" window="+match+" size="+
                 (size>>>32)+"x"+(int)size);
     }
 }
