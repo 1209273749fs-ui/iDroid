@@ -21,7 +21,7 @@
 
 自动推进到 2027-01-03 16:00。下面的不要自己做，攒着一起问：
 
-- 同意更新宿主包（会重启 iOS，未保存内容会丢）：装上新桥后转屏不再断 0.67 秒，外屏方向锁也在里面。攒多几项再问。宿主要从 `tianmen-session-241` 构建，先把 `TianmenBridge.java` 搬过去并核对它依赖的 `DuoOrientationLock` 等在那条分支上存在。
+- 同意更新宿主包（会重启 iOS，未保存内容会丢）：装上新桥后转屏不再断 0.67 秒，外屏方向锁、原版顶部黑边的修复（5.383）也在里面。攒多几项再问。宿主要从 `tianmen-session-241` 构建，先把 `TianmenBridge.java` 搬过去并核对它依赖的 `DuoOrientationLock` 等在那条分支上存在。
 - 真合上、展开一次：看外屏 iOS 是否换成外屏布局。
 - 锁屏再解锁：看天门是否自动接回。
 - 结束宿主进程，验证自动重试（可能影响正在运行的 iOS）。
@@ -51,7 +51,7 @@
 ## 本次实际安装文件
 
 - 宿主分支 tianmen-session-241，5e649a5af，[CI 53276386151](https://github.com/1209273749fs-ui/iDroid/actions/runs/53276386151)，versionCode 2818，系统显示的 versionName 是 0.0-unknown。文件 E:\idroid\result\tianmen-dev10\Tianmen-Host-v2.4.1-tm2.apk（路径中的 dev10 是构建时目录，最后配对的客户端是 dev11），SHA256 为 b2a4a61c19bb45f2dfe2a901ae8ef953d369e66b21fdb937daf444645875c3e6。
-- **当前在机是 dev13**，E:\idroid\result\tianmen-dev13\Tianmen-dev13.apk，SHA256 b1c803002221412c389662e20236459c2923678c3a28e41bff447a2139cedd39，宿主仍是 tm2。dev12 在 result\tianmen-dev12，可作退路。
+- **当前在机是 dev20**，E:\idroid\result\tianmen-dev20\Tianmen-dev20.apk，SHA256 c7e8fe1f8849e1ad8bf284b38fe2b550e89fe50131fba7b538425b24d95a7837，宿主仍是 tm2。dev13 可作退路。源码已到 dev21（重试边界、改大小失败回退），只编译过。
 - 天门文件 E:\idroid\result\tianmen-dev11\Tianmen-dev11.apk，SHA256 为 27be9704c606e841b85599f4715ae145bac4cb373a79cca712cdf89e52cf7d7f。客户端和宿主服务已在主工作区合并，配套分支用 v2.4.0 基线。后续改动须明确选用哪一个分支构建。
 - 可运行 `python tools/tianmen/session_check.py <传输号>`。只读检查窗口、服务、图层父子链，不做输入、不留截图。若系统输出格式变化，检查原始字段后再判断。脚本返回成功也不能单独证明 iOS 可操作。
 

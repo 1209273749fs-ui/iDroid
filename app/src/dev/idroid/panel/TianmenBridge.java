@@ -14,7 +14,7 @@ import android.view.*;
 public final class TianmenBridge extends Service {
     private static final String CLIENT = "dev.tianmen.duo.lab";
     private static final String CERT = "f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4";
-    // Told with the view. 1: takes 7, a new size in place, and tells 8, whether to stay upright.
+    // Told with the view. 1: takes 7, a new size in place, and tells 8, whether to stay upright, and 9, no new size.
     private static final int PROTOCOL = 1;
     private final Handler main = new Handler(Looper.getMainLooper(), this::receive);
     private final Messenger endpoint = new Messenger(main);
@@ -45,8 +45,12 @@ public final class TianmenBridge extends Service {
     private boolean receive(Message m) {
         if(m.replyTo==null) return true;
         if(m.what==3 && m.sendingUid==uid && m.replyTo.equals(owner)) stopSession(false);
-        if(m.what==7 && m.sendingUid==uid && m.replyTo.equals(owner) && host!=null && fits(m.arg1,m.arg2)) {
-            resize(m.arg1,m.arg2);
+        if(m.what==7 && m.sendingUid==uid && m.replyTo.equals(owner)) {
+            boolean done=false;
+            try {
+                if(host!=null && fits(m.arg1,m.arg2)) { resize(m.arg1,m.arg2); done=true; }
+            } catch(RuntimeException e) { android.util.Log.w("TianmenBridge","no new size in place",e); }
+            try { if(!done) m.replyTo.send(Message.obtain(null,9)); } catch(RemoteException ignored) {}
             return true;
         }
         if(m.what!=6 || !trusted(m.sendingUid)) return true;

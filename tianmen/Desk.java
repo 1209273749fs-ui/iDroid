@@ -30,12 +30,7 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         // Only the DUMP-protected test alias permits a coarse home-grid check.
         if (!getPackageName().concat(".DeskTrial").equals(getComponentName().getClassName()))
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_SECURE);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN
-                | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
-                | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
-                | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        if(Build.VERSION.SDK_INT>=30) getWindow().setDecorFitsSystemWindows(false);
         WindowManager.LayoutParams attrs=getWindow().getAttributes();
         attrs.layoutInDisplayCutoutMode=WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
         // iOS's own rotation is the one animation.
@@ -57,6 +52,34 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         root.addView(state);
         screen.getHolder().addCallback(this);
         setContentView(root);
+        hideBars();
+        View decor=getWindow().getDecorView();
+        decor.setOnApplyWindowInsetsListener((v,insets)->{
+            // Shown by someone else, as by a dialog or the notification shade: away again.
+            if(Build.VERSION.SDK_INT>=30 && insets.isVisible(WindowInsets.Type.statusBars())) {
+                v.removeCallbacks(bars);
+                v.postDelayed(bars,50);
+            }
+            return v.onApplyWindowInsets(insets);
+        });
+        // Not by the focus: a finger on the picture gives that to the embedded view.
+        decor.post(()->dev.idroid.panel.BarsAway.install(decor,()->session!=null && session.active
+                && resumed && !isInMultiWindowMode() && !isFinishing()));
+    }
+
+    private final Runnable bars=this::hideBars;
+    // The default behaviour and not the transient one: SystemUI draws that one's bars over iOS for
+    // seconds. What a swipe over the edge asks of this window instead, BarsAway drops.
+    private void hideBars() {
+        if(Build.VERSION.SDK_INT<30 || isFinishing()) return;
+        WindowInsetsController c=getWindow().getInsetsController();
+        if(c==null) return;
+        c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_DEFAULT);
+        c.hide(WindowInsets.Type.systemBars());
+    }
+    @Override public void onWindowFocusChanged(boolean focused) {
+        super.onWindowFocusChanged(focused);
+        if(focused) hideBars();
     }
 
     private final class Session implements ServiceConnection {
@@ -83,7 +106,10 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
                 ui.postDelayed(steady,STEADY_MS);
                 android.util.Log.i("TianmenDesk","connected "+width+"x"+height);
             } else if(message.what==5) fail("显示会话未能启动");
-            else if(message.what==8) setRequestedOrientation(message.arg1==1
+            else if(message.what==9) {  // no new size in place: the whole way, as with an older host
+                disconnect();
+                connect();
+            } else if(message.what==8) setRequestedOrientation(message.arg1==1
                     ? android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
                     : android.content.pm.ActivityInfo.SCREEN_ORIENTATION_USER);
             return true;
@@ -175,7 +201,7 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
     @Override protected void onDestroy() { disconnect(); ui.removeCallbacksAndMessages(null); super.onDestroy(); }
     @Override public void surfaceCreated(SurfaceHolder h) { connect(); }
     @Override public void surfaceChanged(SurfaceHolder h,int fmt,int w,int height) {
-        if(session==null && retries>0) return;  // about to ask again
+        if(session==null && retries>0 && ui.hasCallbacks(reconnect)) return;  // about to ask again
         ui.removeCallbacks(reconnect);
         ui.postDelayed(reconnect,SETTLE_MS);
     }

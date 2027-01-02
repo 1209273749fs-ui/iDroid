@@ -8,6 +8,9 @@ import tempfile
 import zipfile
 
 SRC = Path(__file__).resolve().parents[1] / 'tianmen'
+# One source with iDroid: its class that keeps Android's bars away, and the library that needs.
+SHARED = [SRC.parent/'app/src/dev/idroid/panel/BarsAway.java']
+BYPASS = SRC.parent/'app/libs/runtime/hiddenapibypass-6.2.jar'
 
 
 def build(a):
@@ -23,10 +26,10 @@ def build(a):
         run(a.bt/'aapt2', 'compile', '--dir', SRC/'res', '-o', 'res.zip')
         run(a.bt/'aapt2', 'link', '-o', 'base.apk', '-I', a.jar, '--manifest',
             SRC/'AndroidManifest.xml', 'res.zip')
-        run(a.jdk/'javac', '--release', '8', '-encoding', 'UTF-8', '-cp', a.jar,
-            '-d', out, SRC/'Desk.java', SRC/'Panel.java', SRC/'Lab.java', SRC/'Field.java', SRC/'Gate.java', SRC/'GuestTrial.java', SRC/'TrialQueue.java')
+        run(a.jdk/'javac', '--release', '8', '-encoding', 'UTF-8', '-cp', os.pathsep.join((str(a.jar), str(BYPASS))),
+            '-d', out, SRC/'Desk.java', SRC/'Panel.java', SRC/'Lab.java', SRC/'Field.java', SRC/'Gate.java', SRC/'GuestTrial.java', SRC/'TrialQueue.java', *SHARED)
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
-            '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
+            '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'), BYPASS)
         run(a.clang, '--driver-mode=g++', *(['-DTIANMEN_LAB=1'] if a.lab_kernel else []), '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
             '-Wall', '-Wextra', '-Werror', '-Wl,-z,max-page-size=16384', '-Wl,--exclude-libs,ALL', '-Wl,--strip-all',
             SRC/'gate.cpp', '-landroid', '-o', 'libtianmen.so')
