@@ -103,7 +103,7 @@ final class DisplayLink {
         return LOADED ? frameSizeNative() : 0;
     }
 
-    /** Whether the layer currently has a committed frame shown on SurfaceFlinger. */
+    /** Whether a buffer has latched since the last hide. This does not measure visible pixels. */
     static synchronized boolean onScreen(PanelView view) {
         return LOADED && view == owner && onScreenNative();
     }

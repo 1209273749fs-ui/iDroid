@@ -96,7 +96,8 @@ static int64_t g_frames;                      // frames the host has sent, all t
 static int g_client = -1;                     // the host's connection
 static uint32_t g_generation;                 // of g_client
 static int g_on_screen;                       // a frame of this client's is the layer's buffer
-static int g_layer_shown;                     // the layer's buffer has completed its first transaction
+static int g_layer_shown;                     // a buffer since the last hide has latched
+static uint64_t g_visibility_epoch;            // a hide can keep both the layer and the connection
                                               // (since the host last hid it)
 static int g_hidden;                          // the host hid the layer until its next frame
 static const float kIdentityColor[9] = {1, 0, 0, 0, 1, 0, 0, 0, 1};
@@ -716,6 +717,7 @@ static void glass_wait(uint32_t generation, uint32_t seq, int64_t latch_ns, int 
 // is on the glass.
 struct Shown {
   uint32_t generation;
+  uint64_t visibility_epoch;
   uint32_t replaced_seq;
   int replaced;
   uint32_t seq;
@@ -730,10 +732,10 @@ static void on_complete(void* context, ASurfaceTransactionStats* stats) {
     int fence = ASurfaceTransactionStats_getPreviousReleaseFenceFd(stats, shown->layer->control);
     release_frame(shown->generation, shown->replaced_seq, fence, 0);
   }
+  // Replacement releases still belong to the old transaction, but an
+  // unlatched frame must not cause Java to discard the fallback bitmap.
+  const int64_t latch_ns = ASurfaceTransactionStats_getLatchTime(stats);
   if (shown->timed) {
-    // A frame SurfaceFlinger never took (a later one replaced it first) has no latch time,
-    // and was never on the glass.
-    const int64_t latch_ns = ASurfaceTransactionStats_getLatchTime(stats);
     const int fence = ASurfaceTransactionStats_getPresentFenceFd(stats);
     if (latch_ns > 0) glass_wait(shown->generation, shown->seq, latch_ns, fence, shown->timing);
     else {
@@ -743,7 +745,8 @@ static void on_complete(void* context, ASurfaceTransactionStats* stats) {
   }
   int notify_shown = 0;
   pthread_mutex_lock(&g_lock);
-  if (shown->layer == g_layer && shown->generation == g_generation && g_on_screen && !g_hidden && !g_layer_shown) {
+  if (latch_ns > 0 && shown->visibility_epoch == g_visibility_epoch &&
+      shown->layer == g_layer && shown->generation == g_generation && g_on_screen && !g_hidden && !g_layer_shown) {
     g_layer_shown = 1;
     notify_shown = 1;
   }
@@ -1182,12 +1185,13 @@ static void populate_and_apply_locked(ASurfaceTransaction* t, struct PendingTx* 
       *frame = (struct FrameRelease){.generation = g_generation, .seq = tx->seq,
                                      .forward_fence = (tx->flags & kDisplayReleaseFences) != 0};
       set(t, g_layer->control, tx->buffer, tx->fence, frame, on_buffer_release);
-      // The first frame, or the first since the host hid the layer; and any the host asks the
-      // time of.
-      if (!g_on_screen || g_hidden || timed) {
+      // Keep requesting completion until a frame actually latches. The
+      // first submission after a hide can be superseded before that.
+      if (!g_layer_shown || timed) {
         struct Shown* shown = calloc(1, sizeof *shown);
         if (shown) {
           shown->generation = g_generation;
+          shown->visibility_epoch = g_visibility_epoch;
           shown->seq = tx->seq;
           shown->timing = timing;
           shown->timed = timed;
@@ -1200,6 +1204,7 @@ static void populate_and_apply_locked(ASurfaceTransaction* t, struct PendingTx* 
       ASurfaceTransaction_setBuffer(t, g_layer->control, tx->buffer, tx->fence);
       struct Shown* shown = calloc(1, sizeof *shown);
       shown->generation = g_generation;
+      shown->visibility_epoch = g_visibility_epoch;
       shown->timing = timing;
       shown->replaced = g_on_screen;
       shown->replaced_seq = g_on_screen_seq;
@@ -1427,6 +1432,7 @@ static void serve(int fd) {
         // (DisplayLink.onScreen), and is told when the next frame is on the glass, as for the first.
         if (fence >= 0) close(fence);
         pthread_mutex_lock(&g_lock);
+        ++g_visibility_epoch;
         g_hidden = 1;
         g_layer_shown = 0;
         g_color_applied = 0;
@@ -1921,7 +1927,7 @@ JNIEXPORT jlong JNICALL Java_dev_idroid_panel_DisplayLink_frameSizeNative(JNIEnv
   return size;
 }
 
-// Whether the layer's first transaction has completed on SurfaceFlinger.
+// Whether the current layer has latched a frame since the last hide.
 JNIEXPORT jboolean JNICALL Java_dev_idroid_panel_DisplayLink_onScreenNative(JNIEnv* env, jclass cls) {
   (void)env;
   (void)cls;
