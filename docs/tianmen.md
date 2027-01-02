@@ -107,3 +107,8 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 - 快进 3dbd6194。5.338 编译加 -DTM_LARGE，1920×1080。输入回执核对池、连接代、提交序号、槽地址；重连时同槽同序旧代、同代旧序、错槽、重复回执均拒绝。输出已归还或退役时仍禁止写当前底图。未确认的提交阻断写入，不扩池。仅同进程同步回调和注入的过期凭据，未验证真实上下文丢失，不是跨进程租用。
 - lhasa 直接 RAM→池、异步池→RAM，四组各64帧逐像素通过。去掉前4帧、静止16帧、强制回 RAM 1帧，各43次 render 调用含忙重试，中位/P95/最大微秒依次为直接 RAM 1805/5519/9004、池 942/1548/3038，异步 RAM 1915/4747/7198、池 888/1136/4726。小图两路复核通过。仅调用耗时，不含输入生成、GPU 完成、回读和上屏，不能当总收益。需要继续验证真实 Vulkan 输入获取成本。
 - 原 iDroid 前台 PID 24474，21.7～21.8℃，full 0，transport 0，前后采样电流不可归因。未换包。
+
+### 5.340 Vulkan 设备缓冲到 GLES 四层合成
+- 5.339 编译增加 -lvulkan，TM_COMPOSE=1 TM_IMPORT=1 TM_POOL=1 TM_VULKAN=1。独立 NDK 测试生产者用系统 Vulkan 1.1，专用内存导入 AHB，VK_QUEUE_FAMILY_FOREIGN_EXT 交接，导出 SYNC_FD 供 EGL 等写入，临时导入最后采样栅栏供 Vulkan 复写等待。每槽另有设备本地缓冲，行尾多16像素，vkCmdFillBuffer 生成带方向条纹和帧号的图，vkCmdCopyBufferToImage 拷入 AHB。底图无 CPU 映射，有一次 GPU 复制。
+- lhasa 1080p 和小图各两路各64帧共256帧逐像素通过，含方向、暂停、断线、池复用和转 RAM。小图 GLES 另128帧回归通过。1080p 每组43次 render 提交中位/P95/最大微秒直接 988/2013/7021，异步1074/2149/5090。未计 Vulkan 上游准备及异步完成，不能宣称端到端提速。PID 24474 前台，21.8℃，full 0，transport 0。
+- 仍是独立 Vulkan 设备，不可把生产环境的设备对象直接交给它。gpu-host 的 lock_planes 现走 surface_lock，需在 reims 持有设备的层内处理可导出表面及队列依赖，保留不同步时的原路径。无产品改动。

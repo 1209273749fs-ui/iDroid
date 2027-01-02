@@ -20,6 +20,7 @@ static char endpoint[80];
 #include "display_out.hpp"
 #define TIANMEN_LAB_INPUT 1
 #include "plane_renderer.hpp"
+#include "vulkan_input.hpp"
 
 #ifdef TM_LARGE
 constexpr unsigned W = 1920, H = 1080;
@@ -27,7 +28,7 @@ constexpr unsigned W = 1920, H = 1080;
 constexpr unsigned W = 64, H = 32;
 #endif
 constexpr unsigned N = W * H;
-static bool compose;
+static bool compose, vulkan;
 static int cadence[2];
 
 // DisplayOut replaces its real ImageReader. Only Vulkan reattachment is stubbed.
@@ -157,6 +158,14 @@ static uint32_t expected(unsigned i, unsigned x, unsigned y) {
         i = 15; // video paused, change only the first control
     }
     if (compose && y < 8 && x < 16) return 0xff000000 | (255u << (8*(x/8)));
+    if (vulkan && i != 33) {
+        unsigned turn = i >= 36 ? (i / 2) % 4 : i % 4;
+        bool stripe[] = {y < H/4, x < W/4, y >= H-H/4, x >= W-W/4};
+        unsigned green = stripe[turn] ? 64 : 0;
+        if (y < 8 && x < 24)
+            return 0xff000000 | ((128+(i*127+127)/255)<<16) | ((green/2)<<8);
+        return 0xff000000 | (i<<16) | (green<<8);
+    }
     if (compose && y < 8 && x < 24)
         return 0xff000000 | ((128+(i*127+127)/255)<<16) | (((y*127+127)/255)<<8) | ((x*127+127)/255);
     return 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
@@ -165,6 +174,7 @@ static uint32_t expected(unsigned i, unsigned x, unsigned y) {
 // Two slots per geometry. No producer write may touch the currently
 // sampled layer, even if its last fence signalled while the video paused.
 struct InputPool {
+    VulkanInput vk;
     struct Slot {
         AHardwareBuffer* buffer = nullptr;
         Target target;
@@ -238,12 +248,21 @@ struct InputPool {
             d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
             d.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
             assert(!AHardwareBuffer_allocate(&d, &s->buffer));
-            s->target.attach(s->buffer);
+            if (vulkan) vk.attach(s - slots, s->buffer);
+            else s->target.attach(s->buffer);
             ++allocations;
         } else {
-            order_write(s->last);
-            s->last = -1;
+            if (!vulkan) {
+                order_write(s->last);
+                s->last = -1;
+            }
             ++reuses;
+        }
+        if (vulkan) {
+            ready = vk.submit(s - slots, index, s->last);
+            if (s->last >= 0) ++waits;
+            s->last = -1;
+            return s->buffer;
         }
         context();
         draw(s->target.fbo, index, turn);
@@ -255,9 +274,10 @@ struct InputPool {
         for (auto& s : slots) {
             if (!s.buffer) continue;
             if (s.last >= 0) wait_fence(s.last);
-            s.target.drop();
+            if (!vulkan) s.target.drop();
             AHardwareBuffer_release(s.buffer);
         }
+        if (vulkan) vk.finish();
         assert(draws == count && allocations <= 4 && reuses + allocations == 47);
         assert(fences == 63 && waits == reuses);
         printf("pool: %u allocated %u reused %u fences %u GPU waits\n",
@@ -395,7 +415,7 @@ static void compose_frames(DisplayOut& display) {
             check.attach(previous);
             uint32_t pixel = 0;
             glReadPixels(0, 0, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, &pixel);
-            assert(!glGetError() && pixel == 0xff200000);
+            assert(!glGetError() && pixel == (vulkan ? 0xff204000u : 0xff200000u));
             check.drop();
             if (!pooled) AHardwareBuffer_release(previous);
             previous = nullptr;
@@ -489,6 +509,7 @@ int main() {
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
     compose = getenv("TM_COMPOSE") != nullptr;
+    vulkan = compose && getenv("TM_IMPORT") && getenv("TM_POOL") && getenv("TM_VULKAN");
     if (compose) assert(!pipe(cadence));
     gpu_only = compose || getenv("TM_GPU_ONLY") != nullptr;
     alarm(15);
