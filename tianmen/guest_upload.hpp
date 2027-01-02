@@ -171,7 +171,8 @@ class SizedUpload {
         return true;
     }
 
-    bool upload(Image& s, const void* pixels, int& fd) {
+    using Writer = void (*)(uint32_t*, size_t, const void*);
+    bool upload(Image& s, const void* pixels, int& fd, Writer write) {
         if (!device && !init()) return false;
         if (!s.buffer && !attach(s)) return false;
         int last = s.sampled;
@@ -208,7 +209,8 @@ class SizedUpload {
         if constexpr (Mapped) {
             // The slot fence above covers prior reads. Queue submission makes
             // coherent host writes available to the transfer operation.
-            std::memcpy(s.mapped,pixels,W*H*4);
+            if (write) write(static_cast<uint32_t*>(s.mapped), W*H, pixels);
+            else std::memcpy(s.mapped,pixels,W*H*4);
         } else {
             // Vulkan limits each inline update to 64 KiB. Keep the tail aligned.
             constexpr uint32_t bytes = W * H * 4;
@@ -263,11 +265,21 @@ class SizedUpload {
         return true;
     }
  public:
+    // Synchronous, serial producer only. The writer must fill all pixels
+    // before returning and must not retain the pointer or reenter this pool.
+    AHardwareBuffer* produce(const void* ctx, int& fd, Writer write) {
+        static_assert(Mapped);
+        return write ? prepareImpl(ctx,fd,write) : nullptr;
+    }
     AHardwareBuffer* prepare(const void* pixels, int& fd) {
+        return pixels ? prepareImpl(pixels,fd,nullptr) : nullptr;
+    }
+ private:
+    AHardwareBuffer* prepareImpl(const void* pixels, int& fd, Writer write) {
         if (stopped) return nullptr;
         stopped = true;
         auto& src = images[next % 4];
-        if (!upload(src, pixels, fd)) {
+        if (!upload(src, pixels, fd, write)) {
             if (src.sampled >= 0) close(src.sampled);
             src.sampled = -1;
             if (fd >= 0) close(fd);
@@ -276,6 +288,7 @@ class SizedUpload {
         }
         return src.buffer;
     }
+ public:
     static void complete(void* ctx, int fence) {
         auto self = static_cast<SizedUpload*>(ctx);
         self->images[self->next++ % 4].sampled = fence;
