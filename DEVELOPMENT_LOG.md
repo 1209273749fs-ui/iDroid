@@ -7466,3 +7466,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.333 真实 DisplayOut 发送端
 - tests/host/tianmen/display_link.cpp 仅编译为独立设备测试。NDK r29 clang++ --target=aarch64-linux-android33 -std=c++17 -UNDEBUG -O2 -static-libstdc++ -I<reims-vgpu/crates/reims-vgpu-c/include> -Ikernel -Igpu/host tests/host/tianmen/display_link.cpp -landroid -lmediandk -lnativewindow -ldl。使用真实头文件，未调用 Vulkan 换窗，换窗替身被调用则失败。两端限定父子 PID 和同 UID，测试专名不连旧应用。
 - 真机普通 shell 直接路径通过，再以测试进程环境 IDROID_VULKAN_DRIVER_NAME=libvulkan_panfrost.so 选择异步发送分支通过，未加载该驱动。每组两个 AHB 只注册一次，64 帧各 64×32 逐像素校验，未知号、延迟20ms、重复、乱序归还后每槽独立恢复。CPU 填充及读取，无实际 acquire/release fence。不能据此推断 Vulkan、SurfaceFlinger 或整机帧率。下一步覆盖带同步栅栏的交接与断线。未发包，旧 iDroid 前台 PID 不变，21.7℃，full 0，transport 0。
+
+### 5.334 真实同步栅栏和断线重连
+- 5.333 编译命令再链接 -lEGL -lGLESv2。两端分别生成 EGL_ANDROID_native_fence_sync，来自独立离屏 GL 清空操作，未与 CPU 写图绑定。直接路径接收 acquire，异步路径发送端先等。每帧回传 release，子进程等到信号再复用。第32帧已归还后注入缺描述符回包，确认断线、同一父子重新连接、重新注册两块 AHB。真机各64帧像素、重复/乱序释放、退出均通过。未覆盖仍在扫描时断线、真实换窗。未换包，iDroid 前台，21.8℃，PSI full 0。
+
+- tiann 上游 f62c0416 已保留作者移植为 84be2ddc。没有匹配设备时返回成功和空端口，避免客户误判 ISP 存在。NDK r29 实验内核59源编译链接通过。临时截取 iokittest 入口，首次漏设测试根导致电池也为空，补全初始化后 2804/2881 空类和电池四项符合预期。未跑完整 iokittest、苹果 SDK ABI 或新版系统启动，不能推断相机对焦及重启问题解决。
