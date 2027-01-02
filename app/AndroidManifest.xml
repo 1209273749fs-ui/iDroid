@@ -67,10 +67,6 @@
         android:theme="@style/Panel">
         <service android:name=".TianmenBridge" android:exported="true"
             android:permission="dev.idroid.panel.TIANMEN" />
-        <activity android:name=".TianmenBridge$Screen" android:exported="false"
-            android:taskAffinity="" android:excludeFromRecents="true"
-            android:resizeableActivity="true" android:windowSoftInputMode="adjustNothing|stateHidden"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|density|keyboardHidden|keyboard|navigation" />
         <uses-library android:name="androidx.window.extensions" android:required="false" />
         <activity
             android:name=".MainActivity"
