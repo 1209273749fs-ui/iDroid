@@ -225,18 +225,21 @@ void main() {
       GLenum internal = wide ? (i ? GL_RG16UI : GL_R16UI) : yuv ? (i ? GL_RG8 : GL_R8) : GL_RGBA8;
       GLenum fmt = wide ? (i ? GL_RG_INTEGER : GL_RED_INTEGER) : yuv ? (i ? GL_RG : GL_RED) : GL_RGBA;
       GLenum type = wide ? GL_UNSIGNED_SHORT : GL_UNSIGNED_BYTE;
+      int bytes = yuv ? (i + 1) * (wide ? 2 : 1) : 4;
+      glPixelStorei(GL_UNPACK_ROW_LENGTH, a.stride / bytes);
       if (t.w != a.width || t.h != a.height || t.internal != internal) {
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, wide ? GL_NEAREST : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, wide ? GL_NEAREST : GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, internal, a.width, a.height, 0, fmt, type, nullptr);
+        // Define and populate in one call. Use the producer's padded stride
+        // even on the first upload after a resize or format change.
+        glTexImage2D(GL_TEXTURE_2D, 0, internal, a.width, a.height, 0, fmt, type, ram + a.at);
         t.w = a.width;
         t.h = a.height;
         t.internal = internal;
+        continue;
       }
-      int bytes = yuv ? (i + 1) * (wide ? 2 : 1) : 4;
-      glPixelStorei(GL_UNPACK_ROW_LENGTH, a.stride / bytes);
       glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, a.width, a.height, fmt, type, ram + a.at);
     }
   }
