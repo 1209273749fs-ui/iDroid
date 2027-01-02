@@ -21,8 +21,7 @@ REV=v2.2.6
 [ "${0##*/}" = v2311.sh ] && REV=v2.3.11
 [ "${0##*/}" = v2312.sh ] && REV=v2.3.12
 [ "${0##*/}" = v2313.sh ] && REV=v2.3.13
-[ "${0##*/}" = v2314.sh ] && REV=v2.3.14
-allocation_events() { [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
+allocation_events() { [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.11 ] || [ "$REV" = v2.3.12 ]; }
 recent_slabs() { [ "$REV" = v2.3.10 ] || allocation_events; }
 P=dev.idroid.panel; F=/data/data/$P/files/duo; T=/data/local/tmp; OUT=/sdcard/Download/${REV}_result.tar.gz
 K=$T/$REV.keep   # 要还原的东西和这一轮的目录名，还原成功才删
@@ -33,7 +32,7 @@ stop() { echo "【停】$*"; exit 1; }
 [ ! -e "$T/v2.3.2.keep/args.ok" ] || stop "v2.3.2 参数还没还原"
 [ ! -e "$T/v2.3.0.keep/args.ok" ] || stop "v2.3.0 参数还没还原"
 [ ! -e "$T/v2.3.3.keep/args.ok" ] || stop "v2.3.3 参数还没还原"
-for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13 v2.3.14; do
+for other in v2.2.6 v2.3.4 v2.3.5 v2.3.6 v2.3.7 v2.3.8 v2.3.9 v2.3.10 v2.3.11 v2.3.12 v2.3.13; do
     [ "$REV" = "$other" ] || [ ! -e "$T/$other.keep/args.ok" ] || stop "$other 参数还没还原"
 done
 mkdir -p $K || stop "建不了 $K"
@@ -187,7 +186,7 @@ case $1 in
     echo "$2 组做完了，截图 cc$grp.png 应该是控制中心，app$grp.png 应该是“设置”" | tee -a $D/groups.txt;;
   open)
     trace=$3
-    case "$trace" in small) [ "$REV" = v2.3.14 ] || stop "requires v2314";; pause) [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.13 ] || stop "requires v2313";; reserve) [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.12 ] || stop "requires v2312";; events|split) allocation_events || stop "requires v2311";; esac
+    case "$trace" in pause) [ "$REV" = v2.3.13 ] || stop "requires v2313";; reserve) [ "$REV" = v2.3.13 ] || [ "$REV" = v2.3.12 ] || stop "requires v2312";; events|split) allocation_events || stop "requires v2311";; esac
     [ "$trace" != exact ] || recent_slabs || stop "exact requires v2310"
     [ "$trace" != pace ] || { [ "$REV" = v2.3.9 ] || recent_slabs; } || stop "pace requires v239"
     case $2 in
@@ -207,7 +206,6 @@ case $1 in
     { [ "$REV" = v2.3.9 ] || recent_slabs; } && [ "$trace" = pace ] && put gpu-host.args --env IDROID_SLABS_PACE=1
     [ "$REV" != v2.2.6 ] && [ "$trace" = trace ] && put gpu-host.args --trace-frames
     case "$trace" in
-      small) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_PAUSE=1 --env IDROID_SLABS_SMALL_ONLY=1;;
       pause) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_PAUSE=1;;
       reserve) put gpu-host.args --env IDROID_SLABS_EVENTS=1 --env IDROID_SLABS_RESERVE=1;;
       events) put gpu-host.args --env IDROID_SLABS_EVENTS=1;;
@@ -293,7 +291,7 @@ case $1 in
       cc_group=/sys/fs/cgroup/apps/uid_$cc_uid/ios
       [ "$REV" != v2.3.8 ] && [ "$REV" != v2.3.9 ] && ! recent_slabs || cc_marker "$cc_uid" > "$D/$2.marker"
       drag_ms=450
-      if { [ "$REV" = v2.3.14 ] || [ "$REV" = v2.3.12 ] || [ "$REV" = v2.3.13 ]; } && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
+      if { [ "$REV" = v2.3.12 ] || [ "$REV" = v2.3.13 ]; } && [ "$2" = innercc ] && [ "${4:-}" = short ] && [ "${CC_GRID_CHECK:-}" = 1 ]; then
         case "${CC_DRAG_MS:-}" in 300|600) drag_ms=$CC_DRAG_MS;; esac
       fi
       echo "$drag_ms" > "$D/$2.drag"

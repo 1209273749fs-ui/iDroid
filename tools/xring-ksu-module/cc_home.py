@@ -38,7 +38,7 @@ def main():
     parser.add_argument("transport", type=int)
     parser.add_argument("digest")
     parser.add_argument("reference")
-    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "small", "pause", "reserve", "split", "layers", "drag300", "drag600"])
+    parser.add_argument("mode", choices=["short", "bounded", "pace", "exact", "events", "pause", "reserve", "split", "layers", "drag300", "drag600"])
     parser.add_argument("--sched", help="exclusive local numeric trace file, unprivileged probe")
     parser.add_argument("--io-digest", help="opt in to root read_bytes with pinned probe SHA256")
     parser.add_argument("--initial-reference", help="separately vetted coarse grid before restart")
@@ -56,7 +56,7 @@ def main():
             initial = coarse(image)
     if not check(adb, initial):
         raise SystemExit("initial home mismatch")
-    cmd = f"sh /data/local/tmp/cctrace2314/cc_copy.sh {args.digest} {args.mode} grid"
+    cmd = f"sh /data/local/tmp/cctrace2313/cc_copy.sh {args.digest} {args.mode} grid"
     probe = None
     with subprocess.Popen(adb + ["shell", "-T", f"su -mm -c '{cmd}'"],
                           stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -72,7 +72,7 @@ def main():
                 if accepted and args.sched:
                     try:
                         with open(args.sched, "xb") as trace:
-                            path = "/data/local/tmp/cctrace2314/cc_sched"
+                            path = "/data/local/tmp/cctrace2313/cc_sched"
                             command = path + " $(pgrep -x SpringBoard) $(pgrep -x backboardd)"
                             if args.io_digest:
                                 command = (f"su -mm -c 'exec 7<{path} || exit 10; "

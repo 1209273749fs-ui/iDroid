@@ -68,15 +68,10 @@ def report(events, contacts, split):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 4 or sys.argv[3] not in ("events", "small", "pause", "reserve", "split"):
-        raise SystemExit("cc_alloc.py innercc.alloc innercc.path events|small|pause|split|reserve")
+    if len(sys.argv) != 4 or sys.argv[3] not in ("events", "pause", "reserve", "split"):
+        raise SystemExit("cc_alloc.py innercc.alloc innercc.path events|pause|split|reserve")
     data = report(Path(sys.argv[1]).read_text(), Path(sys.argv[2]).read_text(),
                   sys.argv[3] == "split")
     if sys.argv[3] == "pause" and any(row["maker_us"] for row in data["wall"]):
         raise SystemExit("maker still active during gestures")
-    if sys.argv[3] == "small":
-        sizes = {size for k,v in data["by_gesture"].items() if k.endswith(":ahead")
-                 for size in v["sizes"]}
-        if sizes != {16*1048576}:
-            raise SystemExit("small-only unconfirmed")
     print(json.dumps(data))

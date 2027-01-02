@@ -136,4 +136,3 @@ Runtime-reuse-exact-large-image-ranges-on-request.patch
 Runtime-trace-allocations-and-test-smaller-blocks.patch
 Runtime-reserve-small-image-ranges-before-bursts.patch
 Runtime-pause-only-speculative-blocks-during-replay.patch
-Runtime-allow-only-small-prebuilds-in-replay.patch
