@@ -1,5 +1,5 @@
 # iDroid × 小米 18 Fold（玄戒 O3 / iPhone Duo）跨 AI 协同交接档案（HANDOFF.md）
-> v2.3.13 / v1.37 默认前台。异常轮有三次复制未确认，预算1050/50/50ms，见5.271。继续离线，不缩短同步等待。
+> v2.3.13 / v1.37 前台。5.272 离线实测 Held 后走独立事件等待，复制恢复后回合并。无压力回放，未改在机程序。
 
 > **给接手本项目的任意 AI（ChatGPT / Claude / Gemini / Antigravity 等）**：
 > 本文档是本项目的**单一总入口交接档案**。阅读本文件 + [`DEVELOPMENT_LOG.md`](./DEVELOPMENT_LOG.md) + [`FAILED_ATTEMPTS.md`](./FAILED_ATTEMPTS.md)，即可在第一次接触项目的前提下零损耗接手全部进度、架构约束与下一步计划。

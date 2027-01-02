@@ -23,7 +23,9 @@ def function(source, signature):
 
 
 def kernel_program(iokit):
-    return (KERNEL_SETUP + function(GPU, 'gpulink::SwapResult swap_surface(') + KERNEL_END
+    return (KERNEL_SETUP + function(GPU, 'bool event_wait(uint64_t name,')
+            + function(GPU, 'void event_signal(uint64_t name,')
+            + function(GPU, 'gpulink::SwapResult swap_surface(') + KERNEL_END
             + function(iokit, 'bool front_lock(hostlink::Picture* out)')
             + function(iokit, 'void front_unlock()')
             + function(iokit, 'void retire_front()')
@@ -55,11 +57,14 @@ Displays* g_displays=nullptr;
 namespace identity {struct Device{unsigned panel2_width=0;}; Device get(){return {};}}
 unsigned panel_width(int){return 2007;}
 unsigned panel_height(int){return 2853;}
-constexpr unsigned kSwapWaitMs=100;
+""" + next(line for line in IOKIT.splitlines() if line.startswith("constexpr uint32_t kSwapWaitMs =")) + r"""
+
 static int32_t answer_status=0;
 static uint64_t answer_value=0,answer_out1=0;
 static unsigned waits=0,hides=0,view_posts=0,scans=0,scanouts=0;
 static bool wait_ok=true,hide_ok=true;
+static bool separate_ok=false,separate_drawn=false;
+static std::vector<uint64_t> releases;
 static std::function<void()> recovery_probe;
 namespace hostlink {
 struct Picture { unsigned surface=0; };
@@ -75,24 +80,33 @@ void unhold(unsigned id){assert(holds[id]>0);--holds[id];}
 void cpu_reads(unsigned){}
 }
 namespace gpu {
-int32_t display_call(uint32_t op,std::initializer_list<uint64_t> args,uint64_t* out,uint64_t* out1=nullptr){
+int32_t display_call(uint32_t op,std::initializer_list<uint64_t> args,uint64_t* out=nullptr,uint64_t* out1=nullptr){
+ if(op==gpulink::kEventWait){
+  assert(args.size()==3 && args.begin()[2]==kSwapWaitMs);
+  ++waits;if(recovery_probe)recovery_probe();return wait_ok?0:-1;
+ }
+ if(op==gpulink::kEventSignal){
+  assert(args.size()==2);
+  releases.push_back(args.begin()[1]);return 0;
+ }
  assert(args.size()==10 && args.begin()[8]==17 && args.begin()[9]==123456);
  assert(op==gpulink::kSwap);*out=answer_value;if(out1)*out1=answer_out1;return answer_status;
-}
-bool event_wait(uint64_t,uint64_t,uint32_t){
- ++waits;if(recovery_probe)recovery_probe();return wait_ok;
 }
 bool present_surface(uint32_t surface,bool* copied=nullptr,uint64_t=0,uint64_t=0,uint32_t=0,uint64_t=0,uint64_t=0,bool* hidden=nullptr,bool=false){
  if(copied)*copied=false;
  if(hidden)*hidden=false;
- if(surface){++view_posts;return false;}
+ if(surface){
+  ++view_posts;
+  if(copied)*copied=separate_drawn;
+  return separate_ok;
+ }
  ++hides;if(recovery_probe)recovery_probe();return hide_ok;
 }
 """
 KERNEL_END = r"""
 }
 struct SwapEvent{uint64_t name,value;};
-struct Swap { int display=0; uint64_t queued_ns=0; std::vector<SwapEvent> waits{{1,2}},signals{{3,4}}; };
+struct Swap { uint32_t id=17,surface=7; int display=0; uint64_t queued_ns=0; std::vector<SwapEvent> waits{{1,2}},signals{{3,4}}; };
 struct Front{ std::mutex lock; unsigned id=0; hostlink::Picture picture; bool retired=false,missed_scan=false; }g_front;
 std::atomic<bool> g_front_on_host{false};
 std::atomic<uint32_t> shared_front{0};
@@ -286,7 +300,54 @@ def host_program(source):
     return HOST_SETUP + prefix + HOST_TESTS
 
 
+def held_program(source):
+    # Extract the real direct caller and deferred signal handoff, including the
+    # decision to combine the next swap. No rendering, clocks or device needed.
+    start = source.index('      copied = present(swap.id, swap.surface,')
+    call = source[start:source.index('\n    }', start)]
+    start = source.index('    // The surfaces of the swap before are off the glass.')
+    release = source[start:source.index('    mark_done(swap.seq);', start)]
+    return kernel_program(source)[:-len(KERNEL_TESTS)] + r'''
+std::atomic<bool> g_display_hidden{false};
+std::vector<SwapEvent> shown;
+void send(unsigned value) {
+  Swap swap;
+  swap.signals.front().value=value;
+  swap.surface=value;
+  uint64_t not_before_ns=123456;
+  bool hidden=false,copied=false;
+''' + call + '\n' + release + r'''
+}
+int main() {
+  assert(kSwapWaitMs==1000);
+  g_front_on_host=true;
+  separate_ok=true;
+  answer_value=static_cast<uint64_t>(gpulink::SwapResult::Held);
+  send(7);
+  assert(waits==0 && view_posts==0 && releases.empty() && shown.size()==1);
+  for(unsigned i=8;i<=9;++i) {
+    recovery_probe=[&]{assert(releases.size()==i-8 && "released before producer wait");};
+    send(i);
+    assert(waits==i-7 && view_posts==i-7 && "held frame requires separate wait");
+    assert(releases.size()==i-7 && releases.back()==i-1);
+    assert(shown.size()==1 && shown.front().value==i);
+  }
+  recovery_probe={};
+  separate_drawn=true;
+  send(10);
+  assert(waits==3 && view_posts==3 && shown.empty());
+  assert((releases==std::vector<uint64_t>{7,8,9,10}));
+  answer_value=static_cast<uint64_t>(gpulink::SwapResult::Released);
+  send(11);
+  assert(waits==3 && view_posts==3 && releases.size()==4 && shown.empty());
+}
+'''
+
+
 class UnconfirmedSwap(unittest.TestCase):
+    def test_held_swaps_wait_separately_until_copy_recovers(self):
+        self.run_fixture(held_program(IOKIT))
+
     def run_fixture(self, code, negative=None):
         with tempfile.TemporaryDirectory() as temporary:
             binary = str(Path(temporary) / 'swap-ownership')
