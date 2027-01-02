@@ -14,7 +14,7 @@ import android.view.*;
 public final class TianmenBridge extends Service {
     private static final String CLIENT = "dev.tianmen.duo.lab";
     private static final String CERT = "f1497c79e951da95222672936eb060df5de6c76cbfc8d844eb2e5647c21f61d4";
-    // Told with the view. 1: takes 7, a new size in place, and tells 8, whether to stay upright, and 9, no new size.
+    // Told with the view. 1: takes 7, a new size in place, and 10, Android's back; tells 8, whether to stay upright, and 9, no new size.
     private static final int PROTOCOL = 1;
     private final Handler main = new Handler(Looper.getMainLooper(), this::receive);
     private final Messenger endpoint = new Messenger(main);
@@ -27,6 +27,7 @@ public final class TianmenBridge extends Service {
     private HomeReady ready;
     private MotionLink motion;
     private DuoOrientationLock lock;
+    private BackToIos back;
     private int orientation = -1;
     private int uid = -1;
 
@@ -51,6 +52,10 @@ public final class TianmenBridge extends Service {
                 if(host!=null && fits(m.arg1,m.arg2)) { resize(m.arg1,m.arg2); done=true; }
             } catch(RuntimeException e) { android.util.Log.w("TianmenBridge","no new size in place",e); }
             try { if(!done) m.replyTo.send(Message.obtain(null,9)); } catch(RemoteException ignored) {}
+            return true;
+        }
+        if(m.what==10 && m.sendingUid==uid && m.replyTo.equals(owner)) {
+            if(back!=null) back(m.arg1,m.arg2,m.getData());
             return true;
         }
         if(m.what!=6 || !trusted(m.sendingUid)) return true;
@@ -84,6 +89,15 @@ public final class TianmenBridge extends Service {
         syncOrientation();
         panel.syncRotation();
     }
+    // Android's back belongs to the window that has it, and comes as it happens: arg1 is the step, arg2
+    // the edge, the finger is in the view's own coordinates (none: a key).
+    private void back(int step, int edge, android.os.Bundle at) {
+        float x=at.getFloat("x",Float.NaN), y=at.getFloat("y",Float.NaN), progress=at.getFloat("progress",0);
+        if(step==0) back.start(edge,x,y,progress);
+        else if(step==1) back.move(x,y,progress);
+        else if(step==2) back.cancel();
+        else if(step==3 && !back.invoke() && panel.showsIos()) panel.home();
+    }
     // iOS's lock holds its outer picture upright; the inner panel's window is always free.
     private void syncOrientation() {
         if(owner==null || panel==null || lock==null) return;
@@ -108,6 +122,7 @@ public final class TianmenBridge extends Service {
             panel=new PanelView(themed);
             link=new PanelLink(panel,themed,new Gamepad(main));
             panel.setLink(link);
+            back=new BackToIos(panel,Device.DUO,true,()->MainActivity.rightEdgeForwardsToIos(this));
             ready=new HomeReady(themed,panel,new GuestShare(themed,Device.DUO.home(themed),
                     ()->main.post(()->{ if(owner==session) stopSession(true); })),
                     ()->main.post(()->{ if(owner==session && lock!=null) lock.onHomeReady(); }));
@@ -178,7 +193,7 @@ public final class TianmenBridge extends Service {
         if(audio!=null && !BackgroundService.keepAudio(audio)) audio.stop();
         if(host!=null) host.release();
         if(link!=null) link.stop();
-        lock=null; orientation=-1;
+        back=null; lock=null; orientation=-1;
         ready=null; motion=null; audio=null; host=null; panel=null; link=null;
     }
     @Override public boolean onUnbind(Intent i) { stopSession(false); return false; }

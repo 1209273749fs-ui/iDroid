@@ -101,6 +101,7 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
                 ui.removeCallbacks(timeout);
                 active=true;
                 resizes=message.arg1>=1;
+                if(resizes) takeBack(this);
                 state.setVisibility(View.GONE);
                 ui.removeCallbacks(steady);
                 ui.postDelayed(steady,STEADY_MS);
@@ -171,10 +172,43 @@ public final class Desk extends Activity implements SurfaceHolder.Callback {
         Session old=session;
         session=null;
         if(old==null) return;
+        leaveBack();
         ui.removeCallbacks(old.timeout);
         ui.removeCallbacks(steady);
         if(old.remote!=null) old.send(Message.obtain(null,3));
         if(old.bound) unbindService(old);
+    }
+    // Android's back is iOS's while iOS shows. With an older host it leaves this page, as it did.
+    private android.window.OnBackInvokedCallback taken;
+    @android.annotation.TargetApi(34)
+    private void takeBack(Session to) {
+        if(Build.VERSION.SDK_INT<34) return;
+        leaveBack();
+        taken=new android.window.OnBackAnimationCallback() {
+            private void tell(int step, android.window.BackEvent e) {
+                Message m=Message.obtain(null,10,step,e==null?0:e.getSwipeEdge());
+                // HyperOS tells its own gesture as a key, at 0, 0: then there is no finger to tell of.
+                if(e!=null && (e.getTouchX()!=0 || e.getTouchY()!=0)) {
+                    int[] at=new int[2];
+                    screen.getLocationInWindow(at);
+                    m.getData().putFloat("x",e.getTouchX()-at[0]);
+                    m.getData().putFloat("y",e.getTouchY()-at[1]);
+                }
+                if(e!=null) m.getData().putFloat("progress",e.getProgress());
+                if(session==to) to.send(m);
+            }
+            @Override public void onBackStarted(android.window.BackEvent e) { tell(0,e); }
+            @Override public void onBackProgressed(android.window.BackEvent e) { tell(1,e); }
+            @Override public void onBackCancelled() { tell(2,null); }
+            @Override public void onBackInvoked() { tell(3,null); }
+        };
+        getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
+                android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT,taken);
+    }
+    private void leaveBack() {
+        if(taken==null) return;
+        getOnBackInvokedDispatcher().unregisterOnBackInvokedCallback(taken);
+        taken=null;
     }
     // The host's process ended or went silent. iOS runs on without it, so ask again, a few times.
     private void lost(String reason) {

@@ -787,6 +787,8 @@ public class MainActivity extends Activity {
      */
     @android.annotation.TargetApi(34)
     private float[] inPanel(BackEvent e) {
+        // HyperOS's own back gesture may be told as a key: from the left edge, at 0, 0.
+        if (e.getTouchX() == 0f && e.getTouchY() == 0f) return new float[] {Float.NaN, Float.NaN};
         int[] at = new int[2];
         panel.getLocationInWindow(at);
         return new float[] {e.getTouchX() - at[0], e.getTouchY() - at[1]};
@@ -805,71 +807,27 @@ public class MainActivity extends Activity {
     private void followBackGestures() {
         getOnBackInvokedDispatcher().registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT,
                 new OnBackAnimationCallback() {
-                    private boolean following;    // a gesture under way, which iOS takes
-                    private boolean fromEdge;     // a gesture from an edge owned by iOS (taken or not)
-                    private boolean homeGesture;  // right-edge swipe mapped to iOS's bottom-edge Home swipe
-                    private boolean mirrored;     // the Duo's right edge: back, as from the left one
-                    private boolean whole;        // told without a finger, on the Duo: a whole swipe at its end
-
-                    private float across(float x) { return mirrored ? panel.getWidth() - x : x; }
+                    private final BackToIos back = new BackToIos(panel, Device.current(MainActivity.this),
+                            !mac && !vision, () -> rightEdgeForwardsToIos(MainActivity.this));
 
                     @Override
                     public void onBackStarted(BackEvent e) {
-                        int swipeEdge = e.getSwipeEdge();
-                        // HyperOS's own back gesture may be told as a key: from the left edge, at 0, 0.
-                        whole = Device.current(MainActivity.this) == Device.DUO
-                                && (e.getTouchX() == 0f && e.getTouchY() == 0f || Float.isNaN(e.getTouchX()));
-                        android.util.Log.i("iDroidBack", "back: edge " + swipeEdge + " at " + e.getTouchX() + ", " + e.getTouchY());
-                        if (whole) {
-                            following = homeGesture = mirrored = false;
-                            fromEdge = true;
-                            return;
-                        }
-                        boolean left = swipeEdge == BackEvent.EDGE_LEFT;
-                        boolean right = swipeEdge == BackEvent.EDGE_RIGHT;
-                        boolean rightForIos = right && rightEdgeForwardsToIos(MainActivity.this);
-                        boolean rightForHome = right && !rightForIos && Device.current(MainActivity.this).ios();
-                        fromEdge = !mac && !vision && (left || rightForIos || rightForHome);
-                        homeGesture = !mac && rightForHome;
-                        mirrored = rightForIos && Device.current(MainActivity.this) == Device.DUO;
                         float[] at = inPanel(e);
-                        if (homeGesture) {
-                            boolean hasTouch = e.getTouchX() != 0f || e.getTouchY() != 0f;
-                            following = panel.homeStart(hasTouch ? at[0] : Float.NaN, e.getProgress());
-                        } else {
-                            following = fromEdge && panel.backStart(across(at[0]), at[1], rightForIos && !mirrored);
-                        }
+                        back.start(e.getSwipeEdge(), at[0], at[1], e.getProgress());
                     }
 
                     @Override
                     public void onBackProgressed(BackEvent e) {
-                        if (!following) return;
                         float[] at = inPanel(e);
-                        if (homeGesture) {
-                            boolean hasTouch = e.getTouchX() != 0f || e.getTouchY() != 0f;
-                            panel.homeMove(hasTouch ? at[0] : Float.NaN, e.getProgress());
-                        } else {
-                            panel.backMove(across(at[0]), at[1]);
-                        }
+                        back.move(at[0], at[1], e.getProgress());
                     }
 
                     @Override
-                    public void onBackCancelled() {
-                        if (following) panel.backEnd(false);
-                        following = fromEdge = homeGesture = whole = false;
-                    }
+                    public void onBackCancelled() { back.cancel(); }
 
                     @Override
                     public void onBackInvoked() {
-                        boolean wasFollowing = following, wasFromEdge = fromEdge;
-                        // With no start told at all it is a key too.
-                        boolean wasWhole = whole || !wasFromEdge && Device.current(MainActivity.this) == Device.DUO;
-                        following = fromEdge = homeGesture = whole = false;
-                        android.util.Log.i("iDroidBack", "back: done, " + (wasFollowing ? "followed" : wasWhole ? "whole" : "not followed"));
-                        if (wasFollowing) panel.backEnd(true);
-                        else if (wasWhole && panel.showsIos()) panel.backWhole();
-                        // An edge swipe meant for iOS that iOS did not take is no Home either.
-                        else if (!wasFromEdge || !panel.showsIos()) backWithoutGesture();
+                        if (!back.invoke()) backWithoutGesture();
                     }
                 });
     }
