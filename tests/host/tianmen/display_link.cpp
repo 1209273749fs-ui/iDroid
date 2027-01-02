@@ -4,6 +4,7 @@
 #error Build this device test with -UNDEBUG
 #endif
 #include <cassert>
+#include <algorithm>
 #include <cstdio>
 #include <EGL/egl.h>
 #include <EGL/eglext.h>
@@ -20,6 +21,12 @@ static char endpoint[80];
 #define TIANMEN_LAB_INPUT 1
 #include "plane_renderer.hpp"
 
+#ifdef TM_LARGE
+constexpr unsigned W = 1920, H = 1080;
+#else
+constexpr unsigned W = 64, H = 32;
+#endif
+constexpr unsigned N = W * H;
 static bool compose;
 static int cadence[2];
 
@@ -105,10 +112,10 @@ static void draw(GLuint fbo, unsigned index, unsigned turn = 0) {
             glDeleteShader(id);
         };
         shader(GL_VERTEX_SHADER, "attribute vec2 pos; void main(){gl_Position=vec4(pos,0.,1.);}");
-        shader(GL_FRAGMENT_SHADER, "precision highp float; uniform float frame; uniform int turn;"
+        shader(GL_FRAGMENT_SHADER, "precision highp float; uniform float frame; uniform int turn; uniform vec2 edge;"
                "void main(){vec2 p=floor(gl_FragCoord.xy);"
-               "if(turn==1)p=vec2(p.y,31.-p.x);else if(turn==2)p=vec2(63.,31.)-p;"
-               "else if(turn==3)p=vec2(63.-p.y,p.x);gl_FragColor=vec4(p,frame,255.)/255.;}");
+               "if(turn==1)p=vec2(p.y,edge.y-p.x);else if(turn==2)p=edge-p;"
+               "else if(turn==3)p=vec2(edge.x-p.y,p.x);gl_FragColor=vec4(mod(p,256.),frame,255.)/255.;}");
         glBindAttribLocation(program, 0, "pos");
         glLinkProgram(program);
         GLint ok;
@@ -116,13 +123,14 @@ static void draw(GLuint fbo, unsigned index, unsigned turn = 0) {
         assert(ok);
         glUseProgram(program);
         glDisable(GL_DITHER);
-        glViewport(0, 0, 64, 32);
+        glViewport(0, 0, W, H);
         static const GLfloat triangle[] = {-1,-1, 3,-1, -1,3};
         glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, triangle);
         glEnableVertexAttribArray(0);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, turn & 1 ? 32 : 64, turn & 1 ? 64 : 32);
+    glViewport(0, 0, turn & 1 ? H : W, turn & 1 ? W : H);
+    glUniform2f(glGetUniformLocation(program, "edge"), W-1, H-1);
     glUniform1i(glGetUniformLocation(program, "turn"), int(turn));
     glUniform1f(glGetUniformLocation(program, "frame"), float(index));
     glDrawArrays(GL_TRIANGLES, 0, 3);
@@ -151,7 +159,7 @@ static uint32_t expected(unsigned i, unsigned x, unsigned y) {
     if (compose && y < 8 && x < 16) return 0xff000000 | (255u << (8*(x/8)));
     if (compose && y < 8 && x < 24)
         return 0xff000000 | ((128+(i*127+127)/255)<<16) | (((y*127+127)/255)<<8) | ((x*127+127)/255);
-    return 0xff000000 | (i<<16) | (y<<8) | x;
+    return 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
 }
 
 // Two slots per geometry. No producer write may touch the currently
@@ -163,10 +171,36 @@ struct InputPool {
         int last = -1;
     } slots[4];
     Slot *current = nullptr, *candidate = nullptr;
+    struct Ticket {
+        InputPool* owner;
+        unsigned generation, serial;
+        Slot* slot;
+    };
+    unsigned generation = 1, serial = 0;
+    bool pending = false;
+    Ticket begin() {
+        assert(!pending);
+        pending = true;
+        return {this, generation, ++serial, candidate};
+    }
+    bool writable(Slot* s) const {
+        return !pending && s != current;
+    }
+    bool accept(const Ticket& t, int fd) {
+        if (!pending || t.owner != this || t.generation != generation ||
+            t.serial != serial || t.slot != candidate) {
+            if (fd >= 0) close(fd);
+            return false;
+        }
+        pending = false;
+        return true;
+    }
     unsigned allocations = 0, reuses = 0, draws = 0, fences = 0, waits = 0;
 
     static void sampled(void* ctx, int fence) {
-        auto& pool = *static_cast<InputPool*>(ctx);
+        auto& ticket = *static_cast<Ticket*>(ctx);
+        auto& pool = *ticket.owner;
+        assert(pool.accept(ticket, fence));
         pool.current = pool.candidate;
         ++pool.draws;
         if (!pool.current) {
@@ -193,13 +227,13 @@ struct InputPool {
     }
     AHardwareBuffer* produce(unsigned turn, unsigned index, int& ready) {
         Slot* s = slots + 2*(turn & 1);
-        if (s == current) ++s;
-        assert(s != current);
+        if (!writable(s)) ++s;
+        assert(writable(s));
         candidate = s;
         if (!s->buffer) {
             AHardwareBuffer_Desc d{};
-            d.width = turn & 1 ? 32 : 64;
-            d.height = 2048 / d.width;
+            d.width = turn & 1 ? H : W;
+            d.height = N / d.width;
             d.layers = 1;
             d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
             d.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
@@ -236,51 +270,53 @@ struct InputPool {
 // release protocol. Only DisplayOut releases PlaneRenderer slots.
 static void compose_frames(DisplayOut& display) {
     PlaneRenderer renderer;
+    std::vector<long long> submit_us;
     InputPool pool;
     bool pooled = getenv("TM_POOL") && getenv("TM_IMPORT");
     if (pooled) {
         renderer.sampled = InputPool::sampled;
-        renderer.sampled_ctx = &pool;
+        renderer.sampled_ctx = nullptr;
     }
     AHardwareBuffer* previous = nullptr;
     idroid::planes::Frame f{};
-    f.width = 64; f.height = 32; f.count = 4;
-    uint32_t ram[2048+3]{};
-    f.layers[0] = {{0,64,32,256},{},{0,0,64,32},{0,0,64,32},0,0,0x52474241,0,1};
+    f.width = W; f.height = H; f.count = 4;
+    static uint32_t ram[N+3]{};
+    f.layers[0] = {{0,W,H,W*4},{},{0,0,W,H},{0,0,W,H},0,0,0x52474241,0,1};
     for (unsigned j = 1; j < 4; ++j) {
-        f.layers[j] = {{(2047+j)*4,1,1,4},{},{0,0,1,1},{8*(j-1),0,8,8},j,0,0x52474241,0,j+1};
-        ram[2047+j] = 0xff000000 | (255u << (8*(j-1)));
-        if (j == 3) ram[2050] = 0x80800000; // premultiplied blue
+        f.layers[j] = {{((N-1)+j)*4,1,1,4},{},{0,0,1,1},{8*(j-1),0,8,8},j,0,0x52474241,0,j+1};
+        ram[(N-1)+j] = 0xff000000 | (255u << (8*(j-1)));
+        if (j == 3) ram[N+2] = 0x80800000; // premultiplied blue
         f.versions[j] = 1;
     }
     for (unsigned i = 0; i < count; ++i) {
         if (i == 32 || i == 48) {
             while (!display.showing()) usleep(100);
             assert(replacements.load() == unsigned(i == 48));
+            ++pool.generation;
         }
         // Encode the same expected output into all four input orientations.
-        unsigned turn = i == 33 ? 0 : (i >= 36 ? (i / 2) % 4 : i % 4), w = turn & 1 ? 32 : 64, h = 2048/w;
-        f.layers[0] = {{0,w,h,w*4},{},{0,0,w,h},{0,0,64,32},0,turn,0x52474241,0,1};
-        for (unsigned y = 0; y < 32; ++y) {
-            for (unsigned x = 0; x < 64; ++x) {
-                unsigned offsets[] = {y*64+x, x*32+31-y, 2047-y*64-x, (63-x)*32+y};
-                ram[offsets[turn]] = 0xff000000 | (i<<16) | (y<<8) | x;
+        unsigned turn = i == 33 ? 0 : (i >= 36 ? (i / 2) % 4 : i % 4), w = turn & 1 ? H : W, h = N/w;
+        f.layers[0] = {{0,w,h,w*4},{},{0,0,w,h},{0,0,W,H},0,turn,0x52474241,0,1};
+        for (unsigned y = 0; y < H; ++y) {
+            for (unsigned x = 0; x < W; ++x) {
+                unsigned offsets[] = {y*W+x, x*H+H-1-y, (N-1)-y*W-x, (W-1-x)*H+y};
+                ram[offsets[turn]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
             }
         }
         f.previous = f.serial++;
         f.versions[0] = i + 1;
         f.changed = i ? 1 : 15;
         if (i >= 16 && i < 32) {
-            f.layers[0] = {{0,32,64,128},{},{0,0,32,64},{0,0,64,32},0,3,0x52474241,0,1};
+            f.layers[0] = {{0,H,W,H*4},{},{0,0,H,W},{0,0,W,H},0,3,0x52474241,0,1};
             f.versions[0] = 16;
             f.changed = 2;
             f.versions[1] = i+1;
-            std::fill_n(ram, 2048, 0xff000000);
-            ram[2048] = 0xff000000 | (128+i);
+            std::fill_n(ram, N, 0xff000000);
+            ram[N] = 0xff000000 | (128+i);
         } else if (i == 32) {
             f.changed = 3;
             f.versions[1] = 33;
-            ram[2048] = 0xff0000ff;
+            ram[N] = 0xff0000ff;
         }
         pool.candidate = (f.changed & 1) ? nullptr : pool.current;
         int ready = -1;
@@ -299,7 +335,7 @@ static void compose_frames(DisplayOut& display) {
                 wait_fence(native_fence());
                 target.drop();
             }
-            std::fill_n(ram, 2048, 0xff000000);
+            std::fill_n(ram, N, 0xff000000);
         }
         bool blocked = false;
         if (input && !i) {
@@ -315,12 +351,41 @@ static void compose_frames(DisplayOut& display) {
             assert(!renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input, -2));
             assert(!renderer.active(0));
         }
+        InputPool::Ticket ticket{};
+        if (pooled) {
+            if (pool.current) assert(!pool.writable(pool.current));
+            ticket = pool.begin();
+            renderer.sampled_ctx = &ticket;
+            assert(!pool.writable(ticket.slot));
+            if (i == 32 || i == 48) {
+                auto stale = ticket;
+                --stale.generation; // same address and serial, old connection
+                int duplicate = dup(ready);
+                assert(duplicate >= 0 && !pool.accept(stale, duplicate));
+                auto older = ticket;
+                --older.serial;
+                assert(!pool.accept(older, -1));
+                auto wrong = ticket;
+                wrong.slot = nullptr;
+                assert(!pool.accept(wrong, -1));
+                assert(pool.pending && !pool.writable(ticket.slot));
+            }
+        }
+        auto start = std::chrono::steady_clock::now();
         do {
             if (input) assert(renderer.render_immutable(f, ram, sizeof ram, display, &blocked, input, ready));
             else assert(renderer.render(f, ram, sizeof ram, display, &blocked));
             assert(!renderer.resets() && !renderer.allocation_failed());
             if (blocked) usleep(500);
         } while (blocked);
+        if (i >= 4 && (f.changed & 1) && i != 33) {
+            auto elapsed = std::chrono::steady_clock::now() - start;
+            submit_us.push_back(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+        }
+        if (pooled) {
+            assert(!pool.pending && !pool.accept(ticket, -1));
+            renderer.sampled_ctx = nullptr;
+        }
         if (ready >= 0) assert(!close(ready));
         if (i == 32) previous = input;
         else if (input && !pooled) AHardwareBuffer_release(input);
@@ -336,12 +401,19 @@ static void compose_frames(DisplayOut& display) {
             previous = nullptr;
         }
         // Any later use of the producer's expired overlays would paint black.
-        ram[2048] = ram[2049] = ram[2050] = 0xff000000;
+        ram[N] = ram[N+1] = ram[N+2] = 0xff000000;
         if (i & 1) {
             unsigned char done = 0;
             assert(read(cadence[0], &done, 1) == 1 && done == i+1);
+            // Returning the output (or retiring both) cannot release the input.
+            if (pooled && i != 33) assert(pool.current && !pool.writable(pool.current));
         }
     }
+    std::sort(submit_us.begin(), submit_us.end());
+    assert(submit_us.size() == 43);
+    printf("submit_us %ux%u n=43 median=%lld p95=%lld max=%lld\n", W, H,
+           submit_us[21], submit_us[40], submit_us.back());
+    fflush(stdout);
     if (pooled) pool.finish();
     while (display.showing()) usleep(100);
     _exit(0);
@@ -350,7 +422,7 @@ static void producer() {
     alarm(12);
     setenv("IDROID_DISPLAY_DIRECT", "1", 1);
     DisplayOut display(log_line);
-    assert(display.start(64, 32, "/unused/libidroidrelay.so"));
+    assert(display.start(W, H, "/unused/libidroidrelay.so"));
     for (int n = 0; n < 2000 && !display.showing(); ++n) usleep(1000);
     assert(display.showing());
     if (compose) compose_frames(display);
@@ -358,7 +430,7 @@ static void producer() {
     assert(sink.present);
     AHardwareBuffer* ring[2]{};
     AHardwareBuffer_Desc d{};
-    d.width = 64; d.height = 32; d.layers = 1;
+    d.width = W; d.height = H; d.layers = 1;
     d.format = AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM;
     d.usage = AHARDWAREBUFFER_USAGE_GPU_FRAMEBUFFER | (gpu_only ? 0ULL : AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN) |
               AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
@@ -451,12 +523,12 @@ int main() {
         auto& input = imports[b];
         if (!input.fbo) input.attach(b);
         glBindFramebuffer(GL_FRAMEBUFFER, input.fbo);
-        uint32_t pixels[64 * 32];
-        glReadPixels(0, 0, 64, 32, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        static uint32_t pixels[N];
+        glReadPixels(0, 0, W, H, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
         assert(!glGetError());
-        for (unsigned y = 0; y < 32; ++y)
-            for (unsigned x = 0; x < 64; ++x)
-                assert(pixels[y*64+x] == expected(index, x, y));
+        for (unsigned y = 0; y < H; ++y)
+            for (unsigned x = 0; x < W; ++x)
+                assert(pixels[y*W+x] == expected(index, x, y));
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
     };
     auto clear_cache = [&] {
@@ -486,7 +558,7 @@ int main() {
         uint64_t id = (uint64_t(p.b)<<32) | p.a;
         assert(id);
         if (p.magic == kDisplayBuffer) {
-            assert(!cache.count(id) && cache.size() < (compose ? 8 : 2) && p.c == 64 && p.d == 32);
+            assert(!cache.count(id) && cache.size() < (compose ? 8 : 2) && p.c == W && p.d == H);
             AHardwareBuffer* b = nullptr;
             assert(!AHardwareBuffer_recvHandleFromUnixSocket(fd, &b) && b);
             cache.emplace(id, b);
@@ -496,15 +568,15 @@ int main() {
         auto b = cache.at(id);
         AHardwareBuffer_Desc d{};
         AHardwareBuffer_describe(b, &d);
-        assert(d.width == 64 && d.height == 32 && d.layers == 1 && (gpu_only || d.stride >= 64) &&
+        assert(d.width == W && d.height == H && d.layers == 1 && (gpu_only || d.stride >= W) &&
                d.format == AHARDWAREBUFFER_FORMAT_R8G8B8A8_UNORM);
         if (i == 0) printf("stride=%u cpu_map=%d\n", d.stride, !gpu_only);
         if (!gpu_only) {
             void* ptr = nullptr;
             assert(!AHardwareBuffer_lock(b, AHARDWAREBUFFER_USAGE_CPU_READ_OFTEN, -1, nullptr, &ptr));
-            for (unsigned y = 0; y < 32; ++y)
-                for (unsigned x = 0; x < 64; ++x)
-                    assert(static_cast<uint32_t*>(ptr)[y*d.stride+x] == (0xff000000 | (i<<16) | (y<<8) | x));
+            for (unsigned y = 0; y < H; ++y)
+                for (unsigned x = 0; x < W; ++x)
+                    assert(static_cast<uint32_t*>(ptr)[y*d.stride+x] == (0xff000000 | (i<<16) | ((y&255)<<8) | (x&255)));
             assert(!AHardwareBuffer_unlock(b, nullptr));
         }
         verify(b, i);
