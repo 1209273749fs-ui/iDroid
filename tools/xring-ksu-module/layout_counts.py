@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Read-only Duo SpringBoard comparison. Only counts and anonymous group order leave memory."""
+"""Read-only Duo SpringBoard comparison. Aggregate counts, anonymous order and cache metadata only."""
 import json
 import plistlib
 import subprocess
@@ -63,12 +63,52 @@ def sample(read):
     return dict(**counts, **compare(current, layout(b)))
 
 
+def cache_stats(shell):
+    # Match fwprep/data.go clearLaunchServicesCaches. System-only stores
+    # cannot stand in for the registry that includes third-party apps.
+    command = """
+cd /data/data/dev.idroid.panel/files/duo/root || exit 1
+stat -c "prune %i %Y %s" System/Library/xpc/.launchd.pruned || exit 1
+cd private/var || exit 1
+for f in mobile/Library/Caches/*LaunchServices*.csstore \
+ mobile/Containers/Data/InternalDaemon/*/Library/Caches/*LaunchServices*.csstore \
+ containers/Data/InternalDaemon/*/Library/Caches/*LaunchServices*.csstore \
+ containers/Data/System/*/Library/Caches/*LaunchServices*.csstore \
+ containers/Shared/SystemGroup/*/Library/Caches/*LaunchServices*.csstore
+do
+    [ -f "$f" ] && [ ! -L "$f" ] || continue
+    case "${f##*/}" in
+        SystemDataOnly-com.apple.LaunchServices-*) kind=system ;;
+        com.apple.LaunchServices-*) kind=regular ;;
+        *) continue ;;
+    esac
+    stat -c "$kind %i %Y %s" "$f" || exit 1
+done
+echo done
+"""
+    lines = shell(command).decode("ascii").splitlines()
+    if not lines or lines[-1] != "done":
+        raise ValueError("incomplete cache inventory")
+    stores = {"regular": [], "system": [], "prune": []}
+    for line in lines[:-1]:
+        kind, inode, modified, size = line.split()
+        stores[kind].append([int(inode), int(modified), int(size)])
+    if len(stores["prune"]) != 1:
+        raise ValueError("missing prune stamp")
+    return stores
+
+
 if __name__ == "__main__":
     def fetch(name):
         path = BASE + name + ".plist"
         return subprocess.check_output(["adb", "-t", str(int(sys.argv[1])), "exec-out",
                                         f"su -mm -c 'if test -e {path}; then cat {path}; else printf MISSING; fi'"], timeout=8)
     try:
-        print(json.dumps(sample(fetch)))
+        result = sample(fetch)
+        if "--registry" in sys.argv[2:]:
+            result["registry"] = cache_stats(lambda cmd: subprocess.check_output(
+                ["adb", "-t", str(int(sys.argv[1])), "exec-out", "su -mm -c '" + cmd + "'"],
+                timeout=10))
+        print(json.dumps(result))
     except Exception:
         sys.exit("布局无法稳定读取，此次无效")
