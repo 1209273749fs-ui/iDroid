@@ -4,7 +4,7 @@
 
 ## 当前状态：天门已经独立（5.385，以这一段为准）
 
-在机天门 0.2.0-dev3，自带引擎，用自己那份 iOS 数据，不需要 iDroid。下面关于宿主、桥接、Desk、dev22 的内容都是旧路线，只在退回旧版时有用。
+在机天门 0.2.0-dev4（versionCode 103，退路 dev3；从状态栏下拉控制中心已补显卡提速，5.392，等用户说手感），自带引擎，用自己那份 iOS 数据，不需要 iDroid。下面关于宿主、桥接、Desk、dev22 的内容都是旧路线，只在退回旧版时有用。
 
 - 构建：`scripts/build_tianmen_full.py`，源码树用 `E:\idroid\work\session241`（分支 `tianmen-session-241`）。界面代码改那边，主页改 `tianmen/`。
 - 模块在机 v1.39，自动跟随前台的那个 iOS。
