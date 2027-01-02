@@ -57,7 +57,9 @@ function summary(op, i,k) {
     printf "op=%s drawn=%d stage=%s mean_us=%.0f max_us=%.0f\n",op,frames[op],names[i],total[k]/frames[op]/1000,peak[k]/1000
   }
 }
-/^gpu-host: frame: op=(swap|present) surface=[1-9][0-9]* swap_ns=[1-9][0-9]* wait=[0-9]+:[0-9]+ release=[0-9]+:[0-9]+ seq=[0-9]+ state=drawn result=0 ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
+/^gpu-host: frame: op=(swap|present) surface=[1-9][0-9]* swap_ns=[1-9][0-9]* wait=[0-9]+:[0-9]+ release=[0-9]+:[0-9]+ seq=[0-9]+ state=drawn result=(0|0x[45]) ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
+  # SwapResult::Copied / Released are 4 / 5. Only present uses IOReturn.
+  if (($3=="op=swap") == ($10=="result=0")) next
   split(substr($11,4),t,",")
   t[0]=substr($5,9)+0
   stages(substr($3,4))
