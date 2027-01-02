@@ -14,9 +14,11 @@ import java.util.function.BooleanSupplier;
 class TestRegistry implements DuoRegistry.Service {
     static File regular, system;
     int calls, probes;
-    boolean busy, lose, live=true, replace;
+    boolean busy, lose, live=true, replace, expire, baseChanged;
     public boolean idle() throws IOException {
         ++probes;
+        if (expire) live=false;
+        if (baseChanged) stamp(system,10288460,14000);
         if (replace) stamp(regular, 12500992, 4000);
         return !busy;
     }
@@ -50,10 +52,18 @@ class TestRegistry implements DuoRegistry.Service {
         busy=mode==5;
         lose=mode==1;
         replace=mode==2;
+        expire=mode==6;
+        baseChanged=mode==7;
         if(mode==3) live=false;
         if(mode==4) stamp(regular,12500992,16000);
         try { r.poll(current,this); require(!lose); }
         catch(IOException e) { require(lose); }
+        if(mode==7) {
+            require(calls==0);
+            baseChanged=false;
+            require(!r.poll(current,this) && calls==1);
+            return;
+        }
         for(int i=0;i<5;i++) r.poll(current,this);
         require(calls==(mode<=1 ? 1 : 0));
         if(mode==5) require(probes==3);
@@ -65,7 +75,7 @@ class TestRegistry implements DuoRegistry.Service {
         regular=new File(dir,"com.apple.LaunchServices-1.csstore");
         system=new File(dir,"SystemDataOnly-"+regular.getName());
         require(DuoRegistry.find(root)==null);
-        for(int i=0;i<6;i++) new TestRegistry().run(root,i);
+        for(int i=0;i<8;i++) new TestRegistry().run(root,i);
         stamp(new File(dir,"com.apple.LaunchServices-2.csstore"),100,10000);
         stamp(new File(dir,"SystemDataOnly-com.apple.LaunchServices-2.csstore"),100,10000);
         require(DuoRegistry.find(root)==null);

@@ -11,7 +11,7 @@ final class DuoRegistry {
     private static final String PREFIX = "com.apple.LaunchServices-";
     private final File regular, system;
     private final long initialSize, initialSystemTime;
-    private long pendingSize, pendingTime;
+    private long pendingSize, pendingTime, pendingBase;
     private boolean attempted;
     private int checks;
 
@@ -53,7 +53,8 @@ final class DuoRegistry {
             pendingSize = 0;
             return false;
         }
-        boolean stable = pendingSize == size && pendingTime == stamp;
+        boolean stable = pendingSize == size && pendingTime == stamp && pendingBase == base;
+        pendingBase = base;
         pendingSize = size;
         pendingTime = stamp;
         return stable;
@@ -69,7 +70,7 @@ final class DuoRegistry {
         if (checks >= 3) return false;
         if (!due()) return true;
         ++checks;
-        if (service.idle() && current.getAsBoolean() && due()) {
+        if (service.idle() && due() && current.getAsBoolean()) {
             attempted = true; // Even a lost reply may have committed the request.
             service.refresh();
             return false;
@@ -101,7 +102,9 @@ final class DuoRegistry {
                     }
                 };
                 long deadline = android.os.SystemClock.elapsedRealtime() + 120000;
-                while (android.os.SystemClock.elapsedRealtime() < deadline && registry.poll(current, service))
+                BooleanSupplier active = () -> current.getAsBoolean()
+                        && android.os.SystemClock.elapsedRealtime() < deadline;
+                while (registry.poll(active, service))
                     Thread.sleep(1000);
             } catch (InterruptedException e) {
                 Thread.currentThread().interrupt();
