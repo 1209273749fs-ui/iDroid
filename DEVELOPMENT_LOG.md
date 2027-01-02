@@ -7280,3 +7280,7 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 - 只读在机 Duo，icons-redone-1 为 -1、rebuild-icons 为 false。Kernel 的修复按机型，fwprep/launchd.go 重剪服务表会清 IconsCache，正常命中标记及有效表会返回。AndroidHome.iconDue 按安装时间检查的是返回安卓的 Home.app，资源相同时 Installer 跳过。
 - 末次覆盖安装 10:36:30 +0900。IconsCache 目录修改时间 12/31，45004 KiB，259 文件中 11 个旧、248 个在安装后第 50～120 秒修改，共 44855360 字节。不能据此推断全清、全部重绘或图标数。未采文件名和内容。安装与 onStart 时间基准不同，不能拿写入直接解释 28 秒。
 - 下一批正常升级顺带对照同包冷启动，按相同时间轴记录安装、onStart、就绪、首个稳定非占位帧及图标目录新增/改写/未变计数，区分索引失效与延后写回。保留停止条件，不强删或覆盖 iOS 缓存。
+
+### 5.292 同包重开复现六应用回归
+用户授权单次重开 iDroid，未重启手机、未改布局。读 SpringBoard 的 iconLists 和 buttonBar（递归），重开前实际 62、期望 68，重开后均 68。恰好补齐 AppleAuth importer、Irisin、Fila、Inspector、iGhostVT、Xrash，均在文件夹外，第 2 页序号 23/24、第 3 页 14～17（列表顺序）。前后文件夹内均 7 项。shown 25395ms，前台保留。布局条目缺失已证实，未验证像素，旧文件夹已不存在，尚不能证明何时丢失。
+下一次升级前后按阶段对照 LaunchServices 注册、包刷新和两份布局。核实在机 guest 与 GuestIrisinInstaller+Packages.swift 对应关系。先修缺席窗口，禁止直接覆盖活跃布局或硬编码归类。
