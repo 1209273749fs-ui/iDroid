@@ -4,12 +4,15 @@
 #include <sys/stat.h>
 
 using namespace idroid;
+// Export TM_DIRECT=1 to BOTH the host (relay child) and the TM_TEXTURE_COPY
+// client with TM_RELAY=1. Use a fresh working directory for each run.
+static const bool direct = getenv("TM_DIRECT") != nullptr;
 static void paint_frame(uint32_t* ram, unsigned i) {
   constexpr unsigned W = 1920, H = 1080, N = W * H;
   for (unsigned y = 0; y < H; ++y) {
     for (unsigned x = 0; x < W; ++x) {
       unsigned indices[] = {y*W+x, x*H+H-1-y, (N-1)-y*W-x, (W-1-x)*H+y};
-      ram[indices[i%4]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
+      ram[indices[direct ? 0 : i%4]] = 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
     }
   }
 }
@@ -238,7 +241,12 @@ int main(int argc, char** argv) {
   constexpr unsigned W = 1920, H = 1080, N = W * H, control = length / 4;
   idroid::planes::Frame f{};
   auto* ram = reinterpret_cast<uint32_t*>(data);
-  if (relay) {
+  if (relay && access("ack", F_OK) == 0) return 38;
+  if (direct && !relay) return 35;
+#ifndef TM_TEXTURE_COPY
+  if (direct) return 35;
+#endif
+  if (relay && !direct) {
     iosurface::separate_controls = true;
     f.width = W; f.height = H; f.count = 4;
     for (unsigned j = 1; j < 4; ++j) {
@@ -254,6 +262,10 @@ int main(int argc, char** argv) {
     }
   }
   auto show = [&](unsigned i) -> int {
+    if (direct) {
+        bool copied = false;
+        if (!gpu::present_surface(11, &copied, 0, 0, i+1) || !copied) return 36;
+    } else {
         const unsigned turn = i < 16 ? i%4 : 3;
         const unsigned w = turn & 1 ? H : W, h = N/w;
         f.layers[0] = {{16384,w,h,w*4},{},{0,0,w,h},{0,0,W,H},0,turn,0x52474241,0,11};
@@ -268,13 +280,14 @@ int main(int argc, char** argv) {
             fprintf(stderr, "compose failed frame=%u hidden=%d skip=%d cooling=%u\n", i, hidden, skip, cooling);
             return 14;
         }
-        for (int j = 0; ; ++j) {
-            struct stat st{};
-            if (!stat("ack", &st) && st.st_size == i+1) break;
-            if (j >= 2000) return 15;
-            usleep(1000);
-        }
-        return 0;
+    }
+    for (int j = 0; ; ++j) {
+        struct stat st{};
+        if (!stat("ack", &st) && st.st_size == i+1) break;
+        if (j >= 2000) return 15;
+        usleep(1000);
+    }
+    return 0;
   };
   int err = 0;
   unsigned first = 0;
@@ -284,7 +297,8 @@ int main(int argc, char** argv) {
   if (relay) first = 16; // Already verified through the display before CPU readback.
 #endif
 #endif
-  if (relay && !err) {
+  if (direct && !err && !gpu::present_surface(0)) return 37;
+  if (relay && !direct && !err) {
     for (unsigned i = first; i < 32; ++i) {
       gpu::surface_lock(11, false);
       if (i < 16) {
@@ -300,7 +314,7 @@ int main(int argc, char** argv) {
     }
   }
   const uint32_t ids[] = {11, 12, 13, 14};
-  unsigned count = relay ? 4 : 1;
+  unsigned count = relay && !direct ? 4 : 1;
   std::span<const uint32_t> held(ids, count);
   if (gpu::released_surfaces(held)) return 9;
   std::vector<uint64_t> none;

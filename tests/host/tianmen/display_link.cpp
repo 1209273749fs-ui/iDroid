@@ -152,7 +152,9 @@ static void released(void* ctx, int fence, bool abandoned) {
     assert(static_cast<std::atomic<bool>*>(ctx)->exchange(false));
 }
 constexpr unsigned count = 64;
+static bool direct;
 static uint32_t expected(unsigned i, unsigned x, unsigned y) {
+    if (direct) return 0xff000000 | (i<<16) | ((y&255)<<8) | (x&255);
     if (compose && i >= 16 && i < 32) {
         if (x < 8 && y < 8) return 0xff000000 | (128+i);
         i = 15; // video paused, change only the first control
@@ -509,6 +511,7 @@ int main(int argc, char** argv) {
     const bool relay = argc == 2;
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
+    direct = relay && getenv("TM_DIRECT");
     compose = relay || getenv("TM_COMPOSE") != nullptr;
     vulkan = compose && getenv("TM_IMPORT") && getenv("TM_POOL") && getenv("TM_VULKAN");
     if (compose) assert(!pipe(cadence));
@@ -614,7 +617,7 @@ int main(int argc, char** argv) {
             assert(ack >= 0 && write(ack, "x", 1) == 1);
             close(ack);
             fprintf(stderr, "verified=%u\n", i);
-            if (i == 32) {
+            if (i == (direct ? 16u : 32u)) {
                 clear_cache();
                 pollfd end{fd, POLLIN, 0};
                 poll(&end, 1, 5000);
