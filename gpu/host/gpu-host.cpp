@@ -1521,9 +1521,18 @@ class Host {
           if (deferred_answered) deferred_changed_.notify_all();
         }
       };
+      // A producer can refill the control ring before each recheck. Don't
+      // strand display waiters behind an unbounded run of control replies.
+      unsigned control_records = 0;
       for (;;) {
         uint64_t produced = load64(ring0_complete() + kProducer);
         while (consumed_ != produced) {
+          if (control_records == 64) {
+            flush_control();
+            take_display_ring(true);
+            control_records = 0;
+          }
+          ++control_records;
           volatile uint8_t* rec = ring0_complete() + RGFX_RING_HEADER_SIZE + consumed_ % data;
           RgfxMsgHeader h = {};
           memcpy(&h, const_cast<uint8_t*>(rec), sizeof(uint32_t) * 2);
@@ -1611,10 +1620,13 @@ class Host {
 
   // The display's listen queue's completion ring (the service thread's): each value another
   // holder gave one of the display's events, taken as the control ring's answers are.
-  void take_display_ring() {
+  // Interleaved visits take at most 64 records (including padding) from one
+  // snapshot. The final unrestricted visit owns IRQ arming and rechecking.
+  void take_display_ring(bool interleaved = false) {
     const uint64_t at = display_complete_.load();
     if (!at) return;
     volatile uint8_t* ring = region_ + at;
+    unsigned remaining = 64;
     std::array<RgfxEventSignalled, 64> signals;
     size_t count = 0;
     auto flush_signals = [&] {
@@ -1647,8 +1659,10 @@ class Host {
         display_consumed_ += words[1];
         store64(ring + kConsumer, display_consumed_);
         if (count == signals.size()) flush_signals();
+        if (interleaved && !--remaining) break;
       }
       flush_signals();  // wake dependents before arming or taking another producer snapshot
+      if (interleaved) return;
       store32(ring + kArmed, 1);
       __atomic_thread_fence(__ATOMIC_SEQ_CST);
       if (load64(ring + kProducer) == display_consumed_) break;

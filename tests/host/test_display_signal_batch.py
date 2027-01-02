@@ -201,6 +201,37 @@ void protocol() {
     assert(h.events_.at(1).value == 3 && h.display_consumed_ == h.produced && "arm/recheck must not lose a producer");
   }
 }
+#ifdef INTERLEAVED_DISPLAY
+void fairness() {
+  Host flood; flood.ready(1,101);
+  PeerWatcher::Watch peer;
+  auto waiter=std::async(std::launch::async,[&] {
+    uint64_t value=0;
+    return flood.display_wait(-1,&peer,1,1,3000,&value)==kIOReturnSuccess && value==1;
+  });
+  flood.events_changed_.await(1);
+  assert(flood.flood()==64 && "display signal must not starve behind control refills");
+  assert(waiter.get() && flood.events_changed_.notices==1);
+  Host h; h.ready(1, 101);
+  h.display_consumed_ = h.produced = kDisplayRing - 8;
+  store64(h.ring() + kConsumer, h.display_consumed_);
+  for (unsigned i=1; i<=129; ++i) h.signal(101,i);
+  bool armed=false;
+  arm_hook=[&]{armed=true; h.signal(101,130);};
+  h.take_display_ring(true);
+  assert(h.events_.at(1).value==63 && !armed && "control slice counts padding and flushes its prefix");
+  h.take_display_ring(true);
+  assert(h.events_.at(1).value==127 && !armed);
+  h.take_display_ring(true);
+  assert(h.events_.at(1).value==129 && !armed);
+  h.take_display_ring(true);
+  assert(h.events_changed_.notices==3 && !armed);
+  h.take_display_ring();
+  assert(armed && h.events_.at(1).value==130 && h.display_consumed_==h.produced);
+}
+#else
+void fairness() {}
+#endif
 void reuse() {
   Host h; h.ready(1, 101); h.signal(101, 73);
   consumer_hook = [&](volatile uint8_t* at, uint64_t) {
@@ -288,7 +319,7 @@ int main(int argc, char** argv) {
   if (mode == "broken") { broken(); return 0; }
   if (mode == "reuse") { reuse(); return 0; }
   if (mode == "swaps") { swaps(); return 0; }
-  protocol(); reuse(); broken(); imports(); swaps(); failures(); work(false);
+  protocol(); fairness(); reuse(); broken(); imports(); swaps(); failures(); work(false);
   puts("real display drain/import/wait/swap: values, wrap, rearm, reuse, failure and disconnect passed");
 }
 '''
@@ -296,11 +327,36 @@ int main(int argc, char** argv) {
 
 def harness(source):
     methods = '\n'.join(function(source, signature) for signature in (
-        'void take_display_ring()', 'uint64_t display_event(',
+        'void take_display_ring(', 'uint64_t display_event(',
         'int32_t display_wait(', 'void event_unname('))
     # Count acquisitions without changing the production locking or predicates.
     methods = methods.replace('std::mutex', 'CountedMutex')
-    return PREAMBLE + HOST + methods + '\n};\n' + TESTS
+    extra = ''
+    if 'bool interleaved = false' in source:
+        start = source.index('      unsigned control_records = 0;')
+        end = source.index('          volatile uint8_t* rec = ring0_complete()', start)
+        # Simulate a control producer refilling in bursts smaller than one slice.
+        extra = r"""
+#define INTERLEAVED_DISPLAY
+    unsigned flood() {
+      unsigned consumed_ = 0, first = 0, flushed = 0;
+      auto flush_control = [&]{ flushed = consumed_; };
+      auto ring0_complete = [&]{ return ring(); };
+      auto load64 = [&](volatile uint8_t*) { return std::min(consumed_ + 17, 4096u); };
+      signal(101,1);
+""" + source[start:end] + r"""
+          if (!first && events_.at(1).value) {
+            first = consumed_;
+            assert(flushed == first);
+          }
+          ++consumed_;
+        }
+        if (consumed_ >= 4096) break;
+      }
+      return first;
+    }
+"""
+    return PREAMBLE + HOST + methods + extra + '\n};\n' + TESTS
 
 
 @unittest.skipUnless(os.environ.get('DISPLAY_SIGNAL_RVG'),
@@ -341,6 +397,15 @@ class DisplaySignalBatch(unittest.TestCase):
         self.run_harness(baseline, 'baseline')
         self.run_harness(baseline, 'baseline-work', 'work',
                          'one lock and wake per bounded snapshot')
+
+    def test_interleave_counts_padding_and_preserves_rearm(self):
+        self.run_harness(self.mutate('        if (interleaved && !--remaining) break;',
+                                     '        if (interleaved && s.obj_id && !--remaining) break;'),
+                         'skip-padding', 'all', 'control slice counts padding')
+
+    def test_missing_interleave_is_rejected(self):
+        self.run_harness(self.mutate('            take_display_ring(true);', ''),
+                         'no-interleave', 'all', 'display signal must not starve')
 
     def test_missing_tail_flush_is_rejected(self):
         self.run_harness(self.mutate(
