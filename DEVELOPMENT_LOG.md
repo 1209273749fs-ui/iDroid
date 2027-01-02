@@ -7521,3 +7521,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ## 5.345 天门独立客户已连上真实 gpu-host 和 Rust 后端。三次重连，1920×1088 合成测试页 384 次 CPU 读写一致，未验证 GPU 像素。
 
 NDK API33 静态编译 tests/host/tianmen/service.cpp 和 kernel/gpu.cpp，同 5.344 独立服务 --surface-ram 32 @tm345.随机名。模拟 IOSurface 授权、内存窗口和锁，实际握手、共享文件映射、注册、释放。16 KiB 和 8355840 字节各三进程各128次。错误把像素长度当映射头时拒绝 e00002c7，改回头16 KiB。持有时拒绝复用，释放后均重查一次收回。gpulocktest 全过。客户和服务退出0，SIGTERM 仍报 not clean，rt_platform.rs 的 parked 和存活设备数需拆查。无显示中继，读写同一 CPU 映射不证明 GPU 采样正确。下步接真实上传与下载证据。PID24474 前台，21.8～21.9℃，full 0，推送启动1传输0。临时文件清理，未换包。
+
+
+## 5.346 玄戒真实 gpu-host 四层合成，独立接收进程核对 32 帧 1080p 全像素通过，尚未接 iOS。
+
+沿用 5.345 编译客户，重编 display_link.cpp 带 TM_LARGE 为 relay。临时目录空 ack，服务加 --trace-frames --display ./relay --mode 1920x1080，客户 TM_RELAY=1。先同一块四区域，再四块独立注册，最后四块带计时。每组32帧校验，前16帧四方向轮换，后16帧破坏原底图仅更新控件，检查静止层与半透明混合。实际 kCompose、GLES、AHB、获取和归还围栏，输出逐像素核对后才发确认。四块全部释放。计时组扣除首帧，底图更新15帧 render+submit 中位1583µs 最大6983µs，控件16帧中位421.5µs 最大1479µs。合成输入仍为 CPU 测试图，下载0，不代表真实 Metal 帧或端到端帧率。既有独立 Vulkan 两路各64帧回归通过。服务退出仍 not clean。PID24474 前台，21.9℃，full 0，推送1启动0传输。未换包。下一步让真实后端写入表面，验证下载及同步。

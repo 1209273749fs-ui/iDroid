@@ -505,25 +505,30 @@ static void return_frame(int fd, uint32_t seq) {
     close(fence);
 }
 
-int main() {
+int main(int argc, char** argv) {
+    const bool relay = argc == 2;
     const char* driver = getenv("IDROID_VULKAN_DRIVER_NAME");
     async_path = driver && !strcmp(driver, "libvulkan_panfrost.so");
-    compose = getenv("TM_COMPOSE") != nullptr;
+    compose = relay || getenv("TM_COMPOSE") != nullptr;
     vulkan = compose && getenv("TM_IMPORT") && getenv("TM_POOL") && getenv("TM_VULKAN");
     if (compose) assert(!pipe(cadence));
     gpu_only = compose || getenv("TM_GPU_ONLY") != nullptr;
     alarm(15);
-    snprintf(endpoint, sizeof endpoint, "tianmen.test.%d", getpid());
-    sockaddr_un addr{};
-    addr.sun_family = AF_UNIX;
-    memcpy(addr.sun_path + 1, endpoint, strlen(endpoint));
-    int server = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
-    assert(server >= 0 && !bind(server, reinterpret_cast<sockaddr*>(&addr),
-            offsetof(sockaddr_un, sun_path) + 1 + strlen(endpoint)) && !listen(server, 1));
-    pid_t pid = fork();
-    assert(pid >= 0);
-    if (!pid) { close(server); if (compose) close(cadence[1]); producer(); _exit(2); }
-    if (compose) close(cadence[0]);
+    int server = -1;
+    pid_t pid = -1;
+    if (!relay) {
+        snprintf(endpoint, sizeof endpoint, "tianmen.test.%d", getpid());
+        sockaddr_un addr{};
+        addr.sun_family = AF_UNIX;
+        memcpy(addr.sun_path + 1, endpoint, strlen(endpoint));
+        server = socket(AF_UNIX, SOCK_SEQPACKET | SOCK_CLOEXEC, 0);
+        assert(server >= 0 && !bind(server, reinterpret_cast<sockaddr*>(&addr),
+                offsetof(sockaddr_un, sun_path) + 1 + strlen(endpoint)) && !listen(server, 1));
+        pid = fork();
+        assert(pid >= 0);
+        if (!pid) { close(server); if (compose) close(cadence[1]); producer(); _exit(2); }
+        if (compose) close(cadence[0]);
+    }
     auto done = [](unsigned char n) {
         if (compose && !(n & 1)) assert(write(cadence[1], &n, 1) == 1);
     };
@@ -536,7 +541,8 @@ int main() {
         tell(client, {kDisplayShowing, 1, 1, kDisplayVersion, 0});
         return client;
     };
-    int fd = connect_session();
+    int fd = relay ? atoi(argv[1]) : connect_session();
+    if (relay) tell(fd, {kDisplayShowing, 1, 1, kDisplayVersion, 0});
     std::map<uint64_t, AHardwareBuffer*> cache;
     std::map<unsigned, AHardwareBuffer*> retained;
     std::map<AHardwareBuffer*, Target> imports;
@@ -601,6 +607,21 @@ int main() {
             assert(!AHardwareBuffer_unlock(b, nullptr));
         }
         verify(b, i);
+        if (relay) {
+            return_frame(fd, p.c);
+            ++i;
+            int ack = open("ack", O_WRONLY | O_APPEND | O_CREAT, 0600);
+            assert(ack >= 0 && write(ack, "x", 1) == 1);
+            close(ack);
+            fprintf(stderr, "verified=%u\n", i);
+            if (i == 32) {
+                clear_cache();
+                pollfd end{fd, POLLIN, 0};
+                poll(&end, 1, 5000);
+                return 0;
+            }
+            continue;
+        }
         if (i == 46 || i == 47) {
             AHardwareBuffer_acquire(b);
             retained.emplace(i, b);
