@@ -59,6 +59,20 @@ def retained(current, ids, baseline):
     return group_order(current, ids) == baseline
 
 
+def retention_state(current, desired, ids, baseline):
+    if retained(current, ids, baseline):
+        return "retained"
+    if any(len(current.get(k, [])) > 1 for k in ids):
+        return "duplicate"
+    if any(k not in current for k in ids):
+        if desired is None:
+            return "missing-no-plan"
+        return "missing-planned" if retained(desired, ids, baseline) else "missing-plan-changed"
+    if group_order(current, ids) is None:
+        return "outside-or-split"
+    return "reordered"
+
+
 def sample(read, baseline=None):
     a, b = read("IconState"), read("DesiredIconState")
     if a != read("IconState") or b != read("DesiredIconState"):
@@ -73,12 +87,15 @@ def sample(read, baseline=None):
                   group_foldered=sum(None not in current[k] for k in group & current.keys()))
     counts["group_together"] = order is not None
     counts["group_order"] = order
+    desired = None if b == b"MISSING" else layout(b)
     if baseline is not None:
-        counts["retained"] = retained(current, ids, baseline)
+        counts["retention_state"] = retention_state(current, desired, ids, baseline)
+        counts["retained"] = counts["retention_state"] == "retained"
+        counts["desired_retained"] = None if desired is None else retained(desired, ids, baseline)
     if b == b"MISSING":
         return dict(**counts, current=len(current), desired=None,
                     foldered=sum(None not in v for v in current.values()))
-    return dict(**counts, **compare(current, layout(b)))
+    return dict(**counts, **compare(current, desired))
 
 
 def cache_stats(shell):

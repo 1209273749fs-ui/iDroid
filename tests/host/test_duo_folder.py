@@ -40,3 +40,18 @@ class Folder(unittest.TestCase):
         reads = iter([b'old', b'MISSING', b'new'])
         with self.assertRaisesRegex(ValueError, 'changed'):
             api['sample'](lambda _: next(reads))
+
+    def test_late_registry_rebuild_and_recovery(self):
+        expected = {key: [1] for key in IDS}
+        loose = {key: [None] for key in IDS}
+        cases = [
+            (expected, None, "retained"),
+            ({}, None, "missing-no-plan"),
+            ({}, expected, "missing-planned"),
+            ({}, loose, "missing-plan-changed"),
+            (loose, None, "outside-or-split"),
+            (dict(reversed(list(expected.items()))), expected, "reordered"),
+            ({**expected, IDS[0]: [1, None]}, expected, "duplicate"),
+        ]
+        for current, desired, state in cases:
+            self.assertEqual(api['retention_state'](current, desired, IDS, BASE), state)
