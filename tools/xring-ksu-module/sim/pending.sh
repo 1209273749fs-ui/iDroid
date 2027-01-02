@@ -48,3 +48,15 @@ actual=$(
 echo "$actual" | grep -qx 'op=swap drawn=2 stage=to_notify mean_us=50 max_us=50'
 echo "$actual" | grep -qx 'op=present drawn=1 stage=to_notify mean_us=50 max_us=50'
 echo result-codes-PASS
+
+# Reduced timings from Duo. Held never contributes to drawn statistics.
+actual=$(
+  {
+    echo "${frame}2000000,2000000,2000000,3000000,1053000000,1054000000,1055000000" | sed 's/drawn result=0x5/pending result=0x3/'
+    echo "${frame}2102000000,2102000000,2102000000,2103000000,2109000000,2110000000,2111000000" | sed 's/op=swap/op=present/;s/result=0x5/result=0/'
+  } | awk -f "${1:-cc_pending.awk}"
+)
+echo "$actual" | grep -qx 'slow_op=swap state=pending swap_us=1000 start_us=2000 post_us=3000 notified_us=1053000'
+echo "$actual" | grep -qx 'slow_op=present state=drawn swap_us=1000 start_us=2102000 post_us=2103000 notified_us=2109000'
+[ "$(echo "$actual" | grep -c '^op=swap ' || :)" = 0 ]
+echo slow-PASS

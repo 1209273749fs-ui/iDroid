@@ -39,8 +39,13 @@ END {
 
 # Aggregate complete drawn requests only. Before lock includes scheduling;
 # posted-to-notified includes waiting for the host to reacquire its lock.
-function stages(op, i,k,dt) {
+function stages(op,state, i,k,dt) {
   for(i=1;i<=7;i++) if(t[i]+0<=0 || t[i]+0<t[i-1]+0) { bad_frame++; return }
+  # Preserve clock alignment across late-copy and display-wait records.
+  # Never add overlapping intervals or infer that they share a producer.
+  if (state=="pending" || t[5]-t[0]>=300000000)
+    printf "slow_op=%s state=%s swap_us=%.0f start_us=%.0f post_us=%.0f notified_us=%.0f\n",op,state,t[0]/1000,t[1]/1000,t[4]/1000,t[5]/1000
+  if (state=="pending") return
   frames[op]++
   for(i=1;i<=7;i++){
     k=op SUBSEP i
@@ -57,12 +62,13 @@ function summary(op, i,k) {
     printf "op=%s drawn=%d stage=%s mean_us=%.0f max_us=%.0f\n",op,frames[op],names[i],total[k]/frames[op]/1000,peak[k]/1000
   }
 }
-/^gpu-host: frame: op=(swap|present) surface=[1-9][0-9]* swap_ns=[1-9][0-9]* wait=[0-9]+:[0-9]+ release=[0-9]+:[0-9]+ seq=[0-9]+ state=drawn result=(0|0x[45]) ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
+/^gpu-host: frame: op=(swap|present) surface=[1-9][0-9]* swap_ns=[1-9][0-9]* wait=[0-9]+:[0-9]+ release=[0-9]+:[0-9]+ seq=[0-9]+ state=(drawn|pending) result=(0|0x[345]) ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
   # SwapResult::Copied / Released are 4 / 5. Only present uses IOReturn.
   if (($3=="op=swap") == ($10=="result=0")) next
+  if ($3=="op=swap" && (($9=="state=pending") != ($10=="result=0x3"))) next
   split(substr($11,4),t,",")
   t[0]=substr($5,9)+0
-  stages(substr($3,4))
+  stages(substr($3,4),substr($9,7))
 }
 END {
   summary("swap")
