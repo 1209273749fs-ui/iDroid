@@ -68,6 +68,13 @@ final class MotionSensors implements SensorEventListener {
         waitingForLayout = false;
         cachedPortraitRotation = readPortraitSensorRotation();
     };
+    // Opened or folded, Android reports the new panel with the other one's rotation for some tens
+    // of milliseconds. iOS would turn away and back again, so a turn waits here until it holds.
+    private static final int TURN_SETTLE_MS = 150, PANEL_SETTLE_MS = 600;
+    private int turnPanel;  // the panel's width when a turn was last asked for; 0: none yet
+    private long panelSince;
+    private int settlingTurns;
+    private final Runnable turnSettled = () -> applyQuarterTurns(settlingTurns);
     private final boolean duo;
     // files/duo/motion.log, for a test: once a second what iOS is given, its own gravity among it.
     private final boolean told;
@@ -709,6 +716,26 @@ final class MotionSensors implements SensorEventListener {
     }
 
     private void setDisplayQuarterTurnsOnHandler(int q) {
+        if (duo) {
+            handler.removeCallbacks(turnSettled);
+            Display d = currentDisplay(context);
+            Display.Mode mode = d == null ? null : d.getMode();
+            int panel = mode == null ? turnPanel : mode.getPhysicalWidth();
+            long now = SystemClock.uptimeMillis();
+            if (panel != turnPanel) {
+                panelSince = turnPanel == 0 ? now - PANEL_SETTLE_MS : now;
+                turnPanel = panel;
+            }
+            if (now - panelSince < PANEL_SETTLE_MS) {
+                settlingTurns = q;
+                handler.postDelayed(turnSettled, TURN_SETTLE_MS);
+                return;
+            }
+        }
+        applyQuarterTurns(q);
+    }
+
+    private void applyQuarterTurns(int q) {
         int orient;
         switch (q & 3) {
             case 1:  orient = 3; break;  // LandscapeLeft (90 deg CCW)
