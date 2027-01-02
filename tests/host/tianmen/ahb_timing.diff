@@ -1,21 +1,23 @@
 diff --git a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
-index 4e9265b..d07fcb8 100644
+index 4e9265b..e426de4 100644
 --- a/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
 +++ b/crates/reims-vgpu-vulkan/src/rt_platform/ahb_swapchain.rs
-@@ -933,6 +933,12 @@ impl RtAhbSwapchain {
+@@ -933,6 +933,14 @@ impl RtAhbSwapchain {
                  };
              }
              slot.submitted_release = false;
 +            if let Some(prev) = slot.last_cb.as_ref() {
 +                let a = prev.gpu_start_time();
 +                let b = prev.gpu_end_time();
-+                let record = format!("tmprev {idx} {a:.9} {b:.9}\n");
++                let ks = prev.kernel_start_time();
++                let ke = prev.kernel_end_time();
++                let record = format!("tmkernel {idx} {ks} {ke}\ntmprev {idx} {a:.9} {b:.9}\n");
 +                unsafe { libc::write(2, record.as_ptr().cast(), record.len()); }
 +            }
              slot.last_cb = None;
          }
 
-@@ -1121,6 +1127,7 @@ impl RtAhbSwapchain {
+@@ -1121,6 +1129,7 @@ impl RtAhbSwapchain {
          slot.acquired = false;
 
          let began = long_waits::begin();
@@ -23,7 +25,7 @@ index 4e9265b..d07fcb8 100644
          let scheduled = raw.wait_until_scheduled();
          began.end("window-scheduled");
          if scheduled.is_err() || raw.status() == rt::CommandBufferStatus::Error {
-@@ -1151,6 +1158,17 @@ impl RtAhbSwapchain {
+@@ -1151,6 +1160,17 @@ impl RtAhbSwapchain {
          let mut called = 0u64;
          let mut call_returned = 0u64;
          let vk_dev = &self.vk;
@@ -41,7 +43,7 @@ index 4e9265b..d07fcb8 100644
          let fence = slot.release_done_fence;
          let submitted = self.device.rt().with_present_queue(|queue| {
              if counted {
-@@ -1158,7 +1176,9 @@ impl RtAhbSwapchain {
+@@ -1158,7 +1178,9 @@ impl RtAhbSwapchain {
              }
              // SAFETY: `slot.ready_sem` has a pending signal from the scheduled draw CB;
              // `slot.release_cb`, `slot.export_sem`, and `fence` are idle.
@@ -51,7 +53,7 @@ index 4e9265b..d07fcb8 100644
              if counted {
                  call_returned = trace::now();
              }
-@@ -1176,6 +1196,7 @@ impl RtAhbSwapchain {
+@@ -1176,6 +1198,7 @@ impl RtAhbSwapchain {
              };
          }
 
@@ -59,7 +61,7 @@ index 4e9265b..d07fcb8 100644
          slot.in_foreign = true;
          slot.submitted_release = true;
 
-@@ -1199,6 +1220,31 @@ impl RtAhbSwapchain {
+@@ -1199,6 +1222,31 @@ impl RtAhbSwapchain {
          };
 
          let queued_ns = mono_ns();

@@ -6,9 +6,23 @@ import sys
 
 def report(lines):
     exports, frames, slots, vk = [], [], [], []
+    clocks, calls, kernels, freqs = [], [], {}, []
     draws, parts = [], []
     pending, spans = {}, {}
     for line in lines:
+        if line.startswith("tmclock "):
+            clocks.append(tuple(map(int, line.split()[1:])))
+        elif line.startswith("tmcall "):
+            calls.append(tuple(map(int, line.split()[1:])))
+        elif line.startswith("tmkernel "):
+            slot, start, end = map(int, line.split()[1:])
+            if slot not in pending or pending[slot] in kernels or not 0 < start <= end:
+                raise ValueError("invalid kernel timing")
+            kernels[pending[slot]] = (start, end)
+        elif line.startswith("tmfreq "):
+            from decimal import Decimal
+            _, a, b, hz, current, voltage = line.split()
+            freqs.append((int(Decimal(a)*10**9), int(Decimal(b)*10**9), int(hz)))
         if line.startswith("parts "):
             parts.append(tuple(map(int, line.split()[1:])))
         if line.startswith("tmdraw "):
@@ -33,6 +47,33 @@ def report(lines):
             frames.append(tuple(map(int, line.split()[1:])))
     if not frames or len(exports) != len(frames):
         raise ValueError("incomplete trace or paused draws without matching exports")
+    if kernels:
+        if kernels.keys() != spans.keys():
+            raise ValueError("incomplete kernel timings")
+        print("max_kernel_span_us", max(b-a for a, b in kernels.values())//1000)
+    if calls:
+        if any(t <= 0 or dt < 0 or n <= 0 or min(cmd, waits) < 0
+               for t, dt, n, cmd, waits in calls):
+            raise ValueError("invalid driver call")
+        print("runtime_submits", len(calls), "max_call_us", max(x[1] for x in calls)//1000)
+    if clocks or freqs:
+        if len(clocks) != 2 or clocks[0][2] >= clocks[1][0]:
+            raise ValueError("missing clock anchors")
+        offsets = []
+        for a, boot, b in clocks:
+            if not 0 < a <= b or b-a > 1_000_000 or boot < a:
+                raise ValueError("uncertain anchor")
+            offsets.append(boot-(a+b)//2)
+        if abs(offsets[1]-offsets[0]) > 1_000_000:
+            raise ValueError("possible suspend")
+        # Uptime is truncated to centiseconds. Use only whole sample windows
+        # inside the run and never assign a frequency to a particular draw.
+        rates = [hz for a, b, hz in freqs if clocks[0][1] <= a <= b
+                 and b+10_000_000 <= clocks[1][1] and hz > 0]
+        if freqs and not rates:
+            raise ValueError("no concurrent frequency samples")
+        if rates:
+            print("frequency_samples", len(rates), "median_hz", statistics.median(rates))
     if parts:
         if len(parts) != len(frames) or any(
                 len(row) != 7 or row[0] != i or min(row[1:]) < 0

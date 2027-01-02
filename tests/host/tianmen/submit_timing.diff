@@ -1,0 +1,17 @@
+diff --git a/crates/metal2vulkan-runtime/src/submit.rs b/crates/metal2vulkan-runtime/src/submit.rs
+index 6ce4b5d..09660f9 100644
+--- a/crates/metal2vulkan-runtime/src/submit.rs
++++ b/crates/metal2vulkan-runtime/src/submit.rs
+@@ -5356,6 +5356,12 @@ fn call(core: &Core, queue: &vk::Queue, part: &[Staged]) -> Result<bool, (vk::Re
+     ));
+     let nanos = times::host_time().saturating_sub(began);
+     core.counters.submit_call(nanos);
++    // Isolated Tianmen fixture only. No addresses or command payloads.
++    let rec = format!("tmcall {began} {nanos} {} {} {}\n", infos.len(),
++        infos.iter().map(|i| i.commands.len() as u32).sum::<u32>(),
++        infos.iter().map(|i| i.waits.len() as u32).sum::<u32>());
++    // SAFETY: rec remains live through this single diagnostic write.
++    unsafe { libc::write(2, rec.as_ptr().cast(), rec.len()); }
+     let met_free = call.met_free();
+     if met_free {
+         if !call.entered_in_free() {

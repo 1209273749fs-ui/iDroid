@@ -50,6 +50,25 @@ class FenceReport(unittest.TestCase):
             with self.assertRaises(ValueError):
                 self.read(self.trace + invalid)
 
+    def test_clock_alignment(self):
+        clocks = ["tmclock 100 200 102", "tmclock 100000000 100000100 100000002"]
+        sample = ["tmfreq 0.01 0.02 230000000 0 4414000"]
+        self.assertIn("median_hz 230000000", self.read(self.trace + clocks + sample))
+        for bad in [clocks[:1], clocks[:1] + ["tmclock 100000000 102000000 100000002"],
+                    clocks + ["tmcall 20 -1 2 1 1"]]:
+            with self.assertRaises(ValueError):
+                self.read(self.trace + bad + sample)
+
+    def test_submit(self):
+        trace = ["tmdraw 3 1500 1"] + self.trace[:4] + [
+            "tmkernel 3 1200 1400", "tmprev 3 3000 4000", "tmdraw 3 9500 0",
+            "tmcall 1300 5000 1 1 0",
+        ] + self.trace[4:]
+        self.assertIn("runtime_submits 1 max_call_us 5", self.read(trace))
+        for bad in ["tmkernel 2 1200 1400", "tmkernel 3 1400 1200"]:
+            with self.assertRaises(ValueError):
+                self.read(trace[:5] + [bad] + trace[6:])
+
     def test_legacy(self):
         self.assertIn("frames 2", self.read([x for x in self.trace if not x.startswith("tmvk")]))
 

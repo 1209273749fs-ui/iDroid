@@ -636,6 +636,18 @@ int main(int argc, char** argv) {
     compositor.capture = &capture;
     compositor.mark_input = getenv("TM_MARK") != nullptr;
     compositor.stage_input = getenv("TM_STAGE") != nullptr;
+    // Map external /proc/uptime samples to the host trace. Reject suspend
+    // across a run in the analyzer rather than assuming a constant offset.
+    auto anchor = [] {
+        if (!getenv("TM_CLOCKS")) return;
+        timespec a{}, b{}, c{};
+        assert(!clock_gettime(CLOCK_MONOTONIC, &a));
+        assert(!clock_gettime(CLOCK_BOOTTIME, &b));
+        assert(!clock_gettime(CLOCK_MONOTONIC, &c));
+        auto ns = [](timespec t) { return t.tv_sec * 1000000000LL + t.tv_nsec; };
+        fprintf(stderr, "tmclock %lld %lld %lld\n", ns(a), ns(b), ns(c));
+    };
+    anchor();
     std::thread warm;
     if (bridge && getenv("TM_WARM")) {
         // Compile and exercise one draw concurrently with the producer.
@@ -896,6 +908,7 @@ int main(int argc, char** argv) {
             close(ack);
             fprintf(stderr, "verified=%u\n", i);
             if (i == relay_count) {
+                anchor();
                 clear_cache();
                 pollfd end{fd, POLLIN, 0};
                 poll(&end, 1, 5000);

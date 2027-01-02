@@ -1,0 +1,7 @@
+run,freq_sampling,early_wait,ack_count,failed_frame_zero_based,source_bad_after,first_slot1_probe_us,first_slot2_probe_us,first_slot3_probe_us
+1,1,0,2,2,0,3,3,
+2,1,1,64,,,3115,1506,2419
+3,0,1,64,,,2451,2261,2319
+4,0,0,2,2,0,3,3,
+5,0,0,3,3,0,3,3,3
+6,0,1,64,,,2670,1316,2329
