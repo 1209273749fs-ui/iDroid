@@ -41,6 +41,8 @@ HARNESS = r'''
 #include <vector>
 #include "gpu/host/queue_waiters.hpp"
 #include "gpu/host/surface_writes.hpp"
+#include "kernel/display_planes.h"
+namespace planes = idroid::planes;
 using idroid::QueueWaiters;
 using idroid::SurfaceWrites;
 
