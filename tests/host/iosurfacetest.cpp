@@ -3170,6 +3170,32 @@ int main() {
   }
 
   {
+    // Scanner geometry from upstream #6411: 24 bytes of row padding.
+    // Check the full and minimal row counts at both host alignment settings.
+    const auto previous = gpu::g_rows;
+    for (auto alignment : {64u, 256u}) {
+      gpu::g_rows = alignment;
+      for (auto omitted : {0u, 24u, 25u}) {
+        iosurface::Props p{};
+        p.width = 1512;
+        p.height = 2304;
+        p.pixel_format = 0x4c303038;
+        p.bytes_per_row = 1536;
+        p.bytes_per_element = 1;
+        p.offset = 512;
+        p.alloc_size = 1536 * 2304 - omitted;
+        if (omitted > 24) {
+          check(!iosurface::layout(p), "L008 scanner rejects a missing visible byte");
+        } else {
+          check(iosurface::layout(p) && p.offset == 512 && p.bytes_per_row == 1536 &&
+                    p.alloc_size == vm::round_up(512 + 1536 * 2304),
+                "L008 scanner backs the prefix and the final padded row");
+        }
+      }
+    }
+    gpu::g_rows = previous;
+  }
+  {
     // Magnifier 1D L008 surface passing alloc_size as pixel extent alongside a leading offset.
     iosurface::Props p{};
     p.width = 122880;
