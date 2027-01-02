@@ -120,5 +120,15 @@ int main() {
     check(lines.back().find("ns=18446744073709551600,18446744073709551601") != std::string::npos,
           "absolute nanosecond stamps keep all 64 bits");
   }
+  {
+    tick = 0;
+    lines.clear();
+    DisplayWaitTrace wait(now);
+    wait.locked();
+    tick = 16000000;
+    wait.finish(say, 1000, 0, false);
+    check(lines.size() == 1 && lines[0] == "display-wait: recovery=0 budget_ms=1000 status=0 ns=1,2,0,16000001",
+          "slow separate wait reports lock and no import at threshold");
+  }
   return failures ? 1 : 0;
 }

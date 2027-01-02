@@ -49,6 +49,7 @@ PREAMBLE = r'''
 #include "reims_graphics_wire.h"
 #include "RgfxSharedEventNames.hpp"
 #include "gpu/host/display_events.hpp"
+#include "gpu/host/frame_trace.hpp"
 #include "kernel/gpu_link.h"
 using idroid::DisplayEvents;
 using idroid::EventPort;

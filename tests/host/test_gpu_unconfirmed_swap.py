@@ -347,7 +347,8 @@ int main() {
 def wait_program(source):
     # Replay actual deadline arithmetic without sleeping. The clock starts
     # before the function; the timeout starts only after initial import.
-    method = function(source, 'int32_t display_wait(')
+    method = (function(source, 'int32_t traced_display_wait(') + '\n'
+              + function(source, 'int32_t display_wait('))
     method = method.replace('std::chrono::steady_clock::now()', 'clock_now()')
     return r'''
 #include <algorithm>
@@ -360,9 +361,25 @@ def wait_program(source):
 #include <mutex>
 #include <vector>
 using namespace std::chrono_literals;
+#include "gpu/host/frame_trace.hpp"
 using Time = std::chrono::steady_clock::time_point;
 constexpr int32_t kIOReturnSuccess=0,kIOReturnAborted=-1,kIOReturnTimeout=-2,kIOReturnNotReady=-3;
 struct PeerWatcher { struct Watch { std::atomic<bool> fallback{false},gone{false}; }; };
+#include <cstdarg>
+#include <cstdio>
+#include <string>
+bool g_trace_frames=false;
+static unsigned clocks=0;
+static uint64_t record_now_ns(){return ++clocks;}
+static std::string last;
+static void say(const char* format,...) {
+  char line[256];
+  va_list ap;
+  va_start(ap,format);
+  vsnprintf(line,sizeof line,format,ap);
+  va_end(ap);
+  last=line;
+}
 struct Host {
   Time t{};
   Time clock_now() const {return t;}
@@ -394,6 +411,19 @@ struct Host {
 };
 int main() {
   uint64_t now=0;
+  {
+    Host probe;
+    assert(probe.traced_display_wait(7,nullptr,99,1,1000,&now,false)==kIOReturnNotReady);
+    assert(clocks==0 && last.empty());
+    g_trace_frames=true;
+    assert(probe.traced_display_wait(7,nullptr,99,1,1000,&now,true)==kIOReturnNotReady);
+    assert(last=="display-wait: recovery=1 budget_ms=1000 status=-3 ns=1,2,3,4");
+    last.clear();
+    assert(probe.traced_display_wait(7,nullptr,1,0,1000,&now,false)==kIOReturnSuccess);
+    assert(last.empty() && clocks==7);
+    assert(probe.traced_display_wait(7,nullptr,1,5,0,&now,false)==kIOReturnTimeout);
+    assert(last=="display-wait: recovery=0 budget_ms=0 status=-2 ns=8,9,0,10");
+  }
   for(bool fallback:{false,true}) {
     Host h;
     PeerWatcher::Watch peer;

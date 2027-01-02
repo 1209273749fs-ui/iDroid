@@ -18,7 +18,15 @@ BEGIN { last=-1 }
   if (serial!=count+1) sparse=1
   n++; count++
 }
+/^gpu-host: display-wait: recovery=[01] budget_ms=[0-9]+ status=-?[0-9]+ ns=[0-9]+,[0-9]+,[0-9]+,[0-9]+$/ {
+  split(substr($6,4),t,",")
+  start=t[1]+0; locked=t[2]+0; imported=t[3]+0; end=t[4]+0
+  ready=imported ? imported : locked
+  if (start<=0 || locked<start || ready<locked || end<ready) {bad++; next}
+  printf "wait_start_us=%.0f recovery=%d budget_ms=%d status=%d lock_us=%.0f import_us=%.0f after_us=%.0f\n",start/1000,substr($3,10),substr($4,11),substr($5,8),(locked-start)/1000,(ready-locked)/1000,(end-ready)/1000
+}
 END {
+  if (bad) printf "bad_wait_clock=%d\n",bad
   emit(-1)
   printf "pending_logs=%d possibly_throttled=%d\n", count,(sparse || count>=10)
 }

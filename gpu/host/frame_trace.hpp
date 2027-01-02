@@ -45,6 +45,29 @@ class FrameTrace {
   uint64_t stamps_[Count]{};
 };
 
+// kEventWait precedes the next present request on the separate path.
+// Capture the initial lock, optional import and actual wait independently.
+// No event names, handles or values. Emit only after leaving the host mutex.
+class DisplayWaitTrace {
+ public:
+  explicit DisplayWaitTrace(FrameTrace::Now clock) : clock_(clock), start_(clock()) {}
+  void locked() { locked_ = clock_(); }
+  void imported() { imported_ = clock_(); }
+
+  void finish(FrameTrace::Say say, uint64_t budget_ms, int32_t status, bool recovery) {
+    const uint64_t end = clock_();
+    if (!status && end >= start_ && end - start_ < 16000000) return;
+    say("display-wait: recovery=%d budget_ms=%llu status=%d ns=%llu,%llu,%llu,%llu",
+        int(recovery), number(budget_ms), int(status), number(start_), number(locked_),
+        number(imported_), number(end));
+  }
+
+ private:
+  static unsigned long long number(uint64_t n) { return static_cast<unsigned long long>(n); }
+  FrameTrace::Now clock_;
+  uint64_t start_, locked_ = 0, imported_ = 0;
+};
+
 // The two stages a present request shares with the display's clear (surface 0):
 // the present mutex is taken, then the present is posted to the control ring.
 // Host::present and Host::present_none record them here, so both paths stamp the

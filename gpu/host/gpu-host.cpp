@@ -789,7 +789,7 @@ class Host {
           break;
         case gpulink::kEventWait:
           rp.scalars_out = 1;
-          rp.result = display_wait(fd, peer.get(), rq.in[0], rq.in[1], rq.in[2], &rp.out[0]);
+          rp.result = traced_display_wait(fd, peer.get(), rq.in[0], rq.in[1], rq.in[2], &rp.out[0], false);
           break;
         case gpulink::kEventSignal:
           rp.result = display_signal(rq.in[0], rq.in[1]);
@@ -850,7 +850,8 @@ class Host {
                 // The panel link reads the surface's pages where the device declined the
                 // picture: they hold the frame only once its render has finished.
                 if (!ok)
-                  unwaited = display_wait(fd, peer.get(), rq.in[3], rq.in[4], rq.in[5], &now) != kIOReturnSuccess;
+                  unwaited = traced_display_wait(fd, peer.get(), rq.in[3], rq.in[4], rq.in[5], &now, true) !=
+                              kIOReturnSuccess;
                 if (frame) frame->mark(FrameTrace::Returned);
                 return ok;
               },
@@ -4969,14 +4970,26 @@ class Host {
     return obj;
   }
 
+  int32_t traced_display_wait(int fd, const PeerWatcher::Watch* peer, uint64_t name, uint64_t value,
+                              uint64_t timeout_ms, uint64_t* now, bool recovery) {
+    if (!g_trace_frames) return display_wait(fd, peer, name, value, timeout_ms, now);
+    DisplayWaitTrace trace(record_now_ns);
+    const auto result = display_wait(fd, peer, name, value, timeout_ms, now, &trace);
+    trace.finish(say, timeout_ms, result, recovery);
+    return result;
+  }
+
   int32_t display_wait(int fd, const PeerWatcher::Watch* peer, uint64_t name, uint64_t value,
-                       uint64_t timeout_ms, uint64_t* now) {
+                       uint64_t timeout_ms, uint64_t* now, DisplayWaitTrace* trace = nullptr) {
     // An unrelated import can hold display_lock_ across a control-ring reply.
     // Once imported, both the value and the port's lifetime are covered by lock_.
     std::unique_lock<std::mutex> hold(lock_);
+    if (trace) trace->locked();
     if (auto it = events_.find(name); it == events_.end() || !it->second.display_ready) {
       hold.unlock();  // display_event takes display_lock_ before lock_
-      if (!display_event(name)) return kIOReturnNotReady;
+      const bool ready = display_event(name) != 0;
+      if (trace) trace->imported();
+      if (!ready) return kIOReturnNotReady;
     }
     const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(timeout_ms);
     constexpr auto kEventPeerCheck = std::chrono::milliseconds(200);
