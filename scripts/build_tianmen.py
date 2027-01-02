@@ -11,6 +11,11 @@ SRC = Path(__file__).resolve().parents[1] / 'tianmen'
 
 
 def build(a):
+    if a.lab_kernel:
+        data = a.lab_kernel.read_bytes()
+        if (data[:6] != b'\x7fELF\x02\x01' or data[18:20] != b'\xb7\0' or
+                b'--tianmen-check\0' not in data):
+            raise ValueError('expected an arm64 ikernel compiled with TIANMEN_LAB')
     with tempfile.TemporaryDirectory() as tmp:
         out = Path(tmp)
         def run(*cmd):
@@ -22,12 +27,17 @@ def build(a):
             '-d', out, SRC/'Gate.java')
         run(a.jdk/'java', '-cp', a.bt/'lib/d8.jar', 'com.android.tools.r8.D8',
             '--lib', a.jar, '--min-api', '29', '--output', out, *out.rglob('*.class'))
-        run(a.clang, '--driver-mode=g++', '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
+        run(a.clang, '--driver-mode=g++', *(['-DTIANMEN_LAB=1'] if a.lab_kernel else []), '-std=c++17', '-static-libstdc++', '--target=aarch64-linux-android29', '-O2', '-fPIC', '-shared',
             '-Wall', '-Wextra', '-Werror', '-Wl,-z,max-page-size=16384', '-Wl,--exclude-libs,ALL', '-Wl,--strip-all',
             SRC/'gate.cpp', '-landroid', '-o', 'libtianmen.so')
         with zipfile.ZipFile(out/'base.apk', 'a', compression=zipfile.ZIP_DEFLATED) as z:
             z.write(out/'classes.dex', 'classes.dex')
             z.write(out/'libtianmen.so', 'lib/arm64-v8a/libtianmen.so')
+            if a.lab_kernel:
+                z.writestr('lib/arm64-v8a/libtmkernel.so', data)
+        if a.check_only:
+            run(a.bt/'aapt2', 'dump', 'badging', 'base.apk')
+            return
         sign = [a.jdk/'java', '-jar', a.signer]
         run(*sign, 'sign', '--ks', a.key, '--ks-pass', 'env:TIANMEN_STORE_PASS',
             '--out', 'signed.apk', 'base.apk')
@@ -40,8 +50,15 @@ def build(a):
 
 if __name__ == '__main__':
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('jdk', 'bt', 'jar', 'clang', 'signer', 'key', 'output'):
+    for name in ('jdk', 'bt', 'jar', 'clang'):
         parser.add_argument('--'+name, required=True, type=lambda s: Path(s).resolve())
-    if not os.getenv('TIANMEN_STORE_PASS'):
+    parser.add_argument('--lab-kernel', type=Path, help='trusted local TIANMEN_LAB build only')
+    parser.add_argument('--check-only', action='store_true', help='temporary unsigned build only')
+    for name in ('signer', 'key', 'output'):
+        parser.add_argument('--'+name, type=lambda s: Path(s).resolve())
+    args = parser.parse_args()
+    if not args.check_only and not all((args.signer, args.key, args.output)):
+        parser.error('signing requires --signer, --key and --output')
+    if not args.check_only and not os.getenv('TIANMEN_STORE_PASS'):
         parser.error("set TIANMEN_STORE_PASS for the separate lab keystore")
-    build(parser.parse_args())
+    build(args)

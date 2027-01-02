@@ -31,6 +31,9 @@
 #include "fileport.h"
 #include "fsevents.h"
 #include "one_system.h"
+#ifdef TIANMEN_LAB
+#include "../tianmen/kernel_check.h"
+#endif
 #include "sensors.h"
 #include "gpu.h"
 #include "heartbeat.h"
@@ -115,6 +118,10 @@ void host_rejects_syscall(int, siginfo_t* si, void*) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef TIANMEN_LAB
+  if (argc > 1 && !strcmp(argv[1], "--tianmen-check"))
+    return argc == 3 ? tianmen::receive(argv[2]) : 3;
+#endif
   if (argc > 1 && !strcmp(argv[1], "--hold-cache")) return cache_hold::run(argc - 2, argv + 2);
   {
     struct sigaction sa{};

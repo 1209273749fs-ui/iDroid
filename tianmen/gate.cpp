@@ -48,3 +48,67 @@ extern "C" JNIEXPORT jlong JNICALL Java_dev_tianmen_duo_lab_Gate_extent(JNIEnv *
     ANativeWindow_release(w);
     return width > 0 && height > 0 ? ((jlong)width << 32) | height : 0;
 }
+
+#ifdef TIANMEN_LAB
+#include <spawn.h>
+#include <poll.h>
+#include <sys/socket.h>
+#include <sys/wait.h>
+
+// Isolated check only. The Gate activity exposes no intent for executable
+// paths. Run from a worker, with an empty private root, never on the UI thread.
+static bool check_child(int lock, const char* root, const char* exe) {
+    int pair[2];
+    if (socketpair(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0, pair)) return false;
+    int channel = fcntl(pair[1], F_DUPFD_CLOEXEC, 4);
+    close(pair[1]);
+    if (channel < 0) { close(pair[0]); return false; }
+    char* args[] = {const_cast<char*>(exe), const_cast<char*>("--tianmen-check"),
+                    const_cast<char*>(root), nullptr};
+    char* env[] = {nullptr};
+    pid_t child = -1;
+    posix_spawn_file_actions_t actions;
+    if (!posix_spawn_file_actions_init(&actions)) {
+        if (!posix_spawn_file_actions_adddup2(&actions, channel, STDIN_FILENO) &&
+            !posix_spawn_file_actions_adddup2(&actions, channel, STDOUT_FILENO) &&
+            !posix_spawn_file_actions_adddup2(&actions, lock, 3)) {
+            if (posix_spawn(&child, exe, &actions, nullptr, args, env)) child = -1;
+        }
+        posix_spawn_file_actions_destroy(&actions);
+    }
+    close(channel);
+    if (child <= 0) { close(pair[0]); return false; }
+    pollfd p{pair[0], POLLIN, 0};
+    char reply;
+    bool ready = poll(&p, 1, 4000) == 1 && recv(pair[0], &reply, 1, 0) == 1 && reply == 'R';
+    if (ready) ready = send(pair[0], "Q", 1, MSG_NOSIGNAL) == 1;
+    close(pair[0]);
+    int status = 0;
+    for (int i = 0; i < 200; ++i) {
+        pid_t done = waitpid(child, &status, WNOHANG);
+        if (done == child) return ready && WIFEXITED(status) && WEXITSTATUS(status) == 0;
+        if (done < 0 && errno != EINTR) return false;
+        usleep(10000);
+    }
+    kill(child, SIGKILL);
+    while (waitpid(child, &status, 0) < 0 && errno == EINTR) {}
+    return false;
+}
+
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Gate_checkKernel(
+        JNIEnv* env, jclass, jint lock, jstring directory, jstring binary) {
+    if (lock < 32 || !directory || !binary) return JNI_FALSE;
+    const char* root = env->GetStringUTFChars(directory, nullptr);
+    if (!root) return JNI_FALSE;
+    const char* exe = env->GetStringUTFChars(binary, nullptr);
+    const bool ok = exe && exe[0] == '/' && check_child(lock, root, exe);
+    if (exe) env->ReleaseStringUTFChars(binary, exe);
+    env->ReleaseStringUTFChars(directory, root);
+    return ok ? JNI_TRUE : JNI_FALSE;
+}
+#else
+extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Gate_checkKernel(
+        JNIEnv*, jclass, jint, jstring, jstring) {
+    return JNI_FALSE;
+}
+#endif

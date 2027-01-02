@@ -13,6 +13,8 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
     private static native int claim(String root);
     private static native void release(int fd);
     private static native long extent(Surface surface);
+    private static native boolean checkKernel(int lock, String root, String binary);
+    private String kernelStatus;
     private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
     private SurfaceHolder holder;
     private int fd = -1;
@@ -28,6 +30,37 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
                 int other = claim(root.getPath());
                 if (other >= 0) { release(other); release(fd); fd = -1; }
             }
+        }
+        File kernel = new File(getApplicationInfo().nativeLibraryDir, "libtmkernel.so");
+        if (fd >= 0 && kernel.isFile()) {
+            kernelStatus = "正在核对内核目录锁";
+            File test = new File(getNoBackupFilesDir(), "handoff");
+            new Thread(() -> {
+                boolean ok = false;
+                try {
+                    File trusted = new File(test.getParentFile().getCanonicalFile(), "handoff");
+                    String dir = trusted.getAbsolutePath();
+                    if (test.mkdir() || test.isDirectory()) {
+                        int lock = claim(dir);
+                        if (lock >= 0) {
+                            try {
+                                ok = checkKernel(lock, dir, kernel.getAbsolutePath());
+                            } finally {
+                                release(lock);
+                            }
+                        }
+                    }
+                } catch (java.io.IOException e) {
+                    ok = false;
+                }
+                final boolean accepted = ok;
+                runOnUiThread(() -> {
+                    if (isFinishing() || isDestroyed()) return;
+                    kernelStatus = accepted ? "内核已确认目录锁" : "内核目录锁检查失败";
+                    Log.i("TianmenGate", "kernel=" + accepted);
+                    schedule();
+                });
+            }, "TianmenCheck").start();
         }
         SurfaceView screen = new SurfaceView(this);
         screen.getHolder().addCallback(this);
@@ -85,12 +118,13 @@ public final class Gate extends Activity implements SurfaceHolder.Callback, Chor
             p.setColor(0xffedffff);
             c.drawRect(-1,-141,1,-39,p);
             line(c,"天   门",16,32,0xfff3f7fd);
-            line(c,"T I A N M E N    /    0.1.0   DEV 1",44,10,0xff8aa7b7);
+            line(c,"T I A N M E N    /    0.1.0   DEV 2",44,10,0xff8aa7b7);
             if (t == 1) {
                 boolean ok = match && fd >= 0;
                 line(c,ok ? "独立目录与显示窗口已就绪" : "目录或显示窗口检查未通过",
                         103,14,ok ? 0xff80e2cf : 0xffffab8a);
                 line(c,"开发预览  ·  尚未接入 iOS",130,12,0xffa9b4bf);
+                if (kernelStatus != null) line(c,kernelStatus,154,12,0xffa9b4bf);
                 line(c,"基于 iDroid    /    GPL-3.0-or-later",190,10,0xff8191a0);
             }
         } finally { holder.unlockCanvasAndPost(c); }

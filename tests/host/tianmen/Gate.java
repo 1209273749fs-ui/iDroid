@@ -12,6 +12,8 @@ public final class Gate {
     private static native void release(int fd);
     private static native long extent(Surface surface);
 
+    private static native boolean checkKernel(int lock, String root, String binary);
+
     public static void main(String[] args) throws Exception {
         System.load(args[0]);
         int first = claim(args[1]);
@@ -41,6 +43,13 @@ public final class Gate {
             } finally {
                 kernel.destroyForcibly();
             }
+        }
+        if (args.length == 5) {
+            if (!"lab".equals(args[4]) || checkKernel(first, args[1], args[3]+".missing") ||
+                    checkKernel(first, args[2], args[3]) || claim(args[1]) >= 0 ||
+                    !checkKernel(first, args[1], args[3]) || claim(args[1]) >= 0)
+                throw new AssertionError("kernel receipt or rollback");
+            System.out.println("JNI spawn: missing executable, alias refusal, receipt and rollback OK");
         }
         release(first);
         int reopened = claim(args[1]);

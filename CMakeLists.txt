@@ -77,3 +77,8 @@ add_executable(ikernel
 )
 target_include_directories(ikernel PRIVATE kernel)
 target_link_options(ikernel PRIVATE -static)
+
+option(TIANMEN_LAB "Enable isolated Tianmen lock handoff checks" OFF)
+if(TIANMEN_LAB)
+  target_compile_definitions(ikernel PRIVATE TIANMEN_LAB=1)
+endif()

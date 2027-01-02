@@ -51,3 +51,11 @@ tests/host/tianmen/Gate.java 单独编译成测试 dex，用普通 Android shell
 dev1 已在 lhasa 与原版并存，独立 UID、私有目录、原生窗口及切换已验证。此包使用目录 flock，下面的内核检查需要 f2328bd 之后的候选库，不能用 dev1 的库代替。
 
 测试替身可选第 4 参数为已核对的 ikernel 可执行文件绝对路径。只在新建、可信的临时工作目录下使用，子目录 blank 为空、权限 0700，别名软链接指向 blank。先让候选 JNI 持锁，再启动独立 ikernel 进程，要求 12 秒内返回 3、输出明确的占用提示、目录仍空，随后释放再取锁。禁止传入真实系统目录。验证的是冲突拒绝。接下来在合成目录中验证父进程到子进程持续持锁、执行失败回退、父进程退出及最后一个持有者退出后的重开。
+
+## dev2 实验内核握手
+
+用独立 CMake 输出目录，沿用 scripts/build.sh 的 Android arm64 参数，附加 `-DTIANMEN_LAB=ON`。旧 iDroid 的构建目录保留默认 OFF。开发版构建脚本接收 `--lab-kernel <本地实验版ikernel>`，只用从可信工作树编译的文件。ELF 标识、架构和选项字符串检查只防误用，不能校验来源。实验内核按 API 33 编译，设备验收限 API 33 及以上。使用 `--check-only` 在临时目录检查，不需要密钥或发布文件。
+
+天门 Gate 从 nativeLibraryDir 下的 libtmkernel.so 启动一次检查，目录为独立空目录 noBackupFilesDir/handoff。工作线程操作，锁副本经描述符 3 传入，标准输入输出共用一对本地套接字。接收端核对规范路径、属主、锁文件和已有占用，转存 fileport 私有描述符后回复 R。父端回 Q，子进程退出，父端持锁至测试结束。没有固件读取或启动。正式加载系统前还要覆盖跨进程故障、路径替换、父进程提前死亡与实际数据准备，不能仅凭 R 推断 iOS 已启动。
+
+tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时目录放入实验版 ikernel。测试会在收到 R 后关闭父端的锁，验证子进程能独自持有。Java 替身传五个参数时，前四个与真实内核拒绝测试一致，第五个为 lab，配套使用启用 TIANMEN_LAB 的 JNI 库。测试目录不可指向现有系统。
