@@ -59,3 +59,8 @@ dev1 已在 lhasa 与原版并存，独立 UID、私有目录、原生窗口及�
 天门 Gate 从 nativeLibraryDir 下的 libtmkernel.so 启动一次检查，目录为独立空目录 noBackupFilesDir/handoff。工作线程操作，锁副本经描述符 3 传入，标准输入输出共用一对本地套接字。接收端核对规范路径、属主、锁文件和已有占用，转存 fileport 私有描述符后回复 R。父端回 Q，子进程退出，父端持锁至测试结束。没有固件读取或启动。正式加载系统前还要覆盖跨进程故障、路径替换、父进程提前死亡与实际数据准备，不能仅凭 R 推断 iOS 已启动。
 
 tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时目录放入实验版 ikernel。测试会在收到 R 后关闭父端的锁，验证子进程能独自持有。Java 替身传五个参数时，前四个与真实内核拒绝测试一致，第五个为 lab，配套使用启用 TIANMEN_LAB 的 JNI 库。测试目录不可指向现有系统。
+
+### 5.325 独立客体执行
+- 用 tests/host/tianmen/guest_fixture.py 新目录 42 或 73 生成自写 arm64 Mach-O、读取初始栈并跳到程序入口的极小加载桩、单页空缓存。均为合成数据。首次缺缓存目录失败退出134，按加载器要求补一页只读空映射后通过。未改加载器。
+- 复现仅用单独临时目录，放 hello 到 root/hello，dyld 到 root/usr/lib/dyld，cache 到 root/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e，另建空 scratch。普通 Android shell 运行实验 ikernel --root "$PWD/root" --scratch "$PWD/scratch" --log load /hello。真实内核分别报告客体退出0x2a00、0x4900，外层状态42、73。全部临时目录已清。原主进程仍前台。
+- 这是独立测试程序走正常客体装载和退出路径，未使用苹果框架，不是iOS启动，也未经过安装版Activity。下一步把测试夹具放入隔离的开发构建内，由安卓入口拉起并检查退出结果，绝不指向用户系统目录。

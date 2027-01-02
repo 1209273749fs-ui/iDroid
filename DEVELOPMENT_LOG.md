@@ -7427,3 +7427,8 @@ test_display_order.py 抽实际同步入口，替代安卓与JNI，构造两个�
 ### 5.324 真实实验内核目录交接
 - 新增默认关闭的 TIANMEN_LAB。NDK r29 按 CMake 清单直接编译链接59个源文件。复用其余对象重编主入口确认默认不含选项，实验版含选项。不是运行完整CMake。真机普通shell空目录三轮共21例，收到回执后父端放锁仍拒绝竞争；正常退出、杀测试子进程、断开、错文件、无锁、另开同一文件、执行失败均符合预期，最后可重拿，目录保持空。
 - dev2 候选由 Gate 工作线程固定调用包内实验内核。真机使用独立 Java 替身执行候选 JNI，两轮缺文件、别名、正确握手及回退通过。临时构建带/不带实验内核均通过，普通内核误传被拒。未安装 dev2、不启 guest，不算 Activity 实机交接验收。手机临时目录已清，iDroid 原进程前台，22.6℃，三级一致，apsd一次无transport。后续合批加入实质功能再更新。
+
+### 5.325 独立客体执行
+- 用 tests/host/tianmen/guest_fixture.py 新目录 42 或 73 生成自写 arm64 Mach-O、读取初始栈并跳到程序入口的极小加载桩、单页空缓存。均为合成数据。首次缺缓存目录失败退出134，按加载器要求补一页只读空映射后通过。未改加载器。
+- 复现仅用单独临时目录，放 hello 到 root/hello，dyld 到 root/usr/lib/dyld，cache 到 root/System/Library/Caches/com.apple.dyld/dyld_shared_cache_arm64e，另建空 scratch。普通 Android shell 运行实验 ikernel --root "$PWD/root" --scratch "$PWD/scratch" --log load /hello。真实内核分别报告客体退出0x2a00、0x4900，外层状态42、73。全部临时目录已清。原主进程仍前台。
+- 这是独立测试程序走正常客体装载和退出路径，未使用苹果框架，不是iOS启动，也未经过安装版Activity。下一步把测试夹具放入隔离的开发构建内，由安卓入口拉起并检查退出结果，绝不指向用户系统目录。
