@@ -149,3 +149,7 @@ tests/host/tianmen/kernel_handoff.cpp 使用 -UNDEBUG 编译，在同一临时�
 ## dev7 真机四层输入
 
 选择「Vulkan 四层显示实验」或给 DisplayTrial 加 `--ez vk true`。默认 GLES。独立 Darwin 测试程序每帧产生 32×8 RGBA，仍复制 1 KiB，Vulkan 更新硬件缓冲后用同步文件交给 GLES，合成输出交安卓。四个槽位按回调同步复用，失败隔离至进程退出。未接完整 iOS 桌面，未嵌入 Rust 库。
+
+## dev8 全屏四层实验
+
+入口「全屏四层实验」或 DisplayTrial 加 `--ez full true`。轻点重播，返回退出。Vulkan 输入仍为客体 32×8 渐变图，GPU 放大至当前窗口，底部三层显示进度。此入口不接完整 iOS，也未集成离屏双进程测试程序。

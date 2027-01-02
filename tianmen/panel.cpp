@@ -82,7 +82,9 @@ extern "C" JNIEXPORT void JNICALL Java_dev_tianmen_duo_lab_Panel_close(
 }
 
 extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
-        JNIEnv* env, jclass, jlong id, jobject page, jint frame, jint w, jint h, jboolean vulkan) {
+        JNIEnv* env, jclass, jlong id, jobject page, jint frame, jint w, jint h, jboolean vulkan, jboolean full) {
+    if (full && (!vulkan || w<64 || h<64 || w>4096 || h>4096 ||
+                 int64_t(w)*h>5000000)) return false;
     if (!page || frame < 0 || frame >= 16 || env->GetDirectBufferCapacity(page) != 16384 ||
         w <= 0 || h <= 0 || w > 16384 || h > 16384) return false;
     auto ram = static_cast<const uint8_t*>(env->GetDirectBufferAddress(page));
@@ -122,6 +124,22 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
         f.changed = frame ? 1 : 15;
         f.versions[0]=frame+1;
         f.versions[1]=1;
+        if (full) {
+            // Scale the guest pattern on GPU. Only the output is panel-sized.
+            const unsigned width=w, height=h;
+            const unsigned band=std::max(4u,height/32);
+            f.width=sink.width=width;
+            f.height=sink.height=height;
+            for(auto& layer:f.layers) layer.dst[2]=width;
+            f.layers[0].dst[3]=height-3*band;
+            f.layers[1].dst[1]=height-3*band;
+            f.layers[1].dst[3]=3*band;
+            for(unsigned j=2;j<4;++j) {
+                f.layers[j].dst[1]=height-2*band;
+                f.layers[j].dst[3]=band;
+            }
+            f.layers[3].dst[2]=width*unsigned(frame+1)/16;
+        }
         vkRenderer.sampled = GuestUpload::complete;
         vkRenderer.sampled_ctx = &source;
     }
@@ -143,8 +161,8 @@ extern "C" JNIEXPORT jboolean JNICALL Java_dev_tianmen_duo_lab_Panel_draw(
     if (frame == 0 || !counts) counts = std::make_shared<Counts>();
     auto t=ASurfaceTransaction_create();
     float unit=std::min(w/360.f,h/480.f);
-    ASurfaceTransaction_setPosition(t,panel,w*.5f-64*unit,h*.5f+51*unit);
-    ASurfaceTransaction_setScale(t,panel,unit/4,unit/4);
+    ASurfaceTransaction_setPosition(t,panel,full ? 0 : w*.5f-64*unit,full ? 0 : h*.5f+51*unit);
+    ASurfaceTransaction_setScale(t,panel,full ? 1 : unit/4,full ? 1 : unit/4);
     ASurfaceTransaction_setZOrder(t,panel,1);
     ASurfaceTransaction_setEnableBackPressure(t,panel,true);
     ASurfaceTransaction_setVisibility(t,panel,ASURFACE_TRANSACTION_VISIBILITY_SHOW);

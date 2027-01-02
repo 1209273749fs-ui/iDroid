@@ -137,6 +137,9 @@ public abstract class Field extends Activity {
         if (Panel.available)
             action(box,"Vulkan 四层显示实验",false,v ->
                     startActivity(new Intent(this,Lab.class).putExtra("vk",true)));
+        if (Panel.available)
+            action(box,"全屏四层实验 · 轻点重播，返回退出",false,v ->
+                    startActivity(new Intent(this,Lab.class).putExtra("full",true)));
         setContentView(scroll);
     }
     private void update() {

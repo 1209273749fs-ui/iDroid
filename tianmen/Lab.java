@@ -21,7 +21,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private volatile long panel;
     private volatile int width, height;
     private volatile long run;
-    private boolean started, vulkan;
+    private boolean started, vulkan, full;
 
     private void detach() {
         long id = panel;
@@ -44,7 +44,10 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
     private boolean present(long epoch, java.nio.ByteBuffer page, int[] atlas, int index) {
         long id = panel;
         if (epoch != run || Thread.currentThread().isInterrupted()) return false;
-        boolean gpu = id != 0 && Panel.draw(id, page, index, width, height, vulkan);
+        long before = System.nanoTime();
+        boolean gpu = id != 0 && Panel.draw(id, page, index, width, height, vulkan, full);
+        if (full && gpu) Log.i("TianmenGate","full frame=" + index + " completeUs=" +
+                ((System.nanoTime()-before)/1000));
         if (epoch != run || Thread.currentThread().isInterrupted()) return false;
         Bitmap next = gpu ? null : Bitmap.createBitmap(atlas, index * 256, 32, 32, 8, Bitmap.Config.ARGB_8888);
         java.util.concurrent.CountDownLatch receipt = new java.util.concurrent.CountDownLatch(1);
@@ -77,7 +80,8 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
-        vulkan = getIntent().getBooleanExtra("vk", false);
+        full = getIntent().getBooleanExtra("full", false);
+        vulkan = full || getIntent().getBooleanExtra("vk", false);
         createScreen();
     }
 
@@ -165,7 +169,7 @@ public final class Lab extends Activity implements SurfaceHolder.Callback, Chore
                             long latch = stats >>> 32;
                             long freed = stats & 0xffffffffL;
                             kernelStatus = (vulkan ? "Vulkan" : "GLES") + " 16 帧  ·  已接收 " + latch + "  ·  归还 " + freed;
-                            Log.i("TianmenGate","vk=" + vulkan + " planes=16 latch=" + latch + " release=" + freed);
+                            Log.i("TianmenGate","vk=" + vulkan + " planes=16 latch=" + latch + " release=" + freed + " full=" + full);
                             schedule();
                         }, 350);
                     }

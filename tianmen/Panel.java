@@ -20,6 +20,6 @@ final class Panel {
     }
     static native long open(Surface surface);
     static native void close(long generation);
-    static native boolean draw(long generation, java.nio.ByteBuffer page, int frame, int width, int height, boolean vulkan);
+    static native boolean draw(long generation, java.nio.ByteBuffer page, int frame, int width, int height, boolean vulkan, boolean full);
     static native long stats();
 }
